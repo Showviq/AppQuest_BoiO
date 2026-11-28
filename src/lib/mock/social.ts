@@ -1,4 +1,7 @@
-// Demo data for social feed, comments, communities and book discussions.
+// Demo data for community discussion (groups, topics, comments) and book
+// discussions. No likes anywhere (D-018). Reader profiles live in people.ts.
+
+import { getPerson, people as persons } from "./people";
 
 export type PostKind = "progress" | "shelved" | "review" | "quote" | "poll" | "recommend" | "community" | "thought";
 
@@ -22,50 +25,55 @@ export type Post = {
   audience?: Audience;
   mine?: boolean;
   ts?: number;
-  likes: number;
   comments: number;
   ago: string;
   feeds: ("foryou" | "following" | "trending" | "latest")[];
 };
 
 export const posts: Post[] = [
-  { id: "p1", user: "Nusrat", handle: "nusrat.reads", kind: "review", bookId: "pather-panchali", rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", likes: 48, comments: 6, ago: "2h", feeds: ["foryou", "following", "trending"] },
-  { id: "p2", user: "Tanvir", handle: "tanvir", kind: "progress", bookId: "feluda", page: 96, likes: 12, comments: 1, ago: "3h", feeds: ["following", "latest"] },
-  { id: "p3", user: "Ayesha", handle: "ayesha_k", kind: "review", bookId: "misir-ali", rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", spoiler: true, likes: 33, comments: 9, ago: "4h", feeds: ["foryou", "following"] },
-  { id: "p4", user: "Rafi", handle: "rafi.bd", kind: "poll", poll: { q: "Best detective?", options: [{ label: "ফেলুদা", votes: 214 }, { label: "ব্যোমকেশ", votes: 168 }, { label: "মিসির আলি", votes: 190 }] }, likes: 40, comments: 22, ago: "5h", feeds: ["foryou", "trending", "latest"] },
-  { id: "p5", user: "Nusrat", handle: "nusrat.reads", kind: "quote", bookId: "gitanjali", text: "আমার মাথা নত করে দাও হে তোমার চরণধুলার তলে।", likes: 87, comments: 4, ago: "6h", feeds: ["foryou", "following", "trending"] },
-  { id: "p6", user: "Tanvir", handle: "tanvir", kind: "shelved", bookId: "1984", shelf: "Want to read", likes: 3, comments: 0, ago: "8h", feeds: ["following", "latest"] },
-  { id: "p7", user: "Ayesha", handle: "ayesha_k", kind: "recommend", bookId: "dipu", text: "If you liked Feluda as a kid, read this next.", likes: 25, comments: 3, ago: "1d", feeds: ["foryou", "latest"] },
-  { id: "p8", user: "Rafi", handle: "rafi.bd", kind: "community", community: "Thriller & Rohossho", text: "December buddy read: দেবী। Who's in?", likes: 18, comments: 11, ago: "1d", feeds: ["foryou", "trending"] },
+  { id: "p1", user: "Nusrat", handle: "nusrat.reads", kind: "review", bookId: "pather-panchali", rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", comments: 6, ago: "2h", feeds: ["foryou", "following", "trending"] },
+  { id: "p2", user: "Tanvir", handle: "tanvir", kind: "progress", bookId: "feluda", page: 96, comments: 1, ago: "3h", feeds: ["following", "latest"] },
+  { id: "p3", user: "Ayesha", handle: "ayesha_k", kind: "review", bookId: "misir-ali", rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", spoiler: true, comments: 9, ago: "4h", feeds: ["foryou", "following"] },
+  { id: "p4", user: "Rafi", handle: "rafi.bd", kind: "poll", poll: { q: "Best detective?", options: [{ label: "ফেলুদা", votes: 214 }, { label: "ব্যোমকেশ", votes: 168 }, { label: "মিসির আলি", votes: 190 }] }, comments: 22, ago: "5h", feeds: ["foryou", "trending", "latest"] },
+  { id: "p5", user: "Nusrat", handle: "nusrat.reads", kind: "quote", bookId: "gitanjali", text: "আমার মাথা নত করে দাও হে তোমার চরণধুলার তলে।", comments: 4, ago: "6h", feeds: ["foryou", "following", "trending"] },
+  { id: "p6", user: "Tanvir", handle: "tanvir", kind: "shelved", bookId: "1984", shelf: "Want to read", comments: 0, ago: "8h", feeds: ["following", "latest"] },
+  { id: "p7", user: "Ayesha", handle: "ayesha_k", kind: "recommend", bookId: "dipu", text: "If you liked Feluda as a kid, read this next.", comments: 3, ago: "1d", feeds: ["foryou", "latest"] },
+  { id: "p8", user: "Rafi", handle: "rafi.bd", kind: "community", community: "Thriller & Rohossho", text: "December buddy read: দেবী। Who's in?", comments: 11, ago: "1d", feeds: ["foryou", "trending"] },
 ];
 
-export type Comment = { id: string; user: string; handle: string; text: string; likes: number; ago: string; replies?: Comment[] };
+export type Comment = { id: string; user: string; handle: string; text: string; ago: string; replies?: Comment[] };
 
 export const comments: Record<string, Comment[]> = {
   p1: [
-    { id: "c1", user: "Tanvir", handle: "tanvir", text: "রেলগাড়ির দৃশ্যটা!", likes: 8, ago: "1h", replies: [
-      { id: "c1r1", user: "Nusrat", handle: "nusrat.reads", text: "একদম। ছবিটাও দেখো।", likes: 3, ago: "50m" },
+    { id: "c1", user: "Tanvir", handle: "tanvir", text: "রেলগাড়ির দৃশ্যটা!", ago: "1h", replies: [
+      { id: "c1r1", user: "Nusrat", handle: "nusrat.reads", text: "একদম। ছবিটাও দেখো।", ago: "50m" },
     ] },
-    { id: "c2", user: "Ayesha", handle: "ayesha_k", text: "Next read: অপরাজিত", likes: 5, ago: "40m" },
+    { id: "c2", user: "Ayesha", handle: "ayesha_k", text: "Next read: অপরাজিত", ago: "40m" },
   ],
 };
 
 export const defaultComments: Comment[] = [
-  { id: "d1", user: "Rafi", handle: "rafi.bd", text: "Adding this to my list.", likes: 2, ago: "1h", replies: [
-    { id: "d1r1", user: "Ayesha", handle: "ayesha_k", text: "Same here", likes: 1, ago: "30m" },
+  { id: "d1", user: "Rafi", handle: "rafi.bd", text: "Adding this to my list.", ago: "1h", replies: [
+    { id: "d1r1", user: "Ayesha", handle: "ayesha_k", text: "Same here", ago: "30m" },
   ] },
 ];
 
 /* ── People ───────────────────────────────────────────────────────────── */
 
-export const people = [
-  { handle: "nusrat.reads", name: "Nusrat" },
-  { handle: "tanvir", name: "Tanvir" },
-  { handle: "ayesha_k", name: "Ayesha" },
-  { handle: "rafi.bd", name: "Rafi" },
-];
+/** Everyone except me, as {handle, name}. Source of truth is people.ts. */
+export const people = persons.filter((p) => p.handle !== "me").map((p) => ({ handle: p.handle, name: p.name }));
 
-export const nameOf = (handle: string) => people.find((p) => p.handle === handle)?.name ?? handle;
+export const nameOf = (handle: string) => getPerson(handle)?.name ?? handle;
+
+/** Readers list filters on Community → Readers (mock rankings). */
+export const readerFilters = {
+  popular: ["nusrat.reads", "sadia.islam", "tanvir", "rafi.bd", "anika.r", "imran.h", "ayesha_k"],
+  reviewers: ["imran.h", "nusrat.reads", "sadia.islam", "ayesha_k", "anika.r", "tanvir", "rafi.bd"],
+  near: ["sadia.islam", "nusrat.reads", "imran.h"],
+} as const;
+
+/** Groups I am in when the demo starts. */
+export const myGroupIds = ["c1", "c3"];
 
 /* ── Communities ──────────────────────────────────────────────────────── */
 
@@ -99,12 +107,12 @@ export const announcements = [
 
 export const topics: Topic[] = [
   { id: "t1", title: "Favourite Himu moment?", user: "Nusrat", replies: 42, ago: "2h", body: "Mine is the river in ময়ূরাক্ষী.", thread: [
-    { id: "x1", user: "Tanvir", handle: "tanvir", text: "Walking barefoot in the rain.", likes: 6, ago: "1h", replies: [
-      { id: "x1r", user: "Ayesha", handle: "ayesha_k", text: "Classic", likes: 2, ago: "40m" },
+    { id: "x1", user: "Tanvir", handle: "tanvir", text: "Walking barefoot in the rain.", ago: "1h", replies: [
+      { id: "x1r", user: "Ayesha", handle: "ayesha_k", text: "Classic", ago: "40m" },
     ] },
   ] },
   { id: "t2", title: "Misir Ali vs Feluda logic", user: "Rafi", replies: 18, ago: "5h", body: "Who's the better reasoner?", thread: [
-    { id: "x2", user: "Ayesha", handle: "ayesha_k", text: "Misir Ali, because he admits doubt.", likes: 4, ago: "3h" },
+    { id: "x2", user: "Ayesha", handle: "ayesha_k", text: "Misir Ali, because he admits doubt.", ago: "3h" },
   ] },
   { id: "t3", title: "Ending of দেবী explained", user: "Ayesha", replies: 27, ago: "1d", spoiler: true, body: "Ranu's final scene…", thread: [] },
 ];

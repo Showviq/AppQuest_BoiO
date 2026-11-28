@@ -1,0 +1,238 @@
+"use client";
+
+import { Check, Inbox, NotebookPen, UserPlus, UsersRound, X } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { useNum, useT } from "@/components/i18n";
+import { LogRow, ReviewCard } from "@/components/social/log-items";
+import { useSocial } from "@/components/social/social-store";
+import { useToast } from "@/components/toast";
+import { Avatar, BackButton, Button, EmptyState, IconButton, PageTitle, SkeletonList, Tabs, buttonClass } from "@/components/ui";
+import { friendListAdds, friendLogs } from "@/lib/mock/logs";
+import { getPerson } from "@/lib/mock/people";
+
+type Tab = "friends" | "you" | "incoming";
+
+/** "6h" / "2d" / "1w" → hours, for ordering and day grouping of mock items. */
+function hoursOf(ago: string) {
+  const n = parseFloat(ago) || 0;
+  if (ago.endsWith("mo")) return n * 720;
+  if (ago.endsWith("w")) return n * 168;
+  if (ago.endsWith("d")) return n * 24;
+  if (ago.endsWith("m")) return n / 60;
+  return n; // h
+}
+
+function since(ts: number) {
+  const m = Math.floor((Date.now() - ts) / 60000);
+  if (m < 1) return "now";
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
+}
+
+const daysAgo = (iso: string) => Math.max(0, Math.round((Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(iso)) / 86_400_000));
+
+type Item =
+  | { kind: "log"; key: string; day: number; hours: number; log: (typeof friendLogs)[number] }
+  | { kind: "list"; key: string; day: number; hours: number; handle: string; bookId: string; ago: string };
+
+export default function Activity() {
+  const t = useT();
+  const num = useNum();
+  const toast = useToast();
+  const social = useSocial();
+  const [tab, setTab] = useState<Tab>("friends");
+  const following = (h: string) => social.follows[h] === "following";
+
+  const dayLabel = (d: number) =>
+    d === 0 ? t("Today", "আজ") : d === 1 ? t("Yesterday", "গতকাল") : d < 7 ? `${num(d)} ${t("days ago", "দিন আগে")}` : t("Earlier", "আগে");
+
+  const items: Item[] = [
+    ...friendLogs
+      .filter((l) => following(l.handle))
+      .map((l) => ({ kind: "log" as const, key: l.id, day: daysAgo(l.date), hours: hoursOf(l.ago), log: l })),
+    ...friendListAdds
+      .filter((a) => following(a.handle))
+      .map((a) => {
+        const hours = hoursOf(a.ago);
+        return { kind: "list" as const, key: `add-${a.handle}-${a.bookId}`, day: Math.floor(hours / 24), hours, ...a };
+      }),
+  ].sort((a, b) => a.hours - b.hours);
+  const days = [...new Set(items.map((i) => Math.min(i.day, 7)))];
+
+  const who = (h: string) => ({ handle: h, name: getPerson(h)?.name ?? h });
+  const pending = social.requests.length;
+
+  return (
+    <>
+      <BackButton />
+      <PageTitle>{t("Activity", "অ্যাক্টিভিটি")}</PageTitle>
+
+      <Tabs
+        label={t("Activity", "অ্যাক্টিভিটি")}
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "friends", label: t("Friends", "বন্ধুরা") },
+          { id: "you", label: t("You", "আপনি") },
+          {
+            id: "incoming",
+            label: (
+              <span className="flex items-center gap-1.5">
+                {t("Incoming", "আপনার জন্য")}
+                {social.ready && pending > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-lime px-1 text-2xs font-semibold text-on-lime">
+                    {num(pending)}
+                    <span className="sr-only"> {t("pending", "অপেক্ষমাণ")}</span>
+                  </span>
+                )}
+              </span>
+            ),
+          },
+        ]}
+      />
+
+      {!social.ready ? (
+        <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
+          <SkeletonList rows={4} />
+        </div>
+      ) : tab === "friends" ? (
+        items.length === 0 ? (
+          <EmptyState
+            icon={UsersRound}
+            title={t("Nothing from friends yet", "বন্ধুদের কিছু নেই")}
+            action={
+              <Link href="/community#readers" className={buttonClass("secondary", "sm")}>
+                <UserPlus size={15} aria-hidden /> {t("Find readers", "পাঠক খুঁজুন")}
+              </Link>
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-6">
+            {days.map((d) => (
+              <section key={d} aria-label={dayLabel(d)}>
+                <h2 className="mb-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">{dayLabel(d)}</h2>
+                <ul className="flex flex-col gap-2">
+                  {items
+                    .filter((i) => Math.min(i.day, 7) === d)
+                    .map((i) => (
+                      <li key={i.key}>
+                        {i.kind === "log" && i.log.review ? (
+                          <ReviewCard log={i.log} who={who(i.log.handle)} ago={i.log.ago} />
+                        ) : i.kind === "log" ? (
+                          <LogRow who={who(i.log.handle)} bookId={i.log.bookId} rating={i.log.rating} kind={i.log.reread ? "reread" : "read"} ago={i.log.ago} />
+                        ) : (
+                          <LogRow who={who(i.handle)} bookId={i.bookId} kind="list" ago={i.ago} />
+                        )}
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )
+      ) : tab === "you" ? (
+        social.logs.length === 0 ? (
+          <EmptyState
+            icon={NotebookPen}
+            title={t("No logs yet", "এখনো কোনো লগ নেই")}
+            action={
+              <Link href="/compose" className={buttonClass("secondary", "sm")}>
+                {t("Log a book", "বই লগ করুন")}
+              </Link>
+            }
+          />
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {[...social.logs]
+              .sort((a, b) => b.created - a.created)
+              .map((l) => (
+                <li key={l.id}>
+                  {l.review ? (
+                    <ReviewCard log={l} who={null} ago={since(l.created)} />
+                  ) : (
+                    <LogRow who={null} bookId={l.bookId} rating={l.rating} kind={l.reread ? "reread" : "read"} ago={since(l.created)} />
+                  )}
+                </li>
+              ))}
+          </ul>
+        )
+      ) : (
+        <div className="flex flex-col gap-8">
+          <section>
+            <h2 className="mb-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">
+              {t("Follow requests", "ফলো অনুরোধ")}
+            </h2>
+            {pending === 0 ? (
+              <EmptyState compact icon={Inbox} title={t("No requests", "কোনো অনুরোধ নেই")} />
+            ) : (
+              <ul className="divide-y divide-line">
+                {social.requests.map((r) => {
+                  const p = getPerson(r.handle);
+                  const name = p?.name ?? r.handle;
+                  return (
+                    <li key={r.handle} className="flex items-center gap-3 py-2">
+                      <Link href={`/u/${r.handle}`} className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1 hover:bg-surface-2">
+                        <Avatar name={name} size="sm" />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{name}</span>
+                          <span className="block truncate text-sm text-ink-soft">
+                            @{r.handle} · {since(r.at)}
+                          </span>
+                        </span>
+                      </Link>
+                      <Button
+                        size="sm"
+                        className="shrink-0 px-3.5"
+                        onClick={() => {
+                          social.accept(r.handle);
+                          toast(`${name} ${t("can now follow you", "এখন আপনাকে ফলো করছেন")}`, "success");
+                        }}
+                      >
+                        <Check size={15} aria-hidden /> {t("Accept", "গ্রহণ")}
+                      </Button>
+                      <IconButton
+                        label={`${t("Decline", "বাতিল")} ${name}`}
+                        onClick={() => {
+                          social.decline(r.handle);
+                          toast(t("Request declined", "অনুরোধ বাতিল"));
+                        }}
+                        className="border border-line text-ink-soft hover:border-line-strong hover:text-ink"
+                      >
+                        <X size={18} aria-hidden />
+                      </IconButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h2 className="mb-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">{t("Earlier", "আগে")}</h2>
+            {social.followers.length === 0 ? (
+              <EmptyState compact icon={UsersRound} title={t("No followers yet", "এখনো কোনো ফলোয়ার নেই")} />
+            ) : (
+              <ul className="divide-y divide-line">
+                {[...social.followers].reverse().map((h) => {
+                  const name = getPerson(h)?.name ?? h;
+                  return (
+                    <li key={h}>
+                      <Link href={`/u/${h}`} className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
+                        <Avatar name={name} size="sm" />
+                        <span className="min-w-0 flex-1 text-body">
+                          <b>{name}</b> <span className="text-ink-soft">{t("started following you", "আপনাকে ফলো করা শুরু করেছেন")}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

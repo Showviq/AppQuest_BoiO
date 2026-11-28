@@ -42,13 +42,12 @@ function subscribe(cb: () => void) {
 
 export function useMyPosts() {
   const posts = useSyncExternalStore(subscribe, read, () => EMPTY);
-  const add = useCallback((p: Omit<Post, "id" | "user" | "handle" | "likes" | "comments" | "ago" | "feeds" | "mine" | "ts">) => {
+  const add = useCallback((p: Omit<Post, "id" | "user" | "handle" | "comments" | "ago" | "feeds" | "mine" | "ts">) => {
     const post: Post = {
       ...p,
       id: `my-${Date.now()}`,
       user: "You",
       handle: "me",
-      likes: 0,
       comments: 0,
       ago: "now",
       feeds: [],

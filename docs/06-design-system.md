@@ -1,6 +1,6 @@
 # Design System
 
-One kit for every screen. Tokens live in `src/app/globals.css`; components in `src/components/ui.tsx` (+ `toast.tsx`, `sheet.tsx`, `nav.tsx`). Decision: D-017.
+One kit for every screen. Tokens live in `src/app/globals.css`; components in `src/components/ui.tsx` (+ `toast.tsx`, `sheet.tsx`, `nav.tsx`). Decisions: D-017, D-018 (Mela Kantha).
 
 ## Principles
 - Minimal copy: labels and icons over sentences (D-006).
@@ -15,11 +15,16 @@ One kit for every screen. Tokens live in `src/app/globals.css`; components in `s
 | `bg` / `surface` / `surface-2` | Page / cards / wells, tracks |
 | `ink` / `ink-soft` | Text / secondary text (≥4.5:1 on bg and surface-2) |
 | `line` / `line-strong` | Dividers / control borders (≥3:1) |
-| `forest` / `forest-soft` / `on-forest` | Primary action, active state / tint / text on primary |
+| `forest` / `forest-soft` / `on-forest` | Primary action, active state / tint / text on primary. Dark: lime on indigo. Light: indigo on moonlight |
 | `gold` / `gold-soft` | Ratings, streaks, highlights (AA-safe as text) |
+| `lime` / `on-lime` | Lime fill with dark text, both themes (FAB, LIVE tags). Never lime text on light |
+| `rose` / `marigold` / `teal` | Kantha thread accents: motifs and small tags only |
 | `danger` / `danger-soft` | Errors, destructive actions |
 
-- **Type:** Hind Siliguri (UI), Tiro Bangla (titles, book names). Sizes: `2xs` 11px meta · `xs` · `sm` · `body` 15px · `base` · `lg` … Page titles `font-serif text-3xl lg:text-4xl`.
+- **Palette:** Twilight Indigo `#12143A` (dark page), Dusk `#1C1F52`, Night Well `#262A6A`, Bioluminescent Lime `#C6FF3D`; light theme Moonlight `#F3F2FA` with indigo `#2E3192` primary.
+- **Kantha motifs:** `src/components/kantha/motifs.tsx` (Lotus, Kalka, Tara, DiamondBorder, StitchLine) and the `.stitch` class (dashed inner border). Decorative only, 10–25% opacity, one per section.
+- **Language:** `useT()` from `src/components/i18n.tsx`, `t("English", "বাংলা")` for all navigation, titles and headings; `LangToggle` in the side nav, Home header and Settings. Book titles and user content are never translated.
+- **Type:** Hind Siliguri (UI), Tiro Bangla (titles, book names), Bricolage Grotesque (`font-display`, section heads). Sizes: `2xs` 11px meta · `xs` · `sm` · `body` 15px · `base` · `lg` … Page titles `font-serif text-3xl lg:text-4xl`.
 - **Spacing:** Tailwind 4px scale used in 8px steps for layout (gap-2/4/6/8, mb-6/8 between sections).
 - **Radius:** buttons, chips, badges `full` · inputs `xl` (12px) · cards `2xl` (16px) · sheets `3xl` (24px).
 - **Elevation:** `shadow-xs` cards · `sm` primary buttons · `md` hover · `lg` floating · `xl`/`2xl` toasts, dialogs. Warm-tinted in light, black in dark.

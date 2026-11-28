@@ -4,9 +4,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+// `shelf` is the reading STATUS (Letterboxd model, D-018): "want" is the
+// Reading list, "read" is Read. User-made collections live in useShelves().
 export type Shelf = "want" | "reading" | "read" | "rereading" | "onhold" | "abandoned" | "wishlist";
 export const shelfLabels: Record<Shelf, string> = {
-  want: "Want to read",
+  want: "Reading list",
   reading: "Reading",
   read: "Read",
   rereading: "Rereading",
@@ -14,6 +16,17 @@ export const shelfLabels: Record<Shelf, string> = {
   abandoned: "Abandoned",
   wishlist: "Wishlist",
 };
+export const shelfLabelsBn: Record<Shelf, string> = {
+  want: "পড়ার তালিকা",
+  reading: "পড়ছি",
+  read: "পড়েছি",
+  rereading: "আবার পড়ছি",
+  onhold: "স্থগিত",
+  abandoned: "বাদ দিয়েছি",
+  wishlist: "ইচ্ছেতালিকা",
+};
+/** Bilingual status label: statusLabel(entry.shelf, t). */
+export const statusLabel = (s: Shelf, t: (en: string, bn: string) => string) => t(shelfLabels[s], shelfLabelsBn[s]);
 export const shelfOrder: Shelf[] = ["reading", "want", "read", "rereading", "onhold", "abandoned", "wishlist"];
 
 export type Ownership = "owned" | "forSale";
@@ -38,6 +51,20 @@ export type Entry = {
   updated: number;
 };
 type Library = Record<string, Entry>;
+
+export const isRead = (e?: Entry) => e?.shelf === "read";
+export const inReadingList = (e?: Entry) => e?.shelf === "want";
+
+/** Leave a status: drop the entry unless it holds other data, else park it "on hold". */
+function clearStatus(lib: Library, bookId: string): Library {
+  const prev = lib[bookId];
+  const next = { ...lib };
+  if (!prev) return next;
+  const keep = prev.owned || prev.forSale || prev.favourite || prev.notes?.length || prev.sessions?.length;
+  if (keep) next[bookId] = { ...prev, shelf: "onhold", rating: undefined, updated: Date.now() };
+  else delete next[bookId];
+  return next;
+}
 
 const KEY = "boio-library-v2";
 const OLD_KEY = "boio-library-v1";
@@ -83,6 +110,12 @@ type Ctx = {
   remove: (bookId: string) => void;
   logSession: (bookId: string, s: Session) => void;
   addNote: (bookId: string, n: Note) => void;
+  /** One-tap Read. Marking read leaves the Reading list; `pages` sets progress to the end. */
+  toggleRead: (bookId: string, pages?: number) => void;
+  /** One-tap Reading list (status "want"). */
+  toggleReadingList: (bookId: string) => void;
+  /** Rate 0.5–5 (0 clears). A rating marks the book Read (and so off the Reading list). */
+  rate: (bookId: string, rating: number, pages?: number) => void;
 };
 const LibraryCtx = createContext<Ctx | null>(null);
 
@@ -135,8 +168,40 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const toggleRead = useCallback((bookId: string, pages?: number) => {
+    setLibrary((lib) => {
+      const prev = lib[bookId];
+      if (prev?.shelf === "read") return persist(clearStatus(lib, bookId));
+      const base = prev ?? { shelf: "read" as Shelf, page: 0, updated: 0 };
+      return persist({ ...lib, [bookId]: { ...base, shelf: "read", page: pages ?? base.page, updated: Date.now() } });
+    });
+  }, []);
+
+  const toggleReadingList = useCallback((bookId: string) => {
+    setLibrary((lib) => {
+      const prev = lib[bookId];
+      if (prev?.shelf === "want") return persist(clearStatus(lib, bookId));
+      const base = prev ?? { shelf: "want" as Shelf, page: 0, updated: 0 };
+      return persist({ ...lib, [bookId]: { ...base, shelf: "want", updated: Date.now() } });
+    });
+  }, []);
+
+  const rate = useCallback((bookId: string, rating: number, pages?: number) => {
+    setLibrary((lib) => {
+      if (!rating && !lib[bookId]) return lib;
+      const prev = lib[bookId] ?? { shelf: "read" as Shelf, page: 0, updated: 0 };
+      if (!rating) return persist({ ...lib, [bookId]: { ...prev, rating: undefined, updated: Date.now() } });
+      return persist({
+        ...lib,
+        [bookId]: { ...prev, rating, shelf: "read", page: pages ?? prev.page, updated: Date.now() },
+      });
+    });
+  }, []);
+
   return (
-    <LibraryCtx.Provider value={{ library, set, remove, logSession, addNote }}>{children}</LibraryCtx.Provider>
+    <LibraryCtx.Provider value={{ library, set, remove, logSession, addNote, toggleRead, toggleReadingList, rate }}>
+      {children}
+    </LibraryCtx.Provider>
   );
 }
 

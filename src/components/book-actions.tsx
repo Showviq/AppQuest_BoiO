@@ -1,74 +1,223 @@
 "use client";
 
-import { Check, Heart, PenLine } from "lucide-react";
-import Link from "next/link";
+// Book-page actions (Letterboxd model, D-018): one-tap Read and Reading list,
+// Shelf (user collections), rating (marks Read), and "Review or log".
+
+import { BookCheck, BookOpen, BookmarkCheck, BookmarkPlus, Check, ChevronRight, Library, Lock, PenLine, Plus } from "lucide-react";
 import { useState } from "react";
-import {
-  type Ownership,
-  type Shelf,
-  ownershipLabels,
-  shelfLabels,
-  shelfOrder,
-  useLibrary,
-} from "@/components/library-store";
+import { useNum, useT } from "@/components/i18n";
+import { type Ownership, inReadingList, isRead, ownershipLabels, useLibrary } from "@/components/library-store";
+import { shelfColors, useShelves } from "@/components/library/shelves-store";
+import { LogSheet } from "@/components/log/log-sheet";
 import { Sheet } from "@/components/sheet";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Button, Switch, field, textareaField } from "@/components/ui";
+import { Button, Progress, Switch, cn, field } from "@/components/ui";
 import type { Book } from "@/lib/mock-data";
 
-export function ShelfSheet({ book, open, onClose }: { book: Book; open: boolean; onClose: () => void }) {
-  const { library, set, remove } = useLibrary();
+type ShelvesApi = ReturnType<typeof useShelves>;
+const ownershipBn: Record<Ownership, string> = { owned: "নিজের কপি", forSale: "বিক্রির জন্য" };
+
+/** The actions card on the book page. Owns its sheets. */
+export function BookActions({ book }: { book: Book }) {
+  const t = useT();
+  const num = useNum();
   const toast = useToast();
+  const { library, toggleRead, toggleReadingList, rate } = useLibrary();
+  const shelvesApi = useShelves();
+  const [sheet, setSheet] = useState<"shelves" | "log" | "progress" | null>(null);
+
   const entry = library[book.id];
-  const current = entry?.shelf;
+  const read = isRead(entry);
+  const listed = inReadingList(entry);
+  const reading = entry?.shelf === "reading" || entry?.shelf === "rereading";
+  const inShelves = shelvesApi.shelves.filter((s) => s.bookIds.includes(book.id)).length;
+
+  const toggle = (on: boolean) =>
+    cn(
+      "flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-medium transition-colors",
+      on ? "bg-forest-soft text-forest" : "text-ink-soft hover:bg-surface-2 hover:text-ink"
+    );
 
   return (
-    <Sheet open={open} onClose={onClose} title="Add to shelf">
-      <ul className="flex flex-col gap-1">
-        {shelfOrder.map((s: Shelf) => (
-          <li key={s}>
-            <button
-              onClick={() => {
-                set(book.id, { shelf: s, page: s === "read" ? book.pages : entry?.page ?? 0 });
-                toast(`Added to ${shelfLabels[s]}`, "success");
-                onClose();
-              }}
-              aria-current={current === s || undefined}
-              className={`flex h-12 w-full items-center justify-between rounded-xl px-3 text-left transition-colors hover:bg-surface-2 ${
-                current === s ? "bg-forest-soft font-semibold text-forest" : ""
-              }`}
-            >
-              {shelfLabels[s]}
-              {current === s && <Check size={18} className="text-forest" aria-hidden />}
-            </button>
-          </li>
-        ))}
+    <section aria-label={t("Your actions", "আপনার কাজ")} className="stitch rounded-2xl border border-line bg-surface p-3 shadow-xs">
+      <div className="grid grid-cols-3 gap-1">
+        <button
+          type="button"
+          aria-pressed={read}
+          className={toggle(read)}
+          onClick={() => {
+            toggleRead(book.id, book.pages);
+            toast(read ? t("Unmarked", "সরানো হয়েছে") : t("Marked read", "পড়া হয়েছে"), read ? "info" : "success");
+          }}
+        >
+          <BookCheck size={26} aria-hidden />
+          {t("Read", "পড়েছি")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={listed}
+          className={toggle(listed)}
+          onClick={() => {
+            toggleReadingList(book.id);
+            toast(
+              listed ? t("Removed from list", "তালিকা থেকে সরানো হয়েছে") : t("Added to list", "তালিকায় যোগ হয়েছে"),
+              listed ? "info" : "success"
+            );
+          }}
+        >
+          {listed ? <BookmarkCheck size={26} aria-hidden /> : <BookmarkPlus size={26} aria-hidden />}
+          {listed ? t("In list", "তালিকায়") : t("Reading list", "পড়ার তালিকা")}
+        </button>
+        <button type="button" aria-haspopup="dialog" className={toggle(inShelves > 0)} onClick={() => setSheet("shelves")}>
+          <Library size={26} aria-hidden />
+          <span>
+            {t("Shelf", "শেলফ")}
+            {inShelves > 0 && <span className="tabular-nums"> · {num(inShelves)}</span>}
+          </span>
+        </button>
+      </div>
+
+      <div className="mt-2 flex flex-col items-center gap-1 border-t border-line pt-3">
+        <span className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+          {entry?.rating ? t("Rated", "রেটিং দিয়েছেন") : t("Rate", "রেটিং দিন")}
+        </span>
+        <StarInput value={entry?.rating ?? 0} onChange={(v) => rate(book.id, v === entry?.rating ? 0 : v, book.pages)} />
+      </div>
+
+      {reading && entry && (
+        <button
+          type="button"
+          onClick={() => setSheet("progress")}
+          className="mt-3 flex w-full items-center gap-3 rounded-xl bg-surface-2 px-3 py-2.5 text-left transition-colors hover:brightness-95"
+        >
+          <BookOpen size={18} className="shrink-0 text-forest" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-2 text-sm">
+              <span>
+                {t("Page", "পৃষ্ঠা")} {num(entry.page)} <span className="text-ink-soft">/ {num(book.pages)}</span>
+              </span>
+              <span className="font-medium text-forest">{t("Update", "আপডেট")}</span>
+            </span>
+            <Progress value={(entry.page / book.pages) * 100} className="mt-1.5" />
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-ink-soft" aria-hidden />
+        </button>
+      )}
+
+      <Button className="mt-3 w-full" onClick={() => setSheet("log")}>
+        <PenLine size={18} aria-hidden /> {t("Review or log", "রিভিউ বা লগ")}
+      </Button>
+
+      <ShelvesSheet book={book} api={shelvesApi} open={sheet === "shelves"} onClose={() => setSheet(null)} />
+      <LogSheet open={sheet === "log"} onClose={() => setSheet(null)} bookId={book.id} />
+      {sheet === "progress" && <ProgressSheet book={book} open onClose={() => setSheet(null)} />}
+    </section>
+  );
+}
+
+/** My shelves (user collections) with a checkbox each, plus "New shelf". */
+export function ShelvesSheet({
+  book,
+  api,
+  open,
+  onClose,
+}: {
+  book: Book;
+  api: ShelvesApi;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const toast = useToast();
+  const { library, set } = useLibrary();
+  const { shelves, update, create } = api;
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const entry = library[book.id];
+
+  const add = () => {
+    const n = name.trim();
+    if (!n) return;
+    create({ name: n, isPublic: true, color: shelfColors[shelves.length % shelfColors.length], bookIds: [book.id] });
+    toast(t("Shelf created", "শেলফ তৈরি হয়েছে"), "success");
+    setName("");
+    setNaming(false);
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={t("Add to shelf", "শেলফে রাখুন")}>
+      {shelves.length === 0 && !naming && (
+        <p className="py-4 text-center text-sm text-ink-soft">{t("No shelves yet", "এখনো শেলফ নেই")}</p>
+      )}
+      <ul className="flex flex-col">
+        {shelves.map((s) => {
+          const on = s.bookIds.includes(book.id);
+          return (
+            <li key={s.id}>
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 transition-colors hover:bg-surface-2">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() => update(s.id, { bookIds: on ? s.bookIds.filter((b) => b !== book.id) : [...s.bookIds, book.id] })}
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden
+                  className={cn(
+                    "grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-forest",
+                    on ? "border-forest bg-forest text-on-forest" : "border-line-strong"
+                  )}
+                >
+                  {on && <Check size={14} strokeWidth={3} />}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                {!s.isPublic && <Lock size={14} className="shrink-0 text-ink-soft" aria-label={t("Private", "ব্যক্তিগত")} />}
+                <span className="shrink-0 text-xs tabular-nums text-ink-soft">{s.bookIds.length}</span>
+              </label>
+            </li>
+          );
+        })}
       </ul>
-      {current && (
-        <>
-          <div className="mt-3 border-t border-line pt-2">
-            {(Object.keys(ownershipLabels) as Ownership[]).map((k) => (
-              <Switch
-                key={k}
-                label={ownershipLabels[k]}
-                checked={Boolean(entry?.[k])}
-                onChange={(v) => set(book.id, { [k]: v })}
-              />
-            ))}
-          </div>
-          <Button
-            variant="ghost"
-            className="mt-2 w-full text-danger"
-            onClick={() => {
-              remove(book.id);
-              toast("Removed from library");
-              onClose();
-            }}
-          >
-            Remove from library
+
+      {naming ? (
+        <form
+          className="mt-2 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={60}
+            aria-label={t("Shelf name", "শেলফের নাম")}
+            placeholder={t("Shelf name", "শেলফের নাম")}
+            className={field}
+          />
+          <Button type="submit" disabled={!name.trim()}>
+            {t("Create", "তৈরি")}
           </Button>
-        </>
+        </form>
+      ) : (
+        <Button variant="ghost" className="mt-2 w-full text-forest" onClick={() => setNaming(true)}>
+          <Plus size={16} aria-hidden /> {t("New shelf", "নতুন শেলফ")}
+        </Button>
+      )}
+
+      {entry && (
+        <div className="mt-3 border-t border-line pt-1">
+          {(Object.keys(ownershipLabels) as Ownership[]).map((k) => (
+            <Switch
+              key={k}
+              label={t(ownershipLabels[k], ownershipBn[k])}
+              checked={Boolean(entry[k])}
+              onChange={(v) => set(book.id, { [k]: v })}
+            />
+          ))}
+        </div>
       )}
     </Sheet>
   );
@@ -155,62 +304,3 @@ export function ProgressSheet({ book, open, onClose }: { book: Book; open: boole
   );
 }
 
-export function RateSheet({ book, open, onClose }: { book: Book; open: boolean; onClose: () => void }) {
-  const { library, set } = useLibrary();
-  const toast = useToast();
-  const [rating, setRating] = useState(library[book.id]?.rating ?? 0);
-  const [fav, setFav] = useState(Boolean(library[book.id]?.favourite));
-  const [review, setReview] = useState(library[book.id]?.review ?? "");
-
-  return (
-    <Sheet open={open} onClose={onClose} title="Rate">
-      <StarInput value={rating} onChange={setRating} />
-      <div className="mt-2 flex items-center justify-center gap-3 text-sm text-ink-soft">
-        <span>{rating ? `${rating} / 5` : "—"}</span>
-        <button
-          onClick={() => setFav((f) => !f)}
-          aria-pressed={fav}
-          aria-label="Favourite"
-          className={`grid size-11 place-items-center rounded-full transition-colors hover:bg-surface-2 ${fav ? "text-danger" : ""}`}
-        >
-          <Heart size={22} fill={fav ? "currentColor" : "none"} aria-hidden />
-        </button>
-      </div>
-      <textarea
-        value={review}
-        onChange={(e) => setReview(e.target.value)}
-        maxLength={500}
-        rows={3}
-        aria-label="Short review"
-        placeholder="Short review (optional)"
-        className={`${textareaField} mt-3 resize-none`}
-      />
-      <div className="mt-1 flex items-center justify-between gap-3 text-xs text-ink-soft">
-        <Link
-          href={`/review/${book.id}`}
-          className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-forest underline-offset-4 hover:underline"
-        >
-          <PenLine size={14} aria-hidden /> Full editor
-        </Link>
-        <span className="tabular-nums">{review.length}/500</span>
-      </div>
-      <Button
-        className="mt-4 w-full"
-        disabled={!rating && !fav}
-        onClick={() => {
-          set(book.id, {
-            rating: rating || undefined,
-            favourite: fav,
-            review: review.trim() || undefined,
-            shelf: library[book.id]?.shelf ?? "read",
-            page: library[book.id]?.page ?? book.pages,
-          });
-          toast("Saved", "success");
-          onClose();
-        }}
-      >
-        Save
-      </Button>
-    </Sheet>
-  );
-}

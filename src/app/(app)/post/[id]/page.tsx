@@ -1,40 +1,28 @@
 "use client";
 
-import { notFound, useParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Comments } from "@/components/social/comments";
-import { useMyPosts } from "@/components/social/my-posts";
-import { PostCard } from "@/components/social/post-card";
-import { BackButton, SkeletonList } from "@/components/ui";
-import { comments, defaultComments, posts } from "@/lib/mock/social";
+// Posts were replaced by logs and reviews (D-018). Old /post/<id> links go to
+// the matching review, or home.
 
-export default function PostPage() {
+import { useParams, useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { useSocial } from "@/components/social/social-store";
+import { SkeletonList } from "@/components/ui";
+import { friendLogs, popularReviews } from "@/lib/mock/logs";
+
+export default function PostRedirect() {
   const { id } = useParams<{ id: string }>();
-  const { posts: mine } = useMyPosts();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const post = posts.find((p) => p.id === id) ?? mine.find((p) => p.id === id);
+  const router = useRouter();
+  const { logs, ready } = useSocial();
 
-  if (!post) {
-    // Your own posts live in this browser; wait for it before 404-ing.
-    if (id.startsWith("my-") && !mounted)
-      return (
-        <div role="status" aria-label="Loading" className="mt-14">
-          <SkeletonList rows={1} />
-        </div>
-      );
-    notFound();
-  }
+  useEffect(() => {
+    if (!ready) return;
+    const isLog = [...friendLogs, ...popularReviews, ...logs].some((l) => l.id === id);
+    router.replace(isLog ? `/review/${id}` : "/");
+  }, [id, logs, ready, router]);
 
   return (
-    <>
-      <BackButton />
-      <h1 className="sr-only">Post by {post.user}</h1>
-      <div className="border-b border-line">
-        <PostCard post={post} detail />
-      </div>
-      <h2 className="mb-4 mt-6 text-lg font-semibold tracking-tight">Comments</h2>
-      <Comments initial={post.mine ? [] : (comments[post.id] ?? defaultComments)} />
-    </>
+    <div role="status" aria-label="Loading" className="mt-14">
+      <SkeletonList rows={1} />
+    </div>
   );
 }

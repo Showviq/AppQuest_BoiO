@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, MessageCircle, SendHorizontal, X } from "lucide-react";
+import { MessageCircle, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar, EmptyState } from "@/components/ui";
@@ -17,7 +17,7 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
   }, [replyTo]);
 
   const send = () => {
-    const c: Comment = { id: `n${Date.now()}`, user: "You", handle: "me", text: text.trim(), likes: 0, ago: "now" };
+    const c: Comment = { id: `n${Date.now()}`, user: "You", handle: "me", text: text.trim(), ago: "now" };
     setList((l) =>
       replyTo
         ? l.map((x) => (x.id === replyTo.id ? { ...x, replies: [...(x.replies ?? []), c] } : x))
@@ -100,7 +100,6 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
 }
 
 function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => void; small?: boolean }) {
-  const [liked, setLiked] = useState(false);
   return (
     <div className="flex gap-3">
       {c.handle === "me" ? <Avatar name="You" size="sm" /> : (
@@ -114,15 +113,6 @@ function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => 
         </p>
         <p className={`break-words ${small ? "text-sm" : "text-body"}`}>{c.text}</p>
         <div className="-ml-2 flex gap-1 text-xs text-ink-soft">
-          <button
-            onClick={() => setLiked((l) => !l)}
-            aria-pressed={liked}
-            aria-label={`Like, ${c.likes + (liked ? 1 : 0)}`}
-            className={`flex h-8 items-center gap-1 rounded-full px-2 transition-colors hover:bg-surface-2 ${liked ? "text-danger" : "hover:text-ink"}`}
-          >
-            <Heart size={13} fill={liked ? "currentColor" : "none"} aria-hidden />
-            <span className="tabular-nums">{c.likes + (liked ? 1 : 0)}</span>
-          </button>
           <button
             onClick={onReply}
             className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink"

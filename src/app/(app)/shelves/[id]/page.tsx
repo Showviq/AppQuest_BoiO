@@ -1,16 +1,17 @@
 "use client";
 
-import { ArrowDown, ArrowUp, BookHeart, Check, Globe, Lock, Pencil, Plus, Search, SearchX, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BookHeart, Check, Globe, Lock, Pencil, Plus, Search, SearchX, Share2, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { useNum, useT } from "@/components/i18n";
 import { ShelfForm } from "@/components/library/shelf-form";
 import { ShelfTile } from "@/components/library/shelf-tile";
 import { useShelves } from "@/components/library/shelves-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, buttonClass, EmptyState, IconButton, Skeleton } from "@/components/ui";
+import { Badge, BackButton, Button, buttonClass, EmptyState, IconButton, Skeleton } from "@/components/ui";
 import { books, getBook, searchBooks } from "@/lib/mock-data";
 
 export default function ShelfDetail() {
@@ -20,6 +21,8 @@ export default function ShelfDetail() {
   const { shelves, ready, update, remove } = useShelves();
   const [sheet, setSheet] = useState<"edit" | "add" | "delete" | null>(null);
   const [q, setQ] = useState("");
+  const t = useT();
+  const num = useNum();
   const shelf = shelves.find((s) => s.id === id);
 
   if (!shelf) {
@@ -29,10 +32,10 @@ export default function ShelfDetail() {
         <div className="mt-8">
           <EmptyState
             icon={BookHeart}
-            title="Shelf not found"
+            title={t("Shelf not found", "শেলফ পাওয়া যায়নি")}
             action={
               <Link href="/shelves" className={buttonClass("primary", "sm")}>
-                All shelves
+                {t("All shelves", "সব শেলফ")}
               </Link>
             }
           />
@@ -59,6 +62,21 @@ export default function ShelfDetail() {
 
   const candidates = q.trim() ? searchBooks(q) : books;
 
+  // Public page for this shelf (built at /shelf/<id>). Native share sheet, else copy.
+  const share = async () => {
+    const url = `${window.location.origin}/shelf/${shelf.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: shelf.name, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast(t("Link copied", "লিংক কপি হয়েছে"), "success");
+    } catch (e) {
+      if ((e as Error)?.name !== "AbortError") toast(t("Couldn't share. Try again.", "শেয়ার করা যায়নি। আবার চেষ্টা করুন।"), "error");
+    }
+  };
+
   return (
     <>
       <BackButton href="/shelves" />
@@ -67,29 +85,42 @@ export default function ShelfDetail() {
       </div>
       <div className="mt-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="break-words font-serif text-3xl leading-tight">{shelf.name}</h1>
-          <p className="mt-1 flex items-center gap-1.5 text-sm tabular-nums text-ink-soft">
-            {shelf.isPublic ? <Globe size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
-            {shelf.isPublic ? "Public" : "Private"} · {shelf.bookIds.length} books
+          <h1 className="break-words font-display text-3xl font-bold leading-tight tracking-tight">{shelf.name}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm tabular-nums text-ink-soft">
+            <Badge tone={shelf.isPublic ? "forest" : "neutral"}>
+              {shelf.isPublic ? <Globe size={12} aria-hidden /> : <Lock size={12} aria-hidden />}
+              {shelf.isPublic ? t("Public", "পাবলিক") : t("Private", "প্রাইভেট")}
+            </Badge>
+            {num(shelf.bookIds.length)} {t("books", "বই")}
           </p>
+          {shelf.description && <p className="mt-3 whitespace-pre-line break-words">{shelf.description}</p>}
         </div>
         <div className="flex shrink-0">
-          <IconButton onClick={() => setSheet("edit")} label="Edit shelf">
+          {shelf.isPublic && (
+            <IconButton onClick={share} label={t("Share", "শেয়ার")}>
+              <Share2 size={18} aria-hidden />
+            </IconButton>
+          )}
+          <IconButton onClick={() => setSheet("edit")} label={t("Edit shelf", "শেলফ এডিট")}>
             <Pencil size={18} aria-hidden />
           </IconButton>
-          <IconButton onClick={() => setSheet("delete")} label="Delete shelf" className="text-danger hover:bg-danger-soft">
+          <IconButton
+            onClick={() => setSheet("delete")}
+            label={t("Delete shelf", "শেলফ মুছুন")}
+            className="text-danger hover:bg-danger-soft"
+          >
             <Trash2 size={18} aria-hidden />
           </IconButton>
         </div>
       </div>
 
       <Button variant="outline" className="mt-6 w-full" onClick={() => setSheet("add")}>
-        <Plus size={18} aria-hidden /> Add books
+        <Plus size={18} aria-hidden /> {t("Add books", "বই যোগ করুন")}
       </Button>
 
       {shelf.bookIds.length === 0 && (
         <div className="mt-6">
-          <EmptyState compact icon={BookHeart} title="Empty shelf" />
+          <EmptyState compact icon={BookHeart} title={t("Empty shelf", "শেলফ খালি")} />
         </div>
       )}
       <ol className="mt-4 divide-y divide-line">
@@ -139,32 +170,32 @@ export default function ShelfDetail() {
         })}
       </ol>
 
-      <Sheet open={sheet === "edit"} onClose={() => setSheet(null)} title="Edit shelf">
+      <Sheet open={sheet === "edit"} onClose={() => setSheet(null)} title={t("Edit shelf", "শেলফ এডিট")}>
         <ShelfForm
           initial={shelf}
           onSave={(d) => {
             update(shelf.id, d);
-            toast("Saved", "success");
+            toast(t("Saved", "সেভ হয়েছে"), "success");
             setSheet(null);
           }}
         />
       </Sheet>
 
-      <Sheet open={sheet === "add"} onClose={() => setSheet(null)} title="Add books">
+      <Sheet open={sheet === "add"} onClose={() => setSheet(null)} title={t("Add books", "বই যোগ করুন")}>
         <div className="relative">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search"
-            aria-label="Search books"
+            placeholder={t("Search", "খুঁজুন")}
+            aria-label={t("Search books", "বই খুঁজুন")}
             className="h-11 w-full rounded-full border border-line-strong/50 bg-surface pl-10 pr-4 outline-none transition-[border-color,box-shadow] placeholder:text-ink-soft/70 hover:border-line-strong"
           />
         </div>
         {candidates.length === 0 && (
           <div className="mt-3">
-            <EmptyState compact icon={SearchX} title={`No books match “${q.trim()}”`} />
+            <EmptyState compact icon={SearchX} title={`${t("No books match", "কোনো বই মেলেনি")} “${q.trim()}”`} />
           </div>
         )}
         <ul className="mt-3 divide-y divide-line">
@@ -181,7 +212,7 @@ export default function ShelfDetail() {
                   className={buttonClass(inShelf ? "secondary" : "primary", "sm", "min-w-24 px-3")}
                 >
                   {inShelf ? <Check size={16} aria-hidden /> : <Plus size={16} aria-hidden />}
-                  {inShelf ? "Added" : "Add"}
+                  {inShelf ? t("Added", "যোগ হয়েছে") : t("Add", "যোগ")}
                 </button>
               </li>
             );
@@ -189,20 +220,20 @@ export default function ShelfDetail() {
         </ul>
       </Sheet>
 
-      <Sheet open={sheet === "delete"} onClose={() => setSheet(null)} title="Delete shelf?">
+      <Sheet open={sheet === "delete"} onClose={() => setSheet(null)} title={t("Delete shelf?", "শেলফ মুছবেন?")}>
         <div className="grid grid-cols-2 gap-3">
           <Button variant="outline" onClick={() => setSheet(null)}>
-            Cancel
+            {t("Cancel", "বাতিল")}
           </Button>
           <Button
             variant="danger"
             onClick={() => {
               remove(shelf.id);
-              toast("Shelf deleted", "success");
+              toast(t("Shelf deleted", "শেলফ মুছে ফেলা হয়েছে"), "success");
               router.push("/shelves");
             }}
           >
-            Delete
+            {t("Delete", "মুছুন")}
           </Button>
         </div>
       </Sheet>

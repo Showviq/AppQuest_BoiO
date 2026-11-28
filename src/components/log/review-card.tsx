@@ -1,0 +1,118 @@
+"use client";
+
+// Review display pieces shared by the book page and /review/[id] (D-018).
+// No likes. Spoiler reviews stay hidden until the reader taps.
+
+import { EyeOff, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { useLang, useT } from "@/components/i18n";
+import { useSocial } from "@/components/social/social-store";
+import { Stars } from "@/components/stars";
+import { Avatar, Badge } from "@/components/ui";
+import { friendLogs, popularReviews } from "@/lib/mock/logs";
+import { getPerson } from "@/lib/mock/people";
+
+/** A log or review from anyone. My own logs use handle "me". */
+export type AnyLog = {
+  id: string;
+  handle: string;
+  bookId: string;
+  rating?: number;
+  review?: string;
+  spoiler?: boolean;
+  reread?: boolean;
+  date: string; // ISO date, "" when no finish date
+  ago?: string;
+};
+
+export const nameOf = (handle: string) => getPerson(handle)?.name ?? handle;
+
+/** Find any log/review by id: mock reviews, friends' logs, then mine. */
+export function useFindLog(id: string): { log?: AnyLog; ready: boolean } {
+  const { logs, ready } = useSocial();
+  const mock = popularReviews.find((l) => l.id === id) ?? friendLogs.find((l) => l.id === id);
+  if (mock) return { log: mock, ready: true };
+  const mine = logs.find((l) => l.id === id);
+  return { log: mine ? { ...mine, handle: "me" } : undefined, ready };
+}
+
+/** "29 Nov 2026" / "২৯ নভে, ২০২৬". Stable across server/client (UTC). */
+export function useFormatDate() {
+  const { lang } = useLang();
+  return (iso: string) =>
+    iso
+      ? new Date(iso).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      : "";
+}
+
+/** Review text, blurred behind a tap when it has spoilers. */
+export function SpoilerText({ text, spoiler, className = "" }: { text: string; spoiler?: boolean; className?: string }) {
+  const t = useT();
+  const [shown, setShown] = useState(!spoiler);
+  if (shown) return <p className={`whitespace-pre-line break-words ${className}`}>{text}</p>;
+  return (
+    <button
+      type="button"
+      onClick={() => setShown(true)}
+      className="group relative block min-h-11 w-full overflow-hidden rounded-xl text-left"
+    >
+      <span className={`block select-none blur-md ${className}`} aria-hidden>
+        {text}
+      </span>
+      <span className="absolute inset-0 grid place-items-center bg-surface-2/60 text-sm font-medium transition-colors group-hover:bg-surface-2/40">
+        <span className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-ink shadow-sm">
+          <EyeOff size={15} aria-hidden /> {t("Spoiler · tap to show", "স্পয়লার · দেখতে ট্যাপ করুন")}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** Compact review row for lists (book page, profile…). Links to the full review. */
+export function ReviewCard({ log }: { log: AnyLog }) {
+  const t = useT();
+  const name = log.handle === "me" ? t("You", "আপনি") : nameOf(log.handle);
+  return (
+    <article className="flex gap-3 py-3">
+      <Link href={`/u/${log.handle}`} aria-label={name} className="shrink-0 rounded-full">
+        <Avatar name={name} size="sm" />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <Link href={`/u/${log.handle}`} className="font-semibold text-ink hover:underline">
+            {name}
+          </Link>
+          {log.rating ? <Stars value={log.rating} size={12} /> : null}
+          {log.reread && (
+            <RotateCcw size={13} className="text-ink-soft" aria-label={t("Read before", "আগেও পড়েছেন")} />
+          )}
+          {log.spoiler && <Badge tone="gold">{t("Spoiler", "স্পয়লার")}</Badge>}
+        </p>
+        {log.review && (
+          <div className="mt-1 text-ink">
+            {log.spoiler ? (
+              <SpoilerText text={log.review} spoiler className="line-clamp-4" />
+            ) : (
+              <Link href={`/review/${log.id}`} className="block rounded-md hover:text-ink-soft">
+                <span className="line-clamp-4 whitespace-pre-line break-words">{log.review}</span>
+              </Link>
+            )}
+          </div>
+        )}
+        <Link
+          href={`/review/${log.id}`}
+          className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-forest underline-offset-4 hover:underline"
+        >
+          {t("Open review", "পুরো রিভিউ")}
+          {log.ago ? <span className="ml-1 font-normal text-ink-soft">· {log.ago}</span> : null}
+        </Link>
+      </div>
+    </article>
+  );
+}

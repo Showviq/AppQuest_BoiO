@@ -4,8 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-018 | 2026-11-29 | Mela Kantha redesign + Letterboxd-style social model, EN/BN navigation | Accepted |
 | D-017 | 2026-11-28 | HCI pass: one design system, WCAG 2.2 AA, all states designed | Accepted |
-| D-016 | 2026-11-27 | Post visibility: Everyone / Followers / Community | Accepted |
+| D-016 | 2026-11-27 | Post visibility: Everyone / Followers / Community | Superseded by D-018 |
 | D-015 | 2026-11-27 | Cut: direct messages, book exchange, lending | Accepted |
 | D-014 | 2026-11-27 | Minimal deploy for real OTP: AWS EC2 Mumbai, fixed IP | Accepted |
 | D-013 | 2026-11-27 | Authors & publishers: same phone login, role by verification (mockup) | Accepted |
@@ -23,6 +24,20 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-018 · Mela Kantha + Letterboxd model
+- **Look:** Twilight Indigo × Bioluminescent Lime, light and dark. Nakshi kantha motifs (lotus, kalka, tara, diamond border, running stitch) as faint background details, at most one per section. Tiro Bangla for titles, Bricolage Grotesque for section heads, Hind Siliguri for UI. Chosen from six directions on the design canvas.
+- **Home is discovery-first:** Book of the week, Boi Mela (seasonal, only while the fair runs), Picked for you, Popular this week, New releases, Popular shelves, New from friends. All rails scroll sideways.
+- **Social = Letterboxd:** readers publish only **logs** (read, optional rating, date, read-before) and **reviews** (a log with text, spoiler flag). No free posts. **No likes.** Friends' activity is built from logs.
+- **Read / Reading list** are one-tap toggles, separate from **Shelves**. Rating a book marks it read and takes it off the reading list.
+- **Shelves = Letterboxd lists:** user-made, public or private. Public shelves show on Home and in Search.
+- **Following = Instagram:** public account → follow at once; private → Requested until accepted. Private profiles show counts only.
+- **Community stays** for group and topic discussion, plus a **Readers** list to find and follow people.
+- **Search** covers books, authors, publishers, shelves and readers, each with its own page.
+- **Navigation:** Home · Community · + Log · More · Me (Activity via the bell and More). Every nav label, title and heading has English and Bangla; the reader switches with EN | বাং (saved per browser).
+- **Profile:** Favourite 10, then Read · Reading list · Reviews · Shelves.
+- **Supersedes D-016** (post audiences): there are no free posts any more.
+- **Now (mockup):** state in `localStorage` (`src/components/social/social-store.tsx`). **Later:** `Logs`, `Follows` (status pending/accepted), `Shelves` (is_public) tables.
 
 ### D-017 · HCI pass (design system + accessibility)
 - **Decision:** Every screen uses one component kit and token set (`docs/06-design-system.md`). Visual/UX only: no logic, API or data changes.

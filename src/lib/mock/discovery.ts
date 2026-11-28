@@ -1,6 +1,6 @@
 // Demo data for search, browse and mood discovery.
 
-import { type Book, books } from "@/lib/mock-data";
+import { matchScore } from "@/lib/search";
 
 export type GenreNode = { id: string; label: string; subs: { id: string; label: string }[] };
 
@@ -51,14 +51,11 @@ export const moodCards: MoodCard[] = [
   { id: "Friendship", label: "Friendship", bn: "বন্ধুত্ব", icon: "handshake", bg: "#3e6fa3", fg: "#f2f2ea", blurb: "Found family" },
 ];
 
-/* ── Search entities (book / author / character) ─────────────────────── */
+/* ── Characters (search jumps to their book) ─────────────────────────── */
 
-export type Suggestion =
-  | { kind: "book"; id: string; label: string; alt: string; book: Book }
-  | { kind: "author"; id: string; label: string; alt: string }
-  | { kind: "character"; id: string; label: string; alt: string; bookId: string };
+export type Character = { id: string; label: string; alt: string; bookId: string; aliases: string[] };
 
-const characters = [
+export const characters: Character[] = [
   { id: "himu", label: "হিমু", alt: "Himu", bookId: "himu", aliases: ["himu", "himuu", "হিমু"] },
   { id: "misir-ali", label: "মিসির আলি", alt: "Misir Ali", bookId: "misir-ali", aliases: ["misir ali", "misir", "মিসির আলি"] },
   { id: "feluda", label: "ফেলুদা", alt: "Feluda", bookId: "feluda", aliases: ["feluda", "felu", "ফেলুদা", "prodosh mitter"] },
@@ -67,36 +64,8 @@ const characters = [
   { id: "santiago", label: "Santiago", alt: "সান্তিয়াগো", bookId: "alchemist", aliases: ["santiago"] },
 ];
 
-const norm = (s: string) =>
-  s
-    .normalize("NFC")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, "")
-    .replace(/(.)\1+/g, "$1")
-    .replace(/sh/g, "s")
-    .replace(/w/g, "o")
-    .replace(/z/g, "j")
-    .replace(/o/g, "a")
-    .replace(/\s+/g, " ")
-    .trim();
+/** Characters whose name (any script / spelling) matches the query. */
+export const matchCharacters = (q: string) =>
+  characters.filter((c) => matchScore([c.label, c.alt, ...c.aliases], q) > 0);
 
-const hit = (fields: string[], q: string) => fields.some((f) => norm(f).includes(q));
-
-const authors = Array.from(new Map(books.map((b) => [b.authorAlt, b])).values());
-
-/** Instant suggestions across books, authors and characters. */
-export function suggest(q: string, searchBooks: (q: string) => Book[]): Suggestion[] {
-  const nq = norm(q);
-  if (!nq) return [];
-  const out: Suggestion[] = [];
-  for (const c of characters)
-    if (hit([c.label, c.alt, ...c.aliases], nq)) out.push({ kind: "character", id: c.id, label: c.label, alt: c.alt, bookId: c.bookId });
-  for (const a of authors)
-    if (hit([a.author, a.authorAlt], nq))
-      out.push({ kind: "author", id: a.authorAlt, label: a.author, alt: a.authorAlt });
-  for (const b of searchBooks(q).slice(0, 5))
-    out.push({ kind: "book", id: b.id, label: b.title, alt: b.titleAlt, book: b });
-  return out.slice(0, 8);
-}
-
-export const trendingSearches = ["হিমু", "Feluda", "Nazrul", "মুক্তিযুদ্ধ", "Misir Ali", "Orwell"];
+export const trendingSearches = ["হিমু", "Feluda", "Nazrul", "মুক্তিযুদ্ধ", "প্রথমা", "Misir Ali", "Orwell"];

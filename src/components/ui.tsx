@@ -19,6 +19,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass, cn, type ButtonSize, type ButtonVariant } from "@/components/button-class";
 import { crumbsFor } from "@/components/routes";
+import { useT } from "@/components/i18n";
 
 export function Accordion({
   title,
@@ -374,7 +375,8 @@ export function BackButton({ href }: { href?: string }) {
   );
 }
 
-export function Breadcrumbs({ crumbs }: { crumbs: { href: string; label: string }[] }) {
+export function Breadcrumbs({ crumbs }: { crumbs: { href: string; label: string; bn?: string }[] }) {
+  const t = useT();
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 sm:block">
       <ol className="flex items-center gap-1 text-sm text-ink-soft">
@@ -382,7 +384,7 @@ export function Breadcrumbs({ crumbs }: { crumbs: { href: string; label: string 
           <li key={c.href} className="flex min-w-0 items-center gap-1">
             {i > 0 && <ChevronRight size={14} aria-hidden className="shrink-0 opacity-60" />}
             <Link href={c.href} className="truncate rounded-md px-1 hover:text-ink hover:underline underline-offset-4">
-              {c.label}
+              {t(c.label, c.bn ?? c.label)}
             </Link>
           </li>
         ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, BookmarkPlus, Check, EyeOff, Globe, Heart, Link2, Lock, MessageCircle, Quote, Share2, Trash2, UsersRound } from "lucide-react";
+import { Bookmark, BookmarkPlus, Check, EyeOff, Globe, Link2, Lock, MessageCircle, Quote, Share2, Trash2, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -41,7 +41,6 @@ const verb: Record<Post["kind"], string> = {
 
 export function PostCard({ post, detail = false }: { post: Post; detail?: boolean }) {
   const book = post.bookId ? getBook(post.bookId) : undefined;
-  const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [share, setShare] = useState(false);
@@ -171,15 +170,6 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
         )}
 
         <div className="-ml-2 mt-2 flex items-center gap-1 text-sm text-ink-soft">
-          <button
-            onClick={() => setLiked((l) => !l)}
-            aria-pressed={liked}
-            aria-label={`Like, ${post.likes + (liked ? 1 : 0)}`}
-            className={`${action} ${liked ? "text-danger" : "hover:text-ink"}`}
-          >
-            <Heart key={String(liked)} size={18} fill={liked ? "currentColor" : "none"} className={liked ? "pop" : ""} aria-hidden />
-            <span className="tabular-nums">{post.likes + (liked ? 1 : 0)}</span>
-          </button>
           <Link href={`/post/${post.id}`} aria-label={`Comments, ${post.comments}`} className={`${action} hover:text-ink`}>
             <MessageCircle size={18} aria-hidden />
             <span className="tabular-nums">{post.comments}</span>

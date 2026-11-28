@@ -6,8 +6,11 @@ import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Stars } from "@/components/stars";
+import { useNum, useT } from "@/components/i18n";
+import { DiamondBorder } from "@/components/kantha/motifs";
+import { RailHead } from "@/components/home/parts";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, Card, Hero, IconButton, Rail, SectionHead, Stat } from "@/components/ui";
+import { BackButton, Button, Card, Hero, IconButton, Rail, Stat } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { getPublisher, publishers } from "@/lib/mock/market";
 
@@ -17,6 +20,8 @@ export default function Storefront() {
   const { id } = useParams<{ id: string }>();
   const p = getPublisher(id);
   const toast = useToast();
+  const t = useT();
+  const n = useNum();
   const [following, setFollowing] = useState(false);
   const [claimed, setClaimed] = useState<string[]>([]);
   if (!p) notFound();
@@ -24,7 +29,7 @@ export default function Storefront() {
 
   return (
     <>
-      <BackButton href="/more" />
+      <BackButton />
       <Hero
         background={`linear-gradient(120deg, ${p.color}, color-mix(in oklab, ${p.color} 70%, #000))`}
         banner={<p className="absolute right-4 top-3 font-serif text-3xl text-white/30">{p.nameAlt}</p>}
@@ -40,8 +45,8 @@ export default function Storefront() {
         actions={
           <>
             <IconButton
-              onClick={() => toast("Link copied", "success")}
-              label="Share"
+              onClick={() => toast(t("Link copied", "লিংক কপি হলো"), "success")}
+              label={t("Share", "শেয়ার")}
               className="border border-line bg-surface shadow-xs hover:border-line-strong"
             >
               <Share2 size={18} aria-hidden />
@@ -50,27 +55,28 @@ export default function Storefront() {
               variant={following ? "outline" : "primary"}
               onClick={() => {
                 setFollowing((f) => !f);
-                toast(following ? "Unfollowed" : `Following ${p.name}`, following ? "info" : "success");
+                toast(following ? t("Unfollowed", "আনফলো করা হলো") : t(`Following ${p.nameAlt}`, `${p.name}-কে ফলো করছেন`), following ? "info" : "success");
               }}
               aria-pressed={following}
             >
-              {following ? "Following" : "Follow"}
+              {following ? t("Following", "ফলো করছেন") : t("Follow", "ফলো")}
             </Button>
           </>
         }
       />
 
       <h1 className="mt-3 flex flex-wrap items-center gap-2 break-words font-serif text-3xl leading-tight">
-        {p.name} <BadgeCheck size={22} className="shrink-0 text-forest" role="img" aria-label="Verified publisher" />
+        {p.name} <BadgeCheck size={22} className="shrink-0 text-forest" role="img" aria-label={t("Verified publisher", "যাচাই করা প্রকাশক")} />
       </h1>
       <p className="text-ink-soft">
-        {p.nameAlt} · Since {p.since}
+        {p.nameAlt} · {t("Since", "প্রতিষ্ঠা")} {n(p.since)}
       </p>
 
-      <Card className="mt-4 grid grid-cols-3 divide-x divide-line py-4">
-        <Stat value={k(p.followers + (following ? 1 : 0))} label="Followers" />
-        <Stat value={titles} label="Titles" />
-        <Stat value={p.promos.length} label="Offers" />
+      <Card className="relative mt-4 grid grid-cols-3 divide-x divide-line overflow-hidden pb-4 pt-6">
+        <DiamondBorder className="absolute inset-x-0 top-0 text-marigold opacity-30" />
+        <Stat value={n(k(p.followers + (following ? 1 : 0)))} label={t("Followers", "ফলোয়ার")} />
+        <Stat value={n(titles)} label={t("Titles", "বই")} />
+        <Stat value={n(p.promos.length)} label={t("Offers", "অফার")} />
       </Card>
 
       <Link
@@ -79,15 +85,15 @@ export default function Storefront() {
         style={{ background: p.color }}
       >
         <MapPin size={20} className="shrink-0" aria-hidden />
-        <span className="min-w-0 truncate font-medium">Boi Mela · {p.stall}</span>
+        <span className="min-w-0 truncate font-medium">{t("Boi Mela", "বইমেলা")} · {p.stall}</span>
         <span className="ml-auto flex shrink-0 items-center gap-0.5 text-sm font-medium">
-          Map <ChevronRight size={16} aria-hidden />
+          {t("Map", "ম্যাপ")} <ChevronRight size={16} aria-hidden />
         </span>
       </Link>
 
-      <section className="mt-8" aria-label="Offers">
-        <SectionHead title="Offers" />
-        <Rail className="gap-3 pb-3 pt-1" label="Offers">
+      <section className="mt-8" aria-labelledby="h-offers">
+        <RailHead id="h-offers" title={t("Offers", "অফার")} />
+        <Rail className="gap-3 pb-3 pt-1" label={t("Offers", "অফার")}>
           {p.promos.map((pr) => {
             const on = claimed.includes(pr.title);
             return (
@@ -95,7 +101,7 @@ export default function Storefront() {
                 <button
                   onClick={() => {
                     setClaimed((c) => (on ? c.filter((x) => x !== pr.title) : [...c, pr.title]));
-                    toast(on ? "Offer removed" : "Offer saved · show it at the stall", on ? "info" : "success");
+                    toast(on ? t("Offer removed", "অফার সরানো হলো") : t("Offer saved · show it at the stall", "অফার সেভ হলো · স্টলে দেখান"), on ? "info" : "success");
                   }}
                   aria-pressed={on}
                   className="card-hover relative flex h-32 w-full flex-col justify-end overflow-hidden rounded-2xl p-4 text-left text-white shadow-md"
@@ -107,7 +113,7 @@ export default function Storefront() {
                       on ? "bg-white text-ink" : "bg-white/20 backdrop-blur"
                     }`}
                   >
-                    {on ? <Check size={14} className="pop" aria-hidden /> : <Ticket size={14} aria-hidden />} {on ? "Saved" : "Save"}
+                    {on ? <Check size={14} className="pop" aria-hidden /> : <Ticket size={14} aria-hidden />} {on ? t("Saved", "সেভ করা") : t("Save", "সেভ")}
                   </span>
                   <span className="relative font-serif text-2xl">{pr.title}</span>
                   <span className="relative text-sm opacity-90">{pr.sub}</span>
@@ -120,7 +126,7 @@ export default function Storefront() {
 
       {p.sections.map((s) => (
         <section key={s.title} className="mt-8">
-          <SectionHead title={s.title} />
+          <RailHead title={s.title} />
           <Rail className="gap-4 pb-3 pt-1">
             {s.bookIds.map((bid) => {
               const b = getBook(bid);
@@ -140,7 +146,7 @@ export default function Storefront() {
       ))}
 
       <section className="mt-8">
-        <SectionHead title="Other publishers" />
+        <RailHead title={t("Other publishers", "অন্য প্রকাশক")} href="/publishers" />
         <Rail className="gap-3 pb-1">
           {publishers
             .filter((x) => x.id !== p.id)

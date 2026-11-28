@@ -4,6 +4,7 @@ import { Ban, Check, Eye, Flag, Inbox, Lock, MessageSquare, Pin, Plus, ShieldChe
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
+import { useT } from "@/components/i18n";
 import { Comments } from "@/components/social/comments";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
@@ -19,6 +20,7 @@ const row = "-mx-2 flex items-center gap-3 rounded-xl px-2 transition-colors hov
 export default function Room() {
   const { id } = useParams<{ id: string }>();
   const room = rooms.find((r) => r.id === id);
+  const t = useT();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("topics");
   const [list, setList] = useState(topics);
@@ -60,7 +62,7 @@ export default function Room() {
             )}
           </h1>
           <p className="text-sm text-ink-soft">
-            {room.genre} · {fmt(room.members)} members
+            {room.genre} · {fmt(room.members)} {t("members", "সদস্য")}
           </p>
         </div>
       </div>
@@ -76,17 +78,17 @@ export default function Room() {
 
       <div className="mt-6">
         <Tabs
-          label="Room"
+          label={t("Group", "গ্রুপ")}
           value={tab}
           onChange={setTab}
           tabs={[
-            { id: "topics", label: "Topics" },
-            { id: "members", label: "Leaderboard" },
+            { id: "topics", label: t("Topics", "আলোচনা") },
+            { id: "members", label: t("Leaderboard", "লিডারবোর্ড") },
             {
               id: "mod",
               label: (
                 <span className="flex items-center gap-1">
-                  <ShieldCheck size={14} aria-hidden /> Moderate
+                  <ShieldCheck size={14} aria-hidden /> {t("Moderate", "মডারেশন")}
                   {pending > 0 && (
                     <span className="grid size-5 place-items-center rounded-full bg-danger text-2xs font-semibold text-surface">
                       {pending}
@@ -112,7 +114,7 @@ export default function Room() {
             </ul>
           )}
           <Button variant="outline" className="mb-2 w-full" onClick={() => setNewTopic(true)}>
-            <Plus size={18} aria-hidden /> New topic
+            <Plus size={18} aria-hidden /> {t("New topic", "নতুন আলোচনা")}
           </Button>
           <ul className="divide-y divide-line">
             {list.map((t) => (
@@ -172,7 +174,7 @@ export default function Room() {
         <div className="flex flex-col gap-8">
           <section>
             <h2 className="mb-2 flex items-center gap-2 font-semibold">
-              Join requests {requests.length > 0 && <Badge>{requests.length}</Badge>}
+              {t("Join requests", "যোগদানের অনুরোধ")} {requests.length > 0 && <Badge>{requests.length}</Badge>}
             </h2>
             {requests.length === 0 ? (
               <EmptyState compact icon={Inbox} title="No requests" />
@@ -205,7 +207,7 @@ export default function Room() {
           </section>
           <section>
             <h2 className="mb-2 flex items-center gap-2 font-semibold">
-              Reported {flags.length > 0 && <Badge tone="danger">{flags.length}</Badge>}
+              {t("Reported", "রিপোর্ট")} {flags.length > 0 && <Badge tone="danger">{flags.length}</Badge>}
             </h2>
             {flags.length === 0 ? (
               <EmptyState compact icon={ShieldCheck} title="All clear" />
@@ -271,7 +273,7 @@ export default function Room() {
           ))}
       </Sheet>
 
-      <Sheet open={newTopic} onClose={() => setNewTopic(false)} title="New topic">
+      <Sheet open={newTopic} onClose={() => setNewTopic(false)} title={t("New topic", "নতুন আলোচনা")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();

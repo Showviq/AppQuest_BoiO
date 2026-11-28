@@ -1,13 +1,14 @@
 "use client";
 
 import {
+  Activity,
   BookMarked,
   CalendarDays,
   Compass,
   House,
   LayoutGrid,
   MapPin,
-  PenLine,
+  Plus,
   Search,
   Settings,
   ShoppingBag,
@@ -18,127 +19,173 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { buttonClass } from "@/components/ui";
+import { LangToggle, useT } from "@/components/i18n";
+import { StitchLine } from "@/components/kantha/motifs";
+import { LogSheet } from "@/components/log/log-sheet";
 
-// Bottom bar (mobile) keeps 5 slots; the side bar (desktop) has room for more.
-const tabs = [
-  { href: "/", label: "Home", icon: House },
-  { href: "/discover", label: "Discover", icon: Compass },
-  { href: "/library", label: "Library", icon: BookMarked },
-  { href: "/profile", label: "Profile", icon: UserRound },
-  { href: "/more", label: "More", icon: LayoutGrid },
+type Tab = { href: string; en: string; bn: string; icon: typeof House };
+
+// Mobile: Home · Community · (+ Log) · More · Me. The FAB sits in the middle.
+const mobileLeft: Tab[] = [
+  { href: "/", en: "Home", bn: "হোম", icon: House },
+  { href: "/community", en: "Community", bn: "কমিউনিটি", icon: UsersRound },
 ];
-const sideTabs = [
-  ...tabs.slice(0, 3),
-  { href: "/community", label: "Community", icon: UsersRound },
-  ...tabs.slice(3),
+const mobileRight: Tab[] = [
+  { href: "/more", en: "More", bn: "আরও", icon: LayoutGrid },
+  { href: "/profile", en: "Me", bn: "আমি", icon: UserRound },
+];
+const mobileTabs = [...mobileLeft, ...mobileRight];
+
+const sideTabs: Tab[] = [
+  { href: "/", en: "Home", bn: "হোম", icon: House },
+  { href: "/discover", en: "Discover", bn: "আবিষ্কার", icon: Compass },
+  { href: "/community", en: "Community", bn: "কমিউনিটি", icon: UsersRound },
+  { href: "/activity", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
+  { href: "/library", en: "Library", bn: "লাইব্রেরি", icon: BookMarked },
+  { href: "/profile", en: "Profile", bn: "প্রোফাইল", icon: UserRound },
+  { href: "/more", en: "More", bn: "আরও", icon: LayoutGrid },
 ];
 
-// Sub-sections highlight the tab they belong to (e.g. /diary → Library).
-const owner: Record<string, string> = {
-  "/search": "/discover", "/browse": "/discover", "/moods": "/discover", "/scan": "/discover",
-  "/book": "/discover", "/author": "/discover",
-  "/diary": "/library", "/goals": "/library", "/stats": "/library", "/shelves": "/library", "/quote": "/library",
-  "/clubs": "/community", "/u": "/community",
-  "/settings": "/profile",
-};
+// Sub-sections highlight the tab they belong to (e.g. /diary → Me on mobile, Library on desktop).
+const discovery = ["/search", "/discover", "/browse", "/moods", "/scan", "/book", "/author", "/authors", "/publisher", "/publishers", "/shelf"];
+const social = ["/activity", "/u", "/clubs"];
+const mine = ["/library", "/diary", "/shelves", "/stats", "/goals", "/quote"];
 
-function activeTab(path: string, list: { href: string }[]) {
+const mobileOwner: Record<string, string> = Object.fromEntries([
+  ...discovery.map((r) => [r, "/"]),
+  ...social.map((r) => [r, "/community"]),
+  ...mine.map((r) => [r, "/profile"]),
+]);
+const sideOwner: Record<string, string> = Object.fromEntries([
+  ...discovery.map((r) => [r, "/discover"]),
+  ["/u", "/community"],
+  ["/clubs", "/community"],
+  ...mine.map((r) => [r, "/library"]),
+]);
+
+function activeTab(path: string, list: { href: string }[], owner: Record<string, string>) {
   if (path === "/") return "/";
   const root = `/${path.split("/")[1]}`;
   const own = list.find((t) => t.href !== "/" && root === t.href);
   if (own) return own.href;
   const mapped = owner[root];
   if (mapped && list.some((t) => t.href === mapped)) return mapped;
+  if (root === "/settings") return list === mobileTabs ? "/profile" : "";
   // Everything else lives under More.
-  return list.some((t) => t.href === "/more") ? "/more" : "";
+  return "/more";
 }
 
 export function BottomNav() {
+  const t = useT();
   const path = usePathname();
-  const current = activeTab(path, tabs);
+  const current = activeTab(path, mobileTabs, mobileOwner);
+  const [logOpen, setLogOpen] = useState(false);
+
+  const item = ({ href, en, bn, icon: Icon }: Tab) => {
+    const active = current === href;
+    return (
+      <li key={href}>
+        <Link
+          href={href}
+          aria-current={active ? "page" : undefined}
+          className={`flex h-16 flex-col items-center justify-center gap-1 text-2xs ${
+            active ? "font-semibold text-forest" : "text-ink-soft hover:text-ink"
+          }`}
+        >
+          <span className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 ${active ? "bg-forest-soft" : ""}`}>
+            <Icon size={22} strokeWidth={active ? 2.25 : 1.75} className={active ? "pop" : ""} key={String(active)} aria-hidden />
+          </span>
+          {t(en, bn)}
+        </Link>
+      </li>
+    );
+  };
+
   return (
-    <nav
-      aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 lg:hidden"
-    >
-      <ul className="mx-auto grid max-w-lg grid-cols-5">
-        {tabs.map(({ href, label, icon: Icon }) => {
-          const active = current === href;
-          return (
-            <li key={href}>
-              <Link
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={`flex h-16 flex-col items-center justify-center gap-1 text-2xs ${
-                  active ? "font-semibold text-forest" : "text-ink-soft hover:text-ink"
-                }`}
-              >
-                <span
-                  className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 ${
-                    active ? "bg-forest-soft" : ""
-                  }`}
-                >
-                  <Icon size={22} strokeWidth={active ? 2.25 : 1.75} className={active ? "pop" : ""} key={String(active)} aria-hidden />
-                </span>
-                {label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <>
+      <nav
+        aria-label={t("Main", "প্রধান")}
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md backdrop-saturate-150 lg:hidden"
+      >
+        <StitchLine className="absolute inset-x-0 top-0 text-forest opacity-35" />
+        <ul className="mx-auto grid max-w-lg grid-cols-5">
+          {mobileLeft.map(item)}
+          <li className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => setLogOpen(true)}
+              aria-label={t("Log a book", "বই লগ করুন")}
+              title={t("Log a book", "বই লগ করুন")}
+              className="-mt-6 grid size-14 place-items-center rounded-full bg-lime text-on-lime shadow-lg ring-[5px] ring-bg transition hover:brightness-105 active:scale-95"
+            >
+              <Plus size={26} strokeWidth={2.6} aria-hidden />
+            </button>
+          </li>
+          {mobileRight.map(item)}
+        </ul>
+      </nav>
+      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} />
+    </>
   );
 }
 
 export function SideNav() {
+  const t = useT();
   const path = usePathname();
-  const current = activeTab(path, sideTabs);
+  const current = activeTab(path, sideTabs, sideOwner);
+  const [logOpen, setLogOpen] = useState(false);
   const link = (active: boolean) =>
     `flex h-11 items-center gap-3 rounded-full px-4 transition-colors ${
       active ? "bg-forest-soft font-semibold text-forest" : "text-ink-soft hover:bg-surface-2 hover:text-ink"
     }`;
   return (
-    <nav aria-label="Main" className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 px-4 py-6 lg:flex">
-      <Link href="/" className="mb-6 px-4 font-serif text-3xl tracking-tight text-forest">
-        Boi-O
+    <nav aria-label={t("Main", "প্রধান")} className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 px-4 py-6 lg:flex">
+      <Link href="/" className="mb-6 px-4 font-serif text-3xl tracking-tight text-forest" aria-label="Boi-O">
+        বই-ও
       </Link>
-      {sideTabs.map(({ href, label, icon: Icon }) => {
+      {sideTabs.map(({ href, en, bn, icon: Icon }) => {
         const active = current === href;
         return (
           <Link key={href} href={href} aria-current={active ? "page" : undefined} className={link(active)}>
             <Icon size={20} strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-            {label}
+            {t(en, bn)}
           </Link>
         );
       })}
-      <Link href="/compose" className={buttonClass("primary", "lg", "mt-4 w-full")}>
-        <PenLine size={18} aria-hidden /> New post
-      </Link>
-      <div className="mt-auto">
+      <button
+        type="button"
+        onClick={() => setLogOpen(true)}
+        className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-lime font-semibold text-on-lime shadow-sm transition hover:brightness-105 active:scale-[.98]"
+      >
+        <Plus size={18} strokeWidth={2.6} aria-hidden /> {t("Log a book", "বই লগ করুন")}
+      </button>
+      <div className="mt-auto flex flex-col gap-3">
         <Link href="/settings" aria-current={path.startsWith("/settings") ? "page" : undefined} className={link(path.startsWith("/settings"))}>
           <Settings size={20} strokeWidth={1.75} aria-hidden />
-          Settings
+          {t("Settings", "সেটিংস")}
         </Link>
+        <LangToggle className="ml-4 self-start" />
       </div>
+      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} />
     </nav>
   );
 }
 
 const shortcuts = [
-  { href: "/boimela", label: "Boi Mela 2027", icon: MapPin },
-  { href: "/events", label: "Events", icon: CalendarDays },
-  { href: "/clubs", label: "Book clubs", icon: UsersRound },
-  { href: "/market", label: "Marketplace", icon: ShoppingBag },
+  { href: "/boimela", en: "Boi Mela 2027", bn: "বইমেলা ২০২৭", icon: MapPin },
+  { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
+  { href: "/clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: UsersRound },
+  { href: "/market", en: "Marketplace", bn: "মার্কেটপ্লেস", icon: ShoppingBag },
 ];
 
 /** Wide screens only: search plus shortcuts, so the right side isn't empty. */
 export function RightRail() {
+  const t = useT();
   const router = useRouter();
   const path = usePathname();
   const [q, setQ] = useState("");
   return (
-    <aside aria-label="Shortcuts" className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 px-6 py-6 xl:flex">
+    <aside aria-label={t("Shortcuts", "শর্টকাট")} className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 px-6 py-6 xl:flex">
       {path !== "/search" && (
         <form
           role="search"
@@ -148,7 +195,7 @@ export function RightRail() {
           }}
         >
           <label htmlFor="rail-search" className="sr-only">
-            Search books and authors
+            {t("Search books, authors, shelves and readers", "বই, লেখক, শেলফ ও পাঠক খুঁজুন")}
           </label>
           <div className="relative">
             <Search size={18} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" />
@@ -157,18 +204,18 @@ export function RightRail() {
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search Boi-O"
+              placeholder={t("Search Boi-O", "বই-ও তে খুঁজুন")}
               className="h-11 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-sm shadow-xs outline-none placeholder:text-ink-soft hover:border-line-strong"
             />
           </div>
         </form>
       )}
       <section aria-labelledby="rail-explore" className="rounded-2xl border border-line bg-surface p-2 shadow-xs">
-        <h2 id="rail-explore" className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-soft">
-          Explore
+        <h2 id="rail-explore" className="px-3 pb-1 pt-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">
+          {t("Explore", "ঘুরে দেখুন")}
         </h2>
         <ul>
-          {shortcuts.map(({ href, label, icon: Icon }) => (
+          {shortcuts.map(({ href, en, bn, icon: Icon }) => (
             <li key={href}>
               <Link
                 href={href}
@@ -178,19 +225,20 @@ export function RightRail() {
                 <span className="grid size-8 place-items-center rounded-lg bg-forest-soft text-forest">
                   <Icon size={16} aria-hidden />
                 </span>
-                {label}
+                {t(en, bn)}
               </Link>
             </li>
           ))}
         </ul>
       </section>
-      <p className="px-3 text-xs text-ink-soft">Boi-O · Bangla &amp; English books</p>
+      <p className="px-3 text-xs text-ink-soft">{t("Boi-O · Bangla & English books", "বই-ও · বাংলা ও ইংরেজি বই")}</p>
     </aside>
   );
 }
 
 /** Thin banner while the browser reports no connection. */
 export function OfflineBanner() {
+  const t = useT();
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
@@ -205,7 +253,7 @@ export function OfflineBanner() {
   if (!offline) return null;
   return (
     <div role="status" className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-ink px-4 py-2 text-sm text-bg">
-      <WifiOff size={16} aria-hidden /> You’re offline. Changes save on this device.
+      <WifiOff size={16} aria-hidden /> {t("You’re offline. Changes save on this device.", "আপনি অফলাইনে। পরিবর্তন এই ডিভাইসে সংরক্ষিত হবে।")}
     </div>
   );
 }

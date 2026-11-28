@@ -2,15 +2,17 @@
 
 import { Download, KeyRound, LogOut, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
+import { LangToggle, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { type A11y, type TextSize, a11yDefaults, applyA11y, loadA11y } from "@/components/settings/a11y";
 import { Sheet } from "@/components/sheet";
+import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
 import { Accordion, Avatar, BackButton, Button, EmptyState, Field, PageTitle, PasswordInput, Switch } from "@/components/ui";
 import { blockedDemo } from "@/lib/mock/people";
 
 type Theme = "system" | "light" | "dark";
-type Privacy = { privateProfile: boolean; privateHistory: boolean; showActivity: boolean };
+type Privacy = { privateHistory: boolean; showActivity: boolean };
 const PRIVACY_KEY = "boio-privacy";
 const sizes: { id: TextSize; label: string }[] = [
   { id: "sm", label: "S" },
@@ -53,9 +55,11 @@ function Segmented<T extends string>({
 }
 
 export default function Settings() {
+  const t = useT();
   const toast = useToast();
+  const social = useSocial();
   const { library } = useLibrary();
-  const [privacy, setPrivacy] = useState<Privacy>({ privateProfile: false, privateHistory: false, showActivity: true });
+  const [privacy, setPrivacy] = useState<Privacy>({ privateHistory: false, showActivity: true });
   const [a11y, setA11y] = useState<A11y>(a11yDefaults);
   const [theme, setTheme] = useState<Theme>("system");
   const [blocked, setBlocked] = useState(blockedDemo);
@@ -69,7 +73,7 @@ export default function Settings() {
     try {
       setTheme((localStorage.getItem("boio-theme") as Theme) || "system");
       const raw = localStorage.getItem(PRIVACY_KEY);
-      if (raw) setPrivacy(JSON.parse(raw));
+      if (raw) setPrivacy((p) => ({ ...p, ...JSON.parse(raw) }));
     } catch {}
   }, []);
 
@@ -101,7 +105,7 @@ export default function Settings() {
   };
 
   const exportData = () => {
-    const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), library, privacy }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), library, privacy, privateAccount: social.isPrivate, logs: social.logs }, null, 2)], {
       type: "application/json",
     });
     const a = document.createElement("a");
@@ -122,12 +126,41 @@ export default function Settings() {
   return (
     <>
       <BackButton />
-      <PageTitle>Settings</PageTitle>
+      <PageTitle>{t("Settings", "সেটিংস")}</PageTitle>
 
       <div className="rounded-2xl border border-line bg-surface px-4 shadow-xs">
-        <Accordion title="Privacy" defaultOpen>
+        <Accordion title={t("Account", "অ্যাকাউন্ট")} defaultOpen>
           <div className="text-ink">
-            <Switch label="Private profile" checked={privacy.privateProfile} onChange={(v) => updatePrivacy({ privateProfile: v })} />
+            <Switch
+              label={
+                <span className="block">
+                  <span className="block">{t("Private account", "প্রাইভেট অ্যাকাউন্ট")}</span>
+                  <span className="block text-sm text-ink-soft">{t("Followers must be approved", "ফলোয়ারদের অনুমোদন লাগবে")}</span>
+                </span>
+              }
+              checked={social.isPrivate}
+              onChange={(v) => {
+                social.setPrivate(v);
+                toast(v ? t("Account is private", "অ্যাকাউন্ট প্রাইভেট") : t("Account is public", "অ্যাকাউন্ট পাবলিক"), "success");
+              }}
+            />
+            <div className="flex min-h-12 items-center justify-between gap-4">
+              <span>{t("Language", "ভাষা")}</span>
+              <LangToggle />
+            </div>
+          </div>
+          <div className="mt-2 flex flex-col items-start">
+            <Button variant="ghost" className="-ml-3" onClick={() => setPwOpen(true)}>
+              <KeyRound size={18} aria-hidden /> {t("Change password", "পাসওয়ার্ড বদলান")}
+            </Button>
+            <Button variant="ghost" className="-ml-3 text-danger hover:bg-danger-soft" onClick={signOut} loading={signingOut}>
+              {!signingOut && <LogOut size={18} aria-hidden />} {t("Sign out", "সাইন আউট")}
+            </Button>
+          </div>
+        </Accordion>
+
+        <Accordion title={t("Privacy", "গোপনীয়তা")}>
+          <div className="text-ink">
             <Switch
               label="Private reading history"
               checked={privacy.privateHistory}
@@ -137,7 +170,7 @@ export default function Settings() {
           </div>
         </Accordion>
 
-        <Accordion title="Blocked users" meta={blocked.length || undefined}>
+        <Accordion title={t("Blocked users", "ব্লক করা ব্যবহারকারী")} meta={blocked.length || undefined}>
           {blocked.length === 0 ? (
             <EmptyState compact icon={UserX} title="No one blocked" />
           ) : (
@@ -165,7 +198,7 @@ export default function Settings() {
           )}
         </Accordion>
 
-        <Accordion title="Accessibility">
+        <Accordion title={t("Accessibility", "অ্যাক্সেসিবিলিটি")}>
           <div className="flex flex-col gap-1 text-ink">
             <p className="mb-2 text-sm text-ink-soft">Text size</p>
             <Segmented options={sizes} value={a11y.text} onChange={(text) => updateA11y({ text })} label="Text size" />
@@ -188,22 +221,12 @@ export default function Settings() {
           </div>
         </Accordion>
 
-        <Accordion title="Your data">
+        <Accordion title={t("Your data", "আপনার তথ্য")}>
           <Button variant="outline" onClick={exportData}>
             <Download size={18} aria-hidden /> Export my data
           </Button>
         </Accordion>
 
-        <Accordion title="Account">
-          <div className="flex flex-col items-start">
-            <Button variant="ghost" className="-ml-3" onClick={() => setPwOpen(true)}>
-              <KeyRound size={18} aria-hidden /> Change password
-            </Button>
-            <Button variant="ghost" className="-ml-3 text-danger hover:bg-danger-soft" onClick={signOut} loading={signingOut}>
-              {!signingOut && <LogOut size={18} aria-hidden />} Sign out
-            </Button>
-          </div>
-        </Accordion>
       </div>
 
       <Sheet open={pwOpen} onClose={() => setPwOpen(false)} title="Change password">
