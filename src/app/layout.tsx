@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Hind_Siliguri, Tiro_Bangla } from "next/font/google";
+import { Bricolage_Grotesque, Hind_Siliguri, Tiro_Bangla } from "next/font/google";
+import { LangProvider } from "@/components/i18n";
 import { ToastProvider } from "@/components/toast";
 import "./globals.css";
 
@@ -16,6 +17,12 @@ const book = Tiro_Bangla({
   style: ["normal", "italic"],
 });
 
+const display = Bricolage_Grotesque({
+  variable: "--font-display-face",
+  subsets: ["latin"],
+  weight: ["600", "800"],
+});
+
 export const metadata: Metadata = {
   title: "Boi-O",
   description: "Track, rate and discover Bangla and English books.",
@@ -23,23 +30,25 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3eedd" },
-    { media: "(prefers-color-scheme: dark)", color: "#131814" },
+    { media: "(prefers-color-scheme: light)", color: "#f3f2fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#12143a" },
   ],
 };
 
 // Applies the saved theme and accessibility prefs before paint to avoid a flash.
 // Keys must match components/settings/a11y.ts.
-const themeScript = `try{var d=document.documentElement.dataset,t=localStorage.getItem("boio-theme");if(t==="light"||t==="dark")d.theme=t;var a=JSON.parse(localStorage.getItem("boio-a11y")||"{}");if(a.font)d.font="dyslexic";if(a.contrast)d.contrast="high";if(a.text&&a.text!=="md")d.text=a.text;if(a.motion)d.motion="reduce"}catch(e){}`;
+const themeScript = `try{var d=document.documentElement.dataset,t=localStorage.getItem("boio-theme");if(t==="light"||t==="dark")d.theme=t;var a=JSON.parse(localStorage.getItem("boio-a11y")||"{}");if(a.font)d.font="dyslexic";if(a.contrast)d.contrast="high";if(a.text&&a.text!=="md")d.text=a.text;if(a.motion)d.motion="reduce";var l=localStorage.getItem("boio-lang");if(l==="bn"||l==="en")document.documentElement.lang=l}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="bn" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={`${ui.variable} ${book.variable} antialiased`}>
-        <ToastProvider>{children}</ToastProvider>
+      <body className={`${ui.variable} ${book.variable} ${display.variable} antialiased`}>
+        <LangProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </LangProvider>
       </body>
     </html>
   );

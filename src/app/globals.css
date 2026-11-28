@@ -3,66 +3,85 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ── Design tokens ────────────────────────────────────────────────────────
-   One palette (D-006: forest, warm cream, charcoal, muted gold), two themes.
+   Mela Kantha (D-018): Twilight Indigo × Bioluminescent Lime, two themes.
+   Token names are historical: "forest" = primary action, "gold" = ratings.
+   Dark: lime primary on indigo. Light: indigo primary on moonlight; lime only
+   as a fill (with --on-lime text), never as text on light surfaces.
+   Thread accents (rose, marigold, teal) are for kantha motifs and small tags.
    Text pairs meet WCAG AA (4.5:1); --line-strong meets 3:1 for control edges.
    Radii: chip/button = full · input = xl (12px) · card = 2xl (16px) · sheet = 3xl.
    Spacing: Tailwind's 4px scale, used in 8px steps (2, 4, 6, 8…) for layout. */
 
 :root {
-  --bg: #f3eedd;
-  --surface: #fbf8ef;
-  --surface-2: #ebe4cf;
-  --ink: #262722;
-  --ink-soft: #66665a;
-  --line: #ddd4bb;
-  --line-strong: #8e876f;
-  --forest: #1f3d2b;
-  --forest-soft: #dde6d8;
-  --on-forest: #f3eedd;
-  --gold: #866520;
-  --gold-soft: #f1e4c2;
-  --danger: #a3392b;
-  --danger-soft: #f6dcd5;
-  --shadow-tint: 38 39 34;
+  --bg: #f3f2fa;
+  --surface: #ffffff;
+  --surface-2: #e7e6f5;
+  --ink: #15173d;
+  --ink-soft: #555a86;
+  --line: #dad8ee;
+  --line-strong: #7f83b0;
+  --forest: #2e3192;
+  --forest-soft: #e3e4fa;
+  --on-forest: #ffffff;
+  --gold: #5c7a00;
+  --gold-soft: #ecf7c8;
+  --lime: #c6ff3d;
+  --on-lime: #12143a;
+  --rose: #b4235a;
+  --marigold: #9a6500;
+  --teal: #0f766e;
+  --danger: #b3261e;
+  --danger-soft: #f9dedc;
+  --shadow-tint: 21 23 61;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #131814;
-    --surface: #1b221d;
-    --surface-2: #242d27;
-    --ink: #ece5d1;
-    --ink-soft: #a3a08f;
-    --line: #2f3a33;
-    --line-strong: #66756a;
-    --forest: #8dbb98;
-    --forest-soft: #23362a;
-    --on-forest: #10160f;
-    --gold: #d2b061;
-    --gold-soft: #3a3220;
-    --danger: #e0806f;
-    --danger-soft: #3d2420;
+    --bg: #12143a;
+    --surface: #1c1f52;
+    --surface-2: #262a6a;
+    --ink: #eef0ff;
+    --ink-soft: #a6aad6;
+    --line: #2e3270;
+    --line-strong: #6a6fb8;
+    --forest: #c6ff3d;
+    --forest-soft: #2f3a4e;
+    --on-forest: #12143a;
+    --gold: #c6ff3d;
+    --gold-soft: #2f3a4e;
+    --lime: #c6ff3d;
+    --on-lime: #12143a;
+    --rose: #ff7aa2;
+    --marigold: #ffc24b;
+    --teal: #4fd8c4;
+    --danger: #ff8a80;
+    --danger-soft: #4a2440;
     --shadow-tint: 0 0 0;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #131814;
-  --surface: #1b221d;
-  --surface-2: #242d27;
-  --ink: #ece5d1;
-  --ink-soft: #a3a08f;
-  --line: #2f3a33;
-  --line-strong: #66756a;
-  --forest: #8dbb98;
-  --forest-soft: #23362a;
-  --on-forest: #10160f;
-  --gold: #d2b061;
-  --gold-soft: #3a3220;
-  --danger: #e0806f;
-  --danger-soft: #3d2420;
+  --bg: #12143a;
+  --surface: #1c1f52;
+  --surface-2: #262a6a;
+  --ink: #eef0ff;
+  --ink-soft: #a6aad6;
+  --line: #2e3270;
+  --line-strong: #6a6fb8;
+  --forest: #c6ff3d;
+  --forest-soft: #2f3a4e;
+  --on-forest: #12143a;
+  --gold: #c6ff3d;
+  --gold-soft: #2f3a4e;
+  --lime: #c6ff3d;
+  --on-lime: #12143a;
+  --rose: #ff7aa2;
+  --marigold: #ffc24b;
+  --teal: #4fd8c4;
+  --danger: #ff8a80;
+  --danger-soft: #4a2440;
   --shadow-tint: 0 0 0;
   color-scheme: dark;
 }
@@ -80,10 +99,16 @@
   --color-on-forest: var(--on-forest);
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
+  --color-lime: var(--lime);
+  --color-on-lime: var(--on-lime);
+  --color-rose: var(--rose);
+  --color-marigold: var(--marigold);
+  --color-teal: var(--teal);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --font-sans: var(--font-ui), system-ui, sans-serif;
   --font-serif: var(--font-book), Georgia, serif;
+  --font-display: var(--font-display-face), var(--font-ui), system-ui, sans-serif;
 
   /* Type scale additions: 2xs for meta labels, body for reading text. */
   --text-2xs: 0.6875rem;
@@ -125,7 +150,7 @@ body {
   outline-offset: 2px;
   border-radius: 8px;
 }
-.bg-forest:focus-visible { outline-color: var(--gold); }
+.bg-forest:focus-visible { outline-color: var(--rose); }
 
 /* Text inputs show focus as a soft ring plus the border. */
 input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
@@ -317,37 +342,37 @@ html[data-font="dyslexic"] .font-serif {
 
 /* High contrast: stronger ink and borders, in both themes. */
 html[data-contrast="high"] {
-  --line-strong: #3d3a30;
-  --gold: #6b4f12;
+  --line-strong: #2b2e66;
+  --gold: #3f5400;
   --ink: #000000;
-  --ink-soft: #2b2b25;
-  --line: #5c5747;
-  --bg: #fffdf6;
+  --ink-soft: #24264a;
+  --line: #4c4f86;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --forest: #0d2618;
+  --forest: #1a1c66;
 }
 html[data-contrast="high"][data-theme="dark"] {
-  --line-strong: #b4c4b9;
-  --gold: #e6c87a;
+  --line-strong: #c9ccf5;
+  --gold: #d9ff7a;
   --bg: #000000;
-  --surface: #0b0f0c;
-  --surface-2: #1a211c;
+  --surface: #0a0b24;
+  --surface-2: #171a45;
   --ink: #ffffff;
-  --ink-soft: #d8d4c4;
-  --line: #8a9a8f;
-  --forest: #b6e3c1;
+  --ink-soft: #dcdef7;
+  --line: #9a9ed6;
+  --forest: #d9ff7a;
 }
 @media (prefers-color-scheme: dark) {
   html[data-contrast="high"]:not([data-theme="light"]) {
-    --line-strong: #b4c4b9;
-    --gold: #e6c87a;
+    --line-strong: #c9ccf5;
+    --gold: #d9ff7a;
     --bg: #000000;
-    --surface: #0b0f0c;
-    --surface-2: #1a211c;
+    --surface: #0a0b24;
+    --surface-2: #171a45;
     --ink: #ffffff;
-    --ink-soft: #d8d4c4;
-    --line: #8a9a8f;
-    --forest: #b6e3c1;
+    --ink-soft: #dcdef7;
+    --line: #9a9ed6;
+    --forest: #d9ff7a;
   }
 }
 
@@ -363,3 +388,11 @@ html[data-motion="reduce"] *::after {
 
 /* Mini player height, so sticky bars can sit above it. */
 :root:has([data-audio-spacer]) { --player-h: 4rem; }
+
+/* Kantha running stitch: a dashed inner border for cards and covers. */
+.stitch { position: relative; }
+.stitch::after {
+  content: ""; position: absolute; inset: 5px; pointer-events: none;
+  border: 1.5px dashed color-mix(in srgb, var(--forest) 30%, transparent);
+  border-radius: inherit;
+}

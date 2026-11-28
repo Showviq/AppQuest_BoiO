@@ -1,11 +1,13 @@
 import { AudioProvider } from "@/components/audio/audio-store";
 import { AudioSpacer, MiniPlayer } from "@/components/audio/player";
 import { LibraryProvider } from "@/components/library-store";
+import { SocialProvider } from "@/components/social/social-store";
 import { BottomNav, OfflineBanner, RightRail, SideNav } from "@/components/nav";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <LibraryProvider>
+      <SocialProvider>
       <AudioProvider>
         <a href="#main" className="skip-link">
           Skip to content
@@ -26,6 +28,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <MiniPlayer />
         <BottomNav />
       </AudioProvider>
+      </SocialProvider>
     </LibraryProvider>
   );
 }

@@ -17,6 +17,8 @@ export type Person = {
   badges: string[];
   followers: string[];
   following: string[];
+  /** Private account: others must request to follow (D-018). */
+  private?: boolean;
 };
 
 const g = (a: string, b: string) => `linear-gradient(135deg, ${a}, ${b})`;
