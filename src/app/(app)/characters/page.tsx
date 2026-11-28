@@ -25,7 +25,7 @@ export default function Characters() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="হিমু, Feluda…"
           aria-label="Search characters"
-          className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-[16px]"
+          className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-base"
         />
       </div>
 

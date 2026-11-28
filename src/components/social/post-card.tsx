@@ -56,7 +56,7 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
         <Avatar name={post.user} size="sm" />
       </Link>
       <div className="min-w-0 flex-1">
-        <p className="text-[15px]">
+        <p className="text-body">
           <Link href={`/u/${post.handle}`} className="font-semibold">
             {post.user}
           </Link>{" "}
@@ -111,7 +111,7 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
               Spoiler · tap to show
             </button>
           ) : (
-            <p className={`mt-1 leading-relaxed ${detail ? "text-[17px]" : "text-[15px]"}`}>{post.text}</p>
+            <p className={`mt-1 leading-relaxed ${detail ? "text-lg" : "text-body"}`}>{post.text}</p>
           ))}
 
         {post.kind === "recommend" && book && (

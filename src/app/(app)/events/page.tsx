@@ -121,7 +121,7 @@ export default function Events() {
           <>
             <p className="font-serif text-2xl leading-snug">{open.title}</p>
             <p className="text-sm text-ink-soft">{open.host}</p>
-            <ul className="mt-4 flex flex-col gap-2 text-[15px]">
+            <ul className="mt-4 flex flex-col gap-2 text-body">
               <li className="flex items-center gap-3">
                 <CalendarDays size={18} className="text-forest" /> {dayLabel(open.date)}
               </li>
@@ -183,7 +183,7 @@ function EventCard({ e, going, onOpen }: { e: LitEvent; going: boolean; onOpen: 
         </span>
       </span>
       {going && (
-        <span className="self-start rounded-full bg-forest-soft px-2 py-0.5 text-[11px] font-medium text-forest">Going</span>
+        <span className="self-start rounded-full bg-forest-soft px-2 py-0.5 text-2xs font-medium text-forest">Going</span>
       )}
     </button>
   );
@@ -223,7 +223,7 @@ function DhakaMap({ events: list, onOpen }: { events: LitEvent[]; onOpen: (e: Li
           <MapPin size={30} fill="currentColor" stroke="var(--surface)" strokeWidth={1.5} />
         </button>
       ))}
-      <p className="absolute bottom-2 right-3 text-[10px] text-ink-soft">Not to scale</p>
+      <p className="absolute bottom-2 right-3 text-2xs text-ink-soft">Not to scale</p>
     </div>
   );
 }

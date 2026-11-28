@@ -72,7 +72,7 @@ export default function Stats() {
           {/* recessive gridlines */}
           {[0.5, 1].map((f) => (
             <div key={f} className="absolute inset-x-0 border-t border-dashed border-line" style={{ top: H - H * f }}>
-              <span className="absolute -top-2.5 right-0 bg-surface pl-1 text-[10px] text-ink-soft">{Math.round(max * f)}</span>
+              <span className="absolute -top-2.5 right-0 bg-surface pl-1 text-2xs text-ink-soft">{Math.round(max * f)}</span>
             </div>
           ))}
           <ul className="absolute inset-x-0 top-0 flex items-end gap-[2px] pr-6" style={{ height: H }}>
@@ -96,7 +96,7 @@ export default function Stats() {
               </li>
             ))}
           </ul>
-          <ul className="absolute inset-x-0 bottom-0 flex gap-[2px] pr-6 text-center text-[10px] text-ink-soft">
+          <ul className="absolute inset-x-0 bottom-0 flex gap-[2px] pr-6 text-center text-2xs text-ink-soft">
             {monthly.map((m, i) => (
               <li key={i} className="flex-1">
                 {range === "12m" && i % 2 ? "" : m.label}

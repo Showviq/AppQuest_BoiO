@@ -190,7 +190,7 @@ export default function ReviewEditor() {
               onChange={(e) => setMicro(e.target.value.slice(0, MICRO))}
               rows={5}
               placeholder="এক কথায়…"
-              className="w-full resize-none rounded-xl border border-line bg-surface p-3 text-[16px]"
+              className="w-full resize-none rounded-xl border border-line bg-surface p-3 text-base"
             />
             <p className={`text-right text-xs ${micro.length > MICRO - 20 ? "text-danger" : "text-ink-soft"}`}>
               {micro.length}/{MICRO}
@@ -237,7 +237,7 @@ export default function ReviewEditor() {
                     rows={3}
                     placeholder={i === 0 ? "What did you think?" : "Next paragraph…"}
                     aria-label={`Paragraph ${i + 1}`}
-                    className="w-full resize-y bg-transparent p-1 text-[16px] leading-relaxed outline-none"
+                    className="w-full resize-y bg-transparent p-1 text-base leading-relaxed outline-none"
                   />
                   <div className="flex items-center justify-between">
                     <button

@@ -79,7 +79,7 @@ export default function Room() {
                 <span className="flex items-center gap-1">
                   <ShieldCheck size={14} /> Moderate
                   {requests.length + flags.length > 0 && (
-                    <span className="grid size-5 place-items-center rounded-full bg-danger text-[11px] text-white">
+                    <span className="grid size-5 place-items-center rounded-full bg-danger text-2xs text-white">
                       {requests.length + flags.length}
                     </span>
                   )}
@@ -118,7 +118,7 @@ export default function Room() {
                     <p className="font-medium">
                       {t.title}
                       {t.spoiler && (
-                        <span className="ml-2 rounded-full bg-danger/15 px-2 py-0.5 align-middle text-[11px] text-danger">
+                        <span className="ml-2 rounded-full bg-danger/15 px-2 py-0.5 align-middle text-2xs text-danger">
                           Spoiler
                         </span>
                       )}
@@ -188,7 +188,7 @@ export default function Room() {
                     <p className="flex items-center gap-2 text-xs text-danger">
                       <Flag size={13} /> {f.reason} · @{f.user}
                     </p>
-                    <p className="mt-1 text-[15px]">{f.text}</p>
+                    <p className="mt-1 text-body">{f.text}</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button variant="outline" className="min-h-9 px-3 text-sm" onClick={() => moderate(f.id, "Kept")}>
                         Keep
@@ -216,7 +216,7 @@ export default function Room() {
           (reveal ? (
             <>
               {open.body && (
-                <p className="mb-4 text-[15px]">
+                <p className="mb-4 text-body">
                   <b>{open.user}</b>: {open.body}
                 </p>
               )}

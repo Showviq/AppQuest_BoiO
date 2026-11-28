@@ -1,36 +1,66 @@
 "use client";
 
+import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 
-type Toast = { id: number; text: string };
-const ToastCtx = createContext<(text: string) => void>(() => {});
+export type ToastKind = "info" | "success" | "error";
+type Toast = { id: number; text: string; kind: ToastKind; leaving?: boolean };
+type Show = (text: string, kind?: ToastKind) => void;
 
+const ToastCtx = createContext<Show>(() => {});
+
+const icons = { info: Info, success: CircleCheck, error: CircleAlert };
+const tones = { info: "text-bg/80", success: "text-forest-soft", error: "text-[#f0a597]" };
+
+/**
+ * App-wide toasts. `toast("Saved")` is info; pass "success" or "error" for a
+ * coloured icon. Errors stay longer and are announced assertively.
+ */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const next = useRef(0);
 
-  const show = useCallback((text: string) => {
-    const id = ++next.current;
-    setToasts((t) => [...t, { id, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
+  const dismiss = useCallback((id: number) => {
+    setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 160);
   }, []);
+
+  const show = useCallback<Show>(
+    (text, kind = "info") => {
+      const id = ++next.current;
+      // Keep at most 3 on screen; drop the oldest.
+      setToasts((t) => [...t.slice(-2), { id, text, kind }]);
+      setTimeout(() => dismiss(id), kind === "error" ? 5000 : 2800);
+    },
+    [dismiss]
+  );
 
   return (
     <ToastCtx.Provider value={show}>
       {children}
-      <div
-        aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-8"
-      >
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            role="status"
-            className="toast-enter rounded-full bg-ink px-4 py-2 text-sm text-bg shadow-lg"
-          >
-            {t.text}
-          </div>
-        ))}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-8">
+        {toasts.map((t) => {
+          const Icon = icons[t.kind];
+          return (
+            <div
+              key={t.id}
+              role={t.kind === "error" ? "alert" : "status"}
+              aria-live={t.kind === "error" ? "assertive" : "polite"}
+              className={`${t.leaving ? "toast-exit" : "toast-enter"} pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-2xl bg-ink py-2.5 pl-4 pr-2 text-sm font-medium text-bg shadow-xl`}
+            >
+              <Icon size={18} aria-hidden className={`shrink-0 ${tones[t.kind]}`} />
+              <span className="min-w-0 flex-1">{t.text}</span>
+              <button
+                type="button"
+                onClick={() => dismiss(t.id)}
+                aria-label="Dismiss"
+                className="grid size-7 shrink-0 place-items-center rounded-full text-bg/70 hover:bg-bg/10 hover:text-bg"
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </ToastCtx.Provider>
   );

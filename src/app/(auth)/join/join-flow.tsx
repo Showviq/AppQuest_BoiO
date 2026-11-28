@@ -246,7 +246,7 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
       )}
 
       <Sheet open={consentOpen} onClose={() => setConsentOpen(false)} title="Join Boi-O">
-        <ul className="flex flex-col gap-3 text-[15px]">
+        <ul className="flex flex-col gap-3 text-body">
           <li className="flex justify-between gap-4 border-b border-line pb-3">
             <span className="text-ink-soft">Number</span>
             <span className="font-medium">{phone}</span>

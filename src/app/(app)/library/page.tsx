@@ -1,6 +1,6 @@
 "use client";
 
-import { BookHeart, ChartPie, Filter, Heart, NotebookPen, Target } from "lucide-react";
+import { BookHeart, BookOpen, ChartPie, Filter, Heart, NotebookPen, Target, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -14,7 +14,7 @@ import {
 } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
-import { PageTitle, Progress, Tabs } from "@/components/ui";
+import { EmptyState, PageTitle, Progress, Tabs, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 
 const tools = [
@@ -78,17 +78,26 @@ export default function Library() {
       />
 
       {own && (
-        <button onClick={() => setOwn(null)} className="mb-2 rounded-full bg-forest-soft px-3 py-1 text-xs text-forest">
-          {ownershipLabels[own]} ✕
+        <button
+          onClick={() => setOwn(null)}
+          aria-label={`Clear filter: ${ownershipLabels[own]}`}
+          className="mb-2 inline-flex h-8 items-center gap-1.5 rounded-full bg-forest-soft pl-3 pr-2 text-xs font-medium text-forest hover:brightness-95"
+        >
+          {ownershipLabels[own]} <X size={14} aria-hidden />
         </button>
       )}
 
       {items.length === 0 ? (
-        <div className="mt-16 text-center">
-          <p className="text-ink-soft">Nothing here yet.</p>
-          <Link href="/discover" className="mt-3 inline-block font-medium text-forest">
-            Discover books
-          </Link>
+        <div className="mt-6">
+          <EmptyState
+            icon={BookOpen}
+            title="Nothing on this shelf yet"
+            action={
+              <Link href="/discover" className={buttonClass("primary", "sm")}>
+                Discover books
+              </Link>
+            }
+          />
         </div>
       ) : (
         <ul role="tabpanel" className="divide-y divide-line">
@@ -119,7 +128,7 @@ export default function Library() {
                     {flags.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {flags.map((k) => (
-                          <span key={k} className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-ink-soft">
+                          <span key={k} className="rounded-full bg-surface-2 px-2 py-0.5 text-2xs text-ink-soft">
                             {ownershipLabels[k]}
                           </span>
                         ))}

@@ -66,7 +66,7 @@ export default function Diary() {
         </div>
         <ul className="mt-4 flex justify-between" aria-label="Last 7 days">
           {dots.map((d) => (
-            <li key={d} className="flex flex-col items-center gap-1 text-[11px] opacity-90">
+            <li key={d} className="flex flex-col items-center gap-1 text-2xs opacity-90">
               <span className={`size-7 rounded-full ${days.has(d) ? "bg-gold" : "border border-on-forest/30"}`} />
               {new Date(d * DAY).toLocaleDateString("en-GB", { weekday: "narrow" })}
             </li>

@@ -13,7 +13,7 @@ export const conditionTint: Record<string, string> = {
 };
 
 export function ConditionBadge({ condition }: { condition: string }) {
-  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${conditionTint[condition]}`}>{condition}</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-2xs font-medium ${conditionTint[condition]}`}>{condition}</span>;
 }
 
 export function ListingCard({ listing }: { listing: Listing }) {

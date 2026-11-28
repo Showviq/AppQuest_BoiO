@@ -87,7 +87,7 @@ export default function Compose() {
         rows={type === "Quote" ? 4 : 5}
         maxLength={1000}
         autoFocus
-        className={`mt-4 w-full resize-none rounded-2xl border border-line bg-surface p-4 text-[17px] outline-none focus:border-forest ${
+        className={`mt-4 w-full resize-none rounded-2xl border border-line bg-surface p-4 text-lg outline-none focus:border-forest ${
           type === "Quote" ? "font-serif text-xl" : ""
         }`}
       />

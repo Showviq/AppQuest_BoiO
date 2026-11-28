@@ -92,10 +92,10 @@ function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => 
         </Link>
       )}
       <div className="min-w-0 flex-1">
-        <p className={small ? "text-sm" : "text-[15px]"}>
+        <p className={small ? "text-sm" : "text-body"}>
           <b>{c.user}</b> <span className="text-xs text-ink-soft">{c.ago}</span>
         </p>
-        <p className={small ? "text-sm" : "text-[15px]"}>{c.text}</p>
+        <p className={small ? "text-sm" : "text-body"}>{c.text}</p>
         <div className="mt-1 flex gap-4 text-xs text-ink-soft">
           <button
             onClick={() => setLiked((l) => !l)}

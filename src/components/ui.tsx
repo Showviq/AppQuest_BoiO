@@ -1,8 +1,24 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Eye,
+  EyeOff,
+  Inbox,
+  Loader2,
+  RotateCw,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { buttonClass, type ButtonSize, type ButtonVariant } from "@/components/button-class";
+import { crumbsFor } from "@/components/routes";
 
 export function Accordion({
   title,
@@ -24,40 +40,280 @@ export function Accordion({
           <ChevronDown size={18} className="chev transition-transform" aria-hidden />
         </span>
       </summary>
-      <div className="pb-4 text-[15px] leading-relaxed text-ink-soft">{children}</div>
+      <div className="pb-4 text-body leading-relaxed text-ink-soft">{children}</div>
     </details>
   );
 }
 
+/* ── Buttons ──────────────────────────────────────────────────────────── */
+
+export { buttonClass, type ButtonSize, type ButtonVariant } from "@/components/button-class";
+
 export function Button({
   variant = "primary",
+  size = "md",
+  loading = false,
   className = "",
+  children,
+  disabled,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "outline" }) {
-  const styles = {
-    primary: "bg-forest text-on-forest hover:opacity-90 disabled:opacity-50",
-    outline: "border border-line bg-surface hover:bg-surface-2 disabled:opacity-50",
-    ghost: "hover:bg-surface-2 disabled:opacity-50",
-  }[variant];
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize; loading?: boolean }) {
   return (
     <button
       {...props}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold transition ${styles} ${className}`}
-    />
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={buttonClass(variant, size, className)}
+    >
+      {loading && <Spinner size={16} />}
+      {children}
+    </button>
   );
 }
 
-export function PageTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+/** Round icon-only button. `label` is required: it is the accessible name. */
+export function IconButton({
+  label,
+  className = "",
+  children,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <div className="mb-5 flex items-center justify-between gap-3 pt-2">
-      <h1 className="font-serif text-3xl">{children}</h1>
-      {action}
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className={`grid size-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-surface-2 disabled:opacity-40 ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Spinner({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return <Loader2 size={size} className={`spin shrink-0 ${className}`} aria-hidden />;
+}
+
+export function PageTitle({
+  children,
+  action,
+  subtitle,
+}: {
+  children: React.ReactNode;
+  action?: React.ReactNode;
+  subtitle?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-6 flex items-start justify-between gap-3 pt-2">
+      <div className="min-w-0">
+        <h1 className="font-serif text-3xl leading-tight tracking-tight lg:text-4xl">{children}</h1>
+        {subtitle && <p className="mt-1 text-sm text-ink-soft">{subtitle}</p>}
+      </div>
+      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
     </div>
   );
 }
 
-export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`rounded-2xl border border-line bg-surface ${className}`}>{children}</div>;
+/** Surface container. `interactive` adds hover lift for clickable cards. */
+export function Card({
+  children,
+  className = "",
+  interactive = false,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  interactive?: boolean;
+}) {
+  return (
+    <div className={`rounded-2xl border border-line bg-surface shadow-xs ${interactive ? "card-hover" : ""} ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+/* ── Status & feedback ────────────────────────────────────────────────── */
+
+const badgeTones = {
+  neutral: "bg-surface-2 text-ink-soft",
+  forest: "bg-forest-soft text-forest",
+  gold: "bg-gold-soft text-gold",
+  danger: "bg-danger-soft text-danger",
+  solid: "bg-forest text-on-forest",
+};
+
+export function Badge({
+  tone = "neutral",
+  children,
+  className = "",
+}: {
+  tone?: keyof typeof badgeTones;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${badgeTones[tone]} ${className}`}>
+      {children}
+    </span>
+  );
+}
+
+/** Shimmering placeholder block. Size it with className. */
+export function Skeleton({ className = "" }: { className?: string }) {
+  return <span aria-hidden className={`skeleton block rounded-xl ${className}`} />;
+}
+
+/** Placeholder for a list of rows (avatar + two lines). */
+export function SkeletonList({ rows = 4 }: { rows?: number }) {
+  return (
+    <ul aria-hidden className="flex flex-col gap-5">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex items-start gap-3">
+          <Skeleton className="size-10 shrink-0 rounded-full" />
+          <div className="flex flex-1 flex-col gap-2 pt-1">
+            <Skeleton className="h-3.5 w-2/5" />
+            <Skeleton className="h-3 w-4/5" />
+            <Skeleton className="h-3 w-3/5" />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Row of book-cover placeholders. */
+export function SkeletonCovers({ count = 3 }: { count?: number }) {
+  return (
+    <div aria-hidden className="grid grid-cols-3 gap-4">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex flex-col gap-2">
+          <Skeleton className="aspect-[2/3] w-full rounded-lg" />
+          <Skeleton className="h-3 w-4/5" />
+          <Skeleton className="h-3 w-3/5" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Friendly "nothing here yet" block with one clear next step. */
+export function EmptyState({
+  icon: Icon = Inbox,
+  title,
+  body,
+  action,
+  compact = false,
+}: {
+  icon?: LucideIcon;
+  title: string;
+  body?: React.ReactNode;
+  action?: React.ReactNode;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={`flex flex-col items-center rounded-2xl border border-dashed border-line text-center ${
+        compact ? "gap-2 px-4 py-6" : "gap-3 px-6 py-10"
+      }`}
+    >
+      <span className={`grid place-items-center rounded-full bg-forest-soft text-forest ${compact ? "size-11" : "size-14"}`}>
+        <Icon size={compact ? 20 : 26} strokeWidth={1.75} aria-hidden />
+      </span>
+      <p className="font-semibold">{title}</p>
+      {body && <p className="max-w-xs text-sm text-ink-soft">{body}</p>}
+      {action && <div className="mt-1">{action}</div>}
+    </div>
+  );
+}
+
+/** Something went wrong, with a way out. */
+export function ErrorState({
+  title = "Something went wrong",
+  body = "Please try again.",
+  onRetry,
+  action,
+}: {
+  title?: string;
+  body?: React.ReactNode;
+  onRetry?: () => void;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface px-6 py-10 text-center">
+      <span className="grid size-14 place-items-center rounded-full bg-danger-soft text-danger">
+        <TriangleAlert size={26} strokeWidth={1.75} aria-hidden />
+      </span>
+      <p className="font-semibold">{title}</p>
+      {body && <p className="max-w-xs text-sm text-ink-soft">{body}</p>}
+      <div className="mt-1 flex flex-wrap justify-center gap-2">
+        {onRetry && (
+          <Button size="sm" onClick={onRetry}>
+            <RotateCw size={16} aria-hidden /> Try again
+          </Button>
+        )}
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/* ── Forms ────────────────────────────────────────────────────────────── */
+
+/** Label + control + hint/error, wired up with ids for screen readers. */
+export function Field({
+  label,
+  hint,
+  error,
+  aside,
+  children,
+  className = "",
+}: {
+  label: React.ReactNode;
+  hint?: React.ReactNode;
+  error?: React.ReactNode;
+  aside?: React.ReactNode;
+  className?: string;
+  children: (a: { id: string; "aria-describedby"?: string; "aria-invalid"?: boolean }) => React.ReactNode;
+}) {
+  const id = useId();
+  const msgId = `${id}-msg`;
+  const msg = error || hint;
+  return (
+    <div className={className}>
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-sm font-medium text-ink">
+          {label}
+        </label>
+        {aside}
+      </div>
+      {children({ id, "aria-describedby": msg ? msgId : undefined, "aria-invalid": error ? true : undefined })}
+      {msg && (
+        <p id={msgId} className={`mt-1.5 flex items-center gap-1.5 text-xs ${error ? "text-danger" : "text-ink-soft"}`}>
+          {error && <CircleAlert size={14} aria-hidden className="shrink-0" />}
+          {msg}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Password input with a show/hide toggle. */
+export function PasswordInput({ className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input {...props} type={show ? "text" : "password"} className={`${field} pr-12 ${className}`} />
+      <button
+        type="button"
+        onClick={() => setShow(!show)}
+        aria-label={show ? "Hide password" : "Show password"}
+        aria-pressed={show}
+        className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+      >
+        {show ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+      </button>
+    </div>
+  );
 }
 
 export function TextLink({ href, children }: { href: string; children: React.ReactNode }) {
@@ -71,30 +327,67 @@ export function TextLink({ href, children }: { href: string; children: React.Rea
 export function SectionHead({ title, href }: { title: string; href?: string }) {
   return (
     <div className="mb-3 flex items-baseline justify-between">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {href && <TextLink href={href}>See all</TextLink>}
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      {href && (
+        <Link
+          href={href}
+          className="inline-flex items-center gap-0.5 rounded-full text-sm font-medium text-forest underline-offset-4 hover:underline"
+        >
+          See all <ChevronRight size={16} aria-hidden />
+        </Link>
+      )}
     </div>
   );
 }
 
 /* ── Shared mockup primitives ─────────────────────────────────────────── */
 
+/**
+ * Back arrow (always) plus a breadcrumb trail on wider screens, derived from
+ * the route map in components/routes.ts so every page agrees.
+ */
 export function BackButton({ href }: { href?: string }) {
-  // Link when a target is known (works on first load); otherwise history back.
-  if (href)
-    return (
-      <Link href={href} aria-label="Back" className="-ml-2 mb-1 grid size-11 place-items-center rounded-full hover:bg-surface-2">
-        <ArrowLeft size={22} />
-      </Link>
-    );
-  return (
+  const path = usePathname();
+  const crumbs = crumbsFor(path);
+  const cls = "-ml-2 grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2";
+  // Link when a target is known (works on first load); otherwise history back,
+  // falling back to the parent section when there is no history (deep link).
+  const fallback = crumbs.at(-1)?.href ?? "/";
+  const back = href ? (
+    <Link href={href} aria-label="Back" className={cls}>
+      <ArrowLeft size={22} />
+    </Link>
+  ) : (
     <button
-      onClick={() => history.back()}
+      onClick={() => (history.length > 1 ? history.back() : (location.href = fallback))}
       aria-label="Back"
-      className="-ml-2 mb-1 grid size-11 place-items-center rounded-full hover:bg-surface-2"
+      className={cls}
     >
       <ArrowLeft size={22} />
     </button>
+  );
+  return (
+    <div className="mb-1 flex min-h-11 items-center gap-2">
+      {back}
+      {crumbs.length > 0 && <Breadcrumbs crumbs={crumbs} />}
+    </div>
+  );
+}
+
+export function Breadcrumbs({ crumbs }: { crumbs: { href: string; label: string }[] }) {
+  return (
+    <nav aria-label="Breadcrumb" className="hidden min-w-0 sm:block">
+      <ol className="flex items-center gap-1 text-sm text-ink-soft">
+        {crumbs.map((c, i) => (
+          <li key={c.href} className="flex min-w-0 items-center gap-1">
+            {i > 0 && <ChevronRight size={14} aria-hidden className="shrink-0 opacity-60" />}
+            <Link href={c.href} className="truncate rounded-md px-1 hover:text-ink hover:underline underline-offset-4">
+              {c.label}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }
 
@@ -325,8 +618,11 @@ export function Chip({
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`h-9 shrink-0 rounded-full border px-4 text-sm transition-colors ${
-        active ? "border-forest bg-forest text-on-forest" : "border-line bg-surface hover:bg-surface-2"
+      type="button"
+      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm transition-colors ${
+        active
+          ? "border-forest bg-forest font-medium text-on-forest shadow-sm"
+          : "border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2"
       }`}
     >
       {children}
@@ -365,13 +661,14 @@ export function Switch({
     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4">
       <span>{label}</span>
       <button
+        type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? "bg-forest" : "bg-line"}`}
+        className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? "bg-forest" : "bg-line-strong/60"}`}
       >
         <span
-          className={`absolute top-1 size-5 rounded-full bg-surface shadow transition-all ${checked ? "left-6" : "left-1"}`}
+          className={`absolute top-1 size-5 rounded-full bg-surface shadow-sm transition-all ${checked ? "left-6" : "left-1"}`}
         />
       </button>
     </label>
@@ -446,4 +743,7 @@ export function Stat({ value, label }: { value: React.ReactNode; label: string }
 
 /** Shared text-input style. */
 export const field =
-  "h-12 w-full rounded-xl border border-line bg-bg px-4 text-ink outline-none focus:border-forest";
+  "h-12 w-full rounded-xl border border-line-strong/50 bg-surface px-4 text-ink placeholder:text-ink-soft/70 outline-none transition-[border-color,box-shadow] hover:border-line-strong aria-invalid:border-danger disabled:opacity-60";
+
+/** Multi-line variant of `field`. */
+export const textareaField = field.replace("h-12", "min-h-28 py-3 leading-relaxed");

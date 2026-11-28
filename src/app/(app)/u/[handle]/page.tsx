@@ -207,7 +207,7 @@ export default function PublicProfile() {
                   <div className="min-w-0 flex-1">
                     <p className="font-serif">{b.title}</p>
                     <Stars value={r.rating} />
-                    <p className="mt-1 text-[15px]">{r.text}</p>
+                    <p className="mt-1 text-body">{r.text}</p>
                     <p className="mt-1 text-xs text-ink-soft">{r.ago}</p>
                   </div>
                 </li>

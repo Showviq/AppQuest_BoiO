@@ -83,7 +83,7 @@ export default function AuthorPage() {
               <p className="flex items-center gap-1 text-sm font-medium">
                 {a.nameAlt} <BadgeCheck size={14} className="text-forest" /> <span className="font-normal text-ink-soft">· {p.ago}</span>
               </p>
-              <p className="mt-1 text-[15px] leading-relaxed">{p.text}</p>
+              <p className="mt-1 text-body leading-relaxed">{p.text}</p>
               <p className="mt-2 flex items-center gap-1 text-sm text-ink-soft">
                 <Heart size={15} /> {p.likes.toLocaleString()}
               </p>

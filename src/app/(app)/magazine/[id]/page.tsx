@@ -8,7 +8,7 @@ import { useToast } from "@/components/toast";
 import { BackButton } from "@/components/ui";
 import { articles, getArticle } from "@/lib/mock/magazine";
 
-const sizes = ["text-[16px]", "text-[18px]", "text-[21px]"];
+const sizes = ["text-base", "text-lg", "text-xl"];
 
 export default function Article() {
   const { id } = useParams<{ id: string }>();

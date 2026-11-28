@@ -93,7 +93,7 @@ function SearchInner() {
             role="combobox"
             aria-expanded={showDropdown}
             aria-controls="suggestions"
-            className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-11 text-[16px]"
+            className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-11 text-base"
           />
           {q && (
             <button
@@ -138,7 +138,7 @@ function SearchInner() {
                         <span className="block truncate font-medium">{s.label}</span>
                         <span className="block truncate text-xs text-ink-soft">{s.alt}</span>
                       </span>
-                      <span className="text-[11px] text-ink-soft">{kindLabel[s.kind]}</span>
+                      <span className="text-2xs text-ink-soft">{kindLabel[s.kind]}</span>
                     </button>
                   </li>
                 );

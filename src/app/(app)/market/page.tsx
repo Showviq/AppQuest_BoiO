@@ -74,7 +74,7 @@ export default function Market() {
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search listings"
                 aria-label="Search listings"
-                className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-[16px]"
+                className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-base"
               />
             </div>
             <button
@@ -84,7 +84,7 @@ export default function Market() {
             >
               <SlidersHorizontal size={18} />
               {activeCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 grid size-5 place-items-center rounded-full bg-forest text-[11px] text-on-forest">
+                <span className="absolute -right-0.5 -top-0.5 grid size-5 place-items-center rounded-full bg-forest text-2xs text-on-forest">
                   {activeCount}
                 </span>
               )}
@@ -255,7 +255,7 @@ function SellSheet({ onClose, onSubmit }: { onClose: () => void; onSubmit: (l: (
         {Array.from({ length: photos }).map((_, i) => (
           <div
             key={i}
-            className="grid size-16 place-items-center rounded-xl text-[10px]"
+            className="grid size-16 place-items-center rounded-xl text-2xs"
             style={{ background: book.cover.bg, color: book.cover.fg }}
             aria-label={`Photo ${i + 1}`}
           >

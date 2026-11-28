@@ -51,7 +51,7 @@ export default function BoiMela() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Publisher or stall no."
           aria-label="Find a publisher or stall"
-          className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-[16px]"
+          className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-base"
         />
       </div>
 
@@ -100,7 +100,7 @@ export default function BoiMela() {
                       style={{ height: `${crowdBar[h.level] * 0.5}px` }}
                       aria-label={`${h.hour}: ${h.level}`}
                     />
-                    <span className="text-[10px] text-ink-soft">{h.hour}</span>
+                    <span className="text-2xs text-ink-soft">{h.hour}</span>
                   </li>
                 ))}
               </ul>
@@ -222,7 +222,7 @@ function VenueMap({ highlight, onPick }: { highlight: Set<string>; onPick: (s: M
             key={s.id}
             onClick={() => onPick(s)}
             aria-label={`${s.publisher}, ${s.stall}`}
-            className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-lg border text-[10px] font-semibold transition ${
+            className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-lg border text-2xs font-semibold transition ${
               pav ? "h-8 w-11" : "h-6 w-9"
             } ${
               hit

@@ -253,7 +253,7 @@ function QuoteInner() {
           rows={3}
           aria-label="Quote"
           placeholder="Quote"
-          className="w-full resize-none rounded-xl border border-line bg-bg p-3 font-serif text-[16px]"
+          className="w-full resize-none rounded-xl border border-line bg-bg p-3 font-serif text-base"
         />
 
         <div>

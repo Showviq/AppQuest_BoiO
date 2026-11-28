@@ -1,18 +1,27 @@
 import { AudioProvider } from "@/components/audio/audio-store";
 import { AudioSpacer, MiniPlayer } from "@/components/audio/player";
 import { LibraryProvider } from "@/components/library-store";
-import { BottomNav, SideNav } from "@/components/nav";
+import { BottomNav, OfflineBanner, RightRail, SideNav } from "@/components/nav";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <LibraryProvider>
       <AudioProvider>
-        <div className="mx-auto flex max-w-6xl">
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
+        <OfflineBanner />
+        <div className="mx-auto flex max-w-[1240px] justify-center">
           <SideNav />
-          <main className="min-h-dvh w-full max-w-2xl px-4 pb-28 pt-4 lg:border-x lg:border-line lg:px-8 lg:pb-12">
+          <main
+            id="main"
+            tabIndex={-1}
+            className="min-h-dvh w-full min-w-0 max-w-2xl px-4 pb-28 pt-4 outline-none lg:border-x lg:border-line lg:px-8 lg:pb-12"
+          >
             {children}
             <AudioSpacer />
           </main>
+          <RightRail />
         </div>
         <MiniPlayer />
         <BottomNav />

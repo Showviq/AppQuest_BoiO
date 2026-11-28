@@ -1,13 +1,18 @@
 "use client";
 
+import { Coffee, Droplets, Flame, Handshake, Moon, Telescope, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
 import { BackButton, PageTitle } from "@/components/ui";
-import { type MoodCard, moodCards } from "@/lib/mock/discovery";
+import { type MoodCard, type MoodIcon, moodCards } from "@/lib/mock/discovery";
 import { books } from "@/lib/mock-data";
+
+const moodIcons: Record<MoodIcon, typeof Coffee> = {
+  droplets: Droplets, coffee: Coffee, zap: Zap, telescope: Telescope, moon: Moon, flame: Flame, handshake: Handshake,
+};
 
 const booksFor = (m: MoodCard) => books.filter((b) => b.moods.includes(m.id)).sort((a, b) => b.rating - a.rating);
 
@@ -22,15 +27,16 @@ export default function Moods() {
       <ul className="grid grid-cols-2 gap-3">
         {moodCards.map((m) => {
           const list = booksFor(m);
+          const Icon = moodIcons[m.icon];
           return (
             <li key={m.id}>
               <button
                 onClick={() => setOpen(m)}
-                className="relative flex h-40 w-full flex-col justify-between overflow-hidden rounded-2xl p-4 text-left"
+                className="card-hover relative flex h-40 w-full flex-col justify-between overflow-hidden rounded-2xl p-4 text-left shadow-sm"
                 style={{ background: m.bg, color: m.fg }}
               >
-                <span className="text-3xl" aria-hidden>
-                  {m.emoji}
+                <span className="grid size-10 place-items-center rounded-full bg-white/15" aria-hidden>
+                  <Icon size={20} />
                 </span>
                 <span>
                   <span className="block font-serif text-lg leading-tight">{m.label}</span>
@@ -52,7 +58,7 @@ export default function Moods() {
         })}
       </ul>
 
-      <Sheet open={!!open} onClose={() => setOpen(null)} title={open ? `${open.emoji} ${open.label}` : ""}>
+      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.label ?? ""}>
         {open && (
           <>
             <p className="-mt-2 mb-3 text-sm text-ink-soft">{open.blurb}</p>

@@ -107,7 +107,7 @@ export default function Home() {
       <Link
         href="/compose"
         aria-label="New post"
-        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 grid size-14 place-items-center rounded-full bg-forest text-on-forest shadow-lg lg:bottom-8 lg:right-8"
+        className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 grid size-14 place-items-center rounded-full bg-forest text-on-forest shadow-lg transition hover:shadow-xl hover:brightness-110 lg:hidden"
       >
         <Plus size={26} />
       </Link>
@@ -117,7 +117,7 @@ export default function Home() {
       )}
 
       <Sheet open={notifOpen} onClose={() => setNotifOpen(false)} title="Notifications">
-        <ul className="flex flex-col gap-3 text-[15px]">
+        <ul className="flex flex-col gap-3 text-body">
           <li><b>Nusrat</b> liked your rating of সোনার কেল্লা</li>
           <li><b>Tanvir</b> started following you</li>
           <li>7-day reading streak</li>

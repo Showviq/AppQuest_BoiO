@@ -145,7 +145,7 @@ export default function ClubPage() {
                     {p.handle === "me" ? <b>{p.user}</b> : <Link href={`/u/${p.handle}`} className="font-semibold">{p.user}</Link>}{" "}
                     <span className="text-ink-soft">· {p.ago}</span>
                   </p>
-                  <p className="text-[15px]">{p.text}</p>
+                  <p className="text-body">{p.text}</p>
                 </div>
               </li>
             ))}

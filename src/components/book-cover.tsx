@@ -1,7 +1,7 @@
 import type { Book } from "@/lib/mock-data";
 
 const sizes = {
-  sm: "w-14 text-[10px] rounded-[3px_8px_8px_3px]",
+  sm: "w-14 text-2xs rounded-[3px_8px_8px_3px]",
   md: "w-28 text-sm rounded-[4px_10px_10px_4px]",
   lg: "w-40 text-lg rounded-[5px_12px_12px_5px]",
 };

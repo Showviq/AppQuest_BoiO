@@ -37,7 +37,7 @@ export default function Discover() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="বই, লেখক… Himu, Feluda"
           aria-label="Search books"
-          className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-11 text-[16px]"
+          className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-11 text-base"
         />
         {q && (
           <button
