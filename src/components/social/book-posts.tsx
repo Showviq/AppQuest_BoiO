@@ -14,7 +14,7 @@ export function BookPosts({ bookId }: { bookId: string }) {
   if (!list.length) return null;
   return (
     <section className="reveal mt-8" aria-label="Posts">
-      <h2 className="text-lg font-semibold">Posts</h2>
+      <h2 className="text-lg font-semibold tracking-tight">Posts</h2>
       <ul className="flex flex-col divide-y divide-line">
         {list.map((p) => (
           <li key={p.id}>

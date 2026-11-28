@@ -6,7 +6,7 @@ import { BookCover } from "@/components/book-cover";
 import { type Shelf, shelfLabels, useLibrary } from "@/components/library-store";
 import { useReducedMotion } from "@/components/play/motion";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, PageTitle, field } from "@/components/ui";
+import { BackButton, Badge, Button, Card, Field, IconButton, PageTitle, field } from "@/components/ui";
 import { type Book, books } from "@/lib/mock-data";
 
 type Cam = "off" | "on" | "denied";
@@ -50,10 +50,10 @@ export default function Scan() {
   };
 
   const add = (b: Book | undefined) => {
-    if (!b) return toast("No match for that ISBN");
+    if (!b) return toast("No match for that ISBN", "error");
     if (tray.some((x) => x.id === b.id)) return toast("Already in tray");
     setTray((t) => [b, ...t]);
-    toast(`Found ${b.titleAlt}`);
+    toast(`Found ${b.titleAlt}`, "success");
   };
 
   const simulate = () => {
@@ -82,23 +82,33 @@ export default function Scan() {
         ) : (
           <div className="absolute inset-0 grid place-items-center text-center text-[#cfd8de]">
             <div>
-              {cam === "denied" ? <CameraOff size={36} className="mx-auto" /> : <Camera size={36} className="mx-auto" />}
+              {cam === "denied" ? (
+                <CameraOff size={36} className="mx-auto" aria-hidden />
+              ) : (
+                <Camera size={36} className="mx-auto" aria-hidden />
+              )}
               <p className="mt-2 text-sm">{cam === "denied" ? "Camera unavailable" : "Camera off"}</p>
             </div>
           </div>
         )}
         {/* barcode guide */}
-        <div className="absolute inset-x-[12%] inset-y-[22%] rounded-2xl border-2 border-dashed border-[#f3eedd]/80">
+        <div className="absolute inset-x-[12%] inset-y-[22%] rounded-2xl border-2 border-dashed border-[#f3eedd]/80" aria-hidden>
           <span className={`absolute inset-x-2 h-0.5 bg-gold shadow-[0_0_12px_2px] shadow-gold ${reduced ? "top-1/2" : "scan-line"}`} />
         </div>
         <div className="absolute inset-x-0 bottom-3 flex justify-center">
           {cam === "on" ? (
-            <button onClick={stopCam} className="h-9 rounded-full bg-black/50 px-4 text-sm text-white backdrop-blur">
+            <button
+              onClick={stopCam}
+              className="min-h-11 rounded-full bg-black/50 px-5 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-black/65"
+            >
               Stop camera
             </button>
           ) : (
             cam === "off" && (
-              <button onClick={startCam} className="h-9 rounded-full bg-[#f3eedd] px-4 text-sm font-semibold text-[#1f3d2b]">
+              <button
+                onClick={startCam}
+                className="min-h-11 rounded-full bg-[#f3eedd] px-5 text-sm font-semibold text-[#1f3d2b] shadow-sm transition hover:brightness-95"
+              >
                 Allow camera
               </button>
             )
@@ -107,69 +117,78 @@ export default function Scan() {
       </div>
 
       <Button variant="outline" className="mt-3 w-full" onClick={simulate}>
-        <ScanBarcode size={18} /> Simulate scan
+        <ScanBarcode size={18} aria-hidden /> Simulate scan
       </Button>
 
-      <form onSubmit={lookup} className="mt-3 flex gap-2">
-        <input
-          className={field}
-          inputMode="numeric"
-          placeholder="ISBN"
-          aria-label="ISBN"
-          value={isbn}
-          onChange={(e) => setIsbn(e.target.value)}
-        />
-        <Button type="submit" disabled={!isbn.trim()}>
+      <form onSubmit={lookup} className="mt-4 flex items-end gap-2">
+        <Field label="ISBN" className="min-w-0 flex-1">
+          {(a) => (
+            <input
+              {...a}
+              className={field}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="978…"
+              value={isbn}
+              onChange={(e) => setIsbn(e.target.value)}
+            />
+          )}
+        </Field>
+        <Button type="submit" className="min-h-12" disabled={!isbn.trim()}>
           Find
         </Button>
       </form>
 
       {tray.length > 0 && (
-        <section className="mt-6 rounded-2xl border border-line bg-surface p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-semibold">Tray · {tray.length}</h2>
-            <select
-              aria-label="Shelf"
-              value={shelf}
-              onChange={(e) => setShelf(e.target.value as Shelf)}
-              className="h-9 rounded-full border border-line bg-bg px-3 text-sm"
-            >
-              {(Object.keys(shelfLabels) as Shelf[]).map((s) => (
-                <option key={s} value={s}>
-                  {shelfLabels[s]}
-                </option>
+        <Card className="mt-8 p-4">
+          <section aria-labelledby="tray-head">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 id="tray-head" className="flex items-center gap-2 font-semibold">
+                Tray <Badge tone="forest">{tray.length}</Badge>
+              </h2>
+              <select
+                aria-label="Shelf"
+                value={shelf}
+                onChange={(e) => setShelf(e.target.value as Shelf)}
+                className="h-10 rounded-full border border-line-strong/50 bg-surface px-3 text-sm transition-colors hover:border-line-strong"
+              >
+                {(Object.keys(shelfLabels) as Shelf[]).map((s) => (
+                  <option key={s} value={s}>
+                    {shelfLabels[s]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <ul className="divide-y divide-line">
+              {tray.map((b) => (
+                <li key={b.id} className="flex items-center gap-3 py-2.5">
+                  <BookCover book={b} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-serif">{b.title}</p>
+                    <p className="truncate text-xs tabular-nums text-ink-soft">{isbnOf(books.indexOf(b))}</p>
+                  </div>
+                  <IconButton
+                    onClick={() => setTray((t) => t.filter((x) => x.id !== b.id))}
+                    label={`Remove ${b.titleAlt}`}
+                    className="text-ink-soft hover:text-danger"
+                  >
+                    <Trash2 size={16} aria-hidden />
+                  </IconButton>
+                </li>
               ))}
-            </select>
-          </div>
-          <ul className="divide-y divide-line">
-            {tray.map((b) => (
-              <li key={b.id} className="flex items-center gap-3 py-2.5">
-                <BookCover book={b} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-serif">{b.title}</p>
-                  <p className="text-xs text-ink-soft">{isbnOf(books.indexOf(b))}</p>
-                </div>
-                <button
-                  onClick={() => setTray((t) => t.filter((x) => x.id !== b.id))}
-                  aria-label={`Remove ${b.titleAlt}`}
-                  className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <Button
-            className="mt-3 w-full"
-            onClick={() => {
-              tray.forEach((b) => set(b.id, { shelf, page: shelf === "read" ? b.pages : 0 }));
-              toast(`Added ${tray.length} to ${shelfLabels[shelf]}`);
-              setTray([]);
-            }}
-          >
-            Add all
-          </Button>
-        </section>
+            </ul>
+            <Button
+              className="mt-3 w-full"
+              onClick={() => {
+                tray.forEach((b) => set(b.id, { shelf, page: shelf === "read" ? b.pages : 0 }));
+                toast(`Added ${tray.length} to ${shelfLabels[shelf]}`, "success");
+                setTray([]);
+              }}
+            >
+              Add all
+            </Button>
+          </section>
+        </Card>
       )}
     </>
   );

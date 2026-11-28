@@ -1,18 +1,24 @@
 import type { Book } from "@/lib/mock-data";
 
 const sizes = {
-  sm: "w-14 text-2xs rounded-[3px_8px_8px_3px]",
-  md: "w-28 text-sm rounded-[4px_10px_10px_4px]",
-  lg: "w-40 text-lg rounded-[5px_12px_12px_5px]",
+  sm: "text-2xs rounded-[3px_8px_8px_3px]",
+  md: "text-sm rounded-[4px_10px_10px_4px]",
+  lg: "text-lg rounded-[5px_12px_12px_5px]",
 };
+const widths = { sm: "w-14", md: "w-28", lg: "w-40" };
 
-/** Generated cloth-bound cover: spine edge, title in the book serif, author below. */
-export function BookCover({ book, size = "md" }: { book: Book; size?: keyof typeof sizes }) {
+/**
+ * Generated cloth-bound cover: spine edge, title in the book serif, author below.
+ * `fill` makes it take its container's width (for grids that must shrink on narrow screens).
+ */
+export function BookCover({ book, size = "md", fill = false }: { book: Book; size?: keyof typeof sizes; fill?: boolean }) {
   return (
     <div
       role="img"
       aria-label={`${book.title} — ${book.author}`}
-      className={`lift relative aspect-[2/3] shrink-0 overflow-hidden shadow-[0_6px_14px_-6px_rgba(0,0,0,.45)] ${sizes[size]}`}
+      className={`lift relative aspect-[2/3] shrink-0 overflow-hidden shadow-[0_6px_14px_-6px_rgba(0,0,0,.45)] ${sizes[size]} ${
+        fill ? "w-full" : widths[size]
+      }`}
       style={{ background: book.cover.bg, color: book.cover.fg }}
     >
       {/* spine hinge */}

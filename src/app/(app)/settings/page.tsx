@@ -1,12 +1,12 @@
 "use client";
 
-import { Download, KeyRound, LogOut } from "lucide-react";
+import { Download, KeyRound, LogOut, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLibrary } from "@/components/library-store";
 import { type A11y, type TextSize, a11yDefaults, applyA11y, loadA11y } from "@/components/settings/a11y";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { Accordion, Avatar, BackButton, Button, PageTitle, Switch, field } from "@/components/ui";
+import { Accordion, Avatar, BackButton, Button, EmptyState, Field, PageTitle, PasswordInput, Switch } from "@/components/ui";
 import { blockedDemo } from "@/lib/mock/people";
 
 type Theme = "system" | "light" | "dark";
@@ -35,11 +35,14 @@ function Segmented<T extends string>({
       {options.map((o) => (
         <button
           key={o.id}
+          type="button"
           role="radio"
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
-          className={`h-10 rounded-xl border text-sm capitalize ${
-            value === o.id ? "border-forest bg-forest-soft font-semibold text-forest" : "border-line"
+          className={`h-11 rounded-xl border text-sm capitalize transition-colors ${
+            value === o.id
+              ? "border-forest bg-forest-soft font-semibold text-forest"
+              : "border-line text-ink hover:border-line-strong hover:bg-surface-2"
           }`}
         >
           {o.label}
@@ -57,6 +60,9 @@ export default function Settings() {
   const [theme, setTheme] = useState<Theme>("system");
   const [blocked, setBlocked] = useState(blockedDemo);
   const [pwOpen, setPwOpen] = useState(false);
+  const [pw, setPw] = useState({ current: "", next: "" });
+  const [signingOut, setSigningOut] = useState(false);
+  const pwShort = pw.next.length > 0 && pw.next.length < 8;
 
   useEffect(() => {
     setA11y(loadA11y());
@@ -103,12 +109,14 @@ export default function Settings() {
     a.download = "boio-my-data.json";
     a.click();
     URL.revokeObjectURL(a.href);
-    toast("Export downloaded");
+    toast("Export downloaded", "success");
   };
 
   const signOut = async () => {
+    setSigningOut(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    toast("Signed out");
+    setSigningOut(false);
+    toast("Signed out", "success");
   };
 
   return (
@@ -116,7 +124,7 @@ export default function Settings() {
       <BackButton />
       <PageTitle>Settings</PageTitle>
 
-      <div className="rounded-2xl border border-line bg-surface px-4">
+      <div className="rounded-2xl border border-line bg-surface px-4 shadow-xs">
         <Accordion title="Privacy" defaultOpen>
           <div className="text-ink">
             <Switch label="Private profile" checked={privacy.privateProfile} onChange={(v) => updatePrivacy({ privateProfile: v })} />
@@ -131,19 +139,19 @@ export default function Settings() {
 
         <Accordion title="Blocked users" meta={blocked.length || undefined}>
           {blocked.length === 0 ? (
-            <p>No one blocked.</p>
+            <EmptyState compact icon={UserX} title="No one blocked" />
           ) : (
             <ul className="flex flex-col gap-2">
               {blocked.map((u) => (
                 <li key={u.handle} className="flex items-center gap-3 text-ink">
                   <Avatar name={u.name} size="sm" />
-                  <span className="flex-1">
-                    <span className="block font-medium">{u.name}</span>
-                    <span className="text-sm text-ink-soft">@{u.handle}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{u.name}</span>
+                    <span className="block truncate text-sm text-ink-soft">@{u.handle}</span>
                   </span>
                   <Button
                     variant="outline"
-                    className="min-h-9 px-4 text-sm"
+                    size="sm"
                     onClick={() => {
                       setBlocked(blocked.filter((x) => x.handle !== u.handle));
                       toast(`Unblocked ${u.name}`);
@@ -182,17 +190,17 @@ export default function Settings() {
 
         <Accordion title="Your data">
           <Button variant="outline" onClick={exportData}>
-            <Download size={18} /> Export my data
+            <Download size={18} aria-hidden /> Export my data
           </Button>
         </Accordion>
 
         <Accordion title="Account">
           <div className="flex flex-col items-start">
-            <Button variant="ghost" className="-ml-3 text-ink" onClick={() => setPwOpen(true)}>
-              <KeyRound size={18} /> Change password
+            <Button variant="ghost" className="-ml-3" onClick={() => setPwOpen(true)}>
+              <KeyRound size={18} aria-hidden /> Change password
             </Button>
-            <Button variant="ghost" className="-ml-3 text-danger" onClick={signOut}>
-              <LogOut size={18} /> Sign out
+            <Button variant="ghost" className="-ml-3 text-danger hover:bg-danger-soft" onClick={signOut} loading={signingOut}>
+              {!signingOut && <LogOut size={18} aria-hidden />} Sign out
             </Button>
           </div>
         </Accordion>
@@ -200,16 +208,39 @@ export default function Settings() {
 
       <Sheet open={pwOpen} onClose={() => setPwOpen(false)} title="Change password">
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!pw.current || pw.next.length < 8) return;
             setPwOpen(false);
-            toast("Password updated");
+            setPw({ current: "", next: "" });
+            toast("Password updated", "success");
           }}
         >
-          <input type="password" autoComplete="current-password" placeholder="Current password" className={field} required />
-          <input type="password" autoComplete="new-password" placeholder="New password" minLength={8} className={field} required />
-          <Button type="submit" className="mt-2 w-full">
+          <Field label="Current password">
+            {(a) => (
+              <PasswordInput
+                {...a}
+                autoComplete="current-password"
+                required
+                value={pw.current}
+                onChange={(e) => setPw({ ...pw, current: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="New password" hint={pwShort ? undefined : "At least 8 characters"} error={pwShort ? "At least 8 characters" : undefined}>
+            {(a) => (
+              <PasswordInput
+                {...a}
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={pw.next}
+                onChange={(e) => setPw({ ...pw, next: e.target.value })}
+              />
+            )}
+          </Field>
+          <Button type="submit" className="mt-2 w-full" disabled={!pw.current || pw.next.length < 8}>
             Save
           </Button>
         </form>

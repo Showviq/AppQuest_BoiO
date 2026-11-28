@@ -1,12 +1,12 @@
 "use client";
 
-import { CalendarDays, Check, MapPin, Send } from "lucide-react";
+import { CalendarDays, Check, MapPin, MessageSquare, SendHorizontal } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useToast } from "@/components/toast";
-import { Avatar, BackButton, Button, Progress, Tabs } from "@/components/ui";
+import { Avatar, BackButton, Badge, Button, EmptyState, PageTitle, Progress, Tabs } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { getClub } from "@/lib/mock/clubs";
 
@@ -29,46 +29,57 @@ export default function ClubPage() {
   return (
     <>
       <BackButton href="/clubs" />
-      <h1 className="font-serif text-3xl">{club.name}</h1>
-      <p className="text-sm text-ink-soft">{club.members} members</p>
+      <PageTitle subtitle={`${club.members} members`}>{club.name}</PageTitle>
 
-      <div className="mt-4 flex gap-4 rounded-2xl bg-forest p-4 text-on-forest">
+      <div className="flex gap-4 rounded-2xl bg-forest p-4 text-on-forest shadow-sm">
         {book && (
-          <Link href={`/book/${book.id}`}>
+          <Link href={`/book/${book.id}`} aria-label={book.title} className="shrink-0 rounded-md">
             <BookCover book={book} size="sm" />
           </Link>
         )}
-        <div className="flex-1">
-          <p className="text-xs opacity-80">Now reading</p>
-          <p className="font-serif text-xl">{book?.title}</p>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-on-forest/25">
-            <div className="h-full bg-gold" style={{ width: `${pct}%` }} />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-on-forest/85">Now reading</p>
+          <p className="break-words font-serif text-xl">{book?.title}</p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-on-forest/25" aria-hidden>
+            <div className="h-full rounded-full bg-gold transition-[width] duration-500" style={{ width: `${pct}%` }} />
           </div>
-          <p className="mt-1 text-xs opacity-80">{Math.round(pct)}% of schedule</p>
+          <p className="mt-1 text-xs text-on-forest/85">{Math.round(pct)}% of schedule</p>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
-        <CalendarDays size={20} className="text-forest" />
+      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-forest-soft text-forest" aria-hidden>
+          <CalendarDays size={20} />
+        </span>
         <div className="min-w-0 flex-1">
           <p className="font-medium">{club.meeting.when}</p>
           <p className="flex items-center gap-1 text-sm text-ink-soft">
-            <MapPin size={12} /> {club.meeting.where} · {club.meeting.going + (rsvp ? 1 : 0)} going
+            <MapPin size={12} aria-hidden className="shrink-0" />
+            <span className="min-w-0 truncate">
+              {club.meeting.where} · {club.meeting.going + (rsvp ? 1 : 0)} going
+            </span>
           </p>
         </div>
         <Button
+          size="sm"
           variant={rsvp ? "outline" : "primary"}
-          className="min-h-9 px-4 text-sm"
+          aria-pressed={rsvp}
           onClick={() => {
             setRsvp(!rsvp);
-            toast(rsvp ? "RSVP removed" : "You're going");
+            toast(rsvp ? "RSVP removed" : "You're going", rsvp ? "info" : "success");
           }}
         >
-          {rsvp ? <><Check size={16} /> Going</> : "RSVP"}
+          {rsvp ? (
+            <>
+              <Check size={16} aria-hidden /> Going
+            </>
+          ) : (
+            "RSVP"
+          )}
         </Button>
       </div>
 
-      <div className="mt-5">
+      <div className="mt-6">
         <Tabs
           tabs={[
             { id: "schedule", label: "Schedule" },
@@ -82,36 +93,47 @@ export default function ClubPage() {
       </div>
 
       {tab === "schedule" && (
-        <ul className="flex flex-col gap-2">
-          {club.schedule.map((s, n) => {
-            const on = done.has(n);
-            return (
-              <li key={s.week}>
-                <button
-                  onClick={() =>
-                    setDone((d) => {
-                      const x = new Set(d);
-                      if (x.has(n)) x.delete(n);
-                      else x.add(n);
-                      return x;
-                    })
-                  }
-                  aria-pressed={on}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-left"
-                >
-                  <span className={`grid size-7 shrink-0 place-items-center rounded-full border-2 ${on ? "border-forest bg-forest text-on-forest" : "border-line"}`}>
-                    {on && <Check size={14} />}
-                  </span>
-                  <span className="flex-1">
-                    <span className="block font-medium">{s.week} · {s.part}</span>
-                    <span className="text-sm text-ink-soft">Due {s.due}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-          <Progress value={pct} className="mt-2" />
-        </ul>
+        <>
+          <ul className="flex flex-col gap-2">
+            {club.schedule.map((s, n) => {
+              const on = done.has(n);
+              return (
+                <li key={s.week}>
+                  <button
+                    onClick={() =>
+                      setDone((d) => {
+                        const x = new Set(d);
+                        if (x.has(n)) x.delete(n);
+                        else x.add(n);
+                        return x;
+                      })
+                    }
+                    aria-pressed={on}
+                    className={`flex w-full items-center gap-3 rounded-2xl border p-4 text-left transition-colors ${
+                      on ? "border-forest/40 bg-forest-soft/50" : "border-line bg-surface hover:border-line-strong hover:bg-surface-2"
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`grid size-7 shrink-0 place-items-center rounded-full border-2 transition-colors ${
+                        on ? "border-forest bg-forest text-on-forest" : "border-line-strong/60"
+                      }`}
+                    >
+                      {on && <Check size={14} className="pop" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block font-medium ${on ? "text-ink-soft line-through decoration-ink-soft/50" : ""}`}>
+                        {s.week} · {s.part}
+                      </span>
+                      <span className="text-sm text-ink-soft">Due {s.due}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <Progress value={pct} className="mt-4" />
+        </>
       )}
 
       {tab === "board" && (
@@ -123,6 +145,7 @@ export default function ClubPage() {
               if (!text.trim()) return;
               setPosts((p) => [{ user: "You", handle: "me", text: text.trim(), ago: "now" }, ...p]);
               setText("");
+              toast("Posted", "success");
             }}
           >
             <input
@@ -130,26 +153,45 @@ export default function ClubPage() {
               onChange={(e) => setText(e.target.value)}
               placeholder="Post to the club"
               aria-label="Post to the club"
-              className="h-11 flex-1 rounded-full border border-line bg-surface px-4"
+              enterKeyHint="send"
+              className="h-11 min-w-0 flex-1 rounded-full border border-line-strong/50 bg-surface px-4 text-ink outline-none transition-colors placeholder:text-ink-soft/70 hover:border-line-strong"
             />
-            <button type="submit" aria-label="Send" disabled={!text.trim()} className="grid size-11 place-items-center rounded-full bg-forest text-on-forest disabled:opacity-50">
-              <Send size={18} />
+            <button
+              type="submit"
+              aria-label="Send"
+              title="Send"
+              disabled={!text.trim()}
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-forest text-on-forest shadow-sm transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none"
+            >
+              <SendHorizontal size={18} aria-hidden />
             </button>
           </form>
-          <ul className="mt-2 divide-y divide-line">
-            {posts.map((p) => (
-              <li key={p.user + p.text} className="flex gap-3 py-3">
-                <Avatar name={p.user} size="sm" />
-                <div>
-                  <p className="text-sm">
-                    {p.handle === "me" ? <b>{p.user}</b> : <Link href={`/u/${p.handle}`} className="font-semibold">{p.user}</Link>}{" "}
-                    <span className="text-ink-soft">· {p.ago}</span>
-                  </p>
-                  <p className="text-body">{p.text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {posts.length === 0 ? (
+            <div className="mt-4">
+              <EmptyState compact icon={MessageSquare} title="No posts yet" />
+            </div>
+          ) : (
+            <ul className="mt-2 divide-y divide-line">
+              {posts.map((p) => (
+                <li key={p.user + p.text} className="flex gap-3 py-4">
+                  <Avatar name={p.user} size="sm" />
+                  <div className="min-w-0">
+                    <p className="text-sm">
+                      {p.handle === "me" ? (
+                        <b>{p.user}</b>
+                      ) : (
+                        <Link href={`/u/${p.handle}`} className="font-semibold underline-offset-4 hover:underline">
+                          {p.user}
+                        </Link>
+                      )}{" "}
+                      <span className="text-ink-soft">· {p.ago}</span>
+                    </p>
+                    <p className="break-words text-body">{p.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
 
@@ -157,10 +199,13 @@ export default function ClubPage() {
         <ul className="divide-y divide-line">
           {club.people.map((m) => (
             <li key={m.handle}>
-              <Link href={`/u/${m.handle}`} className="flex items-center gap-3 py-3">
+              <Link
+                href={`/u/${m.handle}`}
+                className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-surface-2"
+              >
                 <Avatar name={m.name} size="sm" />
-                <span className="flex-1 font-medium">{m.name}</span>
-                {m.role && <span className="rounded-full bg-forest-soft px-2.5 py-0.5 text-xs text-forest">{m.role}</span>}
+                <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
+                {m.role && <Badge tone="forest">{m.role}</Badge>}
               </Link>
             </li>
           ))}

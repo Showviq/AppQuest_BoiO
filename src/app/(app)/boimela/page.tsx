@@ -1,12 +1,12 @@
 "use client";
 
-import { Clock, MapPin, Minus, Phone, Plus, Search, Trash2, UsersRound } from "lucide-react";
+import { BookPlus, Clock, MapPin, Minus, Phone, Plus, Search, SearchX, Store, Trash2, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { Accordion, BackButton, Button, PageTitle, Progress, Tabs, field, Rail } from "@/components/ui";
+import { Accordion, BackButton, Button, EmptyState, Field, IconButton, PageTitle, Progress, Tabs, buttonClass, field, Rail } from "@/components/ui";
 import { books, getBook } from "@/lib/mock-data";
 import { type Crowd, type MelaStall, crowd, crowdByHour, melaStalls, signings } from "@/lib/mock/events";
 
@@ -32,12 +32,14 @@ export default function BoiMela() {
 
   return (
     <>
-      <BackButton />
+      <BackButton href="/more" />
       <PageTitle>Boi Mela</PageTitle>
 
-      <div className="mb-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
-        <Phone size={20} className="text-forest" />
-        <div className="flex-1">
+      <div className="mb-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-forest-soft text-forest">
+          <Phone size={18} aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
           <p className="font-medium">No internet? Dial *XXX#</p>
           <p className="text-sm text-ink-soft">Any Banglalink phone</p>
         </div>
@@ -51,7 +53,7 @@ export default function BoiMela() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Publisher or stall no."
           aria-label="Find a publisher or stall"
-          className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-base"
+          className={`${field} rounded-full pl-11`}
         />
       </div>
 
@@ -71,31 +73,32 @@ export default function BoiMela() {
         <>
           <VenueMap highlight={highlight} onPick={setStall} />
           {q.trim() && (
-            <p className="mt-2 text-sm text-ink-soft">
+            <p role="status" className={`mt-2 text-sm ${matches.length ? "text-ink-soft" : "font-medium text-danger"}`}>
               {matches.length ? `${matches.length} found` : "No stall found"}
             </p>
           )}
-          <section className="mt-5" aria-label="Crowd">
-            <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
-              <UsersRound size={18} /> Crowd now
+          <section className="mt-8" aria-label="Crowd">
+            <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold tracking-tight">
+              <UsersRound size={18} aria-hidden /> Crowd now
             </h2>
             <ul className="grid grid-cols-2 gap-3">
               {crowd.map((c) => (
-                <li key={c.zone} className="rounded-2xl border border-line bg-surface p-3">
-                  <p className="text-sm">{c.zone}</p>
+                <li key={c.zone} className="min-w-0 rounded-2xl border border-line bg-surface p-3 shadow-xs">
+                  <p className="break-words text-sm">{c.zone}</p>
                   <p className="mt-1 flex items-center gap-2 font-semibold">
-                    <span className={`size-2.5 rounded-full ${crowdTint[c.level]}`} /> {c.level}
+                    <span aria-hidden className={`size-2.5 rounded-full ${crowdTint[c.level]}`} /> {c.level}
                   </p>
                   <p className="text-xs text-ink-soft">{c.updated}</p>
                 </li>
               ))}
             </ul>
-            <div className="mt-3 rounded-2xl border border-line bg-surface p-3">
-              <p className="mb-2 text-xs text-ink-soft">Usually busy</p>
+            <div className="mt-3 rounded-2xl border border-line bg-surface p-3 shadow-xs">
+              <p className="mb-2 text-xs font-medium text-ink-soft">Usually busy</p>
               <ul className="flex h-20 items-end gap-2">
                 {crowdByHour.map((h) => (
                   <li key={h.hour} className="flex flex-1 flex-col items-center gap-1">
                     <span
+                      role="img"
                       className={`w-full rounded-t-md ${crowdTint[h.level]} opacity-80`}
                       style={{ height: `${crowdBar[h.level] * 0.5}px` }}
                       aria-label={`${h.hour}: ${h.level}`}
@@ -113,10 +116,13 @@ export default function BoiMela() {
         <ul className="divide-y divide-line">
           {matches.map((s) => (
             <li key={s.id}>
-              <button onClick={() => setStall(s)} className="flex w-full items-center gap-3 py-3 text-left">
-                <MapPin size={18} className="text-gold" />
-                <span className="flex-1 font-medium">{s.publisher}</span>
-                <span className="text-right text-sm text-ink-soft">
+              <button
+                onClick={() => setStall(s)}
+                className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 py-3 text-left transition-colors hover:bg-surface-2"
+              >
+                <MapPin size={18} className="shrink-0 text-gold" aria-hidden />
+                <span className="min-w-0 flex-1 font-medium">{s.publisher}</span>
+                <span className="shrink-0 text-right text-sm text-ink-soft">
                   {s.stall}
                   <br />
                   {s.zone}
@@ -124,8 +130,19 @@ export default function BoiMela() {
               </button>
             </li>
           ))}
-          {matches.length === 0 && <li className="py-6 text-center text-ink-soft">No publisher found.</li>}
         </ul>
+      )}
+      {tab === "stalls" && matches.length === 0 && (
+        <EmptyState
+          compact
+          icon={SearchX}
+          title="No publisher found"
+          action={
+            <Button size="sm" variant="outline" onClick={() => setQ("")}>
+              Clear search
+            </Button>
+          }
+        />
       )}
 
       {tab === "schedule" && (
@@ -134,7 +151,7 @@ export default function BoiMela() {
             <li key={s.time + s.author} className="relative pb-5 pl-5">
               <span className="absolute -left-[5px] top-1.5 size-2.5 rounded-full bg-gold" aria-hidden />
               <p className="flex items-center gap-1 text-sm font-semibold text-forest">
-                <Clock size={14} /> {s.time}
+                <Clock size={14} aria-hidden /> {s.time}
               </p>
               <p className="font-medium">{s.author}</p>
               <p className="text-sm text-ink-soft">
@@ -147,7 +164,7 @@ export default function BoiMela() {
 
       {tab === "wishlist" && <Wishlist />}
 
-      <div className="mt-6 rounded-2xl border border-line bg-surface px-4">
+      <div className="mt-8 rounded-2xl border border-line bg-surface px-4 shadow-xs">
         <Accordion title="Trending at the fair">
           <Rail className="gap-3 pb-1" bleed={false}>
             {[...books]
@@ -156,7 +173,7 @@ export default function BoiMela() {
               .slice(0, 6)
               .map((b) => (
                 <li key={b.id} className="w-20 shrink-0">
-                  <Link href={`/book/${b.id}`}>
+                  <Link href={`/book/${b.id}`} aria-label={b.title} className="block rounded-lg transition-opacity hover:opacity-85">
                     <BookCover book={b} size="sm" />
                   </Link>
                 </li>
@@ -170,7 +187,7 @@ export default function BoiMela() {
         {stall && (
           <>
             <p className="flex items-center gap-2 text-lg">
-              <MapPin size={20} className="text-gold" /> {stall.stall}
+              <MapPin size={20} className="text-gold" aria-hidden /> {stall.stall}
             </p>
             <p className="text-ink-soft">{stall.zone}</p>
             <ul className="mt-4 flex flex-col gap-2 text-sm">
@@ -178,16 +195,16 @@ export default function BoiMela() {
                 .filter((s) => s.stall === stall.stall)
                 .map((s) => (
                   <li key={s.time} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2">
-                    <Clock size={14} /> {s.time} · {s.author}
+                    <Clock size={14} className="shrink-0" aria-hidden /> {s.time} · {s.author}
                   </li>
                 ))}
             </ul>
             {stall.publisherId && (
               <Link
                 href={`/publisher/${stall.publisherId}`}
-                className="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-forest font-semibold text-on-forest"
+                className={buttonClass("primary", "lg", "mt-6 w-full")}
               >
-                Storefront
+                <Store size={18} aria-hidden /> Storefront
               </Link>
             )}
           </>
@@ -222,12 +239,12 @@ function VenueMap({ highlight, onPick }: { highlight: Set<string>; onPick: (s: M
             key={s.id}
             onClick={() => onPick(s)}
             aria-label={`${s.publisher}, ${s.stall}`}
-            className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-lg border text-2xs font-semibold transition ${
+            className={`absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-lg border text-2xs font-semibold transition hover:z-10 hover:scale-110 hover:border-forest ${
               pav ? "h-8 w-11" : "h-6 w-9"
             } ${
               hit
                 ? "z-10 scale-125 border-gold bg-gold text-[#2a1f0a] shadow-lg"
-                : `border-line bg-surface ${dim ? "opacity-40" : ""}`
+                : `border-line-strong/50 bg-surface ${dim ? "opacity-40" : ""}`
             }`}
             style={{ left: `${s.x}%`, top: `${s.y}%` }}
           >
@@ -273,9 +290,9 @@ function Wishlist() {
 
   return (
     <>
-      <div className="rounded-2xl border border-line bg-surface p-4">
+      <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
         <label className="flex items-center justify-between gap-3">
-          <span className="text-sm text-ink-soft">Budget</span>
+          <span className="text-sm font-medium">Budget</span>
           <span className="flex items-center gap-1">
             ৳
             <input
@@ -284,13 +301,13 @@ function Wishlist() {
               min={0}
               value={budget}
               onChange={(e) => setBudget(Math.max(0, Number(e.target.value) || 0))}
-              className="w-24 rounded-lg border border-line bg-bg px-2 py-1 text-right text-lg font-semibold"
+              className="h-11 w-28 rounded-xl border border-line-strong/50 bg-bg px-3 text-right text-lg font-semibold tabular-nums outline-none transition-colors hover:border-line-strong"
               aria-label="Budget in taka"
             />
           </span>
         </label>
         <Progress value={budget ? (total / budget) * 100 : 100} className="mt-3" />
-        <div className="mt-3 grid grid-cols-3 text-center">
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center tabular-nums">
           <div>
             <p className="font-semibold">৳{total}</p>
             <p className="text-xs text-ink-soft">List price</p>
@@ -308,6 +325,11 @@ function Wishlist() {
         </div>
       </div>
 
+      {items.length === 0 && (
+        <div className="mt-4">
+          <EmptyState compact icon={BookPlus} title="Wishlist is empty" />
+        </div>
+      )}
       <ul className="mt-4 divide-y divide-line">
         {items.map((i) => {
           const b = getBook(i.bookId)!;
@@ -318,23 +340,29 @@ function Wishlist() {
               <BookCover book={b} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-serif">{b.title}</p>
-                <p className="text-sm text-ink-soft">৳{i.price}</p>
+                <p className="text-sm tabular-nums text-ink-soft">৳{i.price}</p>
               </div>
-              <div className="flex items-center gap-1">
-                <button onClick={() => setQty(i.qty - 1)} aria-label="Less" className="grid size-8 place-items-center rounded-full border border-line">
-                  {i.qty === 1 ? <Trash2 size={14} /> : <Minus size={14} />}
-                </button>
-                <span className="w-6 text-center">{i.qty}</span>
-                <button onClick={() => setQty(i.qty + 1)} aria-label="More" className="grid size-8 place-items-center rounded-full border border-line">
-                  <Plus size={14} />
-                </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <IconButton
+                  onClick={() => setQty(i.qty - 1)}
+                  label={i.qty === 1 ? `Remove ${b.title}` : `One less ${b.title}`}
+                  className={`size-10 border border-line-strong/50 ${i.qty === 1 ? "hover:text-danger" : ""}`}
+                >
+                  {i.qty === 1 ? <Trash2 size={14} aria-hidden /> : <Minus size={14} aria-hidden />}
+                </IconButton>
+                <span className="w-6 text-center tabular-nums" aria-label={`Quantity ${i.qty}`}>
+                  {i.qty}
+                </span>
+                <IconButton onClick={() => setQty(i.qty + 1)} label={`One more ${b.title}`} className="size-10 border border-line-strong/50">
+                  <Plus size={14} aria-hidden />
+                </IconButton>
               </div>
             </li>
           );
         })}
       </ul>
       <Button variant="outline" className="mt-3 w-full" onClick={() => setAddOpen(true)}>
-        <Plus size={18} /> Add book
+        <Plus size={18} aria-hidden /> Add book
       </Button>
 
       {addOpen && (
@@ -344,7 +372,7 @@ function Wishlist() {
           onAdd={(w) => {
             setItems((xs) => [...xs, w]);
             setAddOpen(false);
-            toast("Added to wishlist");
+            toast("Added to wishlist", "success");
           }}
         />
       )}
@@ -359,31 +387,34 @@ function AddWish({ exclude, onClose, onAdd }: { exclude: string[]; onClose: () =
   return (
     <Sheet open onClose={onClose} title="Add to wishlist">
       {options.length === 0 ? (
-        <p className="text-ink-soft">All books added.</p>
+        <EmptyState compact icon={BookPlus} title="All books added" />
       ) : (
         <>
-          <label className="block">
-            <span className="text-sm text-ink-soft">Book</span>
-            <select value={bookId} onChange={(e) => setBookId(e.target.value)} className={`${field} mt-1`}>
-              {options.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="mt-3 block">
-            <span className="text-sm text-ink-soft">Price (৳)</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={price}
-              onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
-              className={`${field} mt-1`}
-            />
-          </label>
-          <Button className="mt-5 w-full" disabled={!bookId} onClick={() => onAdd({ bookId, price, qty: 1 })}>
+          <Field label="Book">
+            {(a) => (
+              <select {...a} value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}>
+                {options.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.title}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label="Price (৳)" className="mt-4">
+            {(a) => (
+              <input
+                {...a}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={price}
+                onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
+                className={field}
+              />
+            )}
+          </Field>
+          <Button size="lg" className="mt-6 w-full" disabled={!bookId} onClick={() => onAdd({ bookId, price, qty: 1 })}>
             Add
           </Button>
         </>

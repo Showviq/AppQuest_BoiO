@@ -50,17 +50,17 @@ export default function Stats() {
       <BackButton href="/library" />
       <PageTitle>Stats</PageTitle>
 
-      <div className="grid grid-cols-4 rounded-2xl border border-line bg-surface py-4">
+      <Card className="grid grid-cols-2 gap-y-4 py-4 min-[400px]:grid-cols-4">
         <Stat value={totalBooks} label="Books" />
         <Stat value={`${(pages / 1000).toFixed(1)}k`} label="Pages" />
         <Stat value={`${Math.round(minutes / 60)}h`} label="Hours" />
         <Stat value={avgPages} label="Avg pages" />
-      </div>
+      </Card>
 
       <Card className="mt-4 p-4">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Books per month</h2>
-          <div className="flex gap-1">
+          <div className="flex gap-1" role="group" aria-label="Range">
             {(["6m", "12m"] as Range[]).map((r) => (
               <Chip key={r} active={range === r} onClick={() => setRange(r)}>
                 {r}
@@ -84,19 +84,20 @@ export default function Stats() {
                 onClick={() => setHover(i)}
               >
                 <span
-                  className={`w-full max-w-7 rounded-t-[4px] ${hover === null || hover === i ? "bg-forest" : "bg-forest/40"}`}
+                  className={`w-full max-w-7 rounded-t-[4px] transition-colors ${hover === null || hover === i ? "bg-forest" : "bg-forest/40"}`}
                   style={{ height: Math.max(2, (m.value / max) * H) }}
+                  role="img"
                   aria-label={`${m.label}: ${m.value}`}
                 />
                 {hover === i && (
-                  <span className="absolute -top-8 z-10 whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-xs text-bg shadow">
+                  <span aria-hidden className="absolute -top-8 z-10 whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-xs text-bg shadow-md">
                     {m.label} · {m.value}
                   </span>
                 )}
               </li>
             ))}
           </ul>
-          <ul className="absolute inset-x-0 bottom-0 flex gap-[2px] pr-6 text-center text-2xs text-ink-soft">
+          <ul aria-hidden className="absolute inset-x-0 bottom-0 flex gap-[2px] pr-6 text-center text-2xs text-ink-soft">
             {monthly.map((m, i) => (
               <li key={i} className="flex-1">
                 {range === "12m" && i % 2 ? "" : m.label}
@@ -108,17 +109,17 @@ export default function Stats() {
 
       <Card className="mt-4 p-4">
         <h2 className="mb-3 font-semibold">Bangla vs English</h2>
-        <div className="flex h-4 gap-[2px] overflow-hidden rounded-full">
+        <div className="flex h-4 gap-[2px] overflow-hidden rounded-full" aria-hidden>
           <div className="bg-forest" style={{ width: `${bnPct}%` }} />
           <div className="bg-gold" style={{ width: `${100 - bnPct}%` }} />
         </div>
-        <div className="mt-3 flex justify-between text-sm">
+        <div className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm tabular-nums">
           <span className="flex items-center gap-2">
-            <span className="size-3 rounded-sm bg-forest" /> বাংলা <b>{bnPct}%</b>
+            <span className="size-3 rounded-sm bg-forest" aria-hidden /> বাংলা <b>{bnPct}%</b>
             <span className="text-ink-soft">({lang.bn})</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="size-3 rounded-sm bg-gold" /> English <b>{100 - bnPct}%</b>
+            <span className="size-3 rounded-sm bg-gold" aria-hidden /> English <b>{100 - bnPct}%</b>
             <span className="text-ink-soft">({lang.en})</span>
           </span>
         </div>
@@ -130,35 +131,39 @@ export default function Stats() {
           {genreRows.map(([g, n]) => (
             <li key={g} className="grid grid-cols-[6rem_1fr_2rem] items-center gap-3 text-sm">
               <span className="truncate">{g}</span>
-              <span className="h-2.5 overflow-hidden rounded-full bg-surface-2">
+              <span className="h-2.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
                 <span className="block h-full rounded-full bg-forest" style={{ width: `${(n / genreMax) * 100}%` }} />
               </span>
-              <span className="text-right text-ink-soft">{n}</span>
+              <span className="text-right tabular-nums text-ink-soft">{n}</span>
             </li>
           ))}
         </ul>
       </Card>
 
-      <div className="mt-4 rounded-2xl border border-line bg-surface px-4">
+      <Card className="mt-4 px-4">
         <Accordion title="Table">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left">
-                <th className="py-1 font-medium">Month</th>
-                <th className="py-1 text-right font-medium">Books</th>
+                <th scope="col" className="py-1 font-medium">
+                  Month
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Books
+                </th>
               </tr>
             </thead>
             <tbody>
               {monthly.map((m, i) => (
                 <tr key={i} className="border-t border-line">
                   <td className="py-1">{m.label}</td>
-                  <td className="py-1 text-right text-ink">{m.value}</td>
+                  <td className="py-1 text-right tabular-nums text-ink">{m.value}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </Accordion>
-      </div>
+      </Card>
     </>
   );
 }

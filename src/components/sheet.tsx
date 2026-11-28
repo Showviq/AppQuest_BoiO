@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -86,9 +87,9 @@ export function Sheet({
     };
   }, [open, dismissible]);
 
-  if (!mounted) return null;
+  if ((!open && !mounted) || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center lg:items-center lg:p-6">
       <div
         className={`${leaving ? "backdrop-exit" : "backdrop-enter"} absolute inset-0 bg-black/50 backdrop-blur-[2px]`}
@@ -122,6 +123,7 @@ export function Sheet({
         </div>
         {shown.children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

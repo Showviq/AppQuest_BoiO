@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowUpDown, Check, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, Check, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
-import { Accordion, BackButton, Button, Chip, PageTitle, Rail } from "@/components/ui";
+import { Accordion, BackButton, Badge, Button, Chip, EmptyState, PageTitle, Rail } from "@/components/ui";
 import { genreTree } from "@/lib/mock/discovery";
 import { books } from "@/lib/mock-data";
 
@@ -77,24 +77,32 @@ export default function Browse() {
               key={s.id}
               onClick={() => toggleSub(s.id)}
               aria-pressed={subs.has(s.id)}
-              className={`h-8 shrink-0 rounded-full px-3 text-xs ${
-                subs.has(s.id) ? "bg-forest-soft font-semibold text-forest" : "bg-surface-2 text-ink-soft"
+              className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs transition-colors ${
+                subs.has(s.id) ? "bg-forest-soft font-semibold text-forest" : "bg-surface-2 text-ink-soft hover:text-ink"
               }`}
             >
+              {subs.has(s.id) && <Check size={14} aria-hidden />}
               {s.label}
             </button>
           ))}
         </Rail>
       )}
 
-      <div className="mt-4 flex items-center justify-between text-sm">
-        <span className="text-ink-soft">{results.length} books</span>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-ink-soft" aria-live="polite">
+          {results.length} books
+        </span>
         <div className="flex gap-2">
-          <Button variant="outline" className="min-h-9 px-3 text-sm" onClick={() => setSheet("filter")}>
-            <SlidersHorizontal size={15} /> Filter{activeCount > 0 && ` · ${activeCount}`}
+          <Button variant="outline" size="sm" className="px-3" onClick={() => setSheet("filter")}>
+            <SlidersHorizontal size={15} aria-hidden /> Filter
+            {activeCount > 0 && (
+              <Badge tone="solid" className="-mr-1 h-5 px-1.5">
+                {activeCount}
+              </Badge>
+            )}
           </Button>
-          <Button variant="outline" className="min-h-9 px-3 text-sm" onClick={() => setSheet("sort")}>
-            <ArrowUpDown size={15} /> Sort
+          <Button variant="outline" size="sm" className="px-3" onClick={() => setSheet("sort")}>
+            <ArrowUpDown size={15} aria-hidden /> Sort
           </Button>
         </div>
       </div>
@@ -102,32 +110,54 @@ export default function Browse() {
       <ul className="mt-5 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4">
         {results.map((b) => (
           <li key={b.id}>
-            <Link href={`/book/${b.id}`} className="block">
-              <BookCover book={b} />
-              <p className="mt-2 line-clamp-1 font-serif text-sm">{b.title}</p>
+            <Link href={`/book/${b.id}`} className="group block rounded-lg">
+              <BookCover book={b} fill />
+              <p className="mt-2 line-clamp-1 font-serif text-sm underline-offset-4 group-hover:underline">{b.title}</p>
               <p className="line-clamp-1 text-xs text-ink-soft">{b.author}</p>
               <Stars value={b.rating} size={11} />
             </Link>
           </li>
         ))}
       </ul>
-      {results.length === 0 && <p className="mt-12 text-center text-ink-soft">No books match these filters.</p>}
+      {results.length === 0 && (
+        <EmptyState
+          icon={SearchX}
+          title="No books match these filters"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setGenre(null);
+                setSubs(new Set());
+                setLang("all");
+              }}
+            >
+              Reset
+            </Button>
+          }
+        />
+      )}
 
       <Sheet open={sheet === "filter"} onClose={() => setSheet(null)} title="Filter">
-        <p className="mb-2 text-sm font-medium text-ink-soft">Language</p>
+        <h3 className="mb-2 text-sm font-semibold text-ink-soft">Language</h3>
         <div className="mb-4 grid grid-cols-3 gap-2">
           {(["all", "bn", "en"] as Lang[]).map((l) => (
             <button
               key={l}
               onClick={() => setLang(l)}
               aria-pressed={lang === l}
-              className={`h-10 rounded-xl border text-sm ${lang === l ? "border-forest bg-forest-soft font-semibold text-forest" : "border-line"}`}
+              className={`h-11 rounded-xl border text-sm transition-colors ${
+                lang === l
+                  ? "border-forest bg-forest-soft font-semibold text-forest"
+                  : "border-line-strong/50 hover:border-line-strong hover:bg-surface-2"
+              }`}
             >
               {{ all: "All", bn: "বাংলা", en: "English" }[l]}
             </button>
           ))}
         </div>
-        <p className="text-sm font-medium text-ink-soft">Genre</p>
+        <h3 className="text-sm font-semibold text-ink-soft">Genre</h3>
         <div>
           {genreTree.map((g) => (
             <Accordion
@@ -146,10 +176,13 @@ export default function Browse() {
                           setSubs(new Set([s.id]));
                         } else toggleSub(s.id);
                       }}
-                      className="flex h-10 w-full items-center justify-between text-left text-ink"
+                      aria-pressed={genre === g.id && subs.has(s.id)}
+                      className={`-mx-2 flex h-11 w-[calc(100%+1rem)] items-center justify-between rounded-xl px-2 text-left transition-colors hover:bg-surface-2 ${
+                        genre === g.id && subs.has(s.id) ? "font-semibold text-forest" : "text-ink"
+                      }`}
                     >
                       {s.label}
-                      {genre === g.id && subs.has(s.id) && <Check size={16} className="text-forest" />}
+                      {genre === g.id && subs.has(s.id) && <Check size={16} className="text-forest" aria-hidden />}
                     </button>
                   </li>
                 ))}
@@ -181,10 +214,13 @@ export default function Browse() {
                   setSort(s);
                   setSheet(null);
                 }}
-                className="flex h-12 w-full items-center justify-between rounded-xl px-3 text-left hover:bg-surface-2"
+                aria-current={sort === s || undefined}
+                className={`flex h-12 w-full items-center justify-between rounded-xl px-3 text-left transition-colors hover:bg-surface-2 ${
+                  sort === s ? "bg-forest-soft font-semibold text-forest" : ""
+                }`}
               >
                 {sorts[s]}
-                {sort === s && <Check size={18} className="text-forest" />}
+                {sort === s && <Check size={18} className="text-forest" aria-hidden />}
               </button>
             </li>
           ))}

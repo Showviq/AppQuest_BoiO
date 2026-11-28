@@ -3,7 +3,7 @@
 import { Check, Globe, Lock } from "lucide-react";
 import { useState } from "react";
 import { type CustomShelf, shelfColors } from "@/components/library/shelves-store";
-import { Button, field } from "@/components/ui";
+import { Button, Field, field } from "@/components/ui";
 import { books } from "@/lib/mock-data";
 
 type Draft = Omit<CustomShelf, "id">;
@@ -14,7 +14,19 @@ export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Dr
 
   return (
     <>
-      <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Shelf name" maxLength={40} className={field} aria-label="Shelf name" />
+      <Field label="Name" aside={<span className="text-xs tabular-nums text-ink-soft">{d.name.length}/40</span>}>
+        {(a) => (
+          <input
+            {...a}
+            value={d.name}
+            onChange={(e) => setD({ ...d, name: e.target.value })}
+            placeholder="Shelf name"
+            maxLength={40}
+            autoComplete="off"
+            className={field}
+          />
+        )}
+      </Field>
 
       <div role="radiogroup" aria-label="Visibility" className="mt-4 grid grid-cols-2 gap-2">
         {[true, false].map((pub) => (
@@ -23,27 +35,35 @@ export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Dr
             role="radio"
             aria-checked={d.isPublic === pub}
             onClick={() => setD({ ...d, isPublic: pub })}
-            className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm ${
-              d.isPublic === pub ? "border-forest bg-forest-soft font-semibold text-forest" : "border-line"
+            type="button"
+            className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm transition-colors ${
+              d.isPublic === pub
+                ? "border-forest bg-forest-soft font-semibold text-forest"
+                : "border-line-strong/50 hover:border-line-strong hover:bg-surface-2"
             }`}
           >
-            {pub ? <Globe size={16} /> : <Lock size={16} />} {pub ? "Public" : "Private"}
+            {pub ? <Globe size={16} aria-hidden /> : <Lock size={16} aria-hidden />} {pub ? "Public" : "Private"}
           </button>
         ))}
       </div>
 
-      <p className="mb-2 mt-4 text-sm text-ink-soft">Cover</p>
-      <div className="flex flex-wrap gap-2">
+      <p id="shelf-cover-label" className="mb-2 mt-4 text-sm font-medium">
+        Cover
+      </p>
+      <div role="group" aria-labelledby="shelf-cover-label" className="flex flex-wrap gap-2">
         {shelfColors.map((c) => (
           <button
             key={c}
             onClick={() => setD({ ...d, color: c, coverBookId: undefined })}
             aria-label={`Colour ${c}`}
             aria-pressed={d.color === c && !d.coverBookId}
-            className="grid size-9 place-items-center rounded-full"
+            type="button"
+            className={`grid size-10 place-items-center rounded-full ring-offset-2 ring-offset-surface transition-shadow hover:ring-2 hover:ring-line-strong ${
+              d.color === c && !d.coverBookId ? "ring-2 ring-ink" : ""
+            }`}
             style={{ background: c }}
           >
-            {d.color === c && !d.coverBookId && <Check size={16} className="text-white" />}
+            {d.color === c && !d.coverBookId && <Check size={16} className="text-white" aria-hidden />}
           </button>
         ))}
       </div>

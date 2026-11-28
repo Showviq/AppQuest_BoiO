@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/components/play/motion";
 import { SceneArt } from "@/components/play/scene-art";
 import { Sheet } from "@/components/sheet";
-import { BackButton, Button, Progress, Switch } from "@/components/ui";
+import { BackButton, Button, IconButton, Progress, Switch, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { stories } from "@/lib/mock/fandom";
 
@@ -66,40 +66,36 @@ export default function Story() {
 
   return (
     <>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <BackButton />
-        <button
-          onClick={() => setOpen(true)}
-          aria-label="Reader settings"
-          className="grid size-11 place-items-center rounded-full hover:bg-surface-2"
-        >
-          <Settings2 size={22} />
-        </button>
+        <IconButton onClick={() => setOpen(true)} label="Reader settings">
+          <Settings2 size={22} aria-hidden />
+        </IconButton>
       </div>
 
       <p className="text-sm text-ink-soft">{book?.title}</p>
-      <h1 className="font-serif text-3xl">{story.title}</h1>
+      <h1 className="break-words font-serif text-3xl leading-tight">{story.title}</h1>
       <Progress value={((i + 1) / story.scenes.length) * 100} className="mt-3" />
 
-      <article className="mt-5">
+      <article className="mt-6" aria-live="polite">
         {art && <SceneArt kind={scene.scene} animate={anim && !reduced} />}
-        <p className={`mt-5 font-serif leading-relaxed ${sizes[size]}`}>{scene.text}</p>
+        <p className={`mt-6 break-words font-serif leading-relaxed ${sizes[size]}`}>{scene.text}</p>
       </article>
 
-      <div className="mt-8 flex items-center justify-between">
+      <div className="mt-8 flex items-center justify-between gap-3">
         <Button variant="outline" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Previous scene">
-          <ChevronLeft size={18} />
+          <ChevronLeft size={18} aria-hidden />
         </Button>
-        <span className="text-sm text-ink-soft">
+        <span className="text-sm tabular-nums text-ink-soft">
           {i + 1} / {story.scenes.length}
         </span>
         {last ? (
-          <Link href={`/book/${story.bookId}`} className="inline-flex min-h-11 items-center rounded-full bg-forest px-5 font-semibold text-on-forest">
+          <Link href={`/book/${story.bookId}`} className={buttonClass("primary", "md")}>
             Read the book
           </Link>
         ) : (
           <Button onClick={() => setI(i + 1)} aria-label="Next scene">
-            <ChevronRight size={18} />
+            <ChevronRight size={18} aria-hidden />
           </Button>
         )}
       </div>
@@ -108,8 +104,8 @@ export default function Story() {
         <Switch checked={art} onChange={setArt} label="Illustrations" />
         <Switch checked={anim && !reduced} onChange={setAnim} label={reduced ? "Animations (reduced motion on)" : "Animations"} />
         <Switch checked={sound} onChange={setSound} label="Ambient sound" />
-        <div className="mt-3">
-          <p className="mb-2 text-sm text-ink-soft">Text size</p>
+        <div className="mt-4">
+          <p className="mb-2 text-sm font-medium">Text size</p>
           <div role="radiogroup" aria-label="Text size" className="grid grid-cols-4 gap-2">
             {sizes.map((s, n) => (
               <button
@@ -117,7 +113,10 @@ export default function Story() {
                 role="radio"
                 aria-checked={size === n}
                 onClick={() => setSize(n)}
-                className={`h-10 rounded-xl border font-serif ${s} ${size === n ? "border-forest bg-forest-soft text-forest" : "border-line"}`}
+                aria-label={`Text size ${n + 1}`}
+                className={`h-11 rounded-xl border font-serif transition-colors ${s} ${
+                  size === n ? "border-forest bg-forest-soft font-semibold text-forest" : "border-line-strong/50 hover:border-line-strong hover:bg-surface-2"
+                }`}
               >
                 A
               </button>

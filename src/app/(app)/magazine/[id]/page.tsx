@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
-import { BackButton } from "@/components/ui";
+import { BackButton, IconButton } from "@/components/ui";
 import { articles, getArticle } from "@/lib/mock/magazine";
 
 const sizes = ["text-base", "text-lg", "text-xl"];
@@ -23,38 +23,34 @@ export default function Article() {
 
   return (
     <>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <BackButton href="/magazine" />
-        <div className="flex gap-1">
-          <button
-            onClick={() => setSize((size + 1) % sizes.length)}
-            aria-label="Text size"
-            className="grid size-11 place-items-center rounded-full hover:bg-surface-2"
-          >
-            <Type size={20} />
-          </button>
-          <button
+        <div className="flex shrink-0 gap-1">
+          <IconButton onClick={() => setSize((size + 1) % sizes.length)} label={`Text size ${size + 1} of ${sizes.length}`}>
+            <Type size={20} aria-hidden />
+          </IconButton>
+          <IconButton
             onClick={() => {
               setSaved(!saved);
-              toast(saved ? "Removed" : "Saved");
+              toast(saved ? "Removed" : "Saved", saved ? "info" : "success");
             }}
             aria-pressed={saved}
-            aria-label="Save"
-            className="grid size-11 place-items-center rounded-full hover:bg-surface-2"
+            label="Save"
+            className={saved ? "text-forest" : ""}
           >
-            <Bookmark size={20} fill={saved ? "currentColor" : "none"} />
-          </button>
-          <button onClick={() => toast("Link copied")} aria-label="Share" className="grid size-11 place-items-center rounded-full hover:bg-surface-2">
-            <Share2 size={20} />
-          </button>
+            <Bookmark size={20} fill={saved ? "currentColor" : "none"} aria-hidden />
+          </IconButton>
+          <IconButton onClick={() => toast("Link copied", "success")} label="Share">
+            <Share2 size={20} aria-hidden />
+          </IconButton>
         </div>
       </div>
 
       <article className="mx-auto max-w-prose">
-        <p className="text-xs uppercase tracking-widest" style={{ color: a.tint }}>
+        <p className="text-xs font-medium uppercase tracking-widest text-ink-soft">
           {a.section}
         </p>
-        <h1 className="mt-2 font-serif text-4xl leading-tight">{a.title}</h1>
+        <h1 className="mt-2 break-words font-serif text-4xl leading-tight">{a.title}</h1>
         <p className="mt-2 text-lg text-ink-soft">{a.dek}</p>
         <p className="mt-4 border-y border-line py-3 text-sm text-ink-soft">
           By <span className="font-medium text-ink">{a.author}</span> · {a.minutes} min read
@@ -78,13 +74,13 @@ export default function Article() {
         </div>
       </article>
 
-      <section className="mt-10 border-t border-line pt-5">
-        <h2 className="mb-2 text-lg font-semibold">More to read</h2>
+      <section className="mt-10 border-t border-line pt-6">
+        <h2 className="mb-2 text-lg font-semibold tracking-tight">More to read</h2>
         <ul className="divide-y divide-line">
           {more.map((m) => (
             <li key={m.id}>
-              <Link href={`/magazine/${m.id}`} className="block py-3">
-                <p className="font-serif text-lg">{m.title}</p>
+              <Link href={`/magazine/${m.id}`} className="group -mx-2 block rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
+                <p className="font-serif text-lg group-hover:text-forest">{m.title}</p>
                 <p className="text-sm text-ink-soft">{m.minutes} min</p>
               </Link>
             </li>

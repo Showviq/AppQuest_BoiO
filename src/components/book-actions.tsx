@@ -14,7 +14,7 @@ import {
 import { Sheet } from "@/components/sheet";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Button, Switch } from "@/components/ui";
+import { Button, Switch, field, textareaField } from "@/components/ui";
 import type { Book } from "@/lib/mock-data";
 
 export function ShelfSheet({ book, open, onClose }: { book: Book; open: boolean; onClose: () => void }) {
@@ -31,13 +31,16 @@ export function ShelfSheet({ book, open, onClose }: { book: Book; open: boolean;
             <button
               onClick={() => {
                 set(book.id, { shelf: s, page: s === "read" ? book.pages : entry?.page ?? 0 });
-                toast(`Added to ${shelfLabels[s]}`);
+                toast(`Added to ${shelfLabels[s]}`, "success");
                 onClose();
               }}
-              className="flex h-12 w-full items-center justify-between rounded-xl px-3 text-left hover:bg-surface-2"
+              aria-current={current === s || undefined}
+              className={`flex h-12 w-full items-center justify-between rounded-xl px-3 text-left transition-colors hover:bg-surface-2 ${
+                current === s ? "bg-forest-soft font-semibold text-forest" : ""
+              }`}
             >
               {shelfLabels[s]}
-              {current === s && <Check size={18} className="text-forest" />}
+              {current === s && <Check size={18} className="text-forest" aria-hidden />}
             </button>
           </li>
         ))}
@@ -96,7 +99,7 @@ export function ProgressSheet({ book, open, onClose }: { book: Book; open: boole
             role="radio"
             aria-checked={mode === m}
             onClick={() => setMode(m)}
-            className={`h-9 rounded-full ${mode === m ? "bg-surface font-semibold shadow-sm" : "text-ink-soft"}`}
+            className={`h-9 rounded-full transition-colors ${mode === m ? "bg-surface font-semibold text-ink shadow-sm" : "text-ink-soft hover:text-ink"}`}
           >
             {m === "page" ? "Page" : "%"}
           </button>
@@ -112,7 +115,7 @@ export function ProgressSheet({ book, open, onClose }: { book: Book; open: boole
           max={mode === "page" ? book.pages : 100}
           value={mode === "page" ? page : pct}
           onChange={(e) => setFromInput(Number(e.target.value) || 0)}
-          className="w-28 rounded-xl border border-line bg-bg px-3 py-2 text-2xl font-semibold"
+          className={`${field} w-28 text-2xl font-semibold`}
         />
         <span className="text-ink-soft">{mode === "page" ? `/ ${book.pages}` : `% · p. ${page}`}</span>
       </div>
@@ -133,7 +136,7 @@ export function ProgressSheet({ book, open, onClose }: { book: Book; open: boole
           min={0}
           value={minutes}
           onChange={(e) => setMinutes(Math.max(0, Number(e.target.value) || 0))}
-          className="w-20 rounded-xl border border-line bg-bg px-3 py-1.5 text-right"
+          className={`${field} h-11 w-24 text-right`}
         />
       </label>
       <Button
@@ -142,7 +145,7 @@ export function ProgressSheet({ book, open, onClose }: { book: Book; open: boole
           const done = page >= book.pages;
           set(book.id, { page, shelf: done ? "read" : "reading" });
           if (page > start) logSession(book.id, { date: Date.now(), pages: page - start, minutes });
-          toast(done ? "Marked as read" : "Progress saved");
+          toast(done ? "Marked as read" : "Progress saved", "success");
           onClose();
         }}
       >
@@ -168,9 +171,9 @@ export function RateSheet({ book, open, onClose }: { book: Book; open: boolean; 
           onClick={() => setFav((f) => !f)}
           aria-pressed={fav}
           aria-label="Favourite"
-          className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${fav ? "text-danger" : ""}`}
+          className={`grid size-11 place-items-center rounded-full transition-colors hover:bg-surface-2 ${fav ? "text-danger" : ""}`}
         >
-          <Heart size={22} fill={fav ? "currentColor" : "none"} />
+          <Heart size={22} fill={fav ? "currentColor" : "none"} aria-hidden />
         </button>
       </div>
       <textarea
@@ -178,12 +181,19 @@ export function RateSheet({ book, open, onClose }: { book: Book; open: boolean; 
         onChange={(e) => setReview(e.target.value)}
         maxLength={500}
         rows={3}
+        aria-label="Short review"
         placeholder="Short review (optional)"
-        className="mt-3 w-full resize-none rounded-xl border border-line bg-bg p-3"
+        className={`${textareaField} mt-3 resize-none`}
       />
-      <Link href={`/review/${book.id}`} className="mt-1 inline-flex items-center gap-1 text-sm text-forest">
-        <PenLine size={14} /> Full editor
-      </Link>
+      <div className="mt-1 flex items-center justify-between gap-3 text-xs text-ink-soft">
+        <Link
+          href={`/review/${book.id}`}
+          className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-forest underline-offset-4 hover:underline"
+        >
+          <PenLine size={14} aria-hidden /> Full editor
+        </Link>
+        <span className="tabular-nums">{review.length}/500</span>
+      </div>
       <Button
         className="mt-4 w-full"
         disabled={!rating && !fav}
@@ -195,7 +205,7 @@ export function RateSheet({ book, open, onClose }: { book: Book; open: boolean; 
             shelf: library[book.id]?.shelf ?? "read",
             page: library[book.id]?.page ?? book.pages,
           });
-          toast("Saved");
+          toast("Saved", "success");
           onClose();
         }}
       >

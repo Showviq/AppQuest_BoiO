@@ -1,11 +1,11 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { Pencil, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { allSessions, useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, Card, PageTitle, Progress, field } from "@/components/ui";
+import { BackButton, Badge, Button, Card, Field, IconButton, PageTitle, Progress, field } from "@/components/ui";
 
 type Goals = { yearBooks: number; monthBooks: number; yearPages: number; dailyMinutes: number };
 const KEY = "boio-goals";
@@ -76,16 +76,15 @@ export default function GoalsPage() {
       <BackButton href="/library" />
       <PageTitle
         action={
-          <button
+          <IconButton
             onClick={() => {
               setDraft(goals);
               setOpen(true);
             }}
-            aria-label="Edit goals"
-            className="grid size-11 place-items-center rounded-full hover:bg-surface-2"
+            label="Edit goals"
           >
-            <Pencil size={20} />
-          </button>
+            <Pencil size={20} aria-hidden />
+          </IconButton>
         }
       >
         Goals
@@ -96,24 +95,25 @@ export default function GoalsPage() {
           <Ring value={booksYear / goals.yearBooks} />
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
-              <p className="text-4xl font-semibold">{booksYear}</p>
+              <p className="text-4xl font-semibold tabular-nums">{booksYear}</p>
               <p className="text-sm text-ink-soft">of {goals.yearBooks}</p>
             </div>
           </div>
         </div>
         <p className="mt-3 font-medium">{now.getFullYear()} reading challenge</p>
-        <p className={`text-sm ${diff >= 0 ? "text-forest" : "text-danger"}`}>
+        <Badge tone={diff >= 0 ? "forest" : "danger"} className="mt-2">
+          {diff >= 0 ? <TrendingUp size={14} aria-hidden /> : <TrendingDown size={14} aria-hidden />}
           {diff >= 0 ? `${diff} ahead of schedule` : `${-diff} behind schedule`}
-        </p>
+        </Badge>
       </Card>
 
-      <ul className="mt-4 flex flex-col gap-3">
+      <ul className="mt-6 flex flex-col gap-3">
         {rows.map((r) => (
           <li key={r.label}>
             <Card className="p-4">
-              <div className="mb-2 flex items-baseline justify-between">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="font-medium">{r.label}</span>
-                <span className="text-sm text-ink-soft">
+                <span className="text-sm tabular-nums text-ink-soft">
                   <b className="text-ink">{r.value.toLocaleString()}</b> / {r.goal.toLocaleString()} {r.unit}
                 </span>
               </div>
@@ -133,16 +133,19 @@ export default function GoalsPage() {
               ["dailyMinutes", "Minutes / day"],
             ] as [keyof Goals, string][]
           ).map(([k, label]) => (
-            <label key={k} className="text-sm text-ink-soft">
-              {label}
-              <input
-                type="number"
-                min={1}
-                value={draft[k]}
-                onChange={(e) => setDraft({ ...draft, [k]: Math.max(1, Number(e.target.value) || 1) })}
-                className={`${field} mt-1`}
-              />
-            </label>
+            <Field key={k} label={label}>
+              {(a) => (
+                <input
+                  {...a}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  value={draft[k]}
+                  onChange={(e) => setDraft({ ...draft, [k]: Math.max(1, Number(e.target.value) || 1) })}
+                  className={field}
+                />
+              )}
+            </Field>
           ))}
         </div>
         <Button
@@ -152,7 +155,7 @@ export default function GoalsPage() {
             try {
               localStorage.setItem(KEY, JSON.stringify(draft));
             } catch {}
-            toast("Goals updated");
+            toast("Goals updated", "success");
             setOpen(false);
           }}
         >

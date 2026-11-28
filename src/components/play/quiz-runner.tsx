@@ -4,7 +4,7 @@ import { Check, RotateCcw, Timer, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
-import { Button, Progress, Switch, field } from "@/components/ui";
+import { Button, Progress, Switch, buttonClass, field } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import type { Question, Quiz } from "@/lib/mock/fandom";
 
@@ -90,12 +90,20 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
 
   if (phase === "intro") {
     return (
-      <div className="mt-4 rounded-2xl border border-line bg-surface p-5">
+      <div className="mt-4 rounded-2xl border border-line bg-surface p-5 shadow-xs">
         <p className="text-ink-soft">
           {quiz.questions.length} questions · +{quiz.xp} XP
         </p>
-        <Switch checked={timed} onChange={setTimed} label={<span className="flex items-center gap-2"><Timer size={16} /> Timed · {quiz.seconds}s each</span>} />
-        <Button className="mt-3 w-full" onClick={restart}>
+        <Switch
+          checked={timed}
+          onChange={setTimed}
+          label={
+            <span className="flex items-center gap-2">
+              <Timer size={16} aria-hidden /> Timed · {quiz.seconds}s each
+            </span>
+          }
+        />
+        <Button size="lg" className="mt-4 w-full" onClick={restart}>
           Start
         </Button>
       </div>
@@ -106,19 +114,19 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
     const pct = score / quiz.questions.length;
     const xp = Math.round(quiz.xp * pct);
     return (
-      <div className="mt-6 flex flex-col items-center text-center">
+      <div role="status" className="mt-6 flex flex-col items-center text-center">
         <div className="grid size-24 place-items-center rounded-full bg-forest-soft text-forest">
-          <Trophy size={40} />
+          <Trophy size={40} aria-hidden />
         </div>
-        <p className="mt-4 text-4xl font-semibold">
+        <p className="mt-4 text-4xl font-semibold tabular-nums">
           {score}/{quiz.questions.length}
         </p>
         <p className="mt-1 text-lg font-semibold text-gold">+{xp} XP</p>
-        <div className="mt-6 grid w-full grid-cols-2 gap-3">
+        <div className="mt-8 grid w-full grid-cols-2 gap-3">
           <Button variant="outline" onClick={restart}>
-            <RotateCcw size={18} /> Retry
+            <RotateCcw size={18} aria-hidden /> Retry
           </Button>
-          <Link href="/quiz" className="inline-flex min-h-11 items-center justify-center rounded-full bg-forest font-semibold text-on-forest">
+          <Link href="/quiz" className={buttonClass("primary", "md")}>
             More quizzes
           </Link>
         </div>
@@ -127,15 +135,28 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
   }
 
   const optionClass = (correct: boolean, chosen: boolean) =>
-    `flex min-h-12 w-full items-center justify-between rounded-xl border px-4 text-left ${
+    `flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-4 py-2 text-left transition-colors ${
       !answered
-        ? "border-line bg-surface hover:bg-surface-2"
+        ? "border-line-strong/50 bg-surface hover:border-forest hover:bg-forest-soft active:scale-[0.99]"
         : correct
-          ? "border-forest bg-forest-soft text-forest"
+          ? "border-forest bg-forest-soft font-medium text-forest"
           : chosen
-            ? "border-danger text-danger"
-            : "border-line opacity-60"
+            ? "border-danger bg-danger-soft text-danger"
+            : "border-line text-ink-soft"
     }`;
+
+  const mark = (correct: boolean, chosen: boolean) =>
+    answered && correct ? (
+      <>
+        <Check size={18} className="shrink-0" aria-hidden />
+        <span className="sr-only">Correct answer</span>
+      </>
+    ) : answered && chosen ? (
+      <>
+        <X size={18} className="shrink-0" aria-hidden />
+        <span className="sr-only">Your answer</span>
+      </>
+    ) : null;
 
   const options = (labels: string[]) => (
     <ul className="mt-4 flex flex-col gap-2">
@@ -144,9 +165,8 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
         return (
           <li key={label}>
             <button className={optionClass(correct, picked === n)} onClick={() => answer(n)} disabled={answered}>
-              {label}
-              {answered && correct && <Check size={18} />}
-              {answered && picked === n && !correct && <X size={18} />}
+              <span className="min-w-0">{label}</span>
+              {mark(correct, picked === n)}
             </button>
           </li>
         );
@@ -158,13 +178,13 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
 
   return (
     <div className="mt-2">
-      <div className="flex items-center justify-between text-sm text-ink-soft">
-        <span>
+      <div className="flex items-center justify-between gap-3 text-sm text-ink-soft">
+        <span className="tabular-nums">
           {i + 1}/{quiz.questions.length} · {kindLabel[q.kind]}
         </span>
         {timed && (
-          <span className={`flex items-center gap-1 ${left <= 5 ? "text-danger" : ""}`}>
-            <Timer size={14} /> {left}s
+          <span className={`flex items-center gap-1 tabular-nums ${left <= 5 ? "font-semibold text-danger" : ""}`}>
+            <Timer size={14} aria-hidden /> {left}s
           </span>
         )}
       </div>
@@ -174,7 +194,7 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
         {q.kind === "quote" ? (
           <>
             <p className="text-sm text-ink-soft">Which book is this from?</p>
-            <blockquote className="mt-2 border-l-2 border-gold pl-3 font-serif text-xl">“{q.quote}”</blockquote>
+            <blockquote className="mt-2 border-l-2 border-gold pl-3 font-serif text-xl leading-relaxed">“{q.quote}”</blockquote>
             {options(q.options.map((id) => getBook(id)?.title ?? id))}
           </>
         ) : q.kind === "image" ? (
@@ -184,18 +204,24 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
                 <BookCover book={getBook(q.bookId)!} />
               </div>
             )}
-            <p className="mt-4 text-xl font-medium">{q.q}</p>
+            <h2 className="mt-4 text-xl font-medium">{q.q}</h2>
             {options(q.options)}
           </>
         ) : (
           <>
-            <p className="text-xl font-medium">{q.q}</p>
+            <h2 className="text-xl font-medium">{q.q}</h2>
             {q.kind === "mcq" && options(q.options)}
             {q.kind === "tf" && (
               <div className="mt-4 grid grid-cols-2 gap-3">
                 {[true, false].map((v) => (
-                  <button key={String(v)} className={optionClass(q.answer === v, picked === v)} onClick={() => answer(v)} disabled={answered}>
+                  <button
+                    key={String(v)}
+                    className={`${optionClass(q.answer === v, picked === v)} justify-center`}
+                    onClick={() => answer(v)}
+                    disabled={answered}
+                  >
                     {v ? "True" : "False"}
+                    {mark(q.answer === v, picked === v)}
                   </button>
                 ))}
               </div>
@@ -208,8 +234,18 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
                   if (text.trim()) answer(text);
                 }}
               >
-                <input className={field} value={text} onChange={(e) => setText(e.target.value)} disabled={answered} aria-label="Answer" autoFocus />
-                <Button type="submit" disabled={answered || !text.trim()}>
+                <input
+                  className={`${field} min-w-0`}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  disabled={answered}
+                  aria-label="Answer"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  enterKeyHint="done"
+                  autoFocus
+                />
+                <Button type="submit" className="h-12 shrink-0" disabled={answered || !text.trim()}>
                   OK
                 </Button>
               </form>
@@ -219,12 +255,17 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
       </div>
 
       {answered && (
-        <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-4" role="status">
-          <span className={`flex items-center gap-2 font-semibold ${good ? "text-forest" : "text-danger"}`}>
-            {good ? <Check size={18} /> : <X size={18} />}
+        <div
+          className={`mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ${good ? "bg-forest-soft" : "bg-danger-soft"}`}
+          role="status"
+        >
+          <span className={`flex min-w-0 items-center gap-2 font-semibold ${good ? "text-forest" : "text-danger"}`}>
+            {good ? <Check size={18} className="shrink-0" aria-hidden /> : <X size={18} className="shrink-0" aria-hidden />}
             {good ? "Correct" : picked === "__timeout__" ? `Time's up · ${correctText(q)}` : correctText(q)}
           </span>
-          <Button onClick={next}>{i === quiz.questions.length - 1 ? "Finish" : "Next"}</Button>
+          <Button onClick={next} autoFocus>
+            {i === quiz.questions.length - 1 ? "Finish" : "Next"}
+          </Button>
         </div>
       )}
     </div>

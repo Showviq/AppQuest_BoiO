@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Globe, Lock, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BookHeart, Check, Globe, Lock, Pencil, Plus, Search, SearchX, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { ShelfTile } from "@/components/library/shelf-tile";
 import { useShelves } from "@/components/library/shelves-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { BackButton, Button } from "@/components/ui";
+import { BackButton, Button, buttonClass, EmptyState, IconButton, Skeleton } from "@/components/ui";
 import { books, getBook, searchBooks } from "@/lib/mock-data";
 
 export default function ShelfDetail() {
@@ -26,10 +26,24 @@ export default function ShelfDetail() {
     return ready ? (
       <>
         <BackButton href="/shelves" />
-        <p className="mt-16 text-center text-ink-soft">Shelf not found.</p>
+        <div className="mt-8">
+          <EmptyState
+            icon={BookHeart}
+            title="Shelf not found"
+            action={
+              <Link href="/shelves" className={buttonClass("primary", "sm")}>
+                All shelves
+              </Link>
+            }
+          />
+        </div>
       </>
     ) : (
-      <div className="mt-24 h-24 skeleton rounded-2xl" aria-label="Loading" />
+      <div role="status" aria-label="Loading" className="pt-12">
+        <Skeleton className="mx-auto aspect-[4/3] max-w-56 rounded-2xl" />
+        <Skeleton className="mt-4 h-8 w-1/2" />
+        <Skeleton className="mt-2 h-4 w-1/3" />
+      </div>
     );
   }
 
@@ -52,56 +66,77 @@ export default function ShelfDetail() {
         <ShelfTile shelf={shelf} />
       </div>
       <div className="mt-4 flex items-start justify-between gap-3">
-        <div>
-          <h1 className="font-serif text-3xl">{shelf.name}</h1>
-          <p className="flex items-center gap-1.5 text-sm text-ink-soft">
-            {shelf.isPublic ? <Globe size={14} /> : <Lock size={14} />}
+        <div className="min-w-0">
+          <h1 className="break-words font-serif text-3xl leading-tight">{shelf.name}</h1>
+          <p className="mt-1 flex items-center gap-1.5 text-sm tabular-nums text-ink-soft">
+            {shelf.isPublic ? <Globe size={14} aria-hidden /> : <Lock size={14} aria-hidden />}
             {shelf.isPublic ? "Public" : "Private"} · {shelf.bookIds.length} books
           </p>
         </div>
-        <div className="flex">
-          <button onClick={() => setSheet("edit")} aria-label="Edit" className="grid size-11 place-items-center rounded-full hover:bg-surface-2">
-            <Pencil size={18} />
-          </button>
-          <button onClick={() => setSheet("delete")} aria-label="Delete" className="grid size-11 place-items-center rounded-full text-danger hover:bg-surface-2">
-            <Trash2 size={18} />
-          </button>
+        <div className="flex shrink-0">
+          <IconButton onClick={() => setSheet("edit")} label="Edit shelf">
+            <Pencil size={18} aria-hidden />
+          </IconButton>
+          <IconButton onClick={() => setSheet("delete")} label="Delete shelf" className="text-danger hover:bg-danger-soft">
+            <Trash2 size={18} aria-hidden />
+          </IconButton>
         </div>
       </div>
 
-      <Button variant="outline" className="mt-4 w-full" onClick={() => setSheet("add")}>
-        <Plus size={18} /> Add books
+      <Button variant="outline" className="mt-6 w-full" onClick={() => setSheet("add")}>
+        <Plus size={18} aria-hidden /> Add books
       </Button>
 
+      {shelf.bookIds.length === 0 && (
+        <div className="mt-6">
+          <EmptyState compact icon={BookHeart} title="Empty shelf" />
+        </div>
+      )}
       <ol className="mt-4 divide-y divide-line">
         {shelf.bookIds.map((bid, i) => {
           const b = getBook(bid);
           if (!b) return null;
           return (
             <li key={bid} className="flex items-center gap-3 py-3">
-              <span className="w-5 text-center text-sm text-ink-soft">{i + 1}</span>
-              <Link href={`/book/${b.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="w-5 shrink-0 text-center text-sm tabular-nums text-ink-soft">{i + 1}</span>
+              <Link
+                href={`/book/${b.id}`}
+                className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl"
+              >
                 <BookCover book={b} size="sm" />
                 <span className="min-w-0">
-                  <span className="block truncate font-serif">{b.title}</span>
+                  <span className="block truncate font-serif underline-offset-4 group-hover:underline">{b.title}</span>
                   <span className="block truncate text-sm text-ink-soft">{b.author}</span>
                 </span>
               </Link>
-              <div className="flex flex-col">
-                <button disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up" className="grid size-8 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30">
-                  <ArrowUp size={16} />
-                </button>
-                <button disabled={i === shelf.bookIds.length - 1} onClick={() => move(i, 1)} aria-label="Move down" className="grid size-8 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30">
-                  <ArrowDown size={16} />
-                </button>
+              <div className="flex shrink-0 flex-col">
+                <IconButton
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                  label={`Move ${b.titleAlt} up`}
+                  className="size-10 disabled:hover:bg-transparent"
+                >
+                  <ArrowUp size={16} aria-hidden />
+                </IconButton>
+                <IconButton
+                  disabled={i === shelf.bookIds.length - 1}
+                  onClick={() => move(i, 1)}
+                  label={`Move ${b.titleAlt} down`}
+                  className="size-10 disabled:hover:bg-transparent"
+                >
+                  <ArrowDown size={16} aria-hidden />
+                </IconButton>
               </div>
-              <button onClick={() => toggleBook(bid)} aria-label="Remove" className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2">
-                <X size={16} />
-              </button>
+              <IconButton
+                onClick={() => toggleBook(bid)}
+                label={`Remove ${b.titleAlt}`}
+                className="text-ink-soft hover:text-danger"
+              >
+                <X size={16} aria-hidden />
+              </IconButton>
             </li>
           );
         })}
-        {shelf.bookIds.length === 0 && <li className="py-12 text-center text-ink-soft">Empty shelf.</li>}
       </ol>
 
       <Sheet open={sheet === "edit"} onClose={() => setSheet(null)} title="Edit shelf">
@@ -109,7 +144,7 @@ export default function ShelfDetail() {
           initial={shelf}
           onSave={(d) => {
             update(shelf.id, d);
-            toast("Saved");
+            toast("Saved", "success");
             setSheet(null);
           }}
         />
@@ -118,8 +153,20 @@ export default function ShelfDetail() {
       <Sheet open={sheet === "add"} onClose={() => setSheet(null)} title="Add books">
         <div className="relative">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search books" className="h-11 w-full rounded-full border border-line bg-bg pl-10 pr-4" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search"
+            aria-label="Search books"
+            className="h-11 w-full rounded-full border border-line-strong/50 bg-surface pl-10 pr-4 outline-none transition-[border-color,box-shadow] placeholder:text-ink-soft/70 hover:border-line-strong"
+          />
         </div>
+        {candidates.length === 0 && (
+          <div className="mt-3">
+            <EmptyState compact icon={SearchX} title={`No books match “${q.trim()}”`} />
+          </div>
+        )}
         <ul className="mt-3 divide-y divide-line">
           {candidates.map((b) => {
             const inShelf = shelf.bookIds.includes(b.id);
@@ -130,8 +177,10 @@ export default function ShelfDetail() {
                 <button
                   onClick={() => toggleBook(b.id)}
                   aria-pressed={inShelf}
-                  className={`h-9 rounded-full px-4 text-sm font-semibold ${inShelf ? "border border-line text-ink-soft" : "bg-forest text-on-forest"}`}
+                  aria-label={`${inShelf ? "Added" : "Add"}: ${b.titleAlt}`}
+                  className={buttonClass(inShelf ? "secondary" : "primary", "sm", "min-w-24 px-3")}
                 >
+                  {inShelf ? <Check size={16} aria-hidden /> : <Plus size={16} aria-hidden />}
                   {inShelf ? "Added" : "Add"}
                 </button>
               </li>
@@ -146,10 +195,10 @@ export default function ShelfDetail() {
             Cancel
           </Button>
           <Button
-            className="!bg-danger"
+            variant="danger"
             onClick={() => {
               remove(shelf.id);
-              toast("Shelf deleted");
+              toast("Shelf deleted", "success");
               router.push("/shelves");
             }}
           >

@@ -1,12 +1,12 @@
 "use client";
 
-import { BookOpen, Clock, Drama, PenTool, Search as SearchIcon, TrendingUp, X } from "lucide-react";
+import { BookOpen, Clock, Drama, PenTool, Search as SearchIcon, SearchX, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Stars } from "@/components/stars";
-import { BackButton } from "@/components/ui";
+import { BackButton, Badge, buttonClass, EmptyState } from "@/components/ui";
 import { type Suggestion, suggest, trendingSearches } from "@/lib/mock/discovery";
 import { searchBooks } from "@/lib/mock-data";
 
@@ -93,7 +93,7 @@ function SearchInner() {
             role="combobox"
             aria-expanded={showDropdown}
             aria-controls="suggestions"
-            className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-11 text-base"
+            className="h-12 w-full rounded-full border border-line-strong/50 bg-surface pl-11 pr-12 text-base outline-none transition-[border-color,box-shadow] placeholder:text-ink-soft/70 hover:border-line-strong"
           />
           {q && (
             <button
@@ -102,10 +102,10 @@ function SearchInner() {
                 setQ("");
                 setSubmitted("");
               }}
-              aria-label="Clear"
-              className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
+              aria-label="Clear search"
+              className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
             >
-              <X size={16} />
+              <X size={16} aria-hidden />
             </button>
           )}
 
@@ -123,22 +123,22 @@ function SearchInner() {
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => open(s)}
-                      className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2"
+                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2"
                     >
                       {s.kind === "book" ? (
                         <span className="w-8">
                           <BookCover book={s.book} size="sm" />
                         </span>
                       ) : (
-                        <span className="grid size-8 place-items-center rounded-full bg-forest-soft text-forest">
-                          <Icon size={16} />
+                        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-forest-soft text-forest">
+                          <Icon size={16} aria-hidden />
                         </span>
                       )}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{s.label}</span>
                         <span className="block truncate text-xs text-ink-soft">{s.alt}</span>
                       </span>
-                      <span className="text-2xs text-ink-soft">{kindLabel[s.kind]}</span>
+                      <Badge>{kindLabel[s.kind]}</Badge>
                     </button>
                   </li>
                 );
@@ -161,7 +161,7 @@ function SearchInner() {
                       localStorage.removeItem(RECENT);
                     } catch {}
                   }}
-                  className="text-sm text-forest"
+                  className="min-h-9 rounded-full px-2 text-sm font-medium text-forest underline-offset-4 hover:underline"
                 >
                   Clear
                 </button>
@@ -169,8 +169,11 @@ function SearchInner() {
               <ul>
                 {recent.map((r) => (
                   <li key={r}>
-                    <button onClick={() => commit(r)} className="flex h-11 w-full items-center gap-3 text-left">
-                      <Clock size={16} className="text-ink-soft" /> {r}
+                    <button
+                      onClick={() => commit(r)}
+                      className="-mx-2 flex h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-surface-2"
+                    >
+                      <Clock size={16} className="shrink-0 text-ink-soft" aria-hidden /> <span className="truncate">{r}</span>
                     </button>
                   </li>
                 ))}
@@ -181,8 +184,8 @@ function SearchInner() {
             <h2 className="mb-2 text-sm font-semibold text-ink-soft">Trending</h2>
             <div className="flex flex-wrap gap-2">
               {trendingSearches.map((t) => (
-                <button key={t} onClick={() => commit(t)} className="flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm">
-                  <TrendingUp size={14} className="text-gold" /> {t}
+                <button key={t} onClick={() => commit(t)} className={buttonClass("outline", "sm", "gap-1.5 px-3 font-medium")}>
+                  <TrendingUp size={14} className="text-gold" aria-hidden /> {t}
                 </button>
               ))}
             </div>
@@ -190,20 +193,28 @@ function SearchInner() {
         </div>
       ) : (
         <section className="mt-4">
-          <p className="mb-4 text-sm text-ink-soft">
-            {results.length} results{bridge && <span className="ml-2 rounded-full bg-surface-2 px-2 py-0.5 text-xs">{bridge}</span>}
+          <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft" aria-live="polite">
+            {results.length} results{bridge && <Badge>{bridge}</Badge>}
           </p>
           {results.length === 0 ? (
-            <p className="mt-12 text-center text-ink-soft">No books match “{submitted}”.</p>
+            <EmptyState
+              icon={SearchX}
+              title={`No books match “${submitted}”`}
+              action={
+                <Link href="/browse" className={buttonClass("outline", "sm")}>
+                  Browse
+                </Link>
+              }
+            />
           ) : (
             <ul className="divide-y divide-line">
               {results.map((b) => (
                 <li key={b.id}>
-                  <Link href={`/book/${b.id}`} className="flex gap-4 py-3">
+                  <Link href={`/book/${b.id}`} className="-mx-2 flex gap-4 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
                     <BookCover book={b} size="sm" />
                     <div className="min-w-0">
                       <p className="font-serif text-lg leading-snug">{b.title}</p>
-                      <p className="text-sm text-ink-soft">
+                      <p className="break-words text-sm text-ink-soft">
                         {b.titleAlt} · {b.author}
                       </p>
                       <Stars value={b.rating} size={12} />

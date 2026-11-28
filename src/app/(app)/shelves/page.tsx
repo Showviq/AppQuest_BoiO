@@ -22,8 +22,8 @@ export default function Shelves() {
       <BackButton href="/library" />
       <PageTitle
         action={
-          <Button className="min-h-10 px-4 text-sm" onClick={() => setOpen(true)}>
-            <Plus size={16} /> New
+          <Button size="sm" className="min-h-10" onClick={() => setOpen(true)}>
+            <Plus size={16} aria-hidden /> New
           </Button>
         }
       >
@@ -33,22 +33,25 @@ export default function Shelves() {
       <ul className="grid grid-cols-2 gap-4">
         {shelves.map((s) => (
           <li key={s.id}>
-            <Link href={`/shelves/${s.id}`} className="block">
-              <ShelfTile shelf={s} />
-              <p className="mt-2 flex items-center gap-1.5 font-medium">
-                {s.name} {!s.isPublic && <Lock size={13} className="text-ink-soft" aria-label="Private" />}
+            <Link href={`/shelves/${s.id}`} className="group block rounded-2xl">
+              <span className="card-hover block rounded-2xl shadow-xs">
+                <ShelfTile shelf={s} />
+              </span>
+              <p className="mt-2 flex min-w-0 items-center gap-1.5 font-medium">
+                <span className="truncate underline-offset-4 group-hover:underline">{s.name}</span>
+                {!s.isPublic && <Lock size={13} className="shrink-0 text-ink-soft" role="img" aria-label="Private" />}
               </p>
-              <p className="text-xs text-ink-soft">{s.bookIds.length} books</p>
+              <p className="text-xs tabular-nums text-ink-soft">{s.bookIds.length} books</p>
             </Link>
           </li>
         ))}
         <li>
           <button
             onClick={() => setOpen(true)}
-            className="grid aspect-[4/3] w-full place-items-center rounded-2xl border-2 border-dashed border-line text-ink-soft"
+            className="grid aspect-[4/3] w-full place-items-center rounded-2xl border-2 border-dashed border-line-strong/50 text-ink-soft transition-colors hover:border-forest hover:bg-forest-soft hover:text-forest"
             aria-label="New shelf"
           >
-            <Plus size={28} />
+            <Plus size={28} aria-hidden />
           </button>
         </li>
       </ul>
@@ -57,7 +60,7 @@ export default function Shelves() {
         <ShelfForm
           onSave={(d) => {
             const id = create(d);
-            toast("Shelf created");
+            toast("Shelf created", "success");
             setOpen(false);
             router.push(`/shelves/${id}`);
           }}

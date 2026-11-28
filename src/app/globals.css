@@ -112,8 +112,10 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-h1, h2, h3 { text-wrap: balance; }
-p { text-wrap: pretty; }
+@layer base {
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+}
 
 ::selection { background: var(--forest-soft); color: var(--ink); }
 
@@ -226,7 +228,7 @@ details[open] > summary .chev {
 
 @media (prefers-reduced-motion: no-preference) {
   /* Page change: fade only (a transform here would break fixed children). */
-  .page-enter { animation: fade-in 220ms ease-out both; }
+  .page-enter { animation: fade-in 220ms ease-out backwards; }
 
   /* Lists: first items rise in one after another. */
   .stagger > * { animation: rise-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -358,3 +360,6 @@ html[data-motion="reduce"] *::after {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+/* Mini player height, so sticky bars can sit above it. */
+:root:has([data-audio-spacer]) { --player-h: 4rem; }

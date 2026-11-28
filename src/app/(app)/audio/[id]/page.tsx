@@ -28,48 +28,51 @@ export default function AudiobookPage() {
       <BackButton href="/audio" />
       <div className="flex flex-col items-center text-center">
         <BookCover book={book} size="lg" />
-        <h1 className="mt-5 font-serif text-3xl leading-tight">{book.title}</h1>
+        <h1 className="mt-6 break-words font-serif text-3xl leading-tight">{book.title}</h1>
         <p className="text-ink-soft">{book.author}</p>
-        <div className="mt-2 flex items-center gap-3 text-sm text-ink-soft">
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm text-ink-soft">
           <span className="flex items-center gap-1">
-            <Clock size={14} /> {fmtDuration(total)}
+            <Clock size={14} aria-hidden /> <span className="sr-only">Length</span> {fmtDuration(total)}
           </span>
           <span className="flex items-center gap-1">
-            <Headphones size={14} /> {(ab.listeners / 1000).toFixed(1)}k
+            <Headphones size={14} aria-hidden /> {(ab.listeners / 1000).toFixed(1)}k
+            <span className="sr-only">listeners</span>
           </span>
           <Stars value={book.rating} size={12} />
         </div>
       </div>
 
       {pos > 0 && (
-        <div className="mt-5 flex items-center gap-3 text-xs text-ink-soft">
+        <div className="mt-6 flex items-center gap-3 text-xs text-ink-soft">
           <Progress value={(pos / total) * 100} className="flex-1" />
-          {fmtTime(pos)} / {fmtTime(total)}
+          <span className="tabular-nums">
+            {fmtTime(pos)} / {fmtTime(total)}
+          </span>
         </div>
       )}
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <div className="mt-6 grid grid-cols-2 gap-3">
         <Button onClick={() => (isCurrent ? a.toggle() : a.play(ab.bookId))}>
-          {isCurrent && a.playing ? <Pause size={18} /> : <Play size={18} />}
+          {isCurrent && a.playing ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}
           {isCurrent && a.playing ? "Pause" : pos > 0 ? "Resume" : "Play"}
         </Button>
         {dl === undefined ? (
           <Button variant="outline" onClick={() => a.download(ab.bookId)}>
-            <Download size={18} /> Download
+            <Download size={18} aria-hidden /> Download
           </Button>
         ) : dl < 100 ? (
-          <div className="flex items-center gap-2 rounded-full border border-line px-4" aria-label={`Downloading ${dl}%`}>
+          <div role="status" className="flex min-h-11 items-center gap-2 rounded-full border border-line px-4" aria-label={`Downloading ${dl}%`}>
             <Progress value={dl} className="flex-1" />
-            <span className="text-xs text-ink-soft">{dl}%</span>
+            <span className="text-xs tabular-nums text-ink-soft">{dl}%</span>
           </div>
         ) : (
           <Button variant="outline" disabled>
-            <Check size={18} /> Offline
+            <Check size={18} aria-hidden /> Offline
           </Button>
         )}
       </div>
 
-      <div className="mt-6 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4">
+      <div className="mt-8 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
         <Avatar name={narrator.name} />
         <div className="min-w-0 flex-1">
           <p className="text-xs text-ink-soft">Narrated by</p>
@@ -80,7 +83,7 @@ export default function AudiobookPage() {
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-line bg-surface px-4">
+      <div className="mt-6 rounded-2xl border border-line bg-surface px-4 shadow-xs">
         <Accordion title="Chapters" meta={ab.chapters.length} defaultOpen>
           <ol className="-mx-1 flex flex-col">
             {ab.chapters.map((c, i) => {
@@ -89,12 +92,19 @@ export default function AudiobookPage() {
                 <li key={c.title}>
                   <button
                     onClick={() => a.play(ab.bookId, starts[i])}
-                    className="flex h-12 w-full items-center gap-3 rounded-xl px-1 text-left hover:bg-surface-2"
+                    aria-current={active || undefined}
+                    className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-surface-2 ${
+                      active ? "bg-forest-soft" : ""
+                    }`}
                   >
-                    <span className="w-6 text-xs text-ink-soft">{i + 1}</span>
-                    <span className={`flex-1 ${active ? "font-semibold text-forest" : "text-ink"}`}>{c.title}</span>
-                    {active && a.playing ? <Pause size={14} className="text-forest" /> : <Play size={14} />}
-                    <span className="w-12 text-right text-xs">{fmtTime(c.secs)}</span>
+                    <span className="w-6 shrink-0 text-xs tabular-nums text-ink-soft">{i + 1}</span>
+                    <span className={`min-w-0 flex-1 ${active ? "font-semibold text-forest" : "text-ink"}`}>{c.title}</span>
+                    {active && a.playing ? (
+                      <Pause size={14} className="shrink-0 text-forest" aria-hidden />
+                    ) : (
+                      <Play size={14} className="shrink-0" aria-hidden />
+                    )}
+                    <span className="w-12 shrink-0 text-right text-xs tabular-nums">{fmtTime(c.secs)}</span>
                   </button>
                 </li>
               );

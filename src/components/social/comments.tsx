@@ -1,9 +1,9 @@
 "use client";
 
-import { Heart, SendHorizontal, X } from "lucide-react";
+import { Heart, MessageCircle, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { Avatar } from "@/components/ui";
+import { useEffect, useRef, useState } from "react";
+import { Avatar, EmptyState } from "@/components/ui";
 import type { Comment } from "@/lib/mock/social";
 
 /** Two-level threaded comments with a sticky reply box. */
@@ -11,6 +11,10 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
   const [list, setList] = useState(initial);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (replyTo) input.current?.focus();
+  }, [replyTo]);
 
   const send = () => {
     const c: Comment = { id: `n${Date.now()}`, user: "You", handle: "me", text: text.trim(), likes: 0, ago: "now" };
@@ -40,7 +44,11 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
             )}
           </li>
         ))}
-        {list.length === 0 && <li className="py-6 text-center text-ink-soft">No comments yet</li>}
+        {list.length === 0 && (
+          <li>
+            <EmptyState compact icon={MessageCircle} title="No comments yet" />
+          </li>
+        )}
       </ul>
 
       <form
@@ -48,33 +56,42 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
           e.preventDefault();
           if (text.trim()) send();
         }}
-        className={`mt-6 rounded-2xl border border-line bg-surface p-2 ${
+        className={`mt-6 rounded-2xl border border-line bg-surface p-2 shadow-sm ${
           sticky ? "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-4" : ""
         }`}
       >
         {replyTo && (
-          <p className="flex items-center justify-between px-2 pb-1 text-xs text-ink-soft">
-            Replying to {replyTo.user}
-            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply">
-              <X size={14} />
+          <p className="flex items-center justify-between gap-2 pb-1 pl-2 text-xs text-ink-soft">
+            <span className="min-w-0 truncate">Replying to {replyTo.user}</span>
+            <button
+              type="button"
+              onClick={() => setReplyTo(null)}
+              aria-label="Cancel reply"
+              title="Cancel reply"
+              className="grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <X size={14} aria-hidden />
             </button>
           </p>
         )}
         <div className="flex gap-2">
           <input
+            ref={input}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={replyTo ? "Reply" : "Comment"}
-            aria-label="Comment"
-            className="h-11 flex-1 rounded-xl bg-bg px-3 outline-none"
+            aria-label={replyTo ? `Reply to ${replyTo.user}` : "Comment"}
+            enterKeyHint="send"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-transparent bg-bg px-3 text-ink outline-none placeholder:text-ink-soft/70 hover:border-line-strong/50"
           />
           <button
             type="submit"
             disabled={!text.trim()}
             aria-label="Send"
-            className="grid size-11 place-items-center rounded-xl bg-forest text-on-forest disabled:opacity-40"
+            title="Send"
+            className="grid size-11 shrink-0 place-items-center rounded-xl bg-forest text-on-forest shadow-sm transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none"
           >
-            <SendHorizontal size={18} />
+            <SendHorizontal size={18} aria-hidden />
           </button>
         </div>
       </form>
@@ -87,7 +104,7 @@ function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => 
   return (
     <div className="flex gap-3">
       {c.handle === "me" ? <Avatar name="You" size="sm" /> : (
-        <Link href={`/u/${c.handle}`} aria-label={c.user}>
+        <Link href={`/u/${c.handle}`} aria-label={c.user} className="h-fit shrink-0 rounded-full">
           <Avatar name={c.user} size="sm" />
         </Link>
       )}
@@ -95,17 +112,23 @@ function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => 
         <p className={small ? "text-sm" : "text-body"}>
           <b>{c.user}</b> <span className="text-xs text-ink-soft">{c.ago}</span>
         </p>
-        <p className={small ? "text-sm" : "text-body"}>{c.text}</p>
-        <div className="mt-1 flex gap-4 text-xs text-ink-soft">
+        <p className={`break-words ${small ? "text-sm" : "text-body"}`}>{c.text}</p>
+        <div className="-ml-2 flex gap-1 text-xs text-ink-soft">
           <button
             onClick={() => setLiked((l) => !l)}
             aria-pressed={liked}
-            className={`flex items-center gap-1 ${liked ? "text-danger" : ""}`}
+            aria-label={`Like, ${c.likes + (liked ? 1 : 0)}`}
+            className={`flex h-8 items-center gap-1 rounded-full px-2 transition-colors hover:bg-surface-2 ${liked ? "text-danger" : "hover:text-ink"}`}
           >
-            <Heart size={13} fill={liked ? "currentColor" : "none"} />
-            {c.likes + (liked ? 1 : 0)}
+            <Heart size={13} fill={liked ? "currentColor" : "none"} aria-hidden />
+            <span className="tabular-nums">{c.likes + (liked ? 1 : 0)}</span>
           </button>
-          <button onClick={onReply}>Reply</button>
+          <button
+            onClick={onReply}
+            className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink"
+          >
+            Reply
+          </button>
         </div>
       </div>
     </div>

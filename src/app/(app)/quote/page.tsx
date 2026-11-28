@@ -4,7 +4,7 @@ import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, Chip, PageTitle, Switch, field, Rail } from "@/components/ui";
+import { BackButton, Button, Chip, Field, PageTitle, Switch, field, Rail, textareaField } from "@/components/ui";
 import { type Book, books, getBook } from "@/lib/mock-data";
 
 type Design = { id: string; label: string; paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; ink: string; soft: string };
@@ -216,7 +216,7 @@ function QuoteInner() {
       a.download = `boio-quote-${book.id}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast("Saved image");
+      toast("Saved image", "success");
     }, "image/png");
   };
 
@@ -227,8 +227,8 @@ function QuoteInner() {
       <BackButton />
       <PageTitle
         action={
-          <Button className="min-h-10 px-4 text-sm" onClick={download}>
-            <Download size={16} /> PNG
+          <Button size="sm" className="min-h-10" onClick={download}>
+            <Download size={16} aria-hidden /> PNG
           </Button>
         }
       >
@@ -239,26 +239,34 @@ function QuoteInner() {
         <canvas ref={canvas} className="h-auto w-full rounded-2xl shadow-lg" aria-label="Quote card preview" role="img" />
       </div>
 
-      <div className="mt-5 flex flex-col gap-4">
-        <select value={bookId} onChange={(e) => setBookId(e.target.value)} className={field} aria-label="Book">
-          {books.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.title} — {b.author}
-            </option>
-          ))}
-        </select>
-        <textarea
-          value={quote}
-          onChange={(e) => setQuote(e.target.value.slice(0, 240))}
-          rows={3}
-          aria-label="Quote"
-          placeholder="Quote"
-          className="w-full resize-none rounded-xl border border-line bg-bg p-3 font-serif text-base"
-        />
+      <div className="mt-6 flex flex-col gap-5">
+        <Field label="Book">
+          {(a) => (
+            <select {...a} value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}>
+              {books.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.title} — {b.author}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Quote" aside={<span className="text-xs tabular-nums text-ink-soft">{quote.length}/240</span>}>
+          {(a) => (
+            <textarea
+              {...a}
+              value={quote}
+              onChange={(e) => setQuote(e.target.value.slice(0, 240))}
+              rows={3}
+              placeholder="Quote"
+              className={`${textareaField} resize-none font-serif text-base`}
+            />
+          )}
+        </Field>
 
         <div>
-          <p className="mb-2 text-sm text-ink-soft">Background</p>
-          <Rail as="div" className="gap-2">
+          <p className="mb-2 text-sm font-medium">Background</p>
+          <Rail as="div" className="gap-2" role="group" label="Background">
             {designs.map((d) => (
               <Chip key={d.id} active={designId === d.id} onClick={() => setDesignId(d.id)}>
                 {d.label}
@@ -291,7 +299,7 @@ function Segment<T extends string>({
 }) {
   return (
     <div>
-      <p className="mb-2 text-sm text-ink-soft">{label}</p>
+      <p className="mb-2 text-sm font-medium">{label}</p>
       <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-full bg-surface-2 p-1 text-sm">
         {options.map(([v, l]) => (
           <button
@@ -299,7 +307,9 @@ function Segment<T extends string>({
             role="radio"
             aria-checked={value === v}
             onClick={() => onChange(v)}
-            className={`h-9 flex-1 rounded-full ${value === v ? "bg-surface font-semibold shadow-sm" : "text-ink-soft"}`}
+            className={`h-9 min-w-0 flex-1 truncate rounded-full px-2 transition-colors ${
+              value === v ? "bg-surface font-semibold text-ink shadow-sm" : "text-ink-soft hover:text-ink"
+            }`}
           >
             {l}
           </button>

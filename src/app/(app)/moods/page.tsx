@@ -1,12 +1,12 @@
 "use client";
 
-import { Coffee, Droplets, Flame, Handshake, Moon, Telescope, Zap } from "lucide-react";
+import { BookX, Coffee, Droplets, Flame, Handshake, Moon, Telescope, Zap } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
-import { BackButton, PageTitle } from "@/components/ui";
+import { BackButton, buttonClass, EmptyState, PageTitle } from "@/components/ui";
 import { type MoodCard, type MoodIcon, moodCards } from "@/lib/mock/discovery";
 import { books } from "@/lib/mock-data";
 
@@ -24,7 +24,7 @@ export default function Moods() {
       <BackButton />
       <PageTitle>Moods</PageTitle>
 
-      <ul className="grid grid-cols-2 gap-3">
+      <ul className="grid grid-cols-2 gap-4">
         {moodCards.map((m) => {
           const list = booksFor(m);
           const Icon = moodIcons[m.icon];
@@ -36,11 +36,11 @@ export default function Moods() {
                 style={{ background: m.bg, color: m.fg }}
               >
                 <span className="grid size-10 place-items-center rounded-full bg-white/15" aria-hidden>
-                  <Icon size={20} />
+                  <Icon size={20} aria-hidden />
                 </span>
                 <span>
                   <span className="block font-serif text-lg leading-tight">{m.label}</span>
-                  <span className="text-xs opacity-80">
+                  <span className="text-xs opacity-90">
                     {m.bn} · {list.length}
                   </span>
                 </span>
@@ -62,14 +62,26 @@ export default function Moods() {
         {open && (
           <>
             <p className="-mt-2 mb-3 text-sm text-ink-soft">{open.blurb}</p>
+            {booksFor(open).length === 0 && (
+              <EmptyState
+                compact
+                icon={BookX}
+                title="No books yet"
+                action={
+                  <Link href="/browse" className={buttonClass("outline", "sm")}>
+                    Browse
+                  </Link>
+                }
+              />
+            )}
             <ul className="divide-y divide-line">
               {booksFor(open).map((b) => (
                 <li key={b.id}>
-                  <Link href={`/book/${b.id}`} className="flex gap-3 py-3">
+                  <Link href={`/book/${b.id}`} className="-mx-2 flex gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
                     <BookCover book={b} size="sm" />
                     <div className="min-w-0">
                       <p className="font-serif text-lg leading-snug">{b.title}</p>
-                      <p className="text-sm text-ink-soft">{b.author}</p>
+                      <p className="truncate text-sm text-ink-soft">{b.author}</p>
                       <Stars value={b.rating} size={12} />
                     </div>
                   </Link>

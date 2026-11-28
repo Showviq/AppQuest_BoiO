@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-017 | 2026-11-28 | HCI pass: one design system, WCAG 2.2 AA, all states designed | Accepted |
 | D-016 | 2026-11-27 | Post visibility: Everyone / Followers / Community | Accepted |
 | D-015 | 2026-11-27 | Cut: direct messages, book exchange, lending | Accepted |
 | D-014 | 2026-11-27 | Minimal deploy for real OTP: AWS EC2 Mumbai, fixed IP | Accepted |
@@ -22,6 +23,12 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-017 · HCI pass (design system + accessibility)
+- **Decision:** Every screen uses one component kit and token set (`docs/06-design-system.md`). Visual/UX only: no logic, API or data changes.
+- **What changed:** tokens for control borders, elevation, type sizes; Button sizes/variants/loading; Field + password toggle; Badge, Skeleton, EmptyState, ErrorState; toasts with success/error; sheets trap focus and animate out; breadcrumbs from one route map; desktop right rail; route-level loading/error/404; skip link; arrow-key tabs; offline banner.
+- **Accessibility:** WCAG 2.2 AA target. Gold darkened in light theme (#866520, 4.6:1); control edges 3:1; reduced-motion honoured (OS + in-app).
+- **Why:** jury scores UX; the team's "Better HCI" checklist (10 passes).
 
 ### D-016 · Who sees a post
 | Audience | Shows in |

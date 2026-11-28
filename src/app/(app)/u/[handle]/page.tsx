@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, BookOpen, Flame, MapPin, PenLine, Settings, UserCheck, UserPlus } from "lucide-react";
+import { Award, BookOpen, Flame, ListPlus, MapPin, PenLine, Rss, Settings, Star, UserCheck, UserPlus, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
@@ -8,7 +8,7 @@ import { BookCover } from "@/components/book-cover";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Avatar, BackButton, Button, Card, Hero, Stat, Tabs, field } from "@/components/ui";
+import { Avatar, BackButton, Button, Card, EmptyState, Field, Hero, Stat, Tabs, buttonClass, field, textareaField } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { getPerson, type Person } from "@/lib/mock/people";
 import { useMyPosts } from "@/components/social/my-posts";
@@ -25,6 +25,8 @@ const tabs = [
   { id: "lists", label: "Lists" },
   { id: "badges", label: "Badges" },
 ] as const;
+
+const followBtn = "inline-flex min-h-10 items-center gap-1 rounded-full px-3 transition-colors hover:bg-surface-2";
 
 function Pills({ items }: { items: string[] }) {
   return (
@@ -45,7 +47,7 @@ function Covers({ ids, cols = "grid-cols-4" }: { ids: string[]; cols?: string })
         const b = getBook(id);
         return b ? (
           <li key={id}>
-            <Link href={`/book/${id}`}>
+            <Link href={`/book/${id}`} className="block w-fit rounded-md transition-transform duration-200 hover:-translate-y-0.5">
               <BookCover book={b} size="sm" />
             </Link>
           </li>
@@ -88,11 +90,16 @@ export default function PublicProfile() {
         actions={
           isMe ? (
           <>
-            <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full border border-line bg-surface">
-              <Settings size={18} />
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              title="Settings"
+              className="grid size-11 place-items-center rounded-full border border-line bg-surface shadow-xs transition-colors hover:border-line-strong hover:bg-surface-2"
+            >
+              <Settings size={18} aria-hidden />
             </Link>
             <Button variant="outline" onClick={() => setEditing(true)}>
-              <PenLine size={16} /> Edit profile
+              <PenLine size={16} aria-hidden /> Edit profile
             </Button>
           </>
         ) : (
@@ -101,10 +108,11 @@ export default function PublicProfile() {
               variant={following ? "outline" : "primary"}
               onClick={() => {
                 setFollowing(!following);
-                toast(following ? `Unfollowed ${p.name}` : `Following ${p.name}`);
+                toast(following ? `Unfollowed ${p.name}` : `Following ${p.name}`, following ? "info" : "success");
               }}
+              aria-pressed={following}
             >
-              {following ? <UserCheck size={16} /> : <UserPlus size={16} />}
+              {following ? <UserCheck size={16} aria-hidden /> : <UserPlus size={16} aria-hidden />}
               {following ? "Following" : "Follow"}
             </Button>
           </>
@@ -112,22 +120,24 @@ export default function PublicProfile() {
         }
       />
 
-      <h1 className="mt-3 text-2xl font-semibold">{p.name}</h1>
+      <h1 className="mt-3 break-words text-2xl font-semibold tracking-tight">{p.name}</h1>
       <p className="text-sm text-ink-soft">@{p.handle}</p>
-      <p className="mt-2">{p.bio}</p>
-      <p className="mt-1 flex items-center gap-1 text-sm text-ink-soft">
-        <MapPin size={14} /> {p.location}
-      </p>
-      <div className="mt-3 flex gap-5 text-sm">
-        <button onClick={() => setList("followers")}>
-          <b>{followers}</b> <span className="text-ink-soft">followers</span>
+      {p.bio && <p className="mt-2 break-words">{p.bio}</p>}
+      {p.location && (
+        <p className="mt-1 flex items-center gap-1 text-sm text-ink-soft">
+          <MapPin size={14} aria-hidden /> {p.location}
+        </p>
+      )}
+      <div className="-ml-3 mt-2 flex flex-wrap gap-1 text-sm">
+        <button onClick={() => setList("followers")} className={followBtn}>
+          <b className="tabular-nums">{followers}</b> <span className="text-ink-soft">followers</span>
         </button>
-        <button onClick={() => setList("following")}>
-          <b>{p.following.length}</b> <span className="text-ink-soft">following</span>
+        <button onClick={() => setList("following")} className={followBtn}>
+          <b className="tabular-nums">{p.following.length}</b> <span className="text-ink-soft">following</span>
         </button>
       </div>
 
-      <div className="mt-5">
+      <div className="mt-6">
         <Tabs tabs={tabs} value={tab} onChange={setTab} label="Profile sections" />
       </div>
 
@@ -141,38 +151,54 @@ export default function PublicProfile() {
             ))}
           </ul>
         ) : (
-          <div className="rounded-2xl border border-dashed border-line p-8 text-center text-ink-soft">
-            No posts yet
-            {isMe && (
-              <Link href="/compose" className="mt-3 block font-semibold text-forest">
-                Write one
-              </Link>
-            )}
-          </div>
+          <EmptyState
+            icon={Rss}
+            title="No posts yet"
+            action={
+              isMe && (
+                <Link href="/compose" className={buttonClass("secondary", "sm")}>
+                  <PenLine size={15} aria-hidden /> Write one
+                </Link>
+              )
+            }
+          />
         ))}
 
       {tab === "overview" && (
-        <div className="flex flex-col gap-5">
-          <section>
-            <h2 className="mb-2 font-semibold">Favourite books</h2>
-            <Covers ids={p.featured.slice(0, 4)} />
-          </section>
-          <section>
-            <h2 className="mb-2 font-semibold">Genres</h2>
-            <Pills items={p.genres} />
-          </section>
-          <section>
-            <h2 className="mb-2 font-semibold">Languages</h2>
-            <Pills items={p.languages} />
-          </section>
-          <section>
-            <h2 className="mb-2 font-semibold">Authors</h2>
-            <Pills items={p.authors} />
-          </section>
+        <div className="flex flex-col gap-6">
+          {p.featured.length > 0 && (
+            <section>
+              <h2 className="mb-3 font-semibold">Favourite books</h2>
+              <Covers ids={p.featured.slice(0, 4)} />
+            </section>
+          )}
+          {p.genres.length > 0 && (
+            <section>
+              <h2 className="mb-2 font-semibold">Genres</h2>
+              <Pills items={p.genres} />
+            </section>
+          )}
+          {p.languages.length > 0 && (
+            <section>
+              <h2 className="mb-2 font-semibold">Languages</h2>
+              <Pills items={p.languages} />
+            </section>
+          )}
+          {p.authors.length > 0 && (
+            <section>
+              <h2 className="mb-2 font-semibold">Authors</h2>
+              <Pills items={p.authors} />
+            </section>
+          )}
         </div>
       )}
 
-      {tab === "shelf" && <Covers ids={p.shelf} cols="grid-cols-4 sm:grid-cols-6" />}
+      {tab === "shelf" &&
+        (p.shelf.length ? (
+          <Covers ids={p.shelf} cols="grid-cols-4 sm:grid-cols-6" />
+        ) : (
+          <EmptyState compact icon={BookOpen} title="Shelf is empty" />
+        ))}
 
       {tab === "stats" && (
         <Card className="grid grid-cols-2 gap-y-5 py-5">
@@ -181,7 +207,7 @@ export default function PublicProfile() {
           <Stat
             value={
               <span className="inline-flex items-center gap-1">
-                <Flame size={20} className="text-gold" />
+                <Flame size={20} className="text-gold" aria-hidden />
                 {p.stats.streak}
               </span>
             }
@@ -193,7 +219,7 @@ export default function PublicProfile() {
 
       {tab === "reviews" &&
         (p.reviews.length === 0 ? (
-          <p className="py-10 text-center text-ink-soft">No reviews yet.</p>
+          <EmptyState compact icon={Star} title="No reviews yet" />
         ) : (
           <ul className="divide-y divide-line">
             {p.reviews.map((r) => {
@@ -201,13 +227,17 @@ export default function PublicProfile() {
               if (!b) return null;
               return (
                 <li key={r.bookId} className="flex gap-3 py-4">
-                  <Link href={`/book/${b.id}`}>
+                  <Link href={`/book/${b.id}`} className="h-fit shrink-0 rounded-md">
                     <BookCover book={b} size="sm" />
                   </Link>
                   <div className="min-w-0 flex-1">
-                    <p className="font-serif">{b.title}</p>
-                    <Stars value={r.rating} />
-                    <p className="mt-1 text-body">{r.text}</p>
+                    <Link href={`/book/${b.id}`} className="font-serif underline-offset-4 hover:text-forest hover:underline">
+                      {b.title}
+                    </Link>
+                    <div>
+                      <Stars value={r.rating} />
+                    </div>
+                    <p className="mt-1 break-words text-body">{r.text}</p>
                     <p className="mt-1 text-xs text-ink-soft">{r.ago}</p>
                   </div>
                 </li>
@@ -218,36 +248,51 @@ export default function PublicProfile() {
 
       {tab === "lists" &&
         (p.lists.length === 0 ? (
-          <p className="py-10 text-center text-ink-soft">No lists yet.</p>
+          <EmptyState compact icon={ListPlus} title="No lists yet" />
         ) : (
           <ul className="flex flex-col gap-3">
             {p.lists.map((l) => (
-              <Card key={l.title} className="p-4">
-                <p className="mb-3 flex items-center gap-2 font-medium">
-                  <BookOpen size={16} className="text-forest" /> {l.title}
-                  <span className="ml-auto text-sm text-ink-soft">{l.bookIds.length}</span>
-                </p>
-                <Covers ids={l.bookIds} cols="grid-cols-5" />
-              </Card>
+              <li key={l.title}>
+                <Card className="p-4">
+                  <h2 className="mb-3 flex items-center gap-2 font-medium">
+                    <BookOpen size={16} className="shrink-0 text-forest" aria-hidden />
+                    <span className="min-w-0 truncate">{l.title}</span>
+                    <span className="ml-auto shrink-0 text-sm tabular-nums text-ink-soft">
+                      {l.bookIds.length}
+                      <span className="sr-only"> books</span>
+                    </span>
+                  </h2>
+                  <Covers ids={l.bookIds} cols="grid-cols-4 min-[400px]:grid-cols-5" />
+                </Card>
+              </li>
             ))}
           </ul>
         ))}
 
-      {tab === "badges" && (
-        <ul className="grid grid-cols-3 gap-3">
-          {p.badges.map((b) => (
-            <li key={b} className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-3 text-center text-xs">
-              <span className="grid size-12 place-items-center rounded-full bg-forest-soft text-gold">
-                <Award size={24} />
-              </span>
-              {b}
-            </li>
-          ))}
-        </ul>
-      )}
+      {tab === "badges" &&
+        (p.badges.length ? (
+          <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            {p.badges.map((b) => (
+              <li
+                key={b}
+                className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-3 text-center text-xs shadow-xs"
+              >
+                <span className="grid size-12 place-items-center rounded-full bg-gold-soft text-gold" aria-hidden>
+                  <Award size={24} />
+                </span>
+                <span className="break-words font-medium">{b}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState compact icon={Award} title="No badges yet" />
+        ))}
 
       <Sheet open={list !== null} onClose={() => setList(null)} title={list === "followers" ? "Followers" : "Following"}>
-        <ul className="flex flex-col gap-1">
+        {(list === "followers" ? p.followers : p.following).filter((h) => getPerson(h)).length === 0 && (
+          <EmptyState compact icon={UsersRound} title={list === "followers" ? "No followers yet" : "Not following anyone"} />
+        )}
+        <ul className="-mx-2 flex flex-col gap-1">
           {(list === "followers" ? p.followers : p.following).map((h) => {
             const q = getPerson(h);
             if (!q) return null;
@@ -256,12 +301,12 @@ export default function PublicProfile() {
                 <Link
                   href={`/u/${h}`}
                   onClick={() => setList(null)}
-                  className="flex items-center gap-3 rounded-xl p-2 hover:bg-surface-2"
+                  className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-surface-2"
                 >
                   <Avatar name={q.name} size="sm" />
-                  <span className="flex-1">
-                    <span className="block font-medium">{q.name}</span>
-                    <span className="text-sm text-ink-soft">@{q.handle}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{q.name}</span>
+                    <span className="block truncate text-sm text-ink-soft">@{q.handle}</span>
                   </span>
                 </Link>
               </li>
@@ -271,40 +316,55 @@ export default function PublicProfile() {
       </Sheet>
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Edit profile">
-        <div className="flex flex-col gap-3">
-          <label className="text-sm text-ink-soft">
-            Name
-            <input className={`${field} mt-1`} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          </label>
-          <label className="text-sm text-ink-soft">
-            Bio
-            <textarea
-              rows={3}
-              maxLength={160}
-              className="mt-1 w-full resize-none rounded-xl border border-line bg-bg p-3 text-ink outline-none focus:border-forest"
-              value={draft.bio}
-              onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
-            />
-          </label>
-          <label className="text-sm text-ink-soft">
-            Location
-            <input
-              className={`${field} mt-1`}
-              value={draft.location}
-              onChange={(e) => setDraft({ ...draft, location: e.target.value })}
-            />
-          </label>
-          <Button
-            className="mt-2 w-full"
-            onClick={() => {
-              setP({ ...p, ...draft });
-              setEditing(false);
-              toast("Profile updated");
-            }}
-          >
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!draft.name.trim()) return;
+            setP({ ...p, ...draft });
+            setEditing(false);
+            toast("Profile updated", "success");
+          }}
+        >
+          <Field label="Name" error={draft.name.trim() ? undefined : "Name can't be empty"}>
+            {(a) => (
+              <input
+                {...a}
+                autoComplete="name"
+                maxLength={50}
+                className={field}
+                value={draft.name}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Bio" aside={<span className="text-xs tabular-nums text-ink-soft">{draft.bio.length}/160</span>}>
+            {(a) => (
+              <textarea
+                {...a}
+                rows={3}
+                maxLength={160}
+                className={`${textareaField} resize-none`}
+                value={draft.bio}
+                onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Location">
+            {(a) => (
+              <input
+                {...a}
+                autoComplete="address-level2"
+                className={field}
+                value={draft.location}
+                onChange={(e) => setDraft({ ...draft, location: e.target.value })}
+              />
+            )}
+          </Field>
+          <Button type="submit" className="mt-2 w-full" disabled={!draft.name.trim()}>
             Save
           </Button>
-        </div>
+        </form>
       </Sheet>
     </>
   );

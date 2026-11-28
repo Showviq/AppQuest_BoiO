@@ -8,18 +8,20 @@ import { useLibrary } from "@/components/library-store";
 import { usePartner } from "@/components/partner-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { Accordion, Button, CountUp, Hero, PageTitle } from "@/components/ui";
+import { Accordion, Badge, Button, CountUp, Hero, PageTitle, Skeleton, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { getPerson } from "@/lib/mock/people";
 
 type Me = { id: string; name: string | null; phone: string; subscriptionStatus: string; profileComplete: boolean };
 type Theme = "system" | "light" | "dark";
 const statusText = { pending: "Under review", approved: "Verified", rejected: "Not approved" };
+const statusTone = { pending: "gold", approved: "forest", rejected: "danger" } as const;
 
 export default function Profile() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [proOpen, setProOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>("system");
+  const [signingOut, setSigningOut] = useState(false);
   const { library } = useLibrary();
   const toast = useToast();
   const partner = usePartner();
@@ -48,9 +50,16 @@ export default function Profile() {
   };
 
   const signOut = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    setMe(null);
-    toast("Signed out");
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      setMe(null);
+      toast("Signed out", "success");
+    } catch {
+      toast("Couldn't sign out. Try again.", "error");
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const entries = Object.entries(library);
@@ -69,15 +78,26 @@ export default function Profile() {
   const demo = getPerson("me")!; // bio/location/cover are demo data until the profile API stores them
 
   if (me === undefined) {
-    return <div className="mt-24 h-24 skeleton rounded-2xl" aria-label="Loading" />;
+    return (
+      <div role="status" aria-label="Loading" className="flex flex-col gap-4 pt-2">
+        <Skeleton className="h-9 w-40" />
+        <Skeleton className="h-32 w-full rounded-2xl" />
+        <Skeleton className="h-20 w-full rounded-2xl" />
+      </div>
+    );
   }
 
   return (
     <>
       <PageTitle
         action={
-          <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center rounded-full hover:bg-surface-2">
-            <Settings size={22} />
+          <Link
+            href="/settings"
+            aria-label="Settings"
+            title="Settings"
+            className="grid size-11 place-items-center rounded-full transition-colors hover:bg-surface-2"
+          >
+            <Settings size={22} aria-hidden />
           </Link>
         }
       >
@@ -89,61 +109,65 @@ export default function Profile() {
           <Hero
             background={demo.cover}
             avatar={
-              <span className="grid size-20 place-items-center rounded-full bg-forest font-serif text-3xl text-on-forest shadow-lg ring-4 ring-bg">
+              <span aria-hidden className="grid size-20 place-items-center rounded-full bg-forest font-serif text-3xl text-on-forest shadow-lg ring-4 ring-bg">
                 {(me.name ?? "B").charAt(0).toUpperCase()}
               </span>
             }
             actions={
-              <Link
-                href="/u/me"
-                className="inline-flex h-11 items-center gap-1 rounded-full border border-line bg-surface pl-4 pr-3 text-sm font-semibold hover:bg-surface-2"
-              >
-                Public profile <ChevronRight size={16} className="text-ink-soft" />
+              <Link href="/u/me" className={buttonClass("outline", "md", "gap-1 pr-3 text-sm")}>
+                Public profile <ChevronRight size={16} className="text-ink-soft" aria-hidden />
               </Link>
             }
           />
-          <h2 className="mt-3 text-2xl font-semibold">{me.name ?? "Reader"}</h2>
+          <h2 className="mt-3 break-words text-2xl font-semibold tracking-tight">{me.name ?? "Reader"}</h2>
           <p className="flex items-center gap-1 text-sm text-ink-soft">
-            {me.phone} <BadgeCheck size={14} className="text-forest" aria-label="Verified" />
+            {me.phone} <BadgeCheck size={14} className="text-forest" aria-hidden />
+            <span className="sr-only">Verified</span>
           </p>
-          <p className="mt-2">{demo.bio}</p>
+          <p className="mt-2 break-words">{demo.bio}</p>
           <p className="mt-1 flex items-center gap-1 text-sm text-ink-soft">
-            <MapPin size={14} /> {demo.location}
+            <MapPin size={14} aria-hidden /> {demo.location}
           </p>
         </>
       ) : (
-        <div className="rounded-2xl bg-forest p-5 text-on-forest">
-          <p className="font-serif text-2xl">Save your reading</p>
-          <div className="mt-4 flex gap-3">
-            <Link href="/join" className="inline-flex h-11 items-center rounded-full bg-on-forest px-5 font-semibold text-forest">
+        <div className="rounded-2xl bg-forest p-6 text-on-forest shadow-sm">
+          <h2 className="font-serif text-2xl">Save your reading</h2>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link
+              href="/join"
+              className="inline-flex min-h-11 items-center rounded-full bg-on-forest px-5 font-semibold text-forest shadow-sm transition hover:brightness-95"
+            >
               Join
             </Link>
-            <Link href="/login" className="inline-flex h-11 items-center rounded-full border border-on-forest/40 px-5 font-semibold">
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 items-center rounded-full border border-on-forest/40 px-5 font-semibold transition-colors hover:border-on-forest hover:bg-on-forest/10"
+            >
               Sign in
             </Link>
           </div>
         </div>
       )}
 
-      <dl className="mt-6 grid grid-cols-3 rounded-2xl border border-line bg-surface py-4 text-center">
+      <dl className="mt-6 grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-surface py-4 text-center shadow-xs">
         {stats.map((s) => (
-          <div key={s.label}>
+          <div key={s.label} className="flex min-w-0 flex-col-reverse">
+            <dt className="text-xs text-ink-soft">{s.label}</dt>
             <dd className="text-2xl font-semibold">
               <CountUp value={s.value} />
             </dd>
-            <dt className="text-xs text-ink-soft">{s.label}</dt>
           </div>
         ))}
       </dl>
 
       {favourites.length > 0 && (
-        <section className="mt-6">
-          <h2 className="mb-3 text-lg font-semibold">Favourites</h2>
-          <ul className="grid grid-cols-4 gap-3">
+        <section className="mt-8">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">Favourites</h2>
+          <ul className="grid grid-cols-4 gap-3 sm:grid-cols-5">
             {favourites.map((b) => (
               <li key={b.id}>
-                <Link href={`/book/${b.id}`}>
-                  <BookCover book={b} size="sm" />
+                <Link href={`/book/${b.id}`} className="block rounded-md transition-transform duration-200 hover:-translate-y-0.5">
+                  <BookCover book={b} size="sm" fill />
                 </Link>
               </li>
             ))}
@@ -151,8 +175,8 @@ export default function Profile() {
         </section>
       )}
 
-      <div className="mt-6 rounded-2xl border border-line bg-surface px-4">
-        <Accordion title="Boi-O Pro" meta={<Crown size={16} className="text-gold" />}>
+      <div className="mt-8 rounded-2xl border border-line bg-surface px-4 shadow-xs">
+        <Accordion title="Boi-O Pro" meta={<Crown size={16} className="text-gold" aria-hidden />}>
           <ul className="list-disc pl-5">
             <li>Reading stats</li>
             <li>Boi Mela wishlist & budget</li>
@@ -164,13 +188,12 @@ export default function Profile() {
         </Accordion>
         <Accordion
           title="Authors & Publishers"
-          meta={partner.app ? <span className="text-xs">{statusText[partner.app.status]}</span> : undefined}
+          meta={
+            partner.app ? <Badge tone={statusTone[partner.app.status]}>{statusText[partner.app.status]}</Badge> : undefined
+          }
         >
           <div className="flex flex-wrap gap-3">
-            <Link
-              href={partner.app?.status === "approved" ? "/studio" : "/partner"}
-              className="inline-flex h-11 items-center rounded-full bg-forest px-5 font-semibold text-on-forest"
-            >
+            <Link href={partner.app?.status === "approved" ? "/studio" : "/partner"} className={buttonClass("primary")}>
               {partner.app?.status === "approved" ? "Open Studio" : partner.app ? "See application" : "Apply"}
             </Link>
           </div>
@@ -180,11 +203,14 @@ export default function Profile() {
             {(["system", "light", "dark"] as Theme[]).map((t) => (
               <button
                 key={t}
+                type="button"
                 role="radio"
                 aria-checked={theme === t}
                 onClick={() => applyTheme(t)}
-                className={`h-10 rounded-xl border text-sm capitalize ${
-                  theme === t ? "border-forest bg-forest-soft font-semibold text-forest" : "border-line"
+                className={`h-11 rounded-xl border text-sm capitalize transition-colors ${
+                  theme === t
+                    ? "border-forest bg-forest-soft font-semibold text-forest"
+                    : "border-line text-ink hover:border-line-strong hover:bg-surface-2"
                 }`}
               >
                 {t}
@@ -194,8 +220,8 @@ export default function Profile() {
         </Accordion>
         {me && (
           <Accordion title="Account">
-            <Button variant="ghost" className="-ml-3 text-danger" onClick={signOut}>
-              <LogOut size={18} /> Sign out
+            <Button variant="ghost" className="-ml-3 text-danger hover:bg-danger-soft" onClick={signOut} loading={signingOut}>
+              {!signingOut && <LogOut size={18} aria-hidden />} Sign out
             </Button>
           </Accordion>
         )}

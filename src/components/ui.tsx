@@ -17,7 +17,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { buttonClass, type ButtonSize, type ButtonVariant } from "@/components/button-class";
+import { buttonClass, cn, type ButtonSize, type ButtonVariant } from "@/components/button-class";
 import { crumbsFor } from "@/components/routes";
 
 export function Accordion({
@@ -47,7 +47,7 @@ export function Accordion({
 
 /* ── Buttons ──────────────────────────────────────────────────────────── */
 
-export { buttonClass, type ButtonSize, type ButtonVariant } from "@/components/button-class";
+export { buttonClass, cn, type ButtonSize, type ButtonVariant } from "@/components/button-class";
 
 export function Button({
   variant = "primary",
@@ -84,7 +84,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       {...props}
-      className={`grid size-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-surface-2 disabled:opacity-40 ${className}`}
+      className={cn("grid size-11 shrink-0 place-items-center rounded-full text-ink transition-colors hover:bg-surface-2 disabled:opacity-40", className)}
     >
       {children}
     </button>
@@ -126,7 +126,7 @@ export function Card({
   interactive?: boolean;
 }) {
   return (
-    <div className={`rounded-2xl border border-line bg-surface shadow-xs ${interactive ? "card-hover" : ""} ${className}`}>
+    <div className={cn("rounded-2xl border border-line bg-surface shadow-xs", interactive && "card-hover", className)}>
       {children}
     </div>
   );
@@ -152,7 +152,7 @@ export function Badge({
   className?: string;
 }) {
   return (
-    <span className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${badgeTones[tone]} ${className}`}>
+    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold", badgeTones[tone], className)}>
       {children}
     </span>
   );
@@ -412,7 +412,11 @@ export function Tabs<T extends string>({
     if (!el) return;
     const measure = () => setBar({ x: el.offsetLeft, w: el.offsetWidth });
     measure();
-    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: motionOK() ? "smooth" : "auto" });
+    // Scroll the tab strip only (scrollIntoView would also scroll the page on load).
+    const strip = list.current!;
+    const left = el.offsetLeft - strip.clientWidth / 2 + el.offsetWidth / 2;
+    if (el.offsetLeft < strip.scrollLeft || el.offsetLeft + el.offsetWidth > strip.scrollLeft + strip.clientWidth)
+      strip.scrollTo({ left, behavior: motionOK() ? "smooth" : "auto" });
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
@@ -425,12 +429,23 @@ export function Tabs<T extends string>({
       aria-label={label}
       className="no-scrollbar relative -mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-line px-4 lg:-mx-8 lg:px-8"
     >
-      {tabs.map((t) => (
+      {tabs.map((t, i) => (
         <button
           key={t.id}
+          type="button"
           role="tab"
           aria-selected={value === t.id}
+          tabIndex={value === t.id ? 0 : -1}
           onClick={() => onChange(t.id)}
+          onKeyDown={(e) => {
+            // Arrow keys move between tabs (WAI-ARIA tabs pattern).
+            const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+            const to = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : step ? (i + step + tabs.length) % tabs.length : -1;
+            if (to < 0) return;
+            e.preventDefault();
+            onChange(tabs[to].id);
+            list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+          }}
           className={`h-11 shrink-0 rounded-t-lg px-3 text-sm transition-colors hover:text-ink ${
             value === t.id ? "font-semibold text-forest" : "text-ink-soft"
           }`}
@@ -736,7 +751,7 @@ export function Stat({ value, label }: { value: React.ReactNode; label: string }
   return (
     <div className="text-center">
       <p className="text-2xl font-semibold">{typeof value === "number" ? <CountUp value={value} /> : value}</p>
-      <p className="text-xs text-ink-soft">{label}</p>
+      <p className="text-2xs text-ink-soft">{label}</p>
     </div>
   );
 }
@@ -747,3 +762,6 @@ export const field =
 
 /** Multi-line variant of `field`. */
 export const textareaField = field.replace("h-12", "min-h-28 py-3 leading-relaxed");
+
+/** Pill search input; pair with an absolutely positioned icon at left-4. */
+export const searchField = field.replace("rounded-xl", "rounded-full").replace("px-4", "pl-11 pr-4");

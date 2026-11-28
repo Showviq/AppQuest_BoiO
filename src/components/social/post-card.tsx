@@ -1,13 +1,13 @@
 "use client";
 
-import { Bookmark, Globe, Heart, Link2, Lock, MessageCircle, Quote, Share2, Trash2, UsersRound } from "lucide-react";
+import { Bookmark, BookmarkPlus, Check, EyeOff, Globe, Heart, Link2, Lock, MessageCircle, Quote, Share2, Trash2, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Avatar } from "@/components/ui";
+import { Avatar, Badge, Progress } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { useMyPosts } from "@/components/social/my-posts";
 import { type Audience, type Post } from "@/lib/mock/social";
@@ -25,6 +25,8 @@ function since(ts: number) {
   const h = Math.floor(m / 60);
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
+
+const action = "flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full px-2.5 transition-colors hover:bg-surface-2";
 
 const verb: Record<Post["kind"], string> = {
   progress: "is reading",
@@ -52,45 +54,50 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
 
   return (
     <article className="flex gap-3 py-4">
-      <Link href={`/u/${post.handle}`} aria-label={post.user}>
+      <Link href={`/u/${post.handle}`} aria-label={post.user} className="h-fit shrink-0 rounded-full">
         <Avatar name={post.user} size="sm" />
       </Link>
       <div className="min-w-0 flex-1">
-        <p className="text-body">
-          <Link href={`/u/${post.handle}`} className="font-semibold">
+        <p className="break-words text-body">
+          <Link href={`/u/${post.handle}`} className="font-semibold underline-offset-4 hover:underline">
             {post.user}
           </Link>{" "}
           <span className="text-ink-soft">{verb[post.kind]}</span>{" "}
           {post.kind === "community" &&
             (post.communityId ? (
-              <Link href={`/community/${post.communityId}`} className="font-semibold">
+              <Link href={`/community/${post.communityId}`} className="font-semibold underline-offset-4 hover:underline">
                 {post.community}
               </Link>
             ) : (
               <b>{post.community}</b>
             ))}
           {book && post.kind !== "quote" && post.kind !== "recommend" && (
-            <Link href={`/book/${book.id}`} className="font-serif">
+            <Link href={`/book/${book.id}`} className="font-serif underline-offset-4 hover:text-forest hover:underline">
               {book.title}
             </Link>
           )}
           <span className="text-ink-soft"> · {post.ts ? since(post.ts) : post.ago}</span>
           {aud && (
             <span className="ml-1 inline-flex translate-y-0.5 text-ink-soft" title={aud.label}>
-              <aud.Icon size={13} aria-label={`Visible to: ${aud.label}`} />
+              <aud.Icon size={13} aria-hidden />
+              <span className="sr-only">Visible to: {aud.label}</span>
             </span>
           )}
         </p>
 
-        {post.kind === "shelved" && <p className="text-sm text-ink-soft">→ {post.shelf}</p>}
+        {post.kind === "shelved" && post.shelf && (
+          <Badge className="mt-1.5">
+            <BookmarkPlus size={13} aria-hidden /> {post.shelf}
+          </Badge>
+        )}
         {post.rating && <Stars value={post.rating} />}
 
         {post.kind === "progress" && book && post.page && (
           <div className="mt-2 flex items-center gap-2 text-xs text-ink-soft">
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
-              <div className="h-full bg-forest" style={{ width: `${(post.page / book.pages) * 100}%` }} />
-            </div>
-            {post.page}/{book.pages}
+            <Progress value={(post.page / book.pages) * 100} className="flex-1" />
+            <span className="tabular-nums">
+              {post.page}/{book.pages}
+            </span>
           </div>
         )}
 
@@ -106,20 +113,23 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
           (post.spoiler && !reveal ? (
             <button
               onClick={() => setReveal(true)}
-              className="mt-1 rounded-lg bg-surface-2 px-3 py-1.5 text-sm text-ink-soft"
+              className="mt-1.5 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-surface-2 px-3 text-sm text-ink-soft transition-colors hover:bg-line hover:text-ink"
             >
-              Spoiler · tap to show
+              <EyeOff size={15} aria-hidden /> Spoiler · tap to show
             </button>
           ) : (
-            <p className={`mt-1 leading-relaxed ${detail ? "text-lg" : "text-body"}`}>{post.text}</p>
+            <p className={`mt-1 break-words leading-relaxed ${detail ? "text-lg" : "text-body"}`}>{post.text}</p>
           ))}
 
         {post.kind === "recommend" && book && (
-          <Link href={`/book/${book.id}`} className="mt-2 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+          <Link
+            href={`/book/${book.id}`}
+            className="card-hover mt-2 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xs"
+          >
             <BookCover book={book} size="sm" />
-            <span className="min-w-0">
-              <span className="block font-serif">{book.title}</span>
-              <span className="block text-sm text-ink-soft">{book.author}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-serif">{book.title}</span>
+              <span className="block truncate text-sm text-ink-soft">{book.author}</span>
               <Stars value={book.rating} size={12} />
             </span>
           </Link>
@@ -137,16 +147,19 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
                     <button
                       onClick={() => setVote(vote === i ? null : i)}
                       aria-pressed={vote === i}
-                      className={`relative h-10 w-full overflow-hidden rounded-xl border text-left text-sm ${
-                        vote === i ? "border-forest" : "border-line"
+                      className={`relative min-h-11 w-full overflow-hidden rounded-xl border text-left text-sm transition-colors ${
+                        vote === i ? "border-forest" : "border-line-strong/50 hover:border-line-strong hover:bg-surface-2"
                       }`}
                     >
                       {vote !== null && (
                         <span className="absolute inset-y-0 left-0 bg-forest-soft" style={{ width: `${pct}%` }} aria-hidden />
                       )}
-                      <span className="relative flex justify-between px-3">
-                        <span className={vote === i ? "font-semibold" : ""}>{o.label}</span>
-                        {vote !== null && <span className="text-ink-soft">{pct}%</span>}
+                      <span className="relative flex items-center justify-between gap-2 px-3 py-2">
+                        <span className={`flex min-w-0 items-center gap-1.5 ${vote === i ? "font-semibold" : ""}`}>
+                          {vote === i && <Check size={15} className="shrink-0 text-forest" aria-hidden />}
+                          {o.label}
+                        </span>
+                        {vote !== null && <span className="shrink-0 tabular-nums text-ink-soft">{pct}%</span>}
                       </span>
                     </button>
                   </li>
@@ -157,41 +170,34 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
           </div>
         )}
 
-        <div className="-ml-2 mt-2 flex items-center text-sm text-ink-soft">
+        <div className="-ml-2 mt-2 flex items-center gap-1 text-sm text-ink-soft">
           <button
             onClick={() => setLiked((l) => !l)}
             aria-pressed={liked}
-            aria-label="Like"
-            className={`flex h-9 items-center gap-1 rounded-full px-2 hover:bg-surface-2 ${liked ? "text-danger" : ""}`}
+            aria-label={`Like, ${post.likes + (liked ? 1 : 0)}`}
+            className={`${action} ${liked ? "text-danger" : "hover:text-ink"}`}
           >
-            <Heart key={String(liked)} size={17} fill={liked ? "currentColor" : "none"} className={liked ? "pop" : ""} />
-            {post.likes + (liked ? 1 : 0)}
+            <Heart key={String(liked)} size={18} fill={liked ? "currentColor" : "none"} className={liked ? "pop" : ""} aria-hidden />
+            <span className="tabular-nums">{post.likes + (liked ? 1 : 0)}</span>
           </button>
-          <Link
-            href={`/post/${post.id}`}
-            aria-label="Comments"
-            className="flex h-9 items-center gap-1 rounded-full px-2 hover:bg-surface-2"
-          >
-            <MessageCircle size={17} />
-            {post.comments}
+          <Link href={`/post/${post.id}`} aria-label={`Comments, ${post.comments}`} className={`${action} hover:text-ink`}>
+            <MessageCircle size={18} aria-hidden />
+            <span className="tabular-nums">{post.comments}</span>
           </Link>
-          <button
-            onClick={() => setShare(true)}
-            aria-label="Share"
-            className="flex h-9 items-center rounded-full px-2 hover:bg-surface-2"
-          >
-            <Share2 size={17} />
+          <button onClick={() => setShare(true)} aria-label="Share" title="Share" className={`${action} hover:text-ink`}>
+            <Share2 size={18} aria-hidden />
           </button>
           <button
             onClick={() => {
               setSaved((s) => !s);
-              toast(saved ? "Removed from saved" : "Saved");
+              toast(saved ? "Removed from saved" : "Saved", saved ? "info" : "success");
             }}
             aria-pressed={saved}
             aria-label="Bookmark"
-            className={`ml-auto flex h-9 items-center rounded-full px-2 hover:bg-surface-2 ${saved ? "text-forest" : ""}`}
+            title="Bookmark"
+            className={`${action} ml-auto ${saved ? "text-forest" : "hover:text-ink"}`}
           >
-            <Bookmark key={String(saved)} size={17} fill={saved ? "currentColor" : "none"} className={saved ? "pop" : ""} />
+            <Bookmark key={String(saved)} size={18} fill={saved ? "currentColor" : "none"} className={saved ? "pop" : ""} aria-hidden />
           </button>
         </div>
       </div>
@@ -204,21 +210,21 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
                 try {
                   navigator.clipboard?.writeText(`${location.origin}/post/${post.id}`);
                 } catch {}
-                toast("Link copied");
+                toast("Link copied", "success");
                 setShare(false);
               }}
-              className="flex h-12 w-full items-center gap-3 rounded-xl px-3 hover:bg-surface-2"
+              className="flex h-12 w-full items-center gap-3 rounded-xl px-3 transition-colors hover:bg-surface-2"
             >
-              <Link2 size={18} /> Copy link
+              <Link2 size={18} aria-hidden /> Copy link
             </button>
           </li>
           {book && (
             <li>
               <Link
                 href={`/quote?book=${book.id}`}
-                className="flex h-12 w-full items-center gap-3 rounded-xl px-3 hover:bg-surface-2"
+                className="flex h-12 w-full items-center gap-3 rounded-xl px-3 transition-colors hover:bg-surface-2"
               >
-                <Quote size={18} /> Quote card
+                <Quote size={18} aria-hidden /> Quote card
               </Link>
             </li>
           )}
@@ -230,9 +236,9 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
                   setShare(false);
                   toast("Post deleted");
                 }}
-                className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-danger hover:bg-surface-2"
+                className="flex h-12 w-full items-center gap-3 rounded-xl px-3 text-danger transition-colors hover:bg-danger-soft"
               >
-                <Trash2 size={18} /> Delete post
+                <Trash2 size={18} aria-hidden /> Delete post
               </button>
             </li>
           )}

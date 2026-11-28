@@ -1,12 +1,12 @@
 "use client";
 
-import { BookPlus, ChevronDown, Globe, Lock, Plus, UsersRound, X } from "lucide-react";
+import { BookPlus, ChevronDown, Globe, Lock, Plus, SearchX, UsersRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, Chip, Switch, field, Rail } from "@/components/ui";
+import { BackButton, Badge, Button, Chip, EmptyState, IconButton, Switch, field, Rail } from "@/components/ui";
 import { reach, useMyPosts } from "@/components/social/my-posts";
 import { type Book, books, searchBooks } from "@/lib/mock-data";
 import { type Audience, type PostKind, rooms } from "@/lib/mock/social";
@@ -19,6 +19,7 @@ type Type = (typeof types)[number];
 export default function Compose() {
   const router = useRouter();
   const toast = useToast();
+  const audId = useId();
   const [type, setType] = useState<Type>("Thought");
   const [text, setText] = useState("");
   const [book, setBook] = useState<Book | null>(null);
@@ -42,13 +43,15 @@ export default function Compose() {
       ...(audience === "community" ? { community: room.name, communityId: room.id } : {}),
       ...(type === "Poll" ? { poll: { q: text.trim(), options: pollOpts.map((label) => ({ label, votes: 0 })) } } : {}),
     });
-    toast(audience === "community" ? `Posted in ${room.name}` : "Posted");
+    toast(audience === "community" ? `Posted in ${room.name}` : "Posted", "success");
     router.push(audience === "community" ? `/community/${room.id}` : "/");
   };
 
   const needsBook = type === "Quote" || type === "Recommendation";
   const pollOk = type !== "Poll" || options.filter((o) => o.trim()).length >= 2;
   const canPost = text.trim().length > 0 && pollOk && (!needsBook || book);
+  // Say why Post is disabled once the user has started writing.
+  const blocker = !text.trim() ? null : needsBook && !book ? "Choose a book" : !pollOk ? "Add at least 2 options" : null;
   const list = q.trim() ? searchBooks(q) : books;
 
   const placeholder = {
@@ -60,13 +63,10 @@ export default function Compose() {
 
   return (
     <>
-      <div className="flex items-center justify-between">
+      <h1 className="sr-only">New post</h1>
+      <div className="flex items-center justify-between gap-3">
         <BackButton href="/" />
-        <Button
-          className="min-h-10 px-5"
-          disabled={!canPost}
-          onClick={submit}
-        >
+        <Button disabled={!canPost} onClick={submit} aria-describedby={blocker ? "compose-blocker" : undefined}>
           Post
         </Button>
       </div>
@@ -87,14 +87,19 @@ export default function Compose() {
         rows={type === "Quote" ? 4 : 5}
         maxLength={1000}
         autoFocus
-        className={`mt-4 w-full resize-none rounded-2xl border border-line bg-surface p-4 text-lg outline-none focus:border-forest ${
+        className={`mt-4 w-full resize-none rounded-2xl border border-line-strong/50 bg-surface p-4 text-lg text-ink outline-none transition-colors placeholder:text-ink-soft/70 hover:border-line-strong ${
           type === "Quote" ? "font-serif text-xl" : ""
         }`}
       />
-      <p className="text-right text-xs text-ink-soft">{text.length}/1000</p>
+      <div className="mt-1 flex items-center justify-between gap-3 text-xs">
+        <p id="compose-blocker" className="text-ink-soft" aria-live="polite">
+          {blocker}
+        </p>
+        <p className={`shrink-0 tabular-nums ${text.length > 950 ? "text-danger" : "text-ink-soft"}`}>{text.length}/1000</p>
+      </div>
 
       {type === "Poll" && (
-        <ul className="mt-2 flex flex-col gap-2">
+        <ul className="mt-4 flex flex-col gap-2" aria-label="Poll options">
           {options.map((o, i) => (
             <li key={i} className="flex gap-2">
               <input
@@ -102,23 +107,24 @@ export default function Compose() {
                 onChange={(e) => setOptions(options.map((x, j) => (j === i ? e.target.value : x)))}
                 placeholder={`Option ${i + 1}`}
                 aria-label={`Option ${i + 1}`}
+                maxLength={80}
                 className={field}
               />
               {options.length > 2 && (
-                <button
+                <IconButton
+                  label={`Remove option ${i + 1}`}
                   onClick={() => setOptions(options.filter((_, j) => j !== i))}
-                  aria-label={`Remove option ${i + 1}`}
-                  className="grid size-12 shrink-0 place-items-center rounded-xl text-ink-soft hover:bg-surface-2"
+                  className="self-center text-ink-soft hover:text-ink"
                 >
-                  <X size={18} />
-                </button>
+                  <X size={18} aria-hidden />
+                </IconButton>
               )}
             </li>
           ))}
           {options.length < 4 && (
             <li>
-              <Button variant="ghost" className="-ml-3" onClick={() => setOptions([...options, ""])}>
-                <Plus size={18} /> Option
+              <Button variant="ghost" className="-ml-3 text-forest" onClick={() => setOptions([...options, ""])}>
+                <Plus size={18} aria-hidden /> Option
               </Button>
             </li>
           )}
@@ -126,31 +132,29 @@ export default function Compose() {
       )}
 
       {book ? (
-        <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+        <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xs">
           <BookCover book={book} size="sm" />
           <div className="min-w-0 flex-1">
-            <p className="font-serif">{book.title}</p>
-            <p className="text-sm text-ink-soft">{book.author}</p>
+            <div className="truncate font-serif">{book.title}</div>
+            <div className="truncate text-sm text-ink-soft">{book.author}</div>
           </div>
-          <button
-            onClick={() => setBook(null)}
-            aria-label="Remove book"
-            className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-          >
-            <X size={18} />
-          </button>
+          <IconButton label="Remove book" onClick={() => setBook(null)} className="text-ink-soft hover:text-ink">
+            <X size={18} aria-hidden />
+          </IconButton>
         </div>
       ) : (
         <Button variant="outline" className="mt-4 w-full" onClick={() => setPicker(true)}>
-          <BookPlus size={18} /> {needsBook ? "Choose book" : "Attach book"}
+          <BookPlus size={18} aria-hidden /> {needsBook ? "Choose book" : "Attach book"}
         </Button>
       )}
 
-      <div className="mt-4 rounded-2xl border border-line bg-surface px-4">
+      <div className="mt-6 rounded-2xl border border-line bg-surface px-4 shadow-xs">
         <Switch checked={spoiler} onChange={setSpoiler} label="Spoiler" />
-        <div className="border-t border-line py-3">
-          <p className="mb-2">Who can see this</p>
-          <div role="radiogroup" aria-label="Audience" className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1">
+        <div className="border-t border-line py-4">
+          <p id={audId} className="mb-2 font-medium">
+            Who can see this
+          </p>
+          <div role="radiogroup" aria-labelledby={audId} className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1">
             {(
               [
                 ["public", "Everyone", Globe],
@@ -160,19 +164,21 @@ export default function Compose() {
             ).map(([id, label, Icon]) => (
               <button
                 key={id}
+                type="button"
                 role="radio"
                 aria-checked={audience === id}
                 onClick={() => setAudience(id)}
-                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-sm ${
+                className={`flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-1 text-sm transition-colors ${
                   audience === id ? "bg-surface font-semibold text-forest shadow-sm" : "text-ink-soft hover:text-ink"
                 }`}
               >
-                <Icon size={15} /> {label}
+                <Icon size={15} aria-hidden className="hidden shrink-0 min-[360px]:block" />
+                <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
           {audience === "community" && (
-            <label className="relative mt-2 block">
+            <label className="relative mt-3 block">
               <span className="sr-only">Community</span>
               <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className={`${field} appearance-none pr-10`}>
                 {rooms.map((r) => (
@@ -181,15 +187,19 @@ export default function Compose() {
                   </option>
                 ))}
               </select>
-              <ChevronDown size={18} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />
+              <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-soft" />
             </label>
           )}
           <ul key={audience} className="stagger mt-3 flex flex-wrap gap-1.5" aria-label="Shows in">
-            {reach[audience].filter((r) => r !== "Book page" || book).map((r) => (
-              <li key={r} className="rounded-full bg-forest-soft px-2.5 py-1 text-xs text-forest">
-                {r === "That community only" ? room.name : r}
-              </li>
-            ))}
+            {reach[audience]
+              .filter((r) => r !== "Book page" || book)
+              .map((r) => (
+                <li key={r}>
+                  <Badge tone="forest" className="font-medium">
+                    {r === "That community only" ? room.name : r}
+                  </Badge>
+                </li>
+              ))}
           </ul>
         </div>
       </div>
@@ -201,27 +211,34 @@ export default function Compose() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search"
           aria-label="Search books"
+          enterKeyHint="search"
           className={field}
         />
-        <ul className="mt-3 flex flex-col">
-          {list.map((b) => (
-            <li key={b.id}>
-              <button
-                onClick={() => {
-                  setBook(b);
-                  setPicker(false);
-                }}
-                className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-surface-2"
-              >
-                <BookCover book={b} size="sm" />
-                <span>
-                  <span className="block font-serif">{b.title}</span>
-                  <span className="block text-sm text-ink-soft">{b.author}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        {list.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState compact icon={SearchX} title="No books found" />
+          </div>
+        ) : (
+          <ul className="-mx-2 mt-3 flex flex-col">
+            {list.map((b) => (
+              <li key={b.id}>
+                <button
+                  onClick={() => {
+                    setBook(b);
+                    setPicker(false);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-2"
+                >
+                  <BookCover book={b} size="sm" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-serif">{b.title}</span>
+                    <span className="block truncate text-sm text-ink-soft">{b.author}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </Sheet>
     </>
   );

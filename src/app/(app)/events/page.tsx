@@ -1,10 +1,10 @@
 "use client";
 
-import { CalendarDays, Check, Clock, List, Map as MapIcon, MapPin, UsersRound, Video } from "lucide-react";
+import { CalendarDays, CalendarX, Check, Clock, List, Map as MapIcon, MapPin, UsersRound, Video } from "lucide-react";
 import { useState } from "react";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, Chip, PageTitle, Progress, Rail } from "@/components/ui";
+import { BackButton, Badge, Button, Chip, EmptyState, PageTitle, Progress, Rail } from "@/components/ui";
 import { type EventType, type LitEvent, eventTypes, events } from "@/lib/mock/events";
 
 const TODAY = new Date("2026-11-27");
@@ -14,6 +14,9 @@ const days = Array.from({ length: 14 }, (_, i) => {
   d.setDate(d.getDate() + i);
   return d;
 });
+// Built from single-field formats so server and browser render the same text.
+const shortDay = (d: Date) =>
+  `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
 const dayLabel = (s: string) => new Date(s).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const typeTint: Record<EventType, string> = {
   "Book launch": "#b08d3c",
@@ -41,7 +44,7 @@ export default function Events() {
       else n.add(e.id);
       return n;
     });
-    toast(leaving ? "Registration cancelled" : "You're going");
+    toast(leaving ? "Registration cancelled" : "You're going", leaving ? "info" : "success");
   };
 
   return (
@@ -49,7 +52,7 @@ export default function Events() {
       <BackButton href="/more" />
       <PageTitle
         action={
-          <div role="radiogroup" aria-label="View" className="flex rounded-full border border-line bg-surface p-1">
+          <div role="radiogroup" aria-label="View" className="flex rounded-full border border-line bg-surface p-1 shadow-xs">
             {(["list", "map"] as const).map((v) => (
               <button
                 key={v}
@@ -57,9 +60,12 @@ export default function Events() {
                 aria-checked={view === v}
                 aria-label={v === "list" ? "List view" : "Map view"}
                 onClick={() => setView(v)}
-                className={`grid h-9 w-11 place-items-center rounded-full ${view === v ? "bg-forest text-on-forest" : "text-ink-soft"}`}
+                title={v === "list" ? "List view" : "Map view"}
+                className={`grid h-9 w-11 place-items-center rounded-full transition-colors ${
+                  view === v ? "bg-forest text-on-forest shadow-sm" : "text-ink-soft hover:bg-surface-2 hover:text-ink"
+                }`}
               >
-                {v === "list" ? <List size={18} /> : <MapIcon size={18} />}
+                {v === "list" ? <List size={18} aria-hidden /> : <MapIcon size={18} aria-hidden />}
               </button>
             ))}
           </div>
@@ -77,20 +83,21 @@ export default function Events() {
               <button
                 onClick={() => setDate(on ? null : k)}
                 aria-pressed={on}
-                className={`flex h-16 w-12 flex-col items-center justify-center rounded-2xl border text-xs ${
-                  on ? "border-forest bg-forest text-on-forest" : "border-line bg-surface"
+                aria-label={`${shortDay(d)}${hasEvent.has(k) ? ", has events" : ""}`}
+                className={`flex h-16 w-12 flex-col items-center justify-center rounded-2xl border text-xs transition-colors ${
+                  on ? "border-forest bg-forest text-on-forest shadow-sm" : "border-line bg-surface hover:border-line-strong hover:bg-surface-2"
                 }`}
               >
                 <span className={on ? "" : "text-ink-soft"}>{d.toLocaleDateString("en-GB", { weekday: "short" })}</span>
                 <span className="text-lg font-semibold leading-tight">{d.getDate()}</span>
-                <span className={`size-1 rounded-full ${hasEvent.has(k) ? (on ? "bg-on-forest" : "bg-gold") : "bg-transparent"}`} />
+                <span aria-hidden className={`size-1.5 rounded-full ${hasEvent.has(k) ? (on ? "bg-on-forest" : "bg-gold") : "bg-transparent"}`} />
               </button>
             </li>
           );
         })}
       </Rail>
 
-      <Rail as="div" className="mt-3 gap-2">
+      <Rail as="div" className="mt-3 gap-2" role="group" label="Event type">
         {eventTypes.map((t) => (
           <Chip key={t} active={type === t} onClick={() => setType(type === t ? null : t)}>
             {t}
@@ -103,9 +110,19 @@ export default function Events() {
       ) : null}
 
       {list.length === 0 ? (
-        <p className="mt-12 text-center text-ink-soft">No events.</p>
+        <div className="mt-6">
+          <EmptyState
+            icon={CalendarX}
+            title="No events"
+            action={
+              <Button size="sm" variant="outline" onClick={() => { setType(null); setDate(null); }}>
+                Clear filters
+              </Button>
+            }
+          />
+        </div>
       ) : (
-        <ul className={`flex flex-col gap-3 ${view === "map" ? "mt-4" : "mt-5"}`}>
+        <ul className={`flex flex-col gap-3 ${view === "map" ? "mt-4" : "mt-6"}`}>
           {list
             .filter((e) => view === "list" || !e.pin)
             .map((e) => (
@@ -119,36 +136,45 @@ export default function Events() {
       <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.type ?? ""}>
         {open && (
           <>
-            <p className="font-serif text-2xl leading-snug">{open.title}</p>
+            <p className="break-words font-serif text-2xl leading-snug">{open.title}</p>
             <p className="text-sm text-ink-soft">{open.host}</p>
             <ul className="mt-4 flex flex-col gap-2 text-body">
               <li className="flex items-center gap-3">
-                <CalendarDays size={18} className="text-forest" /> {dayLabel(open.date)}
+                <CalendarDays size={18} className="shrink-0 text-forest" aria-hidden /> {dayLabel(open.date)}
               </li>
               <li className="flex items-center gap-3">
-                <Clock size={18} className="text-forest" /> {open.time}
+                <Clock size={18} className="shrink-0 text-forest" aria-hidden /> {open.time}
               </li>
               <li className="flex items-center gap-3">
-                {open.pin ? <MapPin size={18} className="text-forest" /> : <Video size={18} className="text-forest" />}
-                {open.venue}
-                {open.pin && `, ${open.area}`}
+                {open.pin ? (
+                  <MapPin size={18} className="shrink-0 text-forest" aria-hidden />
+                ) : (
+                  <Video size={18} className="shrink-0 text-forest" aria-hidden />
+                )}
+                <span className="min-w-0">
+                  {open.venue}
+                  {open.pin && `, ${open.area}`}
+                </span>
               </li>
               <li className="flex items-center gap-3">
-                <UsersRound size={18} className="text-forest" />
-                {open.going + (going.has(open.id) ? 1 : 0)} / {open.seats}
+                <UsersRound size={18} className="shrink-0 text-forest" aria-hidden />
+                <span className="tabular-nums">
+                  {open.going + (going.has(open.id) ? 1 : 0)} / {open.seats}
+                </span>
+                <span className="sr-only">seats taken</span>
               </li>
             </ul>
             <Progress value={((open.going + (going.has(open.id) ? 1 : 0)) / open.seats) * 100} className="mt-3" />
-            <p className="mt-4 font-serif">{open.about}</p>
+            <p className="mt-4 font-serif text-body leading-relaxed">{open.about}</p>
             {open.going >= open.seats && !going.has(open.id) ? (
-              <Button className="mt-5 w-full" variant="outline" onClick={() => toast("Added to waitlist")}>
+              <Button size="lg" className="mt-6 w-full" variant="outline" onClick={() => toast("Added to waitlist", "success")}>
                 Join waitlist
               </Button>
             ) : (
-              <Button className="mt-5 w-full" variant={going.has(open.id) ? "outline" : "primary"} onClick={() => register(open)}>
+              <Button size="lg" className="mt-6 w-full" variant={going.has(open.id) ? "outline" : "primary"} onClick={() => register(open)}>
                 {going.has(open.id) ? (
                   <>
-                    <Check size={18} /> Going · Cancel
+                    <Check size={18} aria-hidden /> Going · Cancel
                   </>
                 ) : open.price ? (
                   `Register · ৳${open.price}`
@@ -167,23 +193,31 @@ export default function Events() {
 function EventCard({ e, going, onOpen }: { e: LitEvent; going: boolean; onOpen: () => void }) {
   const d = new Date(e.date);
   return (
-    <button onClick={onOpen} className="flex w-full gap-4 rounded-2xl border border-line bg-surface p-3 text-left">
-      <span className="flex w-14 shrink-0 flex-col items-center justify-center rounded-xl text-white" style={{ background: typeTint[e.type] }}>
-        <span className="text-xs uppercase">{d.toLocaleDateString("en-GB", { month: "short" })}</span>
+    <button onClick={onOpen} className="card-hover flex w-full gap-4 rounded-2xl border border-line bg-surface p-3 text-left shadow-xs">
+      <span
+        aria-hidden
+        className="flex w-14 shrink-0 flex-col items-center justify-center rounded-xl py-1 text-white"
+        style={{ background: typeTint[e.type] }}
+      >
+        <span className="text-xs font-semibold uppercase">{d.toLocaleDateString("en-GB", { month: "short" })}</span>
         <span className="text-2xl font-semibold leading-tight">{d.getDate()}</span>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-medium" style={{ color: typeTint[e.type] }}>
+        <span className="flex items-center gap-1.5 text-xs font-medium text-ink-soft">
+          <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: typeTint[e.type] }} />
           {e.type}
+          <span className="sr-only">, {shortDay(d)}</span>
         </span>
-        <span className="line-clamp-1 block font-serif text-lg">{e.title}</span>
-        <span className="flex items-center gap-1 text-xs text-ink-soft">
+        <span className="block truncate font-serif text-lg">{e.title}</span>
+        <span className="flex flex-wrap items-center gap-x-1 text-xs text-ink-soft">
           {e.time} · {e.pin ? e.area : "Online"}
           {e.price ? ` · ৳${e.price}` : " · Free"}
         </span>
       </span>
       {going && (
-        <span className="self-start rounded-full bg-forest-soft px-2 py-0.5 text-2xs font-medium text-forest">Going</span>
+        <Badge tone="forest" className="self-start">
+          <Check size={12} aria-hidden /> Going
+        </Badge>
       )}
     </button>
   );
@@ -193,7 +227,7 @@ function EventCard({ e, going, onOpen }: { e: LitEvent; going: boolean; onOpen: 
 function DhakaMap({ events: list, onOpen }: { events: LitEvent[]; onOpen: (e: LitEvent) => void }) {
   const pinned = list.filter((e) => e.pin);
   return (
-    <div className="relative mt-4 aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-surface-2">
+    <div className="relative mt-6 aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-surface-2">
       <svg viewBox="0 0 100 75" className="absolute inset-0 size-full" aria-hidden preserveAspectRatio="none">
         <path d="M0 68 C 20 60, 35 74, 55 70 S 85 62, 100 66 L100 75 L0 75 Z" fill="#2c5866" opacity=".25" />
         <path d="M30 42 c3 -3 7 -2 8 2 c1 4 -3 6 -6 5 c-3 -1 -4 -4 -2 -7z" fill="#2c5866" opacity=".3" />
@@ -217,10 +251,11 @@ function DhakaMap({ events: list, onOpen }: { events: LitEvent[]; onOpen: (e: Li
           key={e.id}
           onClick={() => onOpen(e)}
           aria-label={`${e.title}, ${e.area}`}
-          className="absolute -translate-x-1/2 -translate-y-full"
+          title={e.title}
+          className="absolute grid size-11 -translate-x-1/2 -translate-y-full place-items-end justify-center rounded-full transition-transform hover:scale-110"
           style={{ left: `${e.pin!.x}%`, top: `${e.pin!.y}%`, color: typeTint[e.type] }}
         >
-          <MapPin size={30} fill="currentColor" stroke="var(--surface)" strokeWidth={1.5} />
+          <MapPin size={30} fill="currentColor" stroke="var(--surface)" strokeWidth={1.5} aria-hidden />
         </button>
       ))}
       <p className="absolute bottom-2 right-3 text-2xs text-ink-soft">Not to scale</p>
