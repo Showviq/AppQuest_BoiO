@@ -1,22 +1,28 @@
 "use client";
 
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { Button } from "@/components/ui";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { Button, Field, PasswordInput, field } from "@/components/ui";
 
 type Plan = { amount: string; frequency: string; free: boolean };
 type Step = "phone" | "otp" | "profile";
 
 async function post(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(navigator.onLine ? "Couldn’t reach Boi-O. Please try again." : "You’re offline. Check your connection.");
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
   return data;
@@ -49,6 +55,7 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
   const price = plan.free ? "Free" : `৳${plan.amount} / ${plan.frequency}`;
 
   async function sendCode() {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -69,12 +76,13 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
 
   async function verify(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
       const d = await post("/api/auth/otp/verify", { otp });
       if (d.user.profileComplete) {
-        toast("Welcome back");
+        toast("Welcome back", "success");
         router.push("/");
       } else {
         setStep("profile");
@@ -89,11 +97,12 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
       await post("/api/auth/profile", { name, password });
-      toast("Welcome to Boi-O");
+      toast("Welcome to Boi-O", "success");
       router.push("/");
     } catch (err) {
       setError((err as Error).message);
@@ -109,16 +118,7 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col px-5 pb-10 pt-4">
-      {step !== "profile" && (
-        <button onClick={back} aria-label="Back" className="-ml-2 grid size-11 place-items-center rounded-full hover:bg-surface-2">
-          <ArrowLeft size={22} />
-        </button>
-      )}
-
-      <p className="mt-6 font-serif text-4xl text-forest">Boi-O</p>
-
-      <Steps step={step} />
+    <AuthShell onBack={step !== "profile" ? back : undefined} progress={{ step: { phone: 1, otp: 2, profile: 3 }[step], of: 3 }}>
 
       {step === "phone" && (
         <form
@@ -128,11 +128,15 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
             if (phoneValid) setConsentOpen(true);
           }}
         >
-          <h1 className="text-2xl font-semibold">Your mobile number</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Your mobile number</h1>
           <label htmlFor="phone" className="sr-only">
             Mobile number
           </label>
-          <div className="mt-5 flex h-14 items-center rounded-2xl border border-line bg-surface focus-within:border-forest">
+          <div
+            className={`mt-5 flex h-14 items-center rounded-2xl border bg-surface transition-[border-color,box-shadow] focus-within:border-forest focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--forest)_25%,transparent)] ${
+              error ? "border-danger" : "border-line-strong/50 hover:border-line-strong"
+            }`}
+          >
             <span className="pl-4 pr-2 text-ink-soft">+88</span>
             <input
               id="phone"
@@ -142,7 +146,7 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
               placeholder="019XXXXXXXX"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="h-full flex-1 bg-transparent pr-4 text-lg tracking-wide outline-none"
+              className="h-full min-w-0 flex-1 bg-transparent pr-4 text-lg tracking-wide outline-none focus-visible:!shadow-none"
               aria-invalid={Boolean(error)}
               aria-describedby="phone-hint"
               autoFocus
@@ -151,12 +155,12 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
           <p id="phone-hint" className={`mt-2 text-sm ${error ? "text-danger" : "text-ink-soft"}`} role={error ? "alert" : undefined}>
             {error || "Banglalink (014 / 019)"}
           </p>
-          <Button type="submit" className="mt-auto w-full" disabled={!phoneValid}>
+          <Button type="submit" size="lg" className="mt-auto w-full" disabled={!phoneValid}>
             Continue
           </Button>
           <p className="mt-4 text-center text-sm text-ink-soft">
             Have an account?{" "}
-            <Link href="/login" className="font-medium text-forest">
+            <Link href="/login" className="font-semibold text-forest underline-offset-4 hover:underline">
               Sign in
             </Link>
           </p>
@@ -165,7 +169,7 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
 
       {step === "otp" && (
         <form className="mt-8 flex flex-1 flex-col" onSubmit={verify}>
-          <h1 className="text-2xl font-semibold">Enter the code</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Enter the code</h1>
           <p className="mt-1 text-ink-soft">Sent to •••••••••{last3}</p>
           <label htmlFor="otp" className="sr-only">
             Verification code
@@ -178,11 +182,13 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
             maxLength={6}
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-            className="mt-5 h-16 w-full rounded-2xl border border-line bg-surface text-center text-3xl tracking-[0.5em] outline-none focus:border-forest"
+            className={`mt-5 h-16 w-full rounded-2xl border bg-surface text-center text-3xl tracking-[0.5em] outline-none ${
+              error ? "border-danger" : "border-line-strong/50"
+            }`}
             aria-invalid={Boolean(error)}
           />
           {error && (
-            <p className="mt-2 text-sm text-danger" role="alert">
+            <p className="mt-3 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">
               {error}
             </p>
           )}
@@ -191,11 +197,11 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
             type="button"
             disabled={cooldown > 0 || busy}
             onClick={sendCode}
-            className="mt-4 self-start text-sm font-medium text-forest disabled:text-ink-soft"
+            className="mt-4 self-start rounded-md text-sm font-medium text-forest underline-offset-4 hover:underline disabled:text-ink-soft disabled:no-underline"
           >
             {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
           </button>
-          <Button type="submit" className="mt-auto w-full" disabled={otp.length < 4 || busy}>
+          <Button type="submit" size="lg" className="mt-auto w-full" disabled={otp.length < 4} loading={busy}>
             {busy ? "Verifying…" : "Verify"}
           </Button>
         </form>
@@ -203,43 +209,27 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
 
       {step === "profile" && (
         <form className="mt-8 flex flex-1 flex-col gap-4" onSubmit={saveProfile}>
-          <h1 className="text-2xl font-semibold">Set up your profile</h1>
-          <div>
-            <label htmlFor="name" className="text-sm text-ink-soft">
-              Name
-            </label>
-            <input
-              id="name"
-              autoComplete="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-forest"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label htmlFor="password" className="text-sm text-ink-soft">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 h-12 w-full rounded-xl border border-line bg-surface px-4 outline-none focus:border-forest"
-              aria-describedby="pw-hint"
-            />
-            <p id="pw-hint" className="mt-1 text-xs text-ink-soft">
-              8+ characters
-            </p>
-          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Set up your profile</h1>
+          <Field label="Name">
+            {(a) => (
+              <input {...a} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={field} autoFocus />
+            )}
+          </Field>
+          <Field
+            label="Password"
+            hint="At least 8 characters"
+            error={password && password.length < 8 ? `${8 - password.length} more to go` : ""}
+          >
+            {(a) => (
+              <PasswordInput {...a} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            )}
+          </Field>
           {error && (
-            <p className="text-sm text-danger" role="alert">
+            <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">
               {error}
             </p>
           )}
-          <Button type="submit" className="mt-auto w-full" disabled={name.trim().length < 2 || password.length < 8 || busy}>
+          <Button type="submit" size="lg" className="mt-auto w-full" disabled={name.trim().length < 2 || password.length < 8} loading={busy}>
             Start reading
           </Button>
         </form>
@@ -259,21 +249,10 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
             <Check size={16} className="text-forest" /> Cancel anytime
           </li>
         </ul>
-        <Button className="mt-6 w-full" onClick={sendCode} disabled={busy}>
+        <Button size="lg" className="mt-6 w-full" onClick={sendCode} loading={busy}>
           {busy ? "Sending…" : "Agree & send code"}
         </Button>
       </Sheet>
-    </main>
-  );
-}
-
-function Steps({ step }: { step: Step }) {
-  const i = { phone: 0, otp: 1, profile: 2 }[step];
-  return (
-    <ol className="mt-6 flex gap-2" aria-label={`Step ${i + 1} of 3`}>
-      {[0, 1, 2].map((n) => (
-        <li key={n} className={`h-1 flex-1 rounded-full ${n <= i ? "bg-forest" : "bg-line"}`} />
-      ))}
-    </ol>
+    </AuthShell>
   );
 }

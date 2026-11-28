@@ -41,7 +41,7 @@ export function OtpBoxes({ value, onChange, length = 6 }: { value: string; onCha
             onChange(p);
             refs.current[Math.min(p.length, length - 1)]?.focus();
           }}
-          className="h-14 w-full min-w-0 rounded-xl border border-line bg-surface text-center text-2xl font-semibold outline-none focus:border-forest"
+          className="h-14 w-full min-w-0 rounded-xl border border-line-strong/50 bg-surface text-center text-2xl font-semibold outline-none transition-[border-color,box-shadow] hover:border-line-strong"
         />
       ))}
     </div>
