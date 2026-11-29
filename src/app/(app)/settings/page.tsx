@@ -14,11 +14,11 @@ import { blockedDemo } from "@/lib/mock/people";
 type Theme = "system" | "light" | "dark";
 type Privacy = { privateHistory: boolean; showActivity: boolean };
 const PRIVACY_KEY = "boio-privacy";
-const sizes: { id: TextSize; label: string }[] = [
-  { id: "sm", label: "S" },
-  { id: "md", label: "M" },
-  { id: "lg", label: "L" },
-  { id: "xl", label: "XL" },
+const sizes: { id: TextSize; label: string; bn: string }[] = [
+  { id: "sm", label: "S", bn: "ছোট" },
+  { id: "md", label: "M", bn: "মাঝারি" },
+  { id: "lg", label: "L", bn: "বড়" },
+  { id: "xl", label: "XL", bn: "খুব বড়" },
 ];
 
 function Segmented<T extends string>({
@@ -91,15 +91,15 @@ export default function Settings() {
     applyA11y(next);
   };
 
-  const applyTheme = (t: Theme) => {
-    setTheme(t);
+  const applyTheme = (th: Theme) => {
+    setTheme(th);
     try {
-      if (t === "system") {
+      if (th === "system") {
         localStorage.removeItem("boio-theme");
         delete document.documentElement.dataset.theme;
       } else {
-        localStorage.setItem("boio-theme", t);
-        document.documentElement.dataset.theme = t;
+        localStorage.setItem("boio-theme", th);
+        document.documentElement.dataset.theme = th;
       }
     } catch {}
   };
@@ -113,14 +113,14 @@ export default function Settings() {
     a.download = "boio-my-data.json";
     a.click();
     URL.revokeObjectURL(a.href);
-    toast("Export downloaded", "success");
+    toast(t("Export downloaded", "এক্সপোর্ট ডাউনলোড হয়েছে"), "success");
   };
 
   const signOut = async () => {
     setSigningOut(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setSigningOut(false);
-    toast("Signed out", "success");
+    toast(t("Signed out", "সাইন আউট হয়েছে"), "success");
   };
 
   return (
@@ -162,17 +162,17 @@ export default function Settings() {
         <Accordion title={t("Privacy", "গোপনীয়তা")}>
           <div className="text-ink">
             <Switch
-              label="Private reading history"
+              label={t("Private reading history", "পড়ার ইতিহাস গোপন রাখুন")}
               checked={privacy.privateHistory}
               onChange={(v) => updatePrivacy({ privateHistory: v })}
             />
-            <Switch label="Show activity in feed" checked={privacy.showActivity} onChange={(v) => updatePrivacy({ showActivity: v })} />
+            <Switch label={t("Show activity in feed", "ফিডে অ্যাক্টিভিটি দেখান")} checked={privacy.showActivity} onChange={(v) => updatePrivacy({ showActivity: v })} />
           </div>
         </Accordion>
 
         <Accordion title={t("Blocked users", "ব্লক করা ব্যবহারকারী")} meta={blocked.length || undefined}>
           {blocked.length === 0 ? (
-            <EmptyState compact icon={UserX} title="No one blocked" />
+            <EmptyState compact icon={UserX} title={t("No one blocked", "কাউকে ব্লক করা হয়নি")} />
           ) : (
             <ul className="flex flex-col gap-2">
               {blocked.map((u) => (
@@ -187,10 +187,10 @@ export default function Settings() {
                     size="sm"
                     onClick={() => {
                       setBlocked(blocked.filter((x) => x.handle !== u.handle));
-                      toast(`Unblocked ${u.name}`);
+                      toast(t(`Unblocked ${u.name}`, `${u.name}-কে আনব্লক করা হয়েছে`));
                     }}
                   >
-                    Unblock
+                    {t("Unblock", "আনব্লক")}
                   </Button>
                 </li>
               ))}
@@ -200,36 +200,41 @@ export default function Settings() {
 
         <Accordion title={t("Accessibility", "অ্যাক্সেসিবিলিটি")}>
           <div className="flex flex-col gap-1 text-ink">
-            <p className="mb-2 text-sm text-ink-soft">Text size</p>
-            <Segmented options={sizes} value={a11y.text} onChange={(text) => updateA11y({ text })} label="Text size" />
+            <p className="mb-2 text-sm text-ink-soft">{t("Text size", "লেখার আকার")}</p>
+            <Segmented
+              options={sizes.map((o) => ({ id: o.id, label: t(o.label, o.bn) }))}
+              value={a11y.text}
+              onChange={(text) => updateA11y({ text })}
+              label={t("Text size", "লেখার আকার")}
+            />
             <div className="mt-2">
-              <Switch label="Dyslexia-friendly font" checked={a11y.font} onChange={(font) => updateA11y({ font })} />
-              <Switch label="High contrast" checked={a11y.contrast} onChange={(contrast) => updateA11y({ contrast })} />
-              <Switch label="Reduce motion" checked={a11y.motion} onChange={(motion) => updateA11y({ motion })} />
+              <Switch label={t("Dyslexia-friendly font", "ডিসলেক্সিয়া-বান্ধব ফন্ট")} checked={a11y.font} onChange={(font) => updateA11y({ font })} />
+              <Switch label={t("High contrast", "উচ্চ কনট্রাস্ট")} checked={a11y.contrast} onChange={(contrast) => updateA11y({ contrast })} />
+              <Switch label={t("Reduce motion", "অ্যানিমেশন কমান")} checked={a11y.motion} onChange={(motion) => updateA11y({ motion })} />
             </div>
-            <p className="mb-2 mt-2 text-sm text-ink-soft">Theme</p>
+            <p className="mb-2 mt-2 text-sm text-ink-soft">{t("Theme", "থিম")}</p>
             <Segmented
               options={[
-                { id: "system", label: "system" },
-                { id: "light", label: "light" },
-                { id: "dark", label: "dark" },
+                { id: "system", label: t("System", "সিস্টেম") },
+                { id: "light", label: t("Light", "লাইট") },
+                { id: "dark", label: t("Dark", "ডার্ক") },
               ]}
               value={theme}
               onChange={applyTheme}
-              label="Theme"
+              label={t("Theme", "থিম")}
             />
           </div>
         </Accordion>
 
         <Accordion title={t("Your data", "আপনার তথ্য")}>
           <Button variant="outline" onClick={exportData}>
-            <Download size={18} aria-hidden /> Export my data
+            <Download size={18} aria-hidden /> {t("Export my data", "আমার তথ্য এক্সপোর্ট করুন")}
           </Button>
         </Accordion>
 
       </div>
 
-      <Sheet open={pwOpen} onClose={() => setPwOpen(false)} title="Change password">
+      <Sheet open={pwOpen} onClose={() => setPwOpen(false)} title={t("Change password", "পাসওয়ার্ড বদলান")}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -237,10 +242,10 @@ export default function Settings() {
             if (!pw.current || pw.next.length < 8) return;
             setPwOpen(false);
             setPw({ current: "", next: "" });
-            toast("Password updated", "success");
+            toast(t("Password updated", "পাসওয়ার্ড আপডেট হয়েছে"), "success");
           }}
         >
-          <Field label="Current password">
+          <Field label={t("Current password", "বর্তমান পাসওয়ার্ড")}>
             {(a) => (
               <PasswordInput
                 {...a}
@@ -251,7 +256,11 @@ export default function Settings() {
               />
             )}
           </Field>
-          <Field label="New password" hint={pwShort ? undefined : "At least 8 characters"} error={pwShort ? "At least 8 characters" : undefined}>
+          <Field
+            label={t("New password", "নতুন পাসওয়ার্ড")}
+            hint={pwShort ? undefined : t("At least 8 characters", "কমপক্ষে ৮ অক্ষর")}
+            error={pwShort ? t("At least 8 characters", "কমপক্ষে ৮ অক্ষর") : undefined}
+          >
             {(a) => (
               <PasswordInput
                 {...a}
@@ -264,7 +273,7 @@ export default function Settings() {
             )}
           </Field>
           <Button type="submit" className="mt-2 w-full" disabled={!pw.current || pw.next.length < 8}>
-            Save
+            {t("Save", "সংরক্ষণ করুন")}
           </Button>
         </form>
       </Sheet>

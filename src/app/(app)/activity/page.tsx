@@ -23,13 +23,6 @@ function hoursOf(ago: string) {
   return n; // h
 }
 
-function since(ts: number) {
-  const m = Math.floor((Date.now() - ts) / 60000);
-  if (m < 1) return "now";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
-}
 
 const daysAgo = (iso: string) => Math.max(0, Math.round((Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(iso)) / 86_400_000));
 
@@ -44,6 +37,13 @@ export default function Activity() {
   const social = useSocial();
   const [tab, setTab] = useState<Tab>("friends");
   const following = (h: string) => social.follows[h] === "following";
+  const since = (ts: number) => {
+    const m = Math.floor((Date.now() - ts) / 60000);
+    if (m < 1) return t("now", "এখন");
+    if (m < 60) return t(`${m}m`, `${num(m)} মিনিট`);
+    const h = Math.floor(m / 60);
+    return h < 24 ? t(`${h}h`, `${num(h)} ঘণ্টা`) : t(`${Math.floor(h / 24)}d`, `${num(Math.floor(h / 24))} দিন`);
+  };
 
   const dayLabel = (d: number) =>
     d === 0 ? t("Today", "আজ") : d === 1 ? t("Yesterday", "গতকাল") : d < 7 ? `${num(d)} ${t("days ago", "দিন আগে")}` : t("Earlier", "আগে");

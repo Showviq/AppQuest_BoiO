@@ -1,10 +1,14 @@
+"use client";
+
 import { MapPin, Truck } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
+import { useT } from "@/components/i18n";
 import { Badge } from "@/components/ui";
+import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
 import type { Listing } from "@/lib/mock/market";
-import { taka } from "./my-listings";
+import { type ListingStatus, type ReqStatus, useAgo, useTaka } from "./my-listings";
 
 const conditionTone = {
   "Brand New": "solid",
@@ -14,10 +18,34 @@ const conditionTone = {
 } as const;
 
 export function ConditionBadge({ condition }: { condition: string }) {
-  return <Badge tone={conditionTone[condition as keyof typeof conditionTone] ?? "neutral"}>{condition}</Badge>;
+  const term = useTerm();
+  return <Badge tone={conditionTone[condition as keyof typeof conditionTone] ?? "neutral"}>{term(condition)}</Badge>;
+}
+
+const reqTone = { waiting: "neutral", accepted: "forest", countered: "gold", declined: "danger", completed: "solid" } as const;
+const listTone = { active: "forest", reserved: "gold", sold: "neutral" } as const;
+
+export function StatusBadge({ status }: { status: ReqStatus | ListingStatus }) {
+  const t = useT();
+  const label: Record<ReqStatus | ListingStatus, string> = {
+    waiting: t("Waiting", "অপেক্ষায়"),
+    accepted: t("Accepted", "গৃহীত"),
+    countered: t("Countered", "পাল্টা দাম"),
+    declined: t("Declined", "বাতিল"),
+    completed: t("Completed", "সম্পন্ন"),
+    active: t("Active", "চালু"),
+    reserved: t("Reserved", "সংরক্ষিত"),
+    sold: t("Sold", "বিক্রি হয়েছে"),
+  };
+  const tone = status in reqTone ? reqTone[status as ReqStatus] : listTone[status as ListingStatus];
+  return <Badge tone={tone}>{label[status]}</Badge>;
 }
 
 export function ListingCard({ listing }: { listing: Listing }) {
+  const t = useT();
+  const term = useTerm();
+  const taka = useTaka();
+  const ago = useAgo();
   const book = getBook(listing.bookId);
   if (!book) return null;
   return (
@@ -35,15 +63,15 @@ export function ListingCard({ listing }: { listing: Listing }) {
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
           <ConditionBadge condition={listing.condition} />
           <span className="flex items-center gap-0.5">
-            <MapPin size={12} aria-hidden /> {listing.area}
+            <MapPin size={12} aria-hidden /> {term(listing.area)}
           </span>
           {listing.delivery && (
-            <span className="flex items-center" title="Delivery">
+            <span className="flex items-center" title={t("Delivery", "ডেলিভারি")}>
               <Truck size={13} aria-hidden />
-              <span className="sr-only">Delivery</span>
+              <span className="sr-only">{t("Delivery", "ডেলিভারি")}</span>
             </span>
           )}
-          <span className="ml-auto">{listing.ago}</span>
+          <span className="ml-auto">{ago(listing.ago)}</span>
         </div>
       </div>
     </Link>

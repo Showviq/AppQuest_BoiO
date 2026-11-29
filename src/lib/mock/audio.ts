@@ -1,10 +1,10 @@
 // Demo audiobook catalogue. No real audio — durations drive a fake playback clock.
 
-export type Narrator = { id: string; name: string; bio: string; titles: number };
+export type Narrator = { id: string; name: string; bio: string; bioBn?: string; titles: number };
 export const narrators: Narrator[] = [
-  { id: "n1", name: "শিমুল মুস্তাফা", bio: "Voice actor · recitation", titles: 42 },
-  { id: "n2", name: "Tahsin Ahmed", bio: "Radio host · thrillers", titles: 18 },
-  { id: "n3", name: "জয়া রহমান", bio: "Stage actor · classics", titles: 27 },
+  { id: "n1", name: "শিমুল মুস্তাফা", bio: "Voice actor · recitation", bioBn: "কণ্ঠশিল্পী · আবৃত্তি", titles: 42 },
+  { id: "n2", name: "Tahsin Ahmed", bio: "Radio host · thrillers", bioBn: "রেডিও উপস্থাপক · থ্রিলার", titles: 18 },
+  { id: "n3", name: "জয়া রহমান", bio: "Stage actor · classics", bioBn: "মঞ্চ অভিনেত্রী · ক্লাসিক", titles: 27 },
 ];
 
 export type Chapter = { title: string; secs: number };
@@ -35,16 +35,20 @@ export const chapterStarts = (a: Audiobook) => {
   });
 };
 
-export function fmtTime(s: number) {
+const bnDigits = (x: string) => x.replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+
+export function fmtTime(s: number, lang: "en" | "bn" = "en") {
   s = Math.max(0, Math.floor(s));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  const out = h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  return lang === "bn" ? bnDigits(out) : out;
 }
 
-export function fmtDuration(s: number) {
+export function fmtDuration(s: number, lang: "en" | "bn" = "en") {
   const h = Math.floor(s / 3600);
   const m = Math.round((s % 3600) / 60);
+  if (lang === "bn") return bnDigits(h ? `${h} ঘণ্টা ${m} মিনিট` : `${m} মিনিট`);
   return h ? `${h}h ${m}m` : `${m}m`;
 }

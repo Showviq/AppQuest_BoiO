@@ -1,4 +1,9 @@
+"use client";
+
+import { useT } from "@/components/i18n";
 import type { SceneKind } from "@/lib/mock/fandom";
+
+const sceneBn: Record<SceneKind, string> = { night: "রাতের দৃশ্য", rain: "বৃষ্টির দৃশ্য", river: "নদীর দৃশ্য", dawn: "ভোরের দৃশ্য" };
 
 const css = `
 @keyframes sa-twinkle { 0%,100% { opacity: .25 } 50% { opacity: 1 } }
@@ -21,10 +26,11 @@ const skies: Record<SceneKind, [string, string]> = {
 /** Illustrated scene panel (pure SVG). Animations only run when `animate` is true. */
 export function SceneArt({ kind, animate }: { kind: SceneKind; animate: boolean }) {
   const [top, bottom] = skies[kind];
+  const t = useT();
   return (
     <div className={`overflow-hidden rounded-2xl ${animate ? "sa-anim" : ""}`}>
       <style>{css}</style>
-      <svg viewBox="0 0 320 200" className="block h-auto w-full" role="img" aria-label={`${kind} scene`}>
+      <svg viewBox="0 0 320 200" className="block h-auto w-full" role="img" aria-label={t(`${kind} scene`, sceneBn[kind])}>
         <defs>
           <linearGradient id={`sky-${kind}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={top} />

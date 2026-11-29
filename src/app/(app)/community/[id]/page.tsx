@@ -1,252 +1,322 @@
 "use client";
 
-import { Ban, Check, Eye, Flag, Inbox, Lock, MessageSquare, Pin, Plus, ShieldCheck, Trophy, TriangleAlert, VolumeX, X } from "lucide-react";
+// Group: ongoing discussion around a topic, genre, author or place.
+// No fixed book or schedule; members start threads. Admin (creator) appoints
+// moderators; private groups need admin approval to join.
+
+import { Ban, Check, Eye, Flag, Inbox, Lock, MessageSquare, Pin, Plus, ShieldCheck, TriangleAlert, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
-import { useT } from "@/components/i18n";
-import { Comments } from "@/components/social/comments";
+import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
+import { Comments } from "@/components/social/comments";
+import { useAgo, useCount } from "@/components/social/community-format";
+import { useCommunity } from "@/components/social/community-store";
+import { GroupIcon, JoinButton, RoleBadge, useKind } from "@/components/social/community-ui";
 import { useToast } from "@/components/toast";
-import { Avatar, BackButton, Badge, Button, EmptyState, Field, IconButton, Tabs, field } from "@/components/ui";
-import { useMyPosts } from "@/components/social/my-posts";
-import { PostCard } from "@/components/social/post-card";
-import { type Topic, announcements, joinRequests, leaderboard, reports, rooms, topics } from "@/lib/mock/social";
+import { Avatar, BackButton, Badge, Button, EmptyState, Field, IconButton, Switch, Tabs, field, textareaField } from "@/components/ui";
+import { useTerm } from "@/lib/i18n-terms";
+import { type Topic, joinRequests, myGroupIds, nameOf, reports, roomMembers, topics } from "@/lib/mock/social";
 
-type Tab = "topics" | "members" | "mod";
-const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+type Tab = "threads" | "members" | "mod";
 const row = "-mx-2 flex items-center gap-3 rounded-xl px-2 transition-colors hover:bg-surface-2";
 
-export default function Room() {
+export default function Group() {
   const { id } = useParams<{ id: string }>();
-  const room = rooms.find((r) => r.id === id);
   const t = useT();
+  const num = useNum();
+  const count = useCount();
+  const ago = useAgo();
+  const term = useTerm();
+  const kindLabel = useKind();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>("topics");
-  const [list, setList] = useState(topics);
+  const c = useCommunity();
+  const [tab, setTab] = useState<Tab>("threads");
   const [open, setOpen] = useState<Topic | null>(null);
   const [reveal, setReveal] = useState(false);
-  const [newTopic, setNewTopic] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [spoiler, setSpoiler] = useState(false);
   const [requests, setRequests] = useState(joinRequests);
   const [flags, setFlags] = useState(reports);
-  const { posts: mine } = useMyPosts();
-  const roomPosts = mine.filter((p) => p.communityId === id);
-  if (!room) notFound();
 
+  const room = c.getRoom(id);
+  if (!room) {
+    if (c.ready) notFound();
+    return null;
+  }
+
+  const me = c.groupState(room);
+  const inGroup = me === "member" || me === "mod" || me === "admin";
+  const canMod = me === "admin" || me === "mod";
+  const locked = room.private && !inGroup;
+  const mods = c.modsOf(room);
+  const members = room.members + ((me === "member" || me === "mod") && !myGroupIds.includes(room.id) ? 1 : 0);
+  const threads = [...c.threads.filter((x) => x.room === room.id), ...topics.filter((x) => x.room === room.id)];
+  const people = room.admin === "me" ? [] : roomMembers(room);
+  const roleOf = (h: string) => (h === room.admin ? "admin" : mods.includes(h) ? "mod" : null);
+  const reason = (r: string) => ({ Piracy: t("Piracy", "পাইরেসি"), Harassment: t("Harassment", "হয়রানি") })[r] ?? r;
+
+  const join = () => {
+    const before = me;
+    const next = c.toggleGroup(room);
+    toast(
+      next === "member"
+        ? `${t("Joined", "যোগ দিয়েছেন")} ${room.name}`
+        : next === "requested"
+          ? t("Request sent to the admin", "অ্যাডমিনের কাছে অনুরোধ গেছে")
+          : before === "requested"
+            ? t("Request cancelled", "অনুরোধ বাতিল")
+            : `${t("Left", "ছেড়েছেন")} ${room.name}`,
+      next === "none" ? "info" : "success"
+    );
+  };
   const decide = (handle: string, ok: boolean) => {
     setRequests((r) => r.filter((x) => x.handle !== handle));
-    toast(ok ? "Approved" : "Declined", ok ? "success" : "info");
+    toast(ok ? t("Approved", "অনুমোদিত") : t("Declined", "প্রত্যাখ্যাত"), ok ? "success" : "info");
   };
-  const moderate = (rid: string, action: string) => {
+  const moderate = (rid: string, msg: string) => {
     setFlags((f) => f.filter((x) => x.id !== rid));
-    toast(action);
+    toast(msg);
   };
-  const pending = requests.length + flags.length;
+  const pending = (room.private ? requests.length : 0) + flags.length;
 
   return (
     <>
-      <BackButton href="/community" />
+      <BackButton href="/community#groups" />
       <div className="flex items-center gap-4 pt-2">
-        <div aria-hidden className="grid size-16 shrink-0 place-items-center rounded-2xl bg-forest-soft font-serif text-3xl text-forest">
-          {room.name.charAt(0)}
-        </div>
-        <div className="min-w-0">
+        <GroupIcon room={room} size="size-16 text-3xl" />
+        <div className="min-w-0 flex-1">
           <h1 className="flex items-center gap-2 break-words font-serif text-3xl leading-tight tracking-tight">
             {room.name}
             {room.private && (
               <>
                 <Lock size={18} className="shrink-0 text-ink-soft" aria-hidden />
-                <span className="sr-only">Private</span>
+                <span className="sr-only">{t("Private", "প্রাইভেট")}</span>
               </>
             )}
           </h1>
           <p className="text-sm text-ink-soft">
-            {room.genre} · {fmt(room.members)} {t("members", "সদস্য")}
+            {kindLabel(room.kind)} · {term(room.genre)} · {count(members)} {t("members", "সদস্য")}
           </p>
         </div>
       </div>
-
-      <ul className="mt-6 flex flex-col gap-2" aria-label="Pinned">
-        {announcements.map((a) => (
-          <li key={a.id} className="flex items-start gap-2 rounded-xl bg-forest-soft px-3 py-2.5 text-sm text-forest">
-            <Pin size={15} className="mt-0.5 shrink-0" aria-hidden />
-            <span className="min-w-0 break-words">{a.text}</span>
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-6">
-        <Tabs
-          label={t("Group", "গ্রুপ")}
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { id: "topics", label: t("Topics", "আলোচনা") },
-            { id: "members", label: t("Leaderboard", "লিডারবোর্ড") },
-            {
-              id: "mod",
-              label: (
-                <span className="flex items-center gap-1">
-                  <ShieldCheck size={14} aria-hidden /> {t("Moderate", "মডারেশন")}
-                  {pending > 0 && (
-                    <span className="grid size-5 place-items-center rounded-full bg-danger text-2xs font-semibold text-surface">
-                      {pending}
-                      <span className="sr-only"> pending</span>
-                    </span>
-                  )}
-                </span>
-              ),
-            },
-          ]}
-        />
+      {room.blurb && <p className="mt-3 break-words text-body text-ink-soft">{room.blurb}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {me === "admin" ? <RoleBadge role="admin" /> : <JoinButton state={me} request={room.private} onClick={join} />}
+        {me === "mod" && <RoleBadge role="mod" />}
+        <span className="text-xs text-ink-soft">
+          {room.private ? t("Private · admin approves", "প্রাইভেট · অ্যাডমিন অনুমোদন দেন") : t("Public · anyone can join", "পাবলিক · যে কেউ যোগ দিতে পারেন")}
+        </span>
       </div>
 
-      {tab === "topics" && (
+      {room.pinned && !locked && (
+        <p className="mt-5 flex items-start gap-2 rounded-xl bg-forest-soft px-3 py-2.5 text-sm text-forest">
+          <Pin size={15} className="mt-0.5 shrink-0" aria-hidden />
+          <span className="sr-only">{t("Pinned", "পিন করা")}: </span>
+          <span className="min-w-0 break-words">{room.pinned}</span>
+        </p>
+      )}
+
+      {locked ? (
+        <div className="mt-8">
+          <EmptyState
+            icon={Lock}
+            title={t("Private group", "প্রাইভেট গ্রুপ")}
+            body={t("Members only. The admin approves requests.", "শুধু সদস্যদের জন্য। অ্যাডমিন অনুরোধ অনুমোদন করেন।")}
+          />
+        </div>
+      ) : (
         <>
-          {roomPosts.length > 0 && (
-            <ul className="stagger mb-6 flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface px-3 shadow-xs">
-              {roomPosts.map((p) => (
-                <li key={p.id}>
-                  <PostCard post={p} />
+          <div className="mt-6">
+            <Tabs
+              label={t("Group", "গ্রুপ")}
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { id: "threads", label: t("Threads", "আলোচনা") },
+                { id: "members", label: t("Members", "সদস্য") },
+                ...(canMod
+                  ? [
+                      {
+                        id: "mod" as const,
+                        label: (
+                          <span className="flex items-center gap-1">
+                            <ShieldCheck size={14} aria-hidden /> {t("Moderate", "মডারেশন")}
+                            {pending > 0 && (
+                              <span className="grid size-5 place-items-center rounded-full bg-danger text-2xs font-semibold text-surface">
+                                {num(pending)}
+                                <span className="sr-only"> {t("pending", "বাকি")}</span>
+                              </span>
+                            )}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+
+          {tab === "threads" && (
+            <>
+              {inGroup && (
+                <Button variant="outline" className="mb-2 w-full" onClick={() => setComposing(true)}>
+                  <Plus size={18} aria-hidden /> {t("New thread", "নতুন আলোচনা")}
+                </Button>
+              )}
+              {threads.length === 0 ? (
+                <EmptyState compact icon={MessageSquare} title={t("No threads yet", "এখনো কোনো আলোচনা নেই")} />
+              ) : (
+                <ul className="divide-y divide-line">
+                  {threads.map((d) => (
+                    <li key={d.id}>
+                      <button
+                        onClick={() => {
+                          setOpen(d);
+                          setReveal(!d.spoiler);
+                        }}
+                        className={`${row} min-h-16 w-[calc(100%+1rem)] py-3 text-left`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                            <span className="min-w-0 break-words">{d.title}</span>
+                            {d.spoiler && <Badge tone="danger">{t("Spoiler", "স্পয়লার")}</Badge>}
+                          </p>
+                          <p className="text-sm text-ink-soft">
+                            {d.handle === "me" ? t("You", "আপনি") : d.user} · {ago("at" in d ? (d.at as number) : d.ago)}
+                          </p>
+                        </div>
+                        <span className="flex shrink-0 items-center gap-1 text-sm text-ink-soft">
+                          <MessageSquare size={15} aria-hidden /> {num(d.replies)}
+                          <span className="sr-only">{t("replies", "উত্তর")}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {tab === "members" && (
+            <ul className="divide-y divide-line">
+              {inGroup && (
+                <li className={`${row} min-h-14 py-2`}>
+                  <Avatar name={t("You", "আপনি")} size="sm" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{t("You", "আপনি")}</span>
+                  {(me === "admin" || me === "mod") && <RoleBadge role={me} />}
                 </li>
-              ))}
+              )}
+              {people.map((h) => {
+                const role = roleOf(h);
+                return (
+                  <li key={h} className="flex min-h-14 items-center gap-2 py-2">
+                    <Link href={`/u/${h}`} className={`${row} min-w-0 flex-1 py-1`}>
+                      <Avatar name={nameOf(h)} size="sm" />
+                      <span className="min-w-0 flex-1 truncate font-medium">{nameOf(h)}</span>
+                      {role && <RoleBadge role={role} />}
+                    </Link>
+                    {me === "admin" && role !== "admin" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="shrink-0 px-3"
+                        onClick={() => {
+                          c.setMod(room.id, h, role !== "mod");
+                          toast(role === "mod" ? t("Moderator removed", "মডারেটর সরানো হয়েছে") : t("Made moderator", "মডারেটর করা হয়েছে"), "success");
+                        }}
+                      >
+                        {role === "mod" ? t("Remove mod", "মডারেটর সরান") : t("Make mod", "মডারেটর করুন")}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
-          <Button variant="outline" className="mb-2 w-full" onClick={() => setNewTopic(true)}>
-            <Plus size={18} aria-hidden /> {t("New topic", "নতুন আলোচনা")}
-          </Button>
-          <ul className="divide-y divide-line">
-            {list.map((t) => (
-              <li key={t.id}>
-                <button
-                  onClick={() => {
-                    setOpen(t);
-                    setReveal(!t.spoiler);
-                  }}
-                  className={`${row} min-h-16 w-[calc(100%+1rem)] py-3 text-left`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-                      <span className="min-w-0 break-words">{t.title}</span>
-                      {t.spoiler && <Badge tone="danger">Spoiler</Badge>}
-                    </p>
-                    <p className="text-sm text-ink-soft">
-                      {t.user} · {t.ago}
-                    </p>
-                  </div>
-                  <span className="flex shrink-0 items-center gap-1 text-sm text-ink-soft">
-                    <MessageSquare size={15} aria-hidden /> {t.replies}
-                    <span className="sr-only">replies</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
 
-      {tab === "members" && (
-        <ol className="divide-y divide-line">
-          {leaderboard.map((m, i) => (
-            <li key={m.handle}>
-              <Link href={`/u/${m.handle}`} className={`${row} min-h-14 py-2`}>
-                <span className={`w-6 shrink-0 text-center font-semibold tabular-nums ${i === 0 ? "text-gold" : "text-ink-soft"}`}>
-                  {i === 0 ? (
-                    <>
-                      <Trophy size={18} className="mx-auto" aria-hidden />
-                      <span className="sr-only">1</span>
-                    </>
+          {tab === "mod" && canMod && (
+            <div className="flex flex-col gap-8">
+              {room.private && (
+                <section>
+                  <h2 className="mb-2 flex items-center gap-2 font-semibold">
+                    {t("Join requests", "যোগদানের অনুরোধ")} {requests.length > 0 && <Badge>{num(requests.length)}</Badge>}
+                  </h2>
+                  {requests.length === 0 ? (
+                    <EmptyState compact icon={Inbox} title={t("No requests", "কোনো অনুরোধ নেই")} />
                   ) : (
-                    i + 1
+                    <ul className="divide-y divide-line">
+                      {requests.map((r) => (
+                        <li key={r.handle} className="flex items-center gap-3 py-2">
+                          <Avatar name={r.name} size="sm" />
+                          <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                          <IconButton
+                            label={`${t("Decline", "প্রত্যাখ্যান")} ${r.name}`}
+                            onClick={() => decide(r.handle, false)}
+                            className="border border-line text-ink-soft hover:border-line-strong hover:text-ink"
+                          >
+                            <X size={18} aria-hidden />
+                          </IconButton>
+                          <IconButton
+                            label={`${t("Approve", "অনুমোদন")} ${r.name}`}
+                            onClick={() => decide(r.handle, true)}
+                            className="bg-forest text-on-forest shadow-sm hover:bg-forest hover:brightness-110"
+                          >
+                            <Check size={18} aria-hidden />
+                          </IconButton>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </span>
-                <Avatar name={m.name} size="sm" />
-                <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
-                <span className="shrink-0 text-sm tabular-nums text-ink-soft">{m.points.toLocaleString()} pts</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {tab === "mod" && (
-        <div className="flex flex-col gap-8">
-          <section>
-            <h2 className="mb-2 flex items-center gap-2 font-semibold">
-              {t("Join requests", "যোগদানের অনুরোধ")} {requests.length > 0 && <Badge>{requests.length}</Badge>}
-            </h2>
-            {requests.length === 0 ? (
-              <EmptyState compact icon={Inbox} title="No requests" />
-            ) : (
-              <ul className="divide-y divide-line">
-                {requests.map((r) => (
-                  <li key={r.handle} className="flex items-center gap-3 py-2">
-                    <Avatar name={r.name} size="sm" />
-                    <span className="min-w-0 flex-1 truncate">{r.name}</span>
-                    <IconButton
-                      label={`Decline ${r.name}`}
-                      onClick={() => decide(r.handle, false)}
-                      className="border border-line text-ink-soft hover:border-line-strong hover:text-ink"
-                    >
-                      <X size={18} aria-hidden />
-                    </IconButton>
-                    <button
-                      type="button"
-                      aria-label={`Approve ${r.name}`}
-                      title={`Approve ${r.name}`}
-                      onClick={() => decide(r.handle, true)}
-                      className="grid size-11 shrink-0 place-items-center rounded-full bg-forest text-on-forest shadow-sm transition hover:brightness-110"
-                    >
-                      <Check size={18} aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <section>
-            <h2 className="mb-2 flex items-center gap-2 font-semibold">
-              {t("Reported", "রিপোর্ট")} {flags.length > 0 && <Badge tone="danger">{flags.length}</Badge>}
-            </h2>
-            {flags.length === 0 ? (
-              <EmptyState compact icon={ShieldCheck} title="All clear" />
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {flags.map((f) => (
-                  <li key={f.id} className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
-                    <p className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-                      <Badge tone="danger">
-                        <Flag size={12} aria-hidden /> {f.reason}
-                      </Badge>
-                      @{f.user}
-                    </p>
-                    <p className="mt-2 break-words text-body">{f.text}</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" className="px-3" onClick={() => moderate(f.id, "Kept")}>
-                        <Check size={14} aria-hidden /> Keep
-                      </Button>
-                      <Button variant="outline" size="sm" className="px-3" onClick={() => moderate(f.id, "Post removed")}>
-                        <X size={14} aria-hidden /> Remove
-                      </Button>
-                      <Button variant="outline" size="sm" className="px-3" onClick={() => moderate(f.id, `Muted @${f.user}`)}>
-                        <VolumeX size={14} aria-hidden /> Mute
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="px-3 text-danger hover:border-danger hover:bg-danger-soft"
-                        onClick={() => moderate(f.id, `Removed @${f.user}`)}
-                      >
-                        <Ban size={14} aria-hidden /> Ban
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+                </section>
+              )}
+              <section>
+                <h2 className="mb-2 flex items-center gap-2 font-semibold">
+                  {t("Reported", "রিপোর্ট")} {flags.length > 0 && <Badge tone="danger">{num(flags.length)}</Badge>}
+                </h2>
+                {flags.length === 0 ? (
+                  <EmptyState compact icon={ShieldCheck} title={t("All clear", "সব ঠিক আছে")} />
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {flags.map((f) => (
+                      <li key={f.id} className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
+                        <p className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+                          <Badge tone="danger">
+                            <Flag size={12} aria-hidden /> {reason(f.reason)}
+                          </Badge>
+                          @{f.user}
+                        </p>
+                        <p className="mt-2 break-words text-body">{f.text}</p>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Button variant="outline" size="sm" className="px-3" onClick={() => moderate(f.id, t("Kept", "রাখা হয়েছে"))}>
+                            <Check size={14} aria-hidden /> {t("Keep", "রাখুন")}
+                          </Button>
+                          <Button variant="outline" size="sm" className="px-3" onClick={() => moderate(f.id, t("Removed", "সরানো হয়েছে"))}>
+                            <X size={14} aria-hidden /> {t("Remove", "সরান")}
+                          </Button>
+                          <Button variant="outline" size="sm" className="px-3" onClick={() => moderate(f.id, `${t("Muted", "মিউট")} @${f.user}`)}>
+                            <VolumeX size={14} aria-hidden /> {t("Mute", "মিউট")}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="px-3 text-danger hover:border-danger hover:bg-danger-soft"
+                            onClick={() => moderate(f.id, `${t("Banned", "ব্যান")} @${f.user}`)}
+                          >
+                            <Ban size={14} aria-hidden /> {t("Ban", "ব্যান")}
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          )}
+        </>
       )}
 
       <Sheet open={open !== null} onClose={() => setOpen(null)} title={open?.title ?? ""}>
@@ -255,7 +325,7 @@ export default function Room() {
             <>
               {open.body && (
                 <p className="mb-6 break-words rounded-2xl bg-surface-2 p-4 text-body">
-                  <b>{open.user}</b>: {open.body}
+                  <b>{open.handle === "me" ? t("You", "আপনি") : open.user}</b>: {open.body}
                 </p>
               )}
               <Comments initial={open.thread} sticky={false} />
@@ -265,30 +335,37 @@ export default function Room() {
               <span className="grid size-12 place-items-center rounded-full bg-danger-soft text-danger">
                 <TriangleAlert size={22} aria-hidden />
               </span>
-              <p className="font-medium">Contains spoilers</p>
+              <p className="font-medium">{t("Contains spoilers", "স্পয়লার আছে")}</p>
               <Button variant="outline" onClick={() => setReveal(true)}>
-                <Eye size={16} aria-hidden /> Show
+                <Eye size={16} aria-hidden /> {t("Show", "দেখুন")}
               </Button>
             </div>
           ))}
       </Sheet>
 
-      <Sheet open={newTopic} onClose={() => setNewTopic(false)} title={t("New topic", "নতুন আলোচনা")}>
+      <Sheet open={composing} onClose={() => setComposing(false)} title={t("New thread", "নতুন আলোচনা")}>
         <form
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             if (!title.trim()) return;
-            setList((l) => [{ id: `n${Date.now()}`, title: title.trim(), user: "You", replies: 0, ago: "now", body: "", thread: [] }, ...l]);
+            c.addThread(room.id, title.trim(), body.trim(), spoiler);
             setTitle("");
-            setNewTopic(false);
-            toast("Topic posted", "success");
+            setBody("");
+            setSpoiler(false);
+            setComposing(false);
+            toast(t("Thread posted", "আলোচনা পোস্ট হয়েছে"), "success");
           }}
         >
-          <Field label="Title">
+          <Field label={t("Title", "শিরোনাম")}>
             {(a) => <input {...a} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className={field} />}
           </Field>
-          <Button type="submit" className="mt-4 w-full" disabled={!title.trim()}>
-            Post
+          <Field label={t("Details", "বিস্তারিত")} hint={t("Optional", "ঐচ্ছিক")}>
+            {(a) => <textarea {...a} value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} rows={3} className={textareaField} />}
+          </Field>
+          <Switch checked={spoiler} onChange={setSpoiler} label={t("Contains spoilers", "স্পয়লার আছে")} />
+          <Button type="submit" className="w-full" disabled={!title.trim()}>
+            {t("Post", "পোস্ট করুন")}
           </Button>
         </form>
       </Sheet>

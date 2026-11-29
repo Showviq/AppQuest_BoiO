@@ -13,6 +13,7 @@ import { useToast } from "@/components/toast";
 import { BackButton, Button, Card, Hero, IconButton, Rail, Stat } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { getPublisher, publishers } from "@/lib/mock/market";
+import { useTerm } from "@/lib/i18n-terms";
 
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
@@ -22,6 +23,8 @@ export default function Storefront() {
   const toast = useToast();
   const t = useT();
   const n = useNum();
+  const term = useTerm();
+  const stall = (s: string) => t(s, n(s.replace(/^Pavilion/, "প্যাভিলিয়ন").replace(/^Stall/, "স্টল")));
   const [following, setFollowing] = useState(false);
   const [claimed, setClaimed] = useState<string[]>([]);
   if (!p) notFound();
@@ -85,7 +88,7 @@ export default function Storefront() {
         style={{ background: p.color }}
       >
         <MapPin size={20} className="shrink-0" aria-hidden />
-        <span className="min-w-0 truncate font-medium">{t("Boi Mela", "বইমেলা")} · {p.stall}</span>
+        <span className="min-w-0 truncate font-medium">{t("Boi Mela", "বইমেলা")} · {stall(p.stall)}</span>
         <span className="ml-auto flex shrink-0 items-center gap-0.5 text-sm font-medium">
           {t("Map", "ম্যাপ")} <ChevronRight size={16} aria-hidden />
         </span>
@@ -115,8 +118,8 @@ export default function Storefront() {
                   >
                     {on ? <Check size={14} className="pop" aria-hidden /> : <Ticket size={14} aria-hidden />} {on ? t("Saved", "সেভ করা") : t("Save", "সেভ")}
                   </span>
-                  <span className="relative font-serif text-2xl">{pr.title}</span>
-                  <span className="relative text-sm opacity-90">{pr.sub}</span>
+                  <span className="relative font-serif text-2xl">{term(pr.title)}</span>
+                  <span className="relative text-sm opacity-90">{term(pr.sub)}</span>
                 </button>
               </li>
             );
@@ -126,7 +129,7 @@ export default function Storefront() {
 
       {p.sections.map((s) => (
         <section key={s.title} className="mt-8">
-          <RailHead title={s.title} />
+          <RailHead title={term(s.title)} />
           <Rail className="gap-4 pb-3 pt-1">
             {s.bookIds.map((bid) => {
               const b = getBook(bid);

@@ -15,6 +15,7 @@ import { Avatar, BackButton, Badge, Chip, EmptyState, Rail, buttonClass } from "
 import { matchCharacters, trendingSearches } from "@/lib/mock/discovery";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson } from "@/lib/mock/people";
+import { useTerm } from "@/lib/i18n-terms";
 import {
   type SearchKind, type Suggestion, authorRating, resultCount, searchAll, searchKinds, shelfHref, suggestAll,
 } from "@/lib/search";
@@ -53,6 +54,7 @@ export default function SearchPage() {
 function SearchInner() {
   const t = useT();
   const n = useNum();
+  const tr = useTerm();
   const router = useRouter();
   const params = useSearchParams();
   const { shelves } = useShelves();
@@ -342,7 +344,7 @@ function SearchInner() {
                           >
                             <p className="font-medium">{p.name}</p>
                             <p className="text-sm text-ink-soft">
-                              {p.nameAlt} · {p.stall}
+                              {p.nameAlt} · {t(p.stall, n(p.stall.replace(/^Pavilion/, "প্যাভিলিয়ন").replace(/^Stall/, "স্টল")))}
                             </p>
                           </Row>
                         ))}
@@ -363,7 +365,7 @@ function SearchInner() {
                               <span className="min-w-0">
                                 <span className="block font-medium">{p.name}</span>
                                 <span className="block truncate text-sm text-ink-soft">
-                                  @{p.handle} · {p.location}
+                                  @{p.handle} · {tr(p.location)}
                                 </span>
                               </span>
                             </Link>

@@ -8,6 +8,7 @@ import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
 import { Sheet } from "@/components/sheet";
+import { useAgo } from "@/components/social/community-format";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Accordion, Avatar, BackButton, Badge, Button, Card, EmptyState, Stat, Tabs } from "@/components/ui";
@@ -15,17 +16,27 @@ import { type Book, getBook } from "@/lib/mock-data";
 import { popularReviews } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
 import { authorRating, getAuthorEntry } from "@/lib/search";
+import { useTerm } from "@/lib/i18n-terms";
 
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n));
 type Tab = "books" | "reviews" | "upcoming" | "posts";
 const isBook = (b: Book | undefined): b is Book => Boolean(b);
+const monthsBn: Record<string, string> = {
+  Jan: "জানুয়ারি", Feb: "ফেব্রুয়ারি", Mar: "মার্চ", Apr: "এপ্রিল", May: "মে", Jun: "জুন",
+  Jul: "জুলাই", Aug: "আগস্ট", Sep: "সেপ্টেম্বর", Oct: "অক্টোবর", Nov: "নভেম্বর", Dec: "ডিসেম্বর",
+};
 
 export default function AuthorPage() {
   const { id } = useParams<{ id: string }>();
   const a = getAuthorEntry(id);
   const t = useT();
   const n = useNum();
+  const term = useTerm();
+  const ago = useAgo();
   const toast = useToast();
+  // "1948 · Netrokona" / "Feb 2027" are mock display strings; localise their parts.
+  const born = (s: string) => s.split(" · ").map((x) => (/^\d+$/.test(x) ? n(x) : term(x))).join(" · ");
+  const when = (s: string) => t(s, n(s.replace(/^[A-Z][a-z]{2}/, (m) => monthsBn[m] ?? m)));
   const [following, setFollowing] = useState(false);
   const [tab, setTab] = useState<Tab>("books");
   const [tip, setTip] = useState(false);
@@ -54,7 +65,7 @@ export default function AuthorPage() {
             {pro && <BadgeCheck size={20} className="shrink-0 text-forest" role="img" aria-label={t("Verified author", "যাচাই করা লেখক")} />}
           </h1>
           <p className="text-ink-soft">{a.nameAlt}</p>
-          {pro && <p className="text-sm text-ink-soft">{pro.born}</p>}
+          {pro && <p className="text-sm text-ink-soft">{born(pro.born)}</p>}
         </div>
       </div>
 
@@ -139,7 +150,7 @@ export default function AuthorPage() {
                         {who?.name ?? r.handle}
                       </Link>
                       {r.rating && <Stars value={r.rating} size={12} />}
-                      <span className="text-ink-soft">· {r.ago}</span>
+                      <span className="text-ink-soft">· {ago(r.ago)}</span>
                     </p>
                     {b && <p className="font-serif text-sm text-ink-soft">{b.title}</p>}
                     <p className={`mt-1 text-body leading-relaxed ${r.spoiler ? "blur-sm hover:blur-none" : ""}`}>{r.review}</p>
@@ -158,10 +169,10 @@ export default function AuthorPage() {
             <li key={u.title} className="mb-6 ml-5">
               <span className="absolute -left-[9px] mt-1 size-4 rounded-full border-2 border-surface bg-gold" aria-hidden />
               <p className="flex items-center gap-1 text-sm font-semibold text-forest">
-                <CalendarClock size={14} aria-hidden /> {u.date}
+                <CalendarClock size={14} aria-hidden /> {when(u.date)}
               </p>
               <p className="font-medium">{u.title}</p>
-              <p className="text-sm text-ink-soft">{u.note}</p>
+              <p className="text-sm text-ink-soft">{term(u.note)}</p>
             </li>
           ))}
         </ol>
@@ -174,7 +185,7 @@ export default function AuthorPage() {
           {pro.posts.map((p) => (
             <li key={p.text} className="py-4">
               <p className="flex flex-wrap items-center gap-1 text-sm font-medium">
-                {a.nameAlt} <BadgeCheck size={14} className="text-forest" aria-hidden /> <span className="font-normal text-ink-soft">· {p.ago}</span>
+                {a.nameAlt} <BadgeCheck size={14} className="text-forest" aria-hidden /> <span className="font-normal text-ink-soft">· {ago(p.ago)}</span>
               </p>
               <p className="mt-1 text-body leading-relaxed">{p.text}</p>
             </li>

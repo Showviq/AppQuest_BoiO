@@ -3,11 +3,14 @@
 import { MessageCircle, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/components/i18n";
+import { useAgo } from "@/components/social/community-format";
 import { Avatar, EmptyState } from "@/components/ui";
 import type { Comment } from "@/lib/mock/social";
 
 /** Two-level threaded comments with a sticky reply box. */
 export function Comments({ initial, sticky = true }: { initial: Comment[]; sticky?: boolean }) {
+  const t = useT();
   const [list, setList] = useState(initial);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
@@ -46,7 +49,7 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
         ))}
         {list.length === 0 && (
           <li>
-            <EmptyState compact icon={MessageCircle} title="No comments yet" />
+            <EmptyState compact icon={MessageCircle} title={t("No comments yet", "এখনো কোনো মন্তব্য নেই")} />
           </li>
         )}
       </ul>
@@ -62,12 +65,14 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
       >
         {replyTo && (
           <p className="flex items-center justify-between gap-2 pb-1 pl-2 text-xs text-ink-soft">
-            <span className="min-w-0 truncate">Replying to {replyTo.user}</span>
+            <span className="min-w-0 truncate">
+              {t("Replying to", "উত্তর দিচ্ছেন")} {replyTo.handle === "me" ? t("You", "আপনি") : replyTo.user}
+            </span>
             <button
               type="button"
               onClick={() => setReplyTo(null)}
-              aria-label="Cancel reply"
-              title="Cancel reply"
+              aria-label={t("Cancel reply", "উত্তর বাতিল")}
+              title={t("Cancel reply", "উত্তর বাতিল")}
               className="grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-surface-2 hover:text-ink"
             >
               <X size={14} aria-hidden />
@@ -79,16 +84,16 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
             ref={input}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={replyTo ? "Reply" : "Comment"}
-            aria-label={replyTo ? `Reply to ${replyTo.user}` : "Comment"}
+            placeholder={replyTo ? t("Reply", "উত্তর") : t("Comment", "মন্তব্য")}
+            aria-label={replyTo ? `${t("Reply to", "উত্তর দিন")} ${replyTo.user}` : t("Comment", "মন্তব্য")}
             enterKeyHint="send"
             className="h-11 min-w-0 flex-1 rounded-xl border border-transparent bg-bg px-3 text-ink outline-none placeholder:text-ink-soft/70 hover:border-line-strong/50"
           />
           <button
             type="submit"
             disabled={!text.trim()}
-            aria-label="Send"
-            title="Send"
+            aria-label={t("Send", "পাঠান")}
+            title={t("Send", "পাঠান")}
             className="grid size-11 shrink-0 place-items-center rounded-xl bg-forest text-on-forest shadow-sm transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none"
           >
             <SendHorizontal size={18} aria-hidden />
@@ -100,16 +105,19 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
 }
 
 function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => void; small?: boolean }) {
+  const t = useT();
+  const ago = useAgo();
+  const name = c.handle === "me" ? t("You", "আপনি") : c.user;
   return (
     <div className="flex gap-3">
-      {c.handle === "me" ? <Avatar name="You" size="sm" /> : (
+      {c.handle === "me" ? <Avatar name={name} size="sm" /> : (
         <Link href={`/u/${c.handle}`} aria-label={c.user} className="h-fit shrink-0 rounded-full">
           <Avatar name={c.user} size="sm" />
         </Link>
       )}
       <div className="min-w-0 flex-1">
         <p className={small ? "text-sm" : "text-body"}>
-          <b>{c.user}</b> <span className="text-xs text-ink-soft">{c.ago}</span>
+          <b>{name}</b> <span className="text-xs text-ink-soft">{ago(c.ago)}</span>
         </p>
         <p className={`break-words ${small ? "text-sm" : "text-body"}`}>{c.text}</p>
         <div className="-ml-2 flex gap-1 text-xs text-ink-soft">
@@ -117,7 +125,7 @@ function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => 
             onClick={onReply}
             className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink"
           >
-            Reply
+            {t("Reply", "উত্তর")}
           </button>
         </div>
       </div>

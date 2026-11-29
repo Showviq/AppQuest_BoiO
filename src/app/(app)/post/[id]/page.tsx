@@ -5,6 +5,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { useT } from "@/components/i18n";
 import { useSocial } from "@/components/social/social-store";
 import { SkeletonList } from "@/components/ui";
 import { friendLogs, popularReviews } from "@/lib/mock/logs";
@@ -12,6 +13,7 @@ import { friendLogs, popularReviews } from "@/lib/mock/logs";
 export default function PostRedirect() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const t = useT();
   const { logs, ready } = useSocial();
 
   useEffect(() => {
@@ -21,7 +23,7 @@ export default function PostRedirect() {
   }, [id, logs, ready, router]);
 
   return (
-    <div role="status" aria-label="Loading" className="mt-14">
+    <div role="status" aria-label={t("Loading", "লোড হচ্ছে")} className="mt-14">
       <SkeletonList rows={1} />
     </div>
   );

@@ -123,6 +123,15 @@ export const popularAuthors = () => [...allAuthors].sort((a, b) => authorRating(
 export type SearchKind = "book" | "author" | "publisher" | "shelf" | "reader";
 export const searchKinds: SearchKind[] = ["book", "author", "publisher", "shelf", "reader"];
 
+/** Plural labels for result-type chips: pick with t(l.en, l.bn). */
+export const searchKindLabels: Record<SearchKind, { en: string; bn: string }> = {
+  book: { en: "Books", bn: "বই" },
+  author: { en: "Authors", bn: "লেখক" },
+  publisher: { en: "Publishers", bn: "প্রকাশক" },
+  shelf: { en: "Shelves", bn: "শেলফ" },
+  reader: { en: "Readers", bn: "পাঠক" },
+};
+
 /** A shelf from either the public mock or my own (public) shelves. */
 export type ShelfHit = { id: string; name: string; owner: string; bookIds: string[]; saves?: number; mine?: boolean };
 

@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { useT } from "@/components/i18n";
+import { useNum, useT } from "@/components/i18n";
 import { type CustomShelf, shelfColors } from "@/components/library/shelves-store";
 import { Button, Field, Switch, field, textareaField } from "@/components/ui";
 import { books } from "@/lib/mock-data";
@@ -12,6 +12,7 @@ type Draft = Omit<CustomShelf, "id">;
 /** Create / edit form for a shelf (a Letterboxd-style list), used inside a Sheet. */
 export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Draft) => void }) {
   const t = useT();
+  const n = useNum();
   const [d, setD] = useState<Draft>(
     initial ?? { name: "", description: "", isPublic: true, color: shelfColors[0], bookIds: [] }
   );
@@ -21,7 +22,7 @@ export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Dr
     <>
       <Field
         label={t("Name", "নাম")}
-        aside={<span className="text-xs tabular-nums text-ink-soft">{d.name.length}/40</span>}
+        aside={<span className="text-xs tabular-nums text-ink-soft">{n(`${d.name.length}/40`)}</span>}
       >
         {(a) => (
           <input
@@ -39,7 +40,7 @@ export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Dr
       <Field
         className="mt-4"
         label={t("Description", "বিবরণ")}
-        aside={<span className="text-xs tabular-nums text-ink-soft">{desc.length}/200</span>}
+        aside={<span className="text-xs tabular-nums text-ink-soft">{n(`${desc.length}/200`)}</span>}
       >
         {(a) => (
           <textarea

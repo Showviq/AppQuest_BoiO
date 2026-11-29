@@ -2,6 +2,7 @@
 
 import { Pencil, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useNum, useT } from "@/components/i18n";
 import { allSessions, useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
@@ -43,6 +44,8 @@ export default function GoalsPage() {
   const [goals, setGoals] = useState<Goals>(defaults);
   const [draft, setDraft] = useState<Goals>(defaults);
   const [open, setOpen] = useState(false);
+  const t = useT();
+  const n = useNum();
 
   useEffect(() => {
     try {
@@ -54,11 +57,11 @@ export default function GoalsPage() {
   const read = Object.values(library).filter((e) => e.shelf === "read").length;
   const booksYear = DEMO_BOOKS_THIS_YEAR + read;
   const booksMonth = DEMO_BOOKS_THIS_MONTH + read;
-  const pagesYear = DEMO_PAGES_THIS_YEAR + Object.values(library).reduce((n, e) => n + e.page, 0);
+  const pagesYear = DEMO_PAGES_THIS_YEAR + Object.values(library).reduce((sum, e) => sum + e.page, 0);
   const DAY = 86_400_000;
   const todayMin = allSessions(library)
     .filter((s) => Math.floor(s.date / DAY) === Math.floor(Date.now() / DAY))
-    .reduce((n, s) => n + s.minutes, 0);
+    .reduce((sum, s) => sum + s.minutes, 0);
 
   const now = new Date();
   const dayOfYear = Math.floor((+now - +new Date(now.getFullYear(), 0, 1)) / DAY) + 1;
@@ -66,9 +69,9 @@ export default function GoalsPage() {
   const diff = booksYear - expected;
 
   const rows = [
-    { label: "This month", value: booksMonth, goal: goals.monthBooks, unit: "books" },
-    { label: "Pages this year", value: pagesYear, goal: goals.yearPages, unit: "pages" },
-    { label: "Today", value: todayMin, goal: goals.dailyMinutes, unit: "min" },
+    { key: "month", label: t("This month", "এই মাসে"), value: booksMonth, goal: goals.monthBooks, unit: t("books", "বই") },
+    { key: "pages", label: t("Pages this year", "এ বছরের পৃষ্ঠা"), value: pagesYear, goal: goals.yearPages, unit: t("pages", "পৃষ্ঠা") },
+    { key: "today", label: t("Today", "আজ"), value: todayMin, goal: goals.dailyMinutes, unit: t("min", "মিনিট") },
   ];
 
   return (
@@ -81,13 +84,13 @@ export default function GoalsPage() {
               setDraft(goals);
               setOpen(true);
             }}
-            label="Edit goals"
+            label={t("Edit goals", "লক্ষ্য এডিট করুন")}
           >
             <Pencil size={20} aria-hidden />
           </IconButton>
         }
       >
-        Goals
+        {t("Goals", "লক্ষ্য")}
       </PageTitle>
 
       <Card className="flex flex-col items-center p-6">
@@ -95,26 +98,26 @@ export default function GoalsPage() {
           <Ring value={booksYear / goals.yearBooks} />
           <div className="absolute inset-0 grid place-items-center text-center">
             <div>
-              <p className="text-4xl font-semibold tabular-nums">{booksYear}</p>
-              <p className="text-sm text-ink-soft">of {goals.yearBooks}</p>
+              <p className="text-4xl font-semibold tabular-nums">{n(booksYear)}</p>
+              <p className="text-sm text-ink-soft">{t(`of ${goals.yearBooks}`, `${n(goals.yearBooks)}-এর মধ্যে`)}</p>
             </div>
           </div>
         </div>
-        <p className="mt-3 font-medium">{now.getFullYear()} reading challenge</p>
+        <p className="mt-3 font-medium">{t(`${now.getFullYear()} reading challenge`, `${n(now.getFullYear())} পড়ার চ্যালেঞ্জ`)}</p>
         <Badge tone={diff >= 0 ? "forest" : "danger"} className="mt-2">
           {diff >= 0 ? <TrendingUp size={14} aria-hidden /> : <TrendingDown size={14} aria-hidden />}
-          {diff >= 0 ? `${diff} ahead of schedule` : `${-diff} behind schedule`}
+          {diff >= 0 ? t(`${diff} ahead of schedule`, `সময়ের চেয়ে ${n(diff)}টি এগিয়ে`) : t(`${-diff} behind schedule`, `সময়ের চেয়ে ${n(-diff)}টি পিছিয়ে`)}
         </Badge>
       </Card>
 
       <ul className="mt-6 flex flex-col gap-3">
         {rows.map((r) => (
-          <li key={r.label}>
+          <li key={r.key}>
             <Card className="p-4">
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="font-medium">{r.label}</span>
                 <span className="text-sm tabular-nums text-ink-soft">
-                  <b className="text-ink">{r.value.toLocaleString()}</b> / {r.goal.toLocaleString()} {r.unit}
+                  <b className="text-ink">{n(r.value.toLocaleString("en"))}</b> / {n(r.goal.toLocaleString("en"))} {r.unit}
                 </span>
               </div>
               <Progress value={(r.value / r.goal) * 100} />
@@ -123,14 +126,14 @@ export default function GoalsPage() {
         ))}
       </ul>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title="Edit goals">
+      <Sheet open={open} onClose={() => setOpen(false)} title={t("Edit goals", "লক্ষ্য এডিট করুন")}>
         <div className="grid grid-cols-2 gap-3">
           {(
             [
-              ["yearBooks", "Books / year"],
-              ["monthBooks", "Books / month"],
-              ["yearPages", "Pages / year"],
-              ["dailyMinutes", "Minutes / day"],
+              ["yearBooks", t("Books / year", "বই / বছর")],
+              ["monthBooks", t("Books / month", "বই / মাস")],
+              ["yearPages", t("Pages / year", "পৃষ্ঠা / বছর")],
+              ["dailyMinutes", t("Minutes / day", "মিনিট / দিন")],
             ] as [keyof Goals, string][]
           ).map(([k, label]) => (
             <Field key={k} label={label}>
@@ -155,11 +158,11 @@ export default function GoalsPage() {
             try {
               localStorage.setItem(KEY, JSON.stringify(draft));
             } catch {}
-            toast("Goals updated", "success");
+            toast(t("Goals updated", "লক্ষ্য আপডেট হয়েছে"), "success");
             setOpen(false);
           }}
         >
-          Save
+          {t("Save", "সেভ করুন")}
         </Button>
       </Sheet>
     </>

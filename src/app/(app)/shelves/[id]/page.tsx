@@ -42,7 +42,7 @@ export default function ShelfDetail() {
         </div>
       </>
     ) : (
-      <div role="status" aria-label="Loading" className="pt-12">
+      <div role="status" aria-label={t("Loading", "লোড হচ্ছে")} className="pt-12">
         <Skeleton className="mx-auto aspect-[4/3] max-w-56 rounded-2xl" />
         <Skeleton className="mt-4 h-8 w-1/2" />
         <Skeleton className="mt-2 h-4 w-1/3" />
@@ -129,7 +129,7 @@ export default function ShelfDetail() {
           if (!b) return null;
           return (
             <li key={bid} className="flex items-center gap-3 py-3">
-              <span className="w-5 shrink-0 text-center text-sm tabular-nums text-ink-soft">{i + 1}</span>
+              <span className="w-5 shrink-0 text-center text-sm tabular-nums text-ink-soft">{num(i + 1)}</span>
               <Link
                 href={`/book/${b.id}`}
                 className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl"
@@ -144,7 +144,7 @@ export default function ShelfDetail() {
                 <IconButton
                   disabled={i === 0}
                   onClick={() => move(i, -1)}
-                  label={`Move ${b.titleAlt} up`}
+                  label={t(`Move ${b.titleAlt} up`, `${b.title} উপরে নিন`)}
                   className="size-10 disabled:hover:bg-transparent"
                 >
                   <ArrowUp size={16} aria-hidden />
@@ -152,7 +152,7 @@ export default function ShelfDetail() {
                 <IconButton
                   disabled={i === shelf.bookIds.length - 1}
                   onClick={() => move(i, 1)}
-                  label={`Move ${b.titleAlt} down`}
+                  label={t(`Move ${b.titleAlt} down`, `${b.title} নিচে নিন`)}
                   className="size-10 disabled:hover:bg-transparent"
                 >
                   <ArrowDown size={16} aria-hidden />
@@ -160,7 +160,7 @@ export default function ShelfDetail() {
               </div>
               <IconButton
                 onClick={() => toggleBook(bid)}
-                label={`Remove ${b.titleAlt}`}
+                label={t(`Remove ${b.titleAlt}`, `${b.title} সরান`)}
                 className="text-ink-soft hover:text-danger"
               >
                 <X size={16} aria-hidden />
@@ -208,7 +208,7 @@ export default function ShelfDetail() {
                 <button
                   onClick={() => toggleBook(b.id)}
                   aria-pressed={inShelf}
-                  aria-label={`${inShelf ? "Added" : "Add"}: ${b.titleAlt}`}
+                  aria-label={`${inShelf ? t("Added", "যোগ হয়েছে") : t("Add", "যোগ")}: ${t(b.titleAlt, b.title)}`}
                   className={buttonClass(inShelf ? "secondary" : "primary", "sm", "min-w-24 px-3")}
                 >
                   {inShelf ? <Check size={16} aria-hidden /> : <Plus size={16} aria-hidden />}

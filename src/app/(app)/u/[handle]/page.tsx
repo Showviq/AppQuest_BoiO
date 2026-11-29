@@ -7,12 +7,15 @@ import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Tara } from "@/components/kantha/motifs";
+import { useAgo } from "@/components/log/review-card";
+import { OwnedSection, ShelfGrid } from "@/components/profile/bookshelf";
 import { Sheet } from "@/components/sheet";
 import { FollowButton } from "@/components/social/follow-button";
 import { ReviewCard } from "@/components/social/log-items";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { Avatar, BackButton, Badge, EmptyState, Tabs } from "@/components/ui";
+import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
 import { friendLogs, popularReviews } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
@@ -28,7 +31,10 @@ export default function PublicProfile() {
   const num = useNum();
   const social = useSocial();
   const [tab, setTab] = useState<Tab>("read");
+  const term = useTerm();
+  const agoText = useAgo();
   const [list, setList] = useState<"followers" | "following" | null>(null);
+  const [ownedOpen, setOwnedOpen] = useState(false);
   const p = getPerson(handle);
   const isMe = p?.handle === "me";
 
@@ -90,7 +96,7 @@ export default function PublicProfile() {
         {!locked && p.bio && <p className="mt-2 max-w-sm break-words">{p.bio}</p>}
         {!locked && p.location && (
           <p className="mt-1 flex items-center gap-1 text-sm text-ink-soft">
-            <MapPin size={14} aria-hidden /> {p.location}
+            <MapPin size={14} aria-hidden /> {term(p.location)}
           </p>
         )}
 
@@ -142,6 +148,8 @@ export default function PublicProfile() {
             </section>
           )}
 
+          <OwnedSection ids={p.owned} onSeeAll={() => setOwnedOpen(true)} />
+
           <div className="mt-8">
             <Tabs
               label={t("Profile sections", "প্রোফাইল")}
@@ -183,7 +191,7 @@ export default function PublicProfile() {
               <ul className="flex flex-col gap-2">
                 {reviews.map((r) => (
                   <li key={r.id}>
-                    <ReviewCard log={r} who={{ handle: p.handle, name: p.name }} ago={r.ago} />
+                    <ReviewCard log={r} who={{ handle: p.handle, name: p.name }} ago={agoText(r.ago)} />
                   </li>
                 ))}
                 {extraReviews.map((r) => (
@@ -191,7 +199,7 @@ export default function PublicProfile() {
                     <ReviewCard
                       log={{ id: `${p.handle}-${r.bookId}`, bookId: r.bookId, rating: r.rating, review: r.text }}
                       who={{ handle: p.handle, name: p.name }}
-                      ago={r.ago}
+                      ago={agoText(r.ago)}
                       href={`/book/${r.bookId}`}
                     />
                   </li>
@@ -230,6 +238,10 @@ export default function PublicProfile() {
             ))}
         </>
       )}
+
+      <Sheet open={ownedOpen && !locked} onClose={() => setOwnedOpen(false)} title={`${t("Owned", "নিজের কপি")} · ${num(p.owned.length)}`}>
+        <ShelfGrid items={p.owned.map((id) => ({ id }))} />
+      </Sheet>
 
       <Sheet
         open={list !== null}

@@ -7,6 +7,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { useLang, useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { EmptyState, IconButton, Progress } from "@/components/ui";
@@ -15,12 +16,12 @@ import { chapterStarts, fmtTime, getNarrator, totalSecs } from "@/lib/mock/audio
 import { type Sleep, useAudio } from "./audio-store";
 
 const speeds = [0.75, 1, 1.25, 1.5, 2];
-const sleeps: { label: string; value: Sleep }[] = [
-  { label: "Off", value: null },
-  { label: "15m", value: { kind: "mins", left: 15 * 60 } },
-  { label: "30m", value: { kind: "mins", left: 30 * 60 } },
-  { label: "45m", value: { kind: "mins", left: 45 * 60 } },
-  { label: "Chapter", value: { kind: "chapter" } },
+const sleeps: { label: string; bn: string; value: Sleep }[] = [
+  { label: "Off", bn: "বন্ধ", value: null },
+  { label: "15m", bn: "১৫ মি.", value: { kind: "mins", left: 15 * 60 } },
+  { label: "30m", bn: "৩০ মি.", value: { kind: "mins", left: 30 * 60 } },
+  { label: "45m", bn: "৪৫ মি.", value: { kind: "mins", left: 45 * 60 } },
+  { label: "Chapter", bn: "অধ্যায়", value: { kind: "chapter" } },
 ];
 
 /** Keeps page content clear of the fixed mini player. */
@@ -32,6 +33,8 @@ export function AudioSpacer() {
 export function MiniPlayer() {
   const a = useAudio();
   const [open, setOpen] = useState(false);
+  const t = useT();
+  const { lang } = useLang();
   if (!a.book) return null;
   const book = getBook(a.book.bookId);
   if (!book) return null;
@@ -50,27 +53,27 @@ export function MiniPlayer() {
               <button
                 onClick={() => setOpen(true)}
                 className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left"
-                aria-label={`Open player: ${book.title}`}
+                aria-label={t(`Open player: ${book.title}`, `প্লেয়ার খুলুন: ${book.title}`)}
               >
                 <BookCover book={book} size="sm" />
                 <span className="min-w-0">
                   <span className="block truncate font-serif">{book.title}</span>
                   <span className="block truncate text-xs text-ink-soft">
-                    {a.book.chapters[a.chapter].title} · {fmtTime(a.pos)}
+                    {a.book.chapters[a.chapter].title} · {fmtTime(a.pos, lang)}
                   </span>
                 </span>
               </button>
-              <IconButton onClick={() => a.skip(-15)} label="Back 15 seconds" className="hidden sm:grid">
+              <IconButton onClick={() => a.skip(-15)} label={t("Back 15 seconds", "১৫ সেকেন্ড পিছনে")} className="hidden sm:grid">
                 <RotateCcw size={18} aria-hidden />
               </IconButton>
               <IconButton
                 onClick={a.toggle}
-                label={a.playing ? "Pause" : "Play"}
+                label={a.playing ? t("Pause", "থামান") : t("Play", "চালান")}
                 className="bg-forest text-on-forest shadow-sm hover:bg-forest hover:brightness-110"
               >
                 {a.playing ? <Pause size={20} fill="currentColor" aria-hidden /> : <Play size={20} fill="currentColor" aria-hidden />}
               </IconButton>
-              <IconButton onClick={a.close} label="Close player" className="text-ink-soft hover:text-ink">
+              <IconButton onClick={a.close} label={t("Close player", "প্লেয়ার বন্ধ করুন")} className="text-ink-soft hover:text-ink">
                 <X size={18} aria-hidden />
               </IconButton>
             </div>
@@ -87,6 +90,9 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const a = useAudio();
   const toast = useToast();
   const [panel, setPanel] = useState<"chapters" | "bookmarks" | null>(null);
+  const t = useT();
+  const n = useNum();
+  const { lang } = useLang();
   if (!a.book) return null;
   const book = getBook(a.book.bookId);
   if (!book) return null;
@@ -95,10 +101,10 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const marks = a.bookmarks[a.book.bookId] ?? [];
   const dl = a.downloads[a.book.bookId];
   const sleepLabel =
-    a.sleep?.kind === "mins" ? fmtTime(a.sleep.left) : a.sleep?.kind === "chapter" ? "End of chapter" : null;
+    a.sleep?.kind === "mins" ? fmtTime(a.sleep.left, lang) : a.sleep?.kind === "chapter" ? t("End of chapter", "অধ্যায় শেষে") : null;
 
   return (
-    <Sheet open={open} onClose={onClose} title="Now playing">
+    <Sheet open={open} onClose={onClose} title={t("Now playing", "এখন চলছে")}>
       <div className="flex flex-col items-center text-center">
         <BookCover book={book} size="lg" />
         <p className="mt-4 break-words font-serif text-2xl">{book.title}</p>
@@ -112,43 +118,43 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
         max={total}
         value={a.pos}
         onChange={(e) => a.seek(Number(e.target.value))}
-        aria-label="Seek"
-        aria-valuetext={`${fmtTime(a.pos)} of ${fmtTime(total)}`}
+        aria-label={t("Seek", "সময় বদলান")}
+        aria-valuetext={t(`${fmtTime(a.pos)} of ${fmtTime(total)}`, `${fmtTime(total, lang)}-এর ${fmtTime(a.pos, lang)}`)}
         className="mt-6 h-11 w-full cursor-pointer accent-[var(--forest)]"
       />
       <div className="flex justify-between text-xs tabular-nums text-ink-soft">
-        <span>{fmtTime(a.pos)}</span>
-        <span>-{fmtTime(total - a.pos)}</span>
+        <span>{fmtTime(a.pos, lang)}</span>
+        <span>-{fmtTime(total - a.pos, lang)}</span>
       </div>
 
       <div className="mt-3 flex items-center justify-center gap-1 sm:gap-3">
-        <IconBtn label="Previous chapter" onClick={() => a.goChapter(a.pos - starts[a.chapter] > 3 ? a.chapter : a.chapter - 1)}>
+        <IconBtn label={t("Previous chapter", "আগের অধ্যায়")} onClick={() => a.goChapter(a.pos - starts[a.chapter] > 3 ? a.chapter : a.chapter - 1)}>
           <SkipBack size={22} aria-hidden />
         </IconBtn>
-        <IconBtn label="Back 15 seconds" onClick={() => a.skip(-15)}>
+        <IconBtn label={t("Back 15 seconds", "১৫ সেকেন্ড পিছনে")} onClick={() => a.skip(-15)}>
           <RotateCcw size={22} aria-hidden />
         </IconBtn>
         <button
           onClick={a.toggle}
-          aria-label={a.playing ? "Pause" : "Play"}
+          aria-label={a.playing ? t("Pause", "থামান") : t("Play", "চালান")}
           className="grid size-16 shrink-0 place-items-center rounded-full bg-forest text-on-forest shadow-md transition hover:brightness-110 active:scale-95"
         >
           {a.playing ? <Pause size={28} fill="currentColor" aria-hidden /> : <Play size={28} fill="currentColor" aria-hidden />}
         </button>
-        <IconBtn label="Forward 15 seconds" onClick={() => a.skip(15)}>
+        <IconBtn label={t("Forward 15 seconds", "১৫ সেকেন্ড সামনে")} onClick={() => a.skip(15)}>
           <RotateCw size={22} aria-hidden />
         </IconBtn>
-        <IconBtn label="Next chapter" onClick={() => a.goChapter(a.chapter + 1)}>
+        <IconBtn label={t("Next chapter", "পরের অধ্যায়")} onClick={() => a.goChapter(a.chapter + 1)}>
           <SkipForward size={22} aria-hidden />
         </IconBtn>
       </div>
 
       <div className="mt-6">
-        <p className="mb-2 text-xs font-medium text-ink-soft">Speed</p>
-        <div role="radiogroup" aria-label="Playback speed" className="grid grid-cols-5 gap-2">
+        <p className="mb-2 text-xs font-medium text-ink-soft">{t("Speed", "গতি")}</p>
+        <div role="radiogroup" aria-label={t("Playback speed", "চালানোর গতি")} className="grid grid-cols-5 gap-2">
           {speeds.map((sp) => (
             <Seg key={sp} active={a.speed === sp} onClick={() => a.setSpeed(sp)}>
-              {sp}×
+              {n(sp)}×
             </Seg>
           ))}
         </div>
@@ -156,38 +162,38 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
 
       <div className="mt-4">
         <p className="mb-2 flex items-center gap-1 text-xs font-medium text-ink-soft">
-          <Moon size={12} aria-hidden /> Sleep timer {sleepLabel && <span className="ml-auto font-medium text-forest">{sleepLabel}</span>}
+          <Moon size={12} aria-hidden /> {t("Sleep timer", "স্লিপ টাইমার")} {sleepLabel && <span className="ml-auto font-medium text-forest">{sleepLabel}</span>}
         </p>
-        <div role="radiogroup" aria-label="Sleep timer" className="grid grid-cols-5 gap-2">
+        <div role="radiogroup" aria-label={t("Sleep timer", "স্লিপ টাইমার")} className="grid grid-cols-5 gap-2">
           {sleeps.map((o) => (
             <Seg
               key={o.label}
               active={o.value === null ? a.sleep === null : o.value.kind === "chapter" ? a.sleep?.kind === "chapter" : false}
               onClick={() => {
                 a.setSleep(o.value);
-                if (o.value) toast(`Sleep timer: ${o.label}`);
+                if (o.value) toast(t(`Sleep timer: ${o.label}`, `স্লিপ টাইমার: ${o.bn}`));
               }}
             >
-              {o.label}
+              {t(o.label, o.bn)}
             </Seg>
           ))}
         </div>
       </div>
 
       <div className="mt-6 grid grid-cols-3 gap-2 text-sm">
-        <ActionBtn onClick={() => { a.addBookmark(); toast("Bookmarked", "success"); }}>
-          <BookmarkPlus size={18} aria-hidden /> Bookmark
+        <ActionBtn onClick={() => { a.addBookmark(); toast(t("Bookmarked", "বুকমার্ক হয়েছে"), "success"); }}>
+          <BookmarkPlus size={18} aria-hidden /> {t("Bookmark", "বুকমার্ক")}
         </ActionBtn>
         <ActionBtn onClick={() => setPanel(panel === "chapters" ? null : "chapters")} active={panel === "chapters"} expandable>
-          <ChevronDown size={18} aria-hidden className={`transition-transform ${panel === "chapters" ? "rotate-180" : ""}`} /> Chapters
+          <ChevronDown size={18} aria-hidden className={`transition-transform ${panel === "chapters" ? "rotate-180" : ""}`} /> {t("Chapters", "অধ্যায়")}
         </ActionBtn>
         <ActionBtn
           onClick={() => setPanel(panel === "bookmarks" ? null : "bookmarks")}
           active={panel === "bookmarks"}
           expandable
-          label={`Bookmarks, ${marks.length}`}
+          label={t(`Bookmarks, ${marks.length}`, `বুকমার্ক, ${n(marks.length)}`)}
         >
-          <Bookmark size={18} aria-hidden /> {marks.length}
+          <Bookmark size={18} aria-hidden /> {n(marks.length)}
         </ActionBtn>
       </div>
 
@@ -201,7 +207,7 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
                 className="flex min-h-12 w-full items-center gap-3 px-4 text-left transition-colors first:rounded-t-2xl hover:bg-surface-2"
               >
                 <span className={`min-w-0 flex-1 ${i === a.chapter ? "font-semibold text-forest" : ""}`}>{c.title}</span>
-                <span className="shrink-0 text-xs tabular-nums text-ink-soft">{fmtTime(c.secs)}</span>
+                <span className="shrink-0 text-xs tabular-nums text-ink-soft">{fmtTime(c.secs, lang)}</span>
               </button>
             </li>
           ))}
@@ -209,7 +215,7 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
       )}
       {panel === "bookmarks" && marks.length === 0 && (
         <div className="mt-3">
-          <EmptyState compact icon={Bookmark} title="No bookmarks" />
+          <EmptyState compact icon={Bookmark} title={t("No bookmarks", "কোনো বুকমার্ক নেই")} />
         </div>
       )}
       {panel === "bookmarks" && marks.length > 0 && (
@@ -219,11 +225,11 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
               <button onClick={() => a.seek(m.at)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left hover:text-forest">
                 <Bookmark size={16} className="shrink-0 text-gold" aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{m.label}</span>
-                <span className="shrink-0 text-xs tabular-nums text-ink-soft">{fmtTime(m.at)}</span>
+                <span className="shrink-0 text-xs tabular-nums text-ink-soft">{fmtTime(m.at, lang)}</span>
               </button>
               <IconButton
                 onClick={() => a.removeBookmark(m.at)}
-                label={`Remove bookmark at ${fmtTime(m.at)}`}
+                label={t(`Remove bookmark at ${fmtTime(m.at)}`, `${fmtTime(m.at, lang)}-এর বুকমার্ক সরান`)}
                 className="-mr-2 text-ink-soft hover:text-danger"
               >
                 <Trash2 size={16} aria-hidden />
@@ -239,17 +245,17 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
             onClick={() => a.download(a.book!.bookId)}
             className="-ml-2 flex min-h-11 items-center gap-2 rounded-full px-2 font-medium text-forest hover:bg-forest-soft"
           >
-            <Download size={18} aria-hidden /> Download for offline
+            <Download size={18} aria-hidden /> {t("Download for offline", "অফলাইনের জন্য ডাউনলোড")}
           </button>
         ) : dl < 100 ? (
-          <div role="status" aria-label={`Downloading ${dl}%`} className="flex min-w-0 flex-1 items-center gap-3">
+          <div role="status" aria-label={t(`Downloading ${dl}%`, `ডাউনলোড হচ্ছে ${n(dl)}%`)} className="flex min-w-0 flex-1 items-center gap-3">
             <Download size={18} className="text-ink-soft" aria-hidden />
             <Progress value={dl} className="flex-1" />
-            <span className="w-10 text-right text-xs tabular-nums text-ink-soft">{dl}%</span>
+            <span className="w-10 text-right text-xs tabular-nums text-ink-soft">{n(dl)}%</span>
           </div>
         ) : (
           <span className="flex items-center gap-2 text-forest">
-            <Check size={18} aria-hidden /> Downloaded
+            <Check size={18} aria-hidden /> {t("Downloaded", "ডাউনলোড হয়েছে")}
           </span>
         )}
         <Link
@@ -257,7 +263,7 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
           onClick={onClose}
           className="ml-auto inline-flex min-h-11 items-center rounded-full px-2 text-ink-soft underline-offset-4 hover:text-ink hover:underline"
         >
-          Details
+          {t("Details", "বিস্তারিত")}
         </Link>
       </div>
     </Sheet>

@@ -3,25 +3,36 @@
 import { BadgeCheck, ChevronRight, Clock, Feather, Landmark, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { usePartner, roleLabel, type PartnerRole } from "@/components/partner-store";
+import { useLang, useT } from "@/components/i18n";
+import { usePartner, roleLabel, roleLabelBn, type PartnerRole } from "@/components/partner-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Button, Card, Field, PageTitle, Skeleton, buttonClass, field } from "@/components/ui";
 
-const roles: { role: PartnerRole; icon: typeof Feather; blurb: string; nameLabel: string; proofLabel: string }[] = [
-  { role: "author", icon: Feather, blurb: "Profile, posts, tips", nameLabel: "Pen name", proofLabel: "ISBN of a published book" },
+type Pair = [string, string];
+const roles: { role: PartnerRole; icon: typeof Feather; blurb: Pair; nameLabel: Pair; proofLabel: Pair }[] = [
+  {
+    role: "author",
+    icon: Feather,
+    blurb: ["Profile, posts, tips", "প্রোফাইল, পোস্ট, টিপস"],
+    nameLabel: ["Pen name", "ছদ্মনাম"],
+    proofLabel: ["ISBN of a published book", "প্রকাশিত বইয়ের ISBN"],
+  },
   {
     role: "publisher",
     icon: Landmark,
-    blurb: "Catalog, stall, promotions",
-    nameLabel: "Publishing house",
-    proofLabel: "Trade licence no.",
+    blurb: ["Catalog, stall, promotions", "ক্যাটালগ, স্টল, প্রচার"],
+    nameLabel: ["Publishing house", "প্রকাশনা সংস্থা"],
+    proofLabel: ["Trade licence no.", "ট্রেড লাইসেন্স নং"],
   },
 ];
 
 export default function Partner() {
   const p = usePartner();
   const toast = useToast();
+  const t = useT();
+  const { lang } = useLang();
+  const rl = (r: PartnerRole) => (lang === "bn" ? roleLabelBn[r] : roleLabel[r]);
   const [signedIn, setSignedIn] = useState<boolean | undefined>(undefined);
   const [form, setForm] = useState<PartnerRole | null>(null);
   const [name, setName] = useState("");
@@ -37,7 +48,7 @@ export default function Partner() {
 
   if (signedIn === undefined || !p.ready) {
     return (
-      <div role="status" aria-label="Loading">
+      <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
         <Skeleton className="mt-16 h-9 w-2/3" />
         <Skeleton className="mt-6 h-24 rounded-2xl" />
       </div>
@@ -55,24 +66,24 @@ export default function Partner() {
     if (!form || !valid) return;
     p.apply({ role: form, name: name.trim(), link: link.trim(), proof: proof.trim() });
     setForm(null);
-    toast("Application sent", "success");
+    toast(t("Application sent", "আবেদন পাঠানো হয়েছে"), "success");
   };
 
   return (
     <>
       <BackButton href="/more" />
-      <PageTitle>Authors & Publishers</PageTitle>
+      <PageTitle>{t("Authors & Publishers", "লেখক ও প্রকাশক")}</PageTitle>
 
       {!signedIn ? (
         <Card className="p-5">
-          <p className="font-medium">Sign in with your phone first</p>
-          <p className="mt-1 text-sm text-ink-soft">One Boi-O account for reading and publishing.</p>
+          <p className="font-medium">{t("Sign in with your phone first", "আগে ফোন দিয়ে সাইন ইন করুন")}</p>
+          <p className="mt-1 text-sm text-ink-soft">{t("One Boi-O account for reading and publishing.", "পড়া ও প্রকাশের জন্য একটাই বই-ও অ্যাকাউন্ট।")}</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link href="/join" className={buttonClass("primary", "md")}>
-              Join
+              {t("Join", "যোগ দিন")}
             </Link>
             <Link href="/login" className={buttonClass("outline", "md")}>
-              Sign in
+              {t("Sign in", "সাইন ইন")}
             </Link>
           </div>
         </Card>
@@ -93,8 +104,10 @@ export default function Partner() {
                   <Icon size={22} aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">I&apos;m {role === "author" ? "an" : "a"} {roleLabel[role]}</span>
-                  <span className="text-sm text-ink-soft">{blurb}</span>
+                  <span className="block font-semibold">
+                    {t(`I'm ${role === "author" ? "an" : "a"} ${roleLabel[role]}`, `আমি ${roleLabelBn[role]}`)}
+                  </span>
+                  <span className="text-sm text-ink-soft">{t(...blurb)}</span>
                 </span>
                 <ChevronRight size={18} className="shrink-0 text-ink-soft" aria-hidden />
               </button>
@@ -106,20 +119,20 @@ export default function Partner() {
       )}
 
       <div className="mt-8 rounded-2xl border border-line bg-surface px-4 shadow-xs">
-        <Accordion title="How verification works">
+        <Accordion title={t("How verification works", "যাচাই কীভাবে হয়")}>
           <ol className="list-decimal pl-5">
-            <li>Apply with proof</li>
-            <li>Our team checks it (1–3 days)</li>
-            <li>Approved: badge + Studio</li>
+            <li>{t("Apply with proof", "প্রমাণসহ আবেদন করুন")}</li>
+            <li>{t("Our team checks it (1–3 days)", "আমাদের দল যাচাই করে (১–৩ দিন)")}</li>
+            <li>{t("Approved: badge + Studio", "অনুমোদিত: ব্যাজ + স্টুডিও")}</li>
           </ol>
-          <p className="mt-2">Paid plans never buy a badge.</p>
+          <p className="mt-2">{t("Paid plans never buy a badge.", "টাকা দিয়ে ব্যাজ কেনা যায় না।")}</p>
         </Accordion>
       </div>
 
-      <Sheet open={form !== null} onClose={() => setForm(null)} title={meta ? `Apply as ${roleLabel[meta.role]}` : ""}>
+      <Sheet open={form !== null} onClose={() => setForm(null)} title={meta ? t(`Apply as ${roleLabel[meta.role]}`, `${roleLabelBn[meta.role]} হিসেবে আবেদন`) : ""}>
         {meta && (
           <form onSubmit={submit} className="grid gap-4" noValidate>
-            <Field label={meta.nameLabel} error={name && !nameOk ? "At least 2 characters" : undefined}>
+            <Field label={t(...meta.nameLabel)} error={name && !nameOk ? t("At least 2 characters", "অন্তত ২টি অক্ষর") : undefined}>
               {(a) => (
                 <input
                   {...a}
@@ -131,7 +144,10 @@ export default function Partner() {
                 />
               )}
             </Field>
-            <Field label="Official link" error={link && !linkOk ? "Use a full link, e.g. https://example.com" : undefined}>
+            <Field
+              label={t("Official link", "অফিশিয়াল লিংক")}
+              error={link && !linkOk ? t("Use a full link, e.g. https://example.com", "পূর্ণ লিংক দিন, যেমন https://example.com") : undefined}
+            >
               {(a) => (
                 <input
                   {...a}
@@ -146,7 +162,7 @@ export default function Partner() {
                 />
               )}
             </Field>
-            <Field label={meta.proofLabel} error={proof && !proofOk ? "At least 4 characters" : undefined}>
+            <Field label={t(...meta.proofLabel)} error={proof && !proofOk ? t("At least 4 characters", "অন্তত ৪টি অক্ষর") : undefined}>
               {(a) => (
                 <input
                   {...a}
@@ -159,7 +175,7 @@ export default function Partner() {
               )}
             </Field>
             <Button type="submit" size="lg" className="mt-2" disabled={!valid}>
-              Send for review
+              {t("Send for review", "যাচাইয়ের জন্য পাঠান")}
             </Button>
           </form>
         )}
@@ -170,9 +186,9 @@ export default function Partner() {
   function StatusCard() {
     const a = p.app!;
     const view = {
-      pending: { icon: Clock, title: "Under review", tone: "text-gold" },
-      approved: { icon: BadgeCheck, title: "Verified", tone: "text-forest" },
-      rejected: { icon: XCircle, title: "Not approved", tone: "text-danger" },
+      pending: { icon: Clock, title: t("Under review", "যাচাই চলছে"), tone: "text-gold" },
+      approved: { icon: BadgeCheck, title: t("Verified", "যাচাইকৃত"), tone: "text-forest" },
+      rejected: { icon: XCircle, title: t("Not approved", "অনুমোদিত হয়নি"), tone: "text-danger" },
     }[a.status];
     const Icon = view.icon;
     return (
@@ -182,7 +198,7 @@ export default function Partner() {
           <div className="min-w-0">
             <p className="font-semibold">{view.title}</p>
             <p className="text-sm text-ink-soft">
-              {roleLabel[a.role]} · {a.name}
+              {rl(a.role)} · {a.name}
             </p>
           </div>
         </div>
@@ -190,17 +206,17 @@ export default function Partner() {
         <div className="mt-4 flex flex-wrap gap-3">
           {a.status === "approved" && (
             <Link href="/studio" className={buttonClass("primary", "md")}>
-              Open Studio
+              {t("Open Studio", "স্টুডিও খুলুন")}
             </Link>
           )}
           {a.status === "pending" && (
             <Link href="/admin/verify" className={buttonClass("outline", "md", "text-sm")}>
-              Review as admin (demo)
+              {t("Review as admin (demo)", "অ্যাডমিন হিসেবে যাচাই (ডেমো)")}
             </Link>
           )}
           {a.status !== "approved" && (
             <Button variant="ghost" onClick={p.withdraw}>
-              {a.status === "rejected" ? "Apply again" : "Withdraw"}
+              {a.status === "rejected" ? t("Apply again", "আবার আবেদন") : t("Withdraw", "প্রত্যাহার")}
             </Button>
           )}
         </div>

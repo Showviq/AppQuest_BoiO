@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { AuthShell } from "@/components/auth/auth-shell";
@@ -12,7 +13,9 @@ import { Button, Field, PasswordInput, field } from "@/components/ui";
 type Plan = { amount: string; frequency: string; free: boolean };
 type Step = "phone" | "otp" | "profile";
 
-async function post(url: string, body: unknown) {
+type Tr = (en: string, bn: string) => string;
+
+async function post(url: string, body: unknown, t: Tr) {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -21,18 +24,25 @@ async function post(url: string, body: unknown) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error(navigator.onLine ? "Couldn’t reach Boi-O. Please try again." : "You’re offline. Check your connection.");
+    throw new Error(
+      navigator.onLine
+        ? t("Couldn’t reach Boi-O. Please try again.", "বই-ও-তে পৌঁছানো যায়নি। আবার চেষ্টা করুন।")
+        : t("You’re offline. Check your connection.", "আপনি অফলাইনে আছেন। সংযোগ দেখুন।")
+    );
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+  if (!res.ok) throw new Error(data.error ?? t("Something went wrong.", "কিছু একটা সমস্যা হয়েছে।"));
   return data;
 }
 
 const RESEND_AFTER = 30;
+const FREQ_BN: Record<string, string> = { daily: "দৈনিক", weekly: "সাপ্তাহিক", monthly: "মাসিক", day: "দিন", week: "সপ্তাহ", month: "মাস" };
 
 export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
   const router = useRouter();
   const toast = useToast();
+  const t = useT();
+  const n = useNum();
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("");
   const [last3, setLast3] = useState("");
@@ -52,14 +62,16 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
   }, [cooldown]);
 
   const phoneValid = /^(?:\+?88)?01[49]\d{8}$/.test(phone.replace(/[\s-]/g, ""));
-  const price = plan.free ? "Free" : `৳${plan.amount} / ${plan.frequency}`;
+  const price = plan.free
+    ? t("Free", "ফ্রি")
+    : `৳${n(plan.amount)} / ${t(plan.frequency, FREQ_BN[plan.frequency] ?? plan.frequency)}`;
 
   async function sendCode() {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/auth/otp/request", { phone, consent: true });
+      const d = await post("/api/auth/otp/request", { phone, consent: true }, t);
       setLast3(d.last3);
       setConsentOpen(false);
       setStep("otp");
@@ -80,9 +92,9 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
     setBusy(true);
     setError("");
     try {
-      const d = await post("/api/auth/otp/verify", { otp });
+      const d = await post("/api/auth/otp/verify", { otp }, t);
       if (d.user.profileComplete) {
-        toast("Welcome back", "success");
+        toast(t("Welcome back", "আবার স্বাগতম"), "success");
         router.push("/");
       } else {
         setStep("profile");
@@ -101,8 +113,8 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
     setBusy(true);
     setError("");
     try {
-      await post("/api/auth/profile", { name, password });
-      toast("Welcome to Boi-O", "success");
+      await post("/api/auth/profile", { name, password }, t);
+      toast(t("Welcome to Boi-O", "বই-ও-তে স্বাগতম"), "success");
       router.push("/");
     } catch (err) {
       setError((err as Error).message);
@@ -128,9 +140,9 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
             if (phoneValid) setConsentOpen(true);
           }}
         >
-          <h1 className="text-2xl font-semibold tracking-tight">Your mobile number</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("Your mobile number", "আপনার মোবাইল নম্বর")}</h1>
           <label htmlFor="phone" className="sr-only">
-            Mobile number
+            {t("Mobile number", "মোবাইল নম্বর")}
           </label>
           <div
             className={`mt-5 flex h-14 items-center rounded-2xl border bg-surface transition-[border-color,box-shadow] focus-within:border-forest focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--forest)_25%,transparent)] ${
@@ -153,15 +165,15 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
             />
           </div>
           <p id="phone-hint" className={`mt-2 text-sm ${error ? "text-danger" : "text-ink-soft"}`} role={error ? "alert" : undefined}>
-            {error || "Banglalink (014 / 019)"}
+            {error || t("Banglalink (014 / 019)", "বাংলালিংক (০১৪ / ০১৯)")}
           </p>
           <Button type="submit" size="lg" className="mt-auto w-full" disabled={!phoneValid}>
-            Continue
+            {t("Continue", "এগিয়ে যান")}
           </Button>
           <p className="mt-4 text-center text-sm text-ink-soft">
-            Have an account?{" "}
+            {t("Have an account?", "অ্যাকাউন্ট আছে?")}{" "}
             <Link href="/login" className="font-semibold text-forest underline-offset-4 hover:underline">
-              Sign in
+              {t("Sign in", "সাইন ইন")}
             </Link>
           </p>
         </form>
@@ -169,10 +181,10 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
 
       {step === "otp" && (
         <form className="mt-8 flex flex-1 flex-col" onSubmit={verify}>
-          <h1 className="text-2xl font-semibold tracking-tight">Enter the code</h1>
-          <p className="mt-1 text-ink-soft">Sent to •••••••••{last3}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("Enter the code", "কোডটি লিখুন")}</h1>
+          <p className="mt-1 text-ink-soft">{t(`Sent to •••••••••${last3}`, `•••••••••${n(last3)}-এ পাঠানো হয়েছে`)}</p>
           <label htmlFor="otp" className="sr-only">
-            Verification code
+            {t("Verification code", "যাচাই কোড")}
           </label>
           <input
             ref={otpRef}
@@ -192,33 +204,37 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
               {error}
             </p>
           )}
-          {mock && <p className="mt-2 text-xs text-ink-soft">Test mode · code 123456</p>}
+          {mock && <p className="mt-2 text-xs text-ink-soft">{t("Test mode · code 123456", "টেস্ট মোড · কোড 123456")}</p>}
           <button
             type="button"
             disabled={cooldown > 0 || busy}
             onClick={sendCode}
             className="mt-4 self-start rounded-md text-sm font-medium text-forest underline-offset-4 hover:underline disabled:text-ink-soft disabled:no-underline"
           >
-            {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+            {cooldown > 0 ? t(`Resend in ${cooldown}s`, `${n(cooldown)} সেকেন্ড পর আবার পাঠান`) : t("Resend code", "আবার কোড পাঠান")}
           </button>
           <Button type="submit" size="lg" className="mt-auto w-full" disabled={otp.length < 4} loading={busy}>
-            {busy ? "Verifying…" : "Verify"}
+            {busy ? t("Verifying…", "যাচাই হচ্ছে…") : t("Verify", "যাচাই করুন")}
           </Button>
         </form>
       )}
 
       {step === "profile" && (
         <form className="mt-8 flex flex-1 flex-col gap-4" onSubmit={saveProfile}>
-          <h1 className="text-2xl font-semibold tracking-tight">Set up your profile</h1>
-          <Field label="Name">
+          <h1 className="text-2xl font-semibold tracking-tight">{t("Set up your profile", "প্রোফাইল সাজান")}</h1>
+          <Field label={t("Name", "নাম")}>
             {(a) => (
               <input {...a} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={field} autoFocus />
             )}
           </Field>
           <Field
-            label="Password"
-            hint="At least 8 characters"
-            error={password && password.length < 8 ? `${8 - password.length} more to go` : ""}
+            label={t("Password", "পাসওয়ার্ড")}
+            hint={t("At least 8 characters", "কমপক্ষে ৮ অক্ষর")}
+            error={
+              password && password.length < 8
+                ? t(`${8 - password.length} more to go`, `আরও ${n(8 - password.length)}টি অক্ষর`)
+                : ""
+            }
           >
             {(a) => (
               <PasswordInput {...a} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -230,27 +246,27 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
             </p>
           )}
           <Button type="submit" size="lg" className="mt-auto w-full" disabled={name.trim().length < 2 || password.length < 8} loading={busy}>
-            Start reading
+            {t("Start reading", "পড়া শুরু করুন")}
           </Button>
         </form>
       )}
 
-      <Sheet open={consentOpen} onClose={() => setConsentOpen(false)} title="Join Boi-O">
+      <Sheet open={consentOpen} onClose={() => setConsentOpen(false)} title={t("Join Boi-O", "বই-ও-তে যোগ দিন")}>
         <ul className="flex flex-col gap-3 text-body">
           <li className="flex justify-between gap-4 border-b border-line pb-3">
-            <span className="text-ink-soft">Number</span>
+            <span className="text-ink-soft">{t("Number", "নম্বর")}</span>
             <span className="font-medium">{phone}</span>
           </li>
           <li className="flex justify-between gap-4 border-b border-line pb-3">
-            <span className="text-ink-soft">Charge</span>
+            <span className="text-ink-soft">{t("Charge", "চার্জ")}</span>
             <span className="font-medium">{price}</span>
           </li>
           <li className="flex items-center gap-2 text-ink-soft">
-            <Check size={16} className="text-forest" /> Cancel anytime
+            <Check size={16} className="text-forest" /> {t("Cancel anytime", "যেকোনো সময় বাতিল করুন")}
           </li>
         </ul>
         <Button size="lg" className="mt-6 w-full" onClick={sendCode} loading={busy}>
-          {busy ? "Sending…" : "Agree & send code"}
+          {busy ? t("Sending…", "পাঠানো হচ্ছে…") : t("Agree & send code", "সম্মত, কোড পাঠান")}
         </Button>
       </Sheet>
     </AuthShell>

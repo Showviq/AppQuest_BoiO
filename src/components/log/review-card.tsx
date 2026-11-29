@@ -6,7 +6,7 @@
 import { EyeOff, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { useLang, useT } from "@/components/i18n";
+import { useLang, useNum, useT } from "@/components/i18n";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { Avatar, Badge } from "@/components/ui";
@@ -51,6 +51,20 @@ export function useFormatDate() {
       : "";
 }
 
+const agoUnits: Record<string, [string, string]> = { m: ["m", "মিনিট"], h: ["h", "ঘণ্টা"], d: ["d", "দিন"], w: ["w", "সপ্তাহ"], mo: ["mo", "মাস"], y: ["y", "বছর"] };
+
+/** Mock relative times ("2h", "3mo") → "২ ঘণ্টা", "৩ মাস" in Bangla. */
+export function useAgo() {
+  const t = useT();
+  const num = useNum();
+  return (ago?: string) => {
+    const m = ago?.match(/^(\d+)(mo|m|h|d|w|y)$/);
+    if (!m) return ago ?? "";
+    const [en, bn] = agoUnits[m[2]];
+    return t(`${m[1]}${en}`, `${num(m[1])} ${bn}`);
+  };
+}
+
 /** Review text, blurred behind a tap when it has spoilers. */
 export function SpoilerText({ text, spoiler, className = "" }: { text: string; spoiler?: boolean; className?: string }) {
   const t = useT();
@@ -77,6 +91,7 @@ export function SpoilerText({ text, spoiler, className = "" }: { text: string; s
 /** Compact review row for lists (book page, profile…). Links to the full review. */
 export function ReviewCard({ log }: { log: AnyLog }) {
   const t = useT();
+  const ago = useAgo();
   const name = log.handle === "me" ? t("You", "আপনি") : nameOf(log.handle);
   return (
     <article className="flex gap-3 py-3">
@@ -110,7 +125,7 @@ export function ReviewCard({ log }: { log: AnyLog }) {
           className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-forest underline-offset-4 hover:underline"
         >
           {t("Open review", "পুরো রিভিউ")}
-          {log.ago ? <span className="ml-1 font-normal text-ink-soft">· {log.ago}</span> : null}
+          {log.ago ? <span className="ml-1 font-normal text-ink-soft">· {ago(log.ago)}</span> : null}
         </Link>
       </div>
     </article>

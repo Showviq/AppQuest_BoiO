@@ -1,9 +1,12 @@
 "use client";
 
 import { useRef } from "react";
+import { useNum, useT } from "@/components/i18n";
 
 /** 6 single-digit boxes; supports typing, backspace and paste. */
 export function OtpBoxes({ value, onChange, length = 6 }: { value: string; onChange: (v: string) => void; length?: number }) {
+  const t = useT();
+  const n = useNum();
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const digits = value.padEnd(length, " ").slice(0, length).split("");
 
@@ -13,7 +16,7 @@ export function OtpBoxes({ value, onChange, length = 6 }: { value: string; onCha
   };
 
   return (
-    <div className="flex justify-between gap-2" role="group" aria-label="Verification code">
+    <div className="flex justify-between gap-2" role="group" aria-label={t("Verification code", "যাচাই কোড")}>
       {digits.map((d, i) => (
         <input
           key={i}
@@ -23,7 +26,7 @@ export function OtpBoxes({ value, onChange, length = 6 }: { value: string; onCha
           inputMode="numeric"
           autoComplete={i === 0 ? "one-time-code" : "off"}
           maxLength={1}
-          aria-label={`Digit ${i + 1}`}
+          aria-label={t(`Digit ${i + 1}`, `${n(i + 1)} নম্বর সংখ্যা`)}
           value={d.trim()}
           autoFocus={i === 0}
           onChange={(e) => {

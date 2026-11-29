@@ -4,11 +4,13 @@ import { BookX, Coffee, Droplets, Flame, Handshake, Moon, Telescope, Zap } from 
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { useLang, useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
 import { BackButton, buttonClass, EmptyState, PageTitle } from "@/components/ui";
 import { type MoodCard, type MoodIcon, moodCards } from "@/lib/mock/discovery";
 import { books } from "@/lib/mock-data";
+import { useTerm } from "@/lib/i18n-terms";
 
 const moodIcons: Record<MoodIcon, typeof Coffee> = {
   droplets: Droplets, coffee: Coffee, zap: Zap, telescope: Telescope, moon: Moon, flame: Flame, handshake: Handshake,
@@ -18,11 +20,15 @@ const booksFor = (m: MoodCard) => books.filter((b) => b.moods.includes(m.id)).so
 
 export default function Moods() {
   const [open, setOpen] = useState<MoodCard | null>(null);
+  const t = useT();
+  const n = useNum();
+  const term = useTerm();
+  const bn = useLang().lang === "bn";
 
   return (
     <>
       <BackButton />
-      <PageTitle>Moods</PageTitle>
+      <PageTitle>{t("Moods", "মুড")}</PageTitle>
 
       <ul className="grid grid-cols-2 gap-4">
         {moodCards.map((m) => {
@@ -39,9 +45,9 @@ export default function Moods() {
                   <Icon size={20} aria-hidden />
                 </span>
                 <span>
-                  <span className="block font-serif text-lg leading-tight">{m.label}</span>
+                  <span className="block font-serif text-lg leading-tight">{bn ? m.bn : m.label}</span>
                   <span className="text-xs opacity-90">
-                    {m.bn} · {list.length}
+                    {n(list.length)} {t("books", "বই")}
                   </span>
                 </span>
                 {/* fanned covers */}
@@ -58,18 +64,18 @@ export default function Moods() {
         })}
       </ul>
 
-      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.label ?? ""}>
+      <Sheet open={!!open} onClose={() => setOpen(null)} title={open ? (bn ? open.bn : open.label) : ""}>
         {open && (
           <>
-            <p className="-mt-2 mb-3 text-sm text-ink-soft">{open.blurb}</p>
+            <p className="-mt-2 mb-3 text-sm text-ink-soft">{term(open.blurb)}</p>
             {booksFor(open).length === 0 && (
               <EmptyState
                 compact
                 icon={BookX}
-                title="No books yet"
+                title={t("No books yet", "এখনো বই নেই")}
                 action={
                   <Link href="/browse" className={buttonClass("outline", "sm")}>
-                    Browse
+                    {t("Browse", "ব্রাউজ")}
                   </Link>
                 }
               />

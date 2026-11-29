@@ -3,7 +3,8 @@
 import { Camera, CameraOff, ScanBarcode, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BookCover } from "@/components/book-cover";
-import { type Shelf, shelfLabels, useLibrary } from "@/components/library-store";
+import { useNum, useT } from "@/components/i18n";
+import { type Shelf, shelfLabels, shelfLabelsBn, useLibrary } from "@/components/library-store";
 import { useReducedMotion } from "@/components/play/motion";
 import { useToast } from "@/components/toast";
 import { BackButton, Badge, Button, Card, Field, IconButton, PageTitle, field } from "@/components/ui";
@@ -20,6 +21,9 @@ const isbnOf = (i: number) => `978984${String(100000 + i * 7919).slice(-6)}${i %
 export default function Scan() {
   const { set } = useLibrary();
   const toast = useToast();
+  const t = useT();
+  const n = useNum();
+  const shelfName = (s: Shelf) => t(shelfLabels[s], shelfLabelsBn[s]);
   const reduced = useReducedMotion();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -28,7 +32,7 @@ export default function Scan() {
   const [tray, setTray] = useState<Book[]>([]);
   const [shelf, setShelf] = useState<Shelf>("want");
 
-  useEffect(() => () => stream.current?.getTracks().forEach((t) => t.stop()), []);
+  useEffect(() => () => stream.current?.getTracks().forEach((tr) => tr.stop()), []);
 
   const startCam = async () => {
     try {
@@ -44,16 +48,16 @@ export default function Scan() {
   };
 
   const stopCam = () => {
-    stream.current?.getTracks().forEach((t) => t.stop());
+    stream.current?.getTracks().forEach((tr) => tr.stop());
     stream.current = null;
     setCam("off");
   };
 
   const add = (b: Book | undefined) => {
-    if (!b) return toast("No match for that ISBN", "error");
-    if (tray.some((x) => x.id === b.id)) return toast("Already in tray");
-    setTray((t) => [b, ...t]);
-    toast(`Found ${b.titleAlt}`, "success");
+    if (!b) return toast(t("No match for that ISBN", "এই ISBN-এর কোনো বই পাওয়া যায়নি"), "error");
+    if (tray.some((x) => x.id === b.id)) return toast(t("Already in tray", "আগেই ট্রেতে আছে"));
+    setTray((x) => [b, ...x]);
+    toast(t(`Found ${b.titleAlt}`, `পাওয়া গেছে: ${b.title}`), "success");
   };
 
   const simulate = () => {
@@ -73,7 +77,7 @@ export default function Scan() {
   return (
     <>
       <BackButton />
-      <PageTitle>Scan</PageTitle>
+      <PageTitle>{t("Scan", "স্ক্যান")}</PageTitle>
       <style>{css}</style>
 
       <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-[#0b1119]">
@@ -87,7 +91,7 @@ export default function Scan() {
               ) : (
                 <Camera size={36} className="mx-auto" aria-hidden />
               )}
-              <p className="mt-2 text-sm">{cam === "denied" ? "Camera unavailable" : "Camera off"}</p>
+              <p className="mt-2 text-sm">{cam === "denied" ? t("Camera unavailable", "ক্যামেরা পাওয়া যাচ্ছে না") : t("Camera off", "ক্যামেরা বন্ধ")}</p>
             </div>
           </div>
         )}
@@ -101,7 +105,7 @@ export default function Scan() {
               onClick={stopCam}
               className="min-h-11 rounded-full bg-black/50 px-5 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-black/65"
             >
-              Stop camera
+              {t("Stop camera", "ক্যামেরা বন্ধ করুন")}
             </button>
           ) : (
             cam === "off" && (
@@ -109,7 +113,7 @@ export default function Scan() {
                 onClick={startCam}
                 className="min-h-11 rounded-full bg-[#f3eedd] px-5 text-sm font-semibold text-[#1f3d2b] shadow-sm transition hover:brightness-95"
               >
-                Allow camera
+                {t("Allow camera", "ক্যামেরা চালু করুন")}
               </button>
             )
           )}
@@ -117,7 +121,7 @@ export default function Scan() {
       </div>
 
       <Button variant="outline" className="mt-3 w-full" onClick={simulate}>
-        <ScanBarcode size={18} aria-hidden /> Simulate scan
+        <ScanBarcode size={18} aria-hidden /> {t("Simulate scan", "ডেমো স্ক্যান")}
       </Button>
 
       <form onSubmit={lookup} className="mt-4 flex items-end gap-2">
@@ -135,7 +139,7 @@ export default function Scan() {
           )}
         </Field>
         <Button type="submit" className="min-h-12" disabled={!isbn.trim()}>
-          Find
+          {t("Find", "খুঁজুন")}
         </Button>
       </form>
 
@@ -144,17 +148,17 @@ export default function Scan() {
           <section aria-labelledby="tray-head">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 id="tray-head" className="flex items-center gap-2 font-semibold">
-                Tray <Badge tone="forest">{tray.length}</Badge>
+                {t("Tray", "ট্রে")} <Badge tone="forest">{n(tray.length)}</Badge>
               </h2>
               <select
-                aria-label="Shelf"
+                aria-label={t("Shelf", "শেলফ")}
                 value={shelf}
                 onChange={(e) => setShelf(e.target.value as Shelf)}
                 className="h-10 rounded-full border border-line-strong/50 bg-surface px-3 text-sm transition-colors hover:border-line-strong"
               >
                 {(Object.keys(shelfLabels) as Shelf[]).map((s) => (
                   <option key={s} value={s}>
-                    {shelfLabels[s]}
+                    {shelfName(s)}
                   </option>
                 ))}
               </select>
@@ -168,8 +172,8 @@ export default function Scan() {
                     <p className="truncate text-xs tabular-nums text-ink-soft">{isbnOf(books.indexOf(b))}</p>
                   </div>
                   <IconButton
-                    onClick={() => setTray((t) => t.filter((x) => x.id !== b.id))}
-                    label={`Remove ${b.titleAlt}`}
+                    onClick={() => setTray((xs) => xs.filter((x) => x.id !== b.id))}
+                    label={t(`Remove ${b.titleAlt}`, `${b.title} সরান`)}
                     className="text-ink-soft hover:text-danger"
                   >
                     <Trash2 size={16} aria-hidden />
@@ -181,11 +185,11 @@ export default function Scan() {
               className="mt-3 w-full"
               onClick={() => {
                 tray.forEach((b) => set(b.id, { shelf, page: shelf === "read" ? b.pages : 0 }));
-                toast(`Added ${tray.length} to ${shelfLabels[shelf]}`, "success");
+                toast(t(`Added ${tray.length} to ${shelfLabels[shelf]}`, `${n(tray.length)}টি বই "${shelfLabelsBn[shelf]}"-এ যোগ হলো`), "success");
                 setTray([]);
               }}
             >
-              Add all
+              {t("Add all", "সব যোগ করুন")}
             </Button>
           </section>
         </Card>

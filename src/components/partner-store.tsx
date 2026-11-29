@@ -81,14 +81,26 @@ export function usePartner() {
 }
 
 export const roleLabel: Record<PartnerRole, string> = { author: "Author", publisher: "Publisher" };
+export const roleLabelBn: Record<PartnerRole, string> = { author: "লেখক", publisher: "প্রকাশক" };
 
 /** Publisher plans: B2B, billed by invoice (too large for carrier billing). */
-export const publisherPlans: { id: PlanId; name: string; price: string; perks: string[] }[] = [
-  { id: "boost", name: "Book Boost", price: "৳1,000 / 7 days", perks: ["Featured in Discover", "Promoted tag"] },
+export const publisherPlans: { id: PlanId; name: string; price: string; perks: string[]; nameBn?: string; priceBn?: string; perksBn?: string[] }[] = [
+  {
+    id: "boost",
+    name: "Book Boost",
+    price: "৳1,000 / 7 days",
+    perks: ["Featured in Discover", "Promoted tag"],
+    nameBn: "বুক বুস্ট",
+    priceBn: "৳১,০০০ / ৭ দিন",
+    perksBn: ["আবিষ্কার পাতায় ফিচার্ড", "প্রমোটেড ট্যাগ"],
+  },
   {
     id: "spotlight",
     name: "Boi Mela Spotlight",
     price: "৳5,000 / fair",
     perks: ["Top of USSD Trending", "Stall pinned in Boi Mela", "Fair push SMS to opted-in readers"],
+    nameBn: "বইমেলা স্পটলাইট",
+    priceBn: "৳৫,০০০ / মেলা",
+    perksBn: ["USSD ট্রেন্ডিংয়ের শীর্ষে", "বইমেলায় স্টল পিন করা", "সম্মতি দেওয়া পাঠকদের মেলার SMS"],
   },
 ];

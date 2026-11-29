@@ -1,6 +1,9 @@
+"use client";
+
 import { Lock } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
+import { useT } from "@/components/i18n";
 import type { CustomShelf } from "@/components/library/shelves-store";
 import { getBook } from "@/lib/mock-data";
 
@@ -40,6 +43,7 @@ export function ShelfTile({ shelf }: { shelf: CustomShelf }) {
 /** Compact list row for a shelf: stacked covers, name, count, lock if private. */
 export function ShelfRow({ shelf, href, countLabel }: { shelf: CustomShelf; href: string; countLabel: string }) {
   const covers = stack(shelf, 3);
+  const t = useT();
   return (
     <Link
       href={href}
@@ -61,7 +65,7 @@ export function ShelfRow({ shelf, href, countLabel }: { shelf: CustomShelf; href
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5 font-semibold">
           <span className="truncate underline-offset-4 group-hover:underline">{shelf.name}</span>
-          {!shelf.isPublic && <Lock size={13} className="shrink-0 text-ink-soft" role="img" aria-label="Private" />}
+          {!shelf.isPublic && <Lock size={13} className="shrink-0 text-ink-soft" role="img" aria-label={t("Private", "প্রাইভেট")} />}
         </span>
         <span className="text-xs tabular-nums text-ink-soft">{countLabel}</span>
       </span>

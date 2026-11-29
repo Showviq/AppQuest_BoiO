@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { OtpBoxes } from "@/components/auth/otp-boxes";
+import { useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { Button, Field, PasswordInput, buttonClass, field } from "@/components/ui";
 
@@ -16,6 +17,8 @@ const order: Step[] = ["account", "code", "password", "done"];
 export default function ForgotPassword() {
   const router = useRouter();
   const toast = useToast();
+  const t = useT();
+  const n = useNum();
   const [step, setStep] = useState<Step>("account");
   const [id, setId] = useState("");
   const [touched, setTouched] = useState(false);
@@ -37,15 +40,18 @@ export default function ForgotPassword() {
           e.preventDefault();
           if (step === "account" && idValid) {
             setStep("code");
-            toast("Code sent", "success");
+            toast(t("Code sent", "কোড পাঠানো হয়েছে"), "success");
           } else if (step === "code" && code.length === 6) setStep("password");
           else if (step === "password" && pw.length >= 8 && pw === pw2) setStep("done");
         }}
       >
         {step === "account" && (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight">Reset password</h1>
-            <Field label="Mobile number or email" error={touched && id && !idValid ? "Enter a mobile number or email" : ""}>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("Reset password", "পাসওয়ার্ড রিসেট")}</h1>
+            <Field
+              label={t("Mobile number or email", "মোবাইল নম্বর বা ইমেইল")}
+              error={touched && id && !idValid ? t("Enter a mobile number or email", "মোবাইল নম্বর বা ইমেইল দিন") : ""}
+            >
               {(a) => (
                 <input
                   {...a}
@@ -61,7 +67,7 @@ export default function ForgotPassword() {
               )}
             </Field>
             <Button type="submit" size="lg" className="mt-auto w-full" disabled={!idValid}>
-              Send code
+              {t("Send code", "কোড পাঠান")}
             </Button>
           </>
         )}
@@ -69,34 +75,41 @@ export default function ForgotPassword() {
         {step === "code" && (
           <>
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight">Enter code</h1>
-              <p className="mt-1 text-sm text-ink-soft">Sent to {masked}</p>
+              <h1 className="text-2xl font-semibold tracking-tight">{t("Enter code", "কোড লিখুন")}</h1>
+              <p className="mt-1 text-sm text-ink-soft">{t(`Sent to ${masked}`, `${n(masked)}-এ পাঠানো হয়েছে`)}</p>
             </div>
             <OtpBoxes value={code} onChange={setCode} />
             <button
               type="button"
-              onClick={() => toast("Code resent", "success")}
+              onClick={() => toast(t("Code resent", "আবার কোড পাঠানো হয়েছে"), "success")}
               className="self-start rounded-md text-sm font-medium text-forest underline-offset-4 hover:underline"
             >
-              Resend code
+              {t("Resend code", "আবার কোড পাঠান")}
             </button>
             <Button type="submit" size="lg" className="mt-auto w-full" disabled={code.length !== 6}>
-              Verify
+              {t("Verify", "যাচাই করুন")}
             </Button>
           </>
         )}
 
         {step === "password" && (
           <>
-            <h1 className="text-2xl font-semibold tracking-tight">New password</h1>
-            <Field label="New password" hint="At least 8 characters" error={pw && pw.length < 8 ? "At least 8 characters" : ""}>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("New password", "নতুন পাসওয়ার্ড")}</h1>
+            <Field
+              label={t("New password", "নতুন পাসওয়ার্ড")}
+              hint={t("At least 8 characters", "কমপক্ষে ৮ অক্ষর")}
+              error={pw && pw.length < 8 ? t("At least 8 characters", "কমপক্ষে ৮ অক্ষর") : ""}
+            >
               {(a) => <PasswordInput {...a} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />}
             </Field>
-            <Field label="Confirm password" error={pw2 && pw !== pw2 ? "Passwords don’t match" : ""}>
+            <Field
+              label={t("Confirm password", "পাসওয়ার্ড নিশ্চিত করুন")}
+              error={pw2 && pw !== pw2 ? t("Passwords don’t match", "পাসওয়ার্ড মেলেনি") : ""}
+            >
               {(a) => <PasswordInput {...a} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />}
             </Field>
             <Button type="submit" size="lg" className="mt-auto w-full" disabled={pw.length < 8 || pw !== pw2}>
-              Save password
+              {t("Save password", "পাসওয়ার্ড সংরক্ষণ করুন")}
             </Button>
           </>
         )}
@@ -106,9 +119,9 @@ export default function ForgotPassword() {
             <span className="grid size-20 place-items-center rounded-full bg-forest-soft text-forest">
               <CircleCheck size={40} strokeWidth={1.75} aria-hidden />
             </span>
-            <h1 className="text-2xl font-semibold tracking-tight">Password updated</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{t("Password updated", "পাসওয়ার্ড আপডেট হয়েছে")}</h1>
             <Link href="/login" className={buttonClass("primary", "lg", "mt-2 px-8")}>
-              Sign in
+              {t("Sign in", "সাইন ইন")}
             </Link>
           </div>
         )}

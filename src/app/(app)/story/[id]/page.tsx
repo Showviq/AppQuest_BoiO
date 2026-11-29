@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/components/play/motion";
+import { useNum, useT } from "@/components/i18n";
 import { SceneArt } from "@/components/play/scene-art";
 import { Sheet } from "@/components/sheet";
 import { BackButton, Button, IconButton, Progress, Switch, buttonClass } from "@/components/ui";
@@ -57,6 +58,8 @@ export default function Story() {
   const [anim, setAnim] = useState(true);
   const [sound, setSound] = useState(false);
   const [size, setSize] = useState(1);
+  const t = useT();
+  const n = useNum();
   useAmbient(sound);
   if (!story) notFound();
 
@@ -68,54 +71,54 @@ export default function Story() {
     <>
       <div className="flex items-center justify-between gap-2">
         <BackButton />
-        <IconButton onClick={() => setOpen(true)} label="Reader settings">
+        <IconButton onClick={() => setOpen(true)} label={t("Reader settings", "পড়ার সেটিংস")}>
           <Settings2 size={22} aria-hidden />
         </IconButton>
       </div>
 
       <p className="text-sm text-ink-soft">{book?.title}</p>
-      <h1 className="break-words font-serif text-3xl leading-tight">{story.title}</h1>
+      <h1 className="break-words font-serif text-3xl leading-tight">{t(story.title, story.titleBn ?? story.title)}</h1>
       <Progress value={((i + 1) / story.scenes.length) * 100} className="mt-3" />
 
       <article className="mt-6" aria-live="polite">
         {art && <SceneArt kind={scene.scene} animate={anim && !reduced} />}
-        <p className={`mt-6 break-words font-serif leading-relaxed ${sizes[size]}`}>{scene.text}</p>
+        <p className={`mt-6 break-words font-serif leading-relaxed ${sizes[size]}`}>{t(scene.text, scene.textBn ?? scene.text)}</p>
       </article>
 
       <div className="mt-8 flex items-center justify-between gap-3">
-        <Button variant="outline" onClick={() => setI(i - 1)} disabled={i === 0} aria-label="Previous scene">
+        <Button variant="outline" onClick={() => setI(i - 1)} disabled={i === 0} aria-label={t("Previous scene", "আগের দৃশ্য")}>
           <ChevronLeft size={18} aria-hidden />
         </Button>
         <span className="text-sm tabular-nums text-ink-soft">
-          {i + 1} / {story.scenes.length}
+          {n(i + 1)} / {n(story.scenes.length)}
         </span>
         {last ? (
           <Link href={`/book/${story.bookId}`} className={buttonClass("primary", "md")}>
-            Read the book
+            {t("Read the book", "বইটি পড়ুন")}
           </Link>
         ) : (
-          <Button onClick={() => setI(i + 1)} aria-label="Next scene">
+          <Button onClick={() => setI(i + 1)} aria-label={t("Next scene", "পরের দৃশ্য")}>
             <ChevronRight size={18} aria-hidden />
           </Button>
         )}
       </div>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title="Reader">
-        <Switch checked={art} onChange={setArt} label="Illustrations" />
-        <Switch checked={anim && !reduced} onChange={setAnim} label={reduced ? "Animations (reduced motion on)" : "Animations"} />
-        <Switch checked={sound} onChange={setSound} label="Ambient sound" />
+      <Sheet open={open} onClose={() => setOpen(false)} title={t("Reader", "পাঠক")}>
+        <Switch checked={art} onChange={setArt} label={t("Illustrations", "ছবি")} />
+        <Switch checked={anim && !reduced} onChange={setAnim} label={reduced ? t("Animations (reduced motion on)", "অ্যানিমেশন (কম নড়াচড়া চালু)") : t("Animations", "অ্যানিমেশন")} />
+        <Switch checked={sound} onChange={setSound} label={t("Ambient sound", "পরিবেশের শব্দ")} />
         <div className="mt-4">
-          <p className="mb-2 text-sm font-medium">Text size</p>
-          <div role="radiogroup" aria-label="Text size" className="grid grid-cols-4 gap-2">
-            {sizes.map((s, n) => (
+          <p className="mb-2 text-sm font-medium">{t("Text size", "লেখার আকার")}</p>
+          <div role="radiogroup" aria-label={t("Text size", "লেখার আকার")} className="grid grid-cols-4 gap-2">
+            {sizes.map((s, k) => (
               <button
                 key={s}
                 role="radio"
-                aria-checked={size === n}
-                onClick={() => setSize(n)}
-                aria-label={`Text size ${n + 1}`}
+                aria-checked={size === k}
+                onClick={() => setSize(k)}
+                aria-label={t(`Text size ${k + 1}`, `লেখার আকার ${n(k + 1)}`)}
                 className={`h-11 rounded-xl border font-serif transition-colors ${s} ${
-                  size === n ? "border-forest bg-forest-soft font-semibold text-forest" : "border-line-strong/50 hover:border-line-strong hover:bg-surface-2"
+                  size === k ? "border-forest bg-forest-soft font-semibold text-forest" : "border-line-strong/50 hover:border-line-strong hover:bg-surface-2"
                 }`}
               >
                 A

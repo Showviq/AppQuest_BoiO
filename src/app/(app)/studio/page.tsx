@@ -3,14 +3,16 @@
 import { BadgeCheck, Coins, Megaphone, Store, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { publisherPlans, roleLabel, usePartner, type PlanId } from "@/components/partner-store";
+import { useLang, useNum, useT } from "@/components/i18n";
+import { publisherPlans, roleLabel, roleLabelBn, usePartner, type PlanId } from "@/components/partner-store";
 import { Sheet } from "@/components/sheet";
 import { StudioDashboard } from "@/components/studio/dashboard";
 import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Badge, Button, Card, Field, PageTitle, Skeleton, buttonClass, field, textareaField } from "@/components/ui";
 import { books } from "@/lib/mock-data";
 
-const when = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const when = (at: number, lang: "en" | "bn" = "en") =>
+  new Date(at).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short" });
 
 export default function Studio() {
   const p = usePartner();
@@ -19,10 +21,13 @@ export default function Studio() {
   const [plan, setPlan] = useState<PlanId | null>(null);
   const [bookId, setBookId] = useState(books[0].id);
   const [stall, setStall] = useState<string | null>(null);
+  const t = useT();
+  const n = useNum();
+  const { lang } = useLang();
 
   if (!p.ready)
     return (
-      <div role="status" aria-label="Loading">
+      <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
         <Skeleton className="mt-16 h-9 w-1/3" />
         <Skeleton className="mt-6 h-24 rounded-2xl" />
       </div>
@@ -32,13 +37,13 @@ export default function Studio() {
     return (
       <>
         <BackButton href="/more" />
-        <PageTitle>Studio</PageTitle>
+        <PageTitle>{t("Studio", "স্টুডিও")}</PageTitle>
         <Card className="p-5">
           <p className="flex items-center gap-2 font-medium">
-            <BadgeCheck size={18} className="shrink-0 text-forest" aria-hidden /> For verified authors and publishers
+            <BadgeCheck size={18} className="shrink-0 text-forest" aria-hidden /> {t("For verified authors and publishers", "যাচাইকৃত লেখক ও প্রকাশকদের জন্য")}
           </p>
           <Link href="/partner" className={buttonClass("primary", "md", "mt-4")}>
-            {p.app ? "See application" : "Apply"}
+            {p.app ? t("See application", "আবেদন দেখুন") : t("Apply", "আবেদন করুন")}
           </Link>
         </Card>
       </>
@@ -51,20 +56,20 @@ export default function Studio() {
 
   const stats = isPub
     ? [
-        { label: "Followers", value: 0, icon: UsersRound },
-        { label: "Promotions", value: p.plans.length, icon: Megaphone },
-        { label: "Stall", value: p.stall || "—", icon: Store },
+        { label: t("Followers", "অনুসারী"), value: n(0), icon: UsersRound },
+        { label: t("Promotions", "প্রচার"), value: n(p.plans.length), icon: Megaphone },
+        { label: t("Stall", "স্টল"), value: p.stall || "—", icon: Store },
       ]
     : [
-        { label: "Followers", value: 0, icon: UsersRound },
-        { label: "Posts", value: p.posts.length, icon: Megaphone },
-        { label: "Tips", value: "৳0", icon: Coins },
+        { label: t("Followers", "অনুসারী"), value: n(0), icon: UsersRound },
+        { label: t("Posts", "পোস্ট"), value: n(p.posts.length), icon: Megaphone },
+        { label: t("Tips", "টিপস"), value: `৳${n(0)}`, icon: Coins },
       ];
 
   return (
     <>
       <BackButton href="/more" />
-      <PageTitle>Studio</PageTitle>
+      <PageTitle>{t("Studio", "স্টুডিও")}</PageTitle>
 
       <div className="flex items-center gap-4">
         <div aria-hidden className="grid size-16 shrink-0 place-items-center rounded-full bg-forest font-serif text-2xl text-on-forest">
@@ -73,9 +78,9 @@ export default function Studio() {
         <div className="min-w-0">
           <p className="flex items-center gap-1 break-words text-xl font-semibold">
             {name} <BadgeCheck size={18} className="shrink-0 text-forest" aria-hidden />
-            <span className="sr-only">(verified)</span>
+            <span className="sr-only">{t("(verified)", "(যাচাইকৃত)")}</span>
           </p>
-          <p className="text-sm text-ink-soft">{roleLabel[role]}</p>
+          <p className="text-sm text-ink-soft">{t(roleLabel[role], roleLabelBn[role])}</p>
         </div>
       </div>
 
@@ -91,17 +96,17 @@ export default function Studio() {
       </dl>
 
       <div className="mt-8 rounded-2xl border border-line bg-surface px-4 shadow-xs">
-        <Accordion title="Announcement" defaultOpen>
+        <Accordion title={t("Announcement", "ঘোষণা")} defaultOpen>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (!post.trim()) return;
               p.addPost(post.trim());
               setPost("");
-              toast("Posted to followers", "success");
+              toast(t("Posted to followers", "অনুসারীদের কাছে পোস্ট হয়েছে"), "success");
             }}
           >
-            <Field label="Message" aside={<span className="text-xs tabular-nums text-ink-soft">{post.length}/280</span>}>
+            <Field label={t("Message", "বার্তা")} aside={<span className="text-xs tabular-nums text-ink-soft">{n(post.length)}/{n(280)}</span>}>
               {(a) => (
                 <textarea
                   {...a}
@@ -109,20 +114,20 @@ export default function Studio() {
                   onChange={(e) => setPost(e.target.value)}
                   maxLength={280}
                   rows={3}
-                  placeholder={isPub ? "New release, offer, fair news…" : "Writing update, new book…"}
+                  placeholder={isPub ? t("New release, offer, fair news…", "নতুন বই, অফার, মেলার খবর…") : t("Writing update, new book…", "লেখার খবর, নতুন বই…")}
                   className={textareaField}
                 />
               )}
             </Field>
             <Button type="submit" className="mt-3" disabled={!post.trim()}>
-              Post
+              {t("Post", "পোস্ট করুন")}
             </Button>
           </form>
           {p.posts.length > 0 && (
             <ul className="mt-4 divide-y divide-line">
               {p.posts.map((x) => (
                 <li key={x.at} className="break-words py-2 text-ink">
-                  {x.text} <span className="text-xs text-ink-soft">· {when(x.at)}</span>
+                  {x.text} <span className="text-xs text-ink-soft">· {when(x.at, lang)}</span>
                 </li>
               ))}
             </ul>
@@ -131,22 +136,22 @@ export default function Studio() {
 
         {isPub ? (
           <>
-            <Accordion title="Boi Mela stall" meta={p.stall}>
+            <Accordion title={t("Boi Mela stall", "বইমেলার স্টল")} meta={p.stall}>
               <form
                 className="flex items-end gap-2"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!stall?.trim()) return;
                   p.setStall(stall.trim());
-                  toast("Stall saved", "success");
+                  toast(t("Stall saved", "স্টল সংরক্ষিত"), "success");
                 }}
               >
-                <Field label="Stall number" className="min-w-0 flex-1">
+                <Field label={t("Stall number", "স্টল নম্বর")} className="min-w-0 flex-1">
                   {(a) => (
                     <input
                       {...a}
                       className={field}
-                      placeholder="e.g. Stall 214"
+                      placeholder={t("e.g. Stall 214", "যেমন Stall 214")}
                       autoComplete="off"
                       value={stall ?? p.stall ?? ""}
                       onChange={(e) => setStall(e.target.value)}
@@ -154,26 +159,26 @@ export default function Studio() {
                   )}
                 </Field>
                 <Button type="submit" className="h-12 shrink-0" disabled={!(stall ?? p.stall ?? "").trim()}>
-                  Save
+                  {t("Save", "সংরক্ষণ")}
                 </Button>
               </form>
-              <p className="mt-2 text-sm">Shown in the app and the USSD stall finder.</p>
+              <p className="mt-2 text-sm">{t("Shown in the app and the USSD stall finder.", "অ্যাপ ও USSD স্টল খোঁজায় দেখানো হয়।")}</p>
             </Accordion>
-            <Accordion title="Promote" meta="Invoice">
+            <Accordion title={t("Promote", "প্রচার করুন")} meta={t("Invoice", "ইনভয়েস")}>
               <ul className="grid gap-3">
                 {publisherPlans.map((x) => (
                   <li key={x.id} className="rounded-xl border border-line p-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                      <span className="font-semibold text-ink">{x.name}</span>
-                      <span className="text-sm tabular-nums">{x.price}</span>
+                      <span className="font-semibold text-ink">{t(x.name, x.nameBn ?? x.name)}</span>
+                      <span className="text-sm tabular-nums">{t(x.price, x.priceBn ?? x.price)}</span>
                     </div>
                     <ul className="mt-1 list-disc pl-5 text-sm">
-                      {x.perks.map((k) => (
-                        <li key={k}>{k}</li>
+                      {x.perks.map((k, i) => (
+                        <li key={k}>{t(k, x.perksBn?.[i] ?? k)}</li>
                       ))}
                     </ul>
                     <Button variant="outline" size="sm" className="mt-3" onClick={() => setPlan(x.id)}>
-                      Request
+                      {t("Request", "অনুরোধ")}
                     </Button>
                   </li>
                 ))}
@@ -183,10 +188,17 @@ export default function Studio() {
                   {p.plans.map((r) => (
                     <li key={r.at} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <span className="min-w-0 text-ink">
-                        {publisherPlans.find((x) => x.id === r.plan)?.name}
-                        {r.bookId && ` · ${books.find((b) => b.id === r.bookId)?.titleAlt}`}
+                        {(() => {
+                          const pl = publisherPlans.find((x) => x.id === r.plan);
+                          return pl ? t(pl.name, pl.nameBn ?? pl.name) : null;
+                        })()}
+                        {r.bookId &&
+                          ` · ${(() => {
+                            const b = books.find((x) => x.id === r.bookId);
+                            return lang === "bn" ? b?.title : b?.titleAlt;
+                          })()}`}
                       </span>
-                      <Badge tone="gold">Invoice requested</Badge>
+                      <Badge tone="gold">{t("Invoice requested", "ইনভয়েস চাওয়া হয়েছে")}</Badge>
                     </li>
                   ))}
                 </ul>
@@ -194,43 +206,43 @@ export default function Studio() {
             </Accordion>
           </>
         ) : (
-          <Accordion title="Tips" meta="CaaS">
-            <p>Readers tip ৳2 / ৳5 / ৳10 from mobile balance. Boi-O keeps 15%.</p>
-            <p className="mt-2 text-sm">Opens when Applink CaaS is live.</p>
+          <Accordion title={t("Tips", "টিপস")} meta="CaaS">
+            <p>{t("Readers tip ৳2 / ৳5 / ৳10 from mobile balance. Boi-O keeps 15%.", "পাঠকেরা মোবাইল ব্যালেন্স থেকে ৳২ / ৳৫ / ৳১০ টিপ দেন। বই-ও রাখে ১৫%।")}</p>
+            <p className="mt-2 text-sm">{t("Opens when Applink CaaS is live.", "Applink CaaS চালু হলে খুলবে।")}</p>
           </Accordion>
         )}
       </div>
 
       <StudioDashboard />
 
-      <Sheet open={plan !== null} onClose={() => setPlan(null)} title={chosen?.name ?? ""}>
+      <Sheet open={plan !== null} onClose={() => setPlan(null)} title={chosen ? t(chosen.name, chosen.nameBn ?? chosen.name) : ""}>
         {chosen && (
           <>
-            <p className="text-2xl font-semibold">{chosen.price}</p>
+            <p className="text-2xl font-semibold">{t(chosen.price, chosen.priceBn ?? chosen.price)}</p>
             {chosen.id === "boost" && (
-              <Field label="Book" className="mt-4">
+              <Field label={t("Book", "বই")} className="mt-4">
                 {(a) => (
                   <select {...a} className={field} value={bookId} onChange={(e) => setBookId(e.target.value)}>
                     {books.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.titleAlt}
+                        {lang === "bn" ? b.title : b.titleAlt}
                       </option>
                     ))}
                   </select>
                 )}
               </Field>
             )}
-            <p className="mt-3 text-sm text-ink-soft">We email an invoice. Starts after payment.</p>
+            <p className="mt-3 text-sm text-ink-soft">{t("We email an invoice. Starts after payment.", "আমরা ইমেইলে ইনভয়েস পাঠাই। পেমেন্টের পর শুরু হবে।")}</p>
             <Button
               size="lg"
               className="mt-6 w-full"
               onClick={() => {
                 p.requestPlan(chosen.id, chosen.id === "boost" ? bookId : undefined);
                 setPlan(null);
-                toast("Invoice requested", "success");
+                toast(t("Invoice requested", "ইনভয়েস চাওয়া হয়েছে"), "success");
               }}
             >
-              Request invoice
+              {t("Request invoice", "ইনভয়েস চান")}
             </Button>
           </>
         )}

@@ -2,6 +2,7 @@
 
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { useT } from "@/components/i18n";
 
 export type ToastKind = "info" | "success" | "error";
 type Toast = { id: number; text: string; kind: ToastKind; leaving?: boolean };
@@ -19,6 +20,7 @@ const tones = { info: "text-bg/80", success: "text-forest-soft", error: "text-[#
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const next = useRef(0);
+  const tr = useT();
 
   const dismiss = useCallback((id: number) => {
     setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
@@ -53,7 +55,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
-                aria-label="Dismiss"
+                aria-label={tr("Dismiss", "সরান")}
                 className="grid size-7 shrink-0 place-items-center rounded-full text-bg/70 hover:bg-bg/10 hover:text-bg"
               >
                 <X size={14} aria-hidden />

@@ -9,22 +9,27 @@ import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
+import { useLang, useNum, useT } from "@/components/i18n";
 
 const DAY = 86_400_000;
-const dayLabel = (t: number) => {
-  const d = Math.floor(Date.now() / DAY) - Math.floor(t / DAY);
-  if (d === 0) return "Today";
-  if (d === 1) return "Yesterday";
-  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-};
 
 export default function Diary() {
   const { library, logSession, addNote, set } = useLibrary();
   const toast = useToast();
+  const t = useT();
+  const n = useNum();
+  const { lang } = useLang();
+  const loc = lang === "bn" ? "bn-BD" : "en-GB";
+  const dayLabel = (ts: number) => {
+    const d = Math.floor(Date.now() / DAY) - Math.floor(ts / DAY);
+    if (d === 0) return t("Today", "আজ");
+    if (d === 1) return t("Yesterday", "গতকাল");
+    return new Date(ts).toLocaleDateString(loc, { day: "numeric", month: "short" });
+  };
   const [tab, setTab] = useState<"log" | "notes">("log");
   const [sheet, setSheet] = useState<"session" | "note" | null>(null);
 
-  const active = Object.entries(library).filter(([, e]) => ["reading", "rereading", "onhold"].includes(e.shelf));
+  const active = Object.entries(library).filter(([, e]) => e.shelf === "reading");
   const [bookId, setBookId] = useState(active[0]?.[0] ?? "himu");
   const [pages, setPages] = useState(10);
   const [minutes, setMinutes] = useState(20);
@@ -49,22 +54,22 @@ export default function Diary() {
       <PageTitle
         action={
           <Button size="sm" className="min-h-10" onClick={() => setSheet(tab === "notes" ? "note" : "session")}>
-            <Plus size={16} aria-hidden /> {tab === "notes" ? "Note" : "Log"}
+            <Plus size={16} aria-hidden /> {tab === "notes" ? t("Note", "নোট") : t("Log", "লগ")}
           </Button>
         }
       >
-        Diary
+        {t("Diary", "ডায়েরি")}
       </PageTitle>
 
       <div className="rounded-2xl bg-forest p-4 text-on-forest shadow-sm">
         <div className="flex items-center gap-3">
           <Flame size={32} className="text-gold" aria-hidden />
           <div>
-            <p className="text-3xl font-semibold leading-none tabular-nums">{streak}</p>
-            <p className="text-sm opacity-90">day streak</p>
+            <p className="text-3xl font-semibold leading-none tabular-nums">{n(streak)}</p>
+            <p className="text-sm opacity-90">{t("day streak", "দিনের ধারা")}</p>
           </div>
         </div>
-        <ul className="mt-4 flex justify-between" aria-label="Last 7 days">
+        <ul className="mt-4 flex justify-between" aria-label={t("Last 7 days", "গত ৭ দিন")}>
           {dots.map((d) => (
             <li key={d} className="flex flex-col items-center gap-1 text-2xs opacity-90">
               <span
@@ -73,9 +78,9 @@ export default function Diary() {
               >
                 {days.has(d) && <Flame size={14} />}
               </span>
-              <span aria-hidden>{new Date(d * DAY).toLocaleDateString("en-GB", { weekday: "narrow" })}</span>
+              <span aria-hidden>{new Date(d * DAY).toLocaleDateString(loc, { weekday: lang === "bn" ? "short" : "narrow" })}</span>
               <span className="sr-only">
-                {new Date(d * DAY).toLocaleDateString("en-GB", { weekday: "long" })}: {days.has(d) ? "read" : "no reading"}
+                {new Date(d * DAY).toLocaleDateString(loc, { weekday: "long" })}: {days.has(d) ? t("read", "পড়েছেন") : t("no reading", "পড়া হয়নি")}
               </span>
             </li>
           ))}
@@ -83,18 +88,18 @@ export default function Diary() {
       </div>
 
       <Card className="my-6 grid grid-cols-3 divide-x divide-line py-4">
-        <Stat value={week.length} label="Sessions · 7d" />
-        <Stat value={week.reduce((n, s) => n + s.pages, 0)} label="Pages · 7d" />
-        <Stat value={`${Math.round(week.reduce((n, s) => n + s.minutes, 0) / 60 * 10) / 10}h`} label="Time · 7d" />
+        <Stat value={week.length} label={t("Sessions · 7d", "সেশন · ৭ দিন")} />
+        <Stat value={week.reduce((sum, s) => sum + s.pages, 0)} label={t("Pages · 7d", "পৃষ্ঠা · ৭ দিন")} />
+        <Stat value={`${n(Math.round(week.reduce((sum, s) => sum + s.minutes, 0) / 60 * 10) / 10)}${t("h", " ঘণ্টা")}`} label={t("Time · 7d", "সময় · ৭ দিন")} />
       </Card>
 
       <Tabs
-        label="Diary"
+        label={t("Diary", "ডায়েরি")}
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "log", label: "Sessions" },
-          { id: "notes", label: `Notes ${notes.length}` },
+          { id: "log", label: t("Sessions", "সেশন") },
+          { id: "notes", label: `${t("Notes", "নোট")} ${n(notes.length)}` },
         ]}
       />
 
@@ -103,10 +108,10 @@ export default function Diary() {
           <EmptyState
             compact
             icon={CalendarCheck}
-            title="No sessions yet"
+            title={t("No sessions yet", "এখনো কোনো সেশন নেই")}
             action={
               <Button size="sm" onClick={() => setSheet("session")}>
-                <Plus size={16} aria-hidden /> Log
+                <Plus size={16} aria-hidden /> {t("Log", "লগ")}
               </Button>
             }
           />
@@ -121,7 +126,7 @@ export default function Diary() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-serif">{b.title}</p>
                     <p className="flex items-center gap-1 text-sm tabular-nums text-ink-soft">
-                      {s.pages} pages · <Timer size={13} aria-hidden /> {s.minutes}m
+                      {n(s.pages)} {t("pages", "পৃষ্ঠা")} · <Timer size={13} aria-hidden /> {n(s.minutes)}{t("m", " মিনিট")}
                     </p>
                   </div>
                   <span className="shrink-0 text-xs text-ink-soft">{dayLabel(s.date)}</span>
@@ -134,10 +139,10 @@ export default function Diary() {
         <EmptyState
           compact
           icon={NotebookPen}
-          title="No notes yet"
+          title={t("No notes yet", "এখনো কোনো নোট নেই")}
           action={
             <Button size="sm" onClick={() => setSheet("note")}>
-              <Plus size={16} aria-hidden /> Note
+              <Plus size={16} aria-hidden /> {t("Note", "নোট")}
             </Button>
           }
         />
@@ -149,14 +154,14 @@ export default function Diary() {
               const b = getBook(id);
               if (!b) return null;
               return (
-                <Accordion key={id} title={b.title} meta={e.notes!.length} defaultOpen>
+                <Accordion key={id} title={b.title} meta={n(e.notes!.length)} defaultOpen>
                   <ul className="flex flex-col gap-3">
-                    {[...e.notes!].reverse().map((n, i) => (
+                    {[...e.notes!].reverse().map((nt, i) => (
                       <li key={i} className="border-l-2 border-gold pl-3">
-                        <p className="font-serif text-ink">{n.text}</p>
+                        <p className="font-serif text-ink">{nt.text}</p>
                         <p className="text-xs">
-                          {n.page ? `p. ${n.page} · ` : ""}
-                          {dayLabel(n.date)}
+                          {nt.page ? `${t("p.", "পৃ.")} ${n(nt.page)} · ` : ""}
+                          {dayLabel(nt.date)}
                         </p>
                       </li>
                     ))}
@@ -165,7 +170,7 @@ export default function Diary() {
                     href={`/book/${id}`}
                     className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-forest underline-offset-4 hover:underline"
                   >
-                    Open book
+                    {t("Open book", "বইটি খুলুন")}
                   </Link>
                 </Accordion>
               );
@@ -173,8 +178,8 @@ export default function Diary() {
         </Card>
       )}
 
-      <Sheet open={sheet !== null} onClose={() => setSheet(null)} title={sheet === "note" ? "New note" : "Log session"}>
-        <Field label="Book">
+      <Sheet open={sheet !== null} onClose={() => setSheet(null)} title={sheet === "note" ? t("New note", "নতুন নোট") : t("Log session", "সেশন লগ করুন")}>
+        <Field label={t("Book", "বই")}>
           {(a) => (
             <select {...a} value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}>
               {(active.length ? active : Object.entries(library)).map(([id]) => (
@@ -188,7 +193,7 @@ export default function Diary() {
 
         {sheet === "session" ? (
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <Field label="Pages">
+            <Field label={t("Pages", "পৃষ্ঠা")}>
               {(a) => (
                 <input
                   {...a}
@@ -201,7 +206,7 @@ export default function Diary() {
                 />
               )}
             </Field>
-            <Field label="Minutes">
+            <Field label={t("Minutes", "মিনিট")}>
               {(a) => (
                 <input
                   {...a}
@@ -216,14 +221,14 @@ export default function Diary() {
             </Field>
           </div>
         ) : (
-          <Field label="Note" className="mt-4">
+          <Field label={t("Note", "নোট")} className="mt-4">
             {(a) => (
               <textarea
                 {...a}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={4}
-                placeholder="Thought, line, page…"
+                placeholder={t("Thought, line, page…", "ভাবনা, লাইন, পৃষ্ঠা…")}
                 className={`${textareaField} resize-none`}
               />
             )}
@@ -239,16 +244,16 @@ export default function Diary() {
             if (sheet === "session") {
               logSession(bookId, { date: Date.now(), pages, minutes });
               if (b && e) set(bookId, { page: Math.min(b.pages, e.page + pages) });
-              toast("Session logged", "success");
+              toast(t("Session logged", "সেশন লগ হয়েছে"), "success");
             } else {
               addNote(bookId, { date: Date.now(), text: note.trim(), page: e?.page || undefined });
               setNote("");
-              toast("Note saved", "success");
+              toast(t("Note saved", "নোট সেভ হয়েছে"), "success");
             }
             setSheet(null);
           }}
         >
-          Save
+          {t("Save", "সেভ করুন")}
         </Button>
       </Sheet>
     </>

@@ -2,6 +2,7 @@
 
 import { AlignLeft, Bell, BookmarkCheck, BookmarkPlus, ChevronRight, MapPin, Search } from "lucide-react";
 import Link from "next/link";
+import { Logo } from "@/components/logo";
 import { useState } from "react";
 import { ProgressSheet } from "@/components/book-actions";
 import { BookCover } from "@/components/book-cover";
@@ -18,6 +19,7 @@ import { type Book, getBook } from "@/lib/mock-data";
 import { friendLogs } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
 import { publicShelves } from "@/lib/mock/public-shelves";
+import { useTerm } from "@/lib/i18n-terms";
 
 const isBook = (b: Book | undefined): b is Book => Boolean(b);
 
@@ -42,8 +44,8 @@ export default function Home() {
       </div>
 
       <header className="relative mb-6 flex items-center justify-between">
-        <Link href="/" className="font-serif text-3xl leading-none text-forest lg:invisible" aria-label="Boi-O">
-          বই-ও
+        <Link href="/" className="lg:invisible" aria-label="Boi-O">
+          <Logo className="h-11" />
         </Link>
         <div className="flex items-center gap-1">
           <LangToggle className="lg:hidden" />
@@ -140,6 +142,7 @@ function ReadingListToggle({ book }: { book: Book }) {
 function BookOfTheWeek() {
   const t = useT();
   const n = useNum();
+  const term = useTerm();
   const book = getBook(BOOK_OF_THE_WEEK);
   if (!book) return null;
   return (
@@ -154,7 +157,7 @@ function BookOfTheWeek() {
         </p>
         <p className="font-serif text-2xl leading-tight">{book.title}</p>
         <p className="truncate text-sm text-ink-soft">
-          {book.author} · {book.genres[0]}
+          {book.author} · {term(book.genres[0])}
         </p>
         <p className="flex items-center gap-1.5 text-sm text-ink-soft">
           <Stars value={book.rating} size={13} /> <span className="tabular-nums">{n(book.rating)}</span>
@@ -173,6 +176,7 @@ function BookOfTheWeek() {
 function MelaBlock() {
   const t = useT();
   const n = useNum();
+  const stallLabel = (s: string) => t(s, n(s.replace("Pavilion", "প্যাভিলিয়ন").replace("Stall", "স্টল")));
   return (
     <section aria-labelledby="h-mela" className="relative overflow-hidden rounded-2xl bg-surface px-4 pb-4 pt-6 shadow-xs">
       <DiamondBorder className="absolute inset-x-0 top-0 text-rose opacity-50" />
@@ -189,7 +193,7 @@ function MelaBlock() {
             <CoverLink
               book={book}
               width="w-24"
-              caption={<span className="mt-0.5 inline-block rounded-md bg-surface-2 px-1.5 py-0.5 font-semibold text-marigold">{stall}</span>}
+              caption={<span className="mt-0.5 inline-block rounded-md bg-surface-2 px-1.5 py-0.5 font-semibold text-marigold">{stallLabel(stall)}</span>}
             />
           </li>
         ))}

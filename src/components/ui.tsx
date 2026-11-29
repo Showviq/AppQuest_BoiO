@@ -19,7 +19,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass, cn, type ButtonSize, type ButtonVariant } from "@/components/button-class";
 import { crumbsFor } from "@/components/routes";
-import { useT } from "@/components/i18n";
+import { useNum, useT } from "@/components/i18n";
 
 export function Accordion({
   title,
@@ -229,8 +229,8 @@ export function EmptyState({
 
 /** Something went wrong, with a way out. */
 export function ErrorState({
-  title = "Something went wrong",
-  body = "Please try again.",
+  title,
+  body,
   onRetry,
   action,
 }: {
@@ -239,6 +239,9 @@ export function ErrorState({
   onRetry?: () => void;
   action?: React.ReactNode;
 }) {
+  const t = useT();
+  title ??= t("Something went wrong", "কিছু একটা সমস্যা হয়েছে");
+  if (body === undefined) body = t("Please try again.", "আবার চেষ্টা করুন।");
   return (
     <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface px-6 py-10 text-center">
       <span className="grid size-14 place-items-center rounded-full bg-danger-soft text-danger">
@@ -249,7 +252,7 @@ export function ErrorState({
       <div className="mt-1 flex flex-wrap justify-center gap-2">
         {onRetry && (
           <Button size="sm" onClick={onRetry}>
-            <RotateCw size={16} aria-hidden /> Try again
+            <RotateCw size={16} aria-hidden /> {t("Try again", "আবার চেষ্টা করুন")}
           </Button>
         )}
         {action}
@@ -301,13 +304,14 @@ export function Field({
 /** Password input with a show/hide toggle. */
 export function PasswordInput({ className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   const [show, setShow] = useState(false);
+  const t = useT();
   return (
     <div className="relative">
       <input {...props} type={show ? "text" : "password"} className={`${field} pr-12 ${className}`} />
       <button
         type="button"
         onClick={() => setShow(!show)}
-        aria-label={show ? "Hide password" : "Show password"}
+        aria-label={show ? t("Hide password", "পাসওয়ার্ড লুকান") : t("Show password", "পাসওয়ার্ড দেখান")}
         aria-pressed={show}
         className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
       >
@@ -326,6 +330,7 @@ export function TextLink({ href, children }: { href: string; children: React.Rea
 }
 
 export function SectionHead({ title, href }: { title: string; href?: string }) {
+  const t = useT();
   return (
     <div className="mb-3 flex items-baseline justify-between">
       <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
@@ -334,7 +339,7 @@ export function SectionHead({ title, href }: { title: string; href?: string }) {
           href={href}
           className="inline-flex items-center gap-0.5 rounded-full text-sm font-medium text-forest underline-offset-4 hover:underline"
         >
-          See all <ChevronRight size={16} aria-hidden />
+          {t("See all", "সব দেখুন")} <ChevronRight size={16} aria-hidden />
         </Link>
       )}
     </div>
@@ -349,19 +354,20 @@ export function SectionHead({ title, href }: { title: string; href?: string }) {
  */
 export function BackButton({ href }: { href?: string }) {
   const path = usePathname();
+  const t = useT();
   const crumbs = crumbsFor(path);
   const cls = "-ml-2 grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2";
   // Link when a target is known (works on first load); otherwise history back,
   // falling back to the parent section when there is no history (deep link).
   const fallback = crumbs.at(-1)?.href ?? "/";
   const back = href ? (
-    <Link href={href} aria-label="Back" className={cls}>
+    <Link href={href} aria-label={t("Back", "ফিরে যান")} className={cls}>
       <ArrowLeft size={22} />
     </Link>
   ) : (
     <button
       onClick={() => (history.length > 1 ? history.back() : (location.href = fallback))}
-      aria-label="Back"
+      aria-label={t("Back", "ফিরে যান")}
       className={cls}
     >
       <ArrowLeft size={22} />
@@ -378,7 +384,7 @@ export function BackButton({ href }: { href?: string }) {
 export function Breadcrumbs({ crumbs }: { crumbs: { href: string; label: string; bn?: string }[] }) {
   const t = useT();
   return (
-    <nav aria-label="Breadcrumb" className="hidden min-w-0 sm:block">
+    <nav aria-label={t("Breadcrumb", "অবস্থান")} className="hidden min-w-0 sm:block">
       <ol className="flex items-center gap-1 text-sm text-ink-soft">
         {crumbs.map((c, i) => (
           <li key={c.href} className="flex min-w-0 items-center gap-1">
@@ -492,6 +498,7 @@ export function Rail({
   role?: string;
   bleed?: boolean;
 }) {
+  const t = useT();
   const ref = useRef<HTMLElement | null>(null);
   const [edge, setEdge] = useState({ l: false, r: false });
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
@@ -579,12 +586,12 @@ export function Rail({
         {children}
       </Tag>
       {edge.l && (
-        <button type="button" tabIndex={-1} aria-label="Scroll left" onClick={() => go(-1)} className={`${arrow} left-2`}>
+        <button type="button" tabIndex={-1} aria-label={t("Scroll left", "বাঁয়ে সরান")} onClick={() => go(-1)} className={`${arrow} left-2`}>
           <ChevronLeft size={18} />
         </button>
       )}
       {edge.r && (
-        <button type="button" tabIndex={-1} aria-label="Scroll right" onClick={() => go(1)} className={`${arrow} right-2`}>
+        <button type="button" tabIndex={-1} aria-label={t("Scroll right", "ডানে সরান")} onClick={() => go(1)} className={`${arrow} right-2`}>
           <ChevronRight size={18} />
         </button>
       )}
@@ -712,6 +719,7 @@ export function CountUp({ value }: { value: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(value);
   const done = useRef(false);
+  const n = useNum();
 
   useEffect(() => {
     const el = ref.current;
@@ -743,7 +751,7 @@ export function CountUp({ value }: { value: number }) {
 
   return (
     <span ref={ref} className="tabular-nums">
-      {shown.toLocaleString("en-US")}
+      {n(shown.toLocaleString("en-US"))}
     </span>
   );
 }

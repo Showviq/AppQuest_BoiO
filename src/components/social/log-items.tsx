@@ -9,7 +9,7 @@ import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { useT } from "@/components/i18n";
-import { SpoilerText } from "@/components/log/review-card";
+import { SpoilerText, useAgo } from "@/components/log/review-card";
 import { Stars } from "@/components/stars";
 import { Avatar } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
@@ -36,6 +36,7 @@ function WhoLink({ who, you }: { who: Who; you: string }) {
 
 /** Review: avatar, "X reviewed", title + stars, text with spoiler gate, cover. Links to /review/<id> unless `href` is given. */
 export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ago: string; href?: string }) {
+  const fmtAgo = useAgo();
   const t = useT();
   const book = getBook(log.bookId);
   if (!book) return null;
@@ -60,7 +61,7 @@ export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ag
               <span className="sr-only">{t("Read before", "আগেও পড়েছেন")}</span>
             </span>
           )}
-          <span> · {ago}</span>
+          <span> · {fmtAgo(ago)}</span>
         </p>
         <Link href={to} className="mt-0.5 block underline-offset-4 hover:underline">
           <span className="font-serif text-lg leading-snug">{book.title}</span>
@@ -100,6 +101,7 @@ export function LogRow({
   ago: string;
   href?: string;
 }) {
+  const fmtAgo = useAgo();
   const t = useT();
   const book = getBook(bookId);
   if (!book) return null;
@@ -137,7 +139,7 @@ export function LogRow({
           </>
         )}
       </p>
-      <span className="shrink-0 text-xs text-ink-soft">{ago}</span>
+      <span className="shrink-0 text-xs text-ink-soft">{fmtAgo(ago)}</span>
     </div>
   );
 }

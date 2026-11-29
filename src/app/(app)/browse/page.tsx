@@ -4,23 +4,28 @@ import { ArrowUpDown, Check, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
 import { Accordion, BackButton, Badge, Button, Chip, EmptyState, PageTitle, Rail } from "@/components/ui";
 import { genreTree } from "@/lib/mock/discovery";
 import { books } from "@/lib/mock-data";
+import { useTerm } from "@/lib/i18n-terms";
 
 const sorts = {
-  popular: "Most popular",
-  rating: "Highest rated",
-  newest: "Newest",
-  oldest: "Oldest",
-  title: "Title A–Z",
+  popular: ["Most popular", "সবচেয়ে জনপ্রিয়"],
+  rating: ["Highest rated", "সর্বোচ্চ রেটিং"],
+  newest: ["Newest", "নতুন আগে"],
+  oldest: ["Oldest", "পুরোনো আগে"],
+  title: ["Title A–Z", "নাম (A–Z)"],
 } as const;
 type Sort = keyof typeof sorts;
 type Lang = "all" | "bn" | "en";
 
 export default function Browse() {
+  const t = useT();
+  const n = useNum();
+  const term = useTerm();
   const [genre, setGenre] = useState<string | null>(null);
   const [subs, setSubs] = useState<Set<string>>(new Set());
   const [lang, setLang] = useState<Lang>("all");
@@ -46,10 +51,10 @@ export default function Browse() {
 
   const toggleSub = (id: string) =>
     setSubs((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
     });
 
   const activeCount = (genre ? 1 : 0) + subs.size + (lang !== "all" ? 1 : 0);
@@ -57,15 +62,15 @@ export default function Browse() {
   return (
     <>
       <BackButton />
-      <PageTitle>Browse</PageTitle>
+      <PageTitle>{t("Browse", "ব্রাউজ")}</PageTitle>
 
       <Rail as="div" className="gap-2">
         <Chip active={!genre} onClick={() => { setGenre(null); setSubs(new Set()); }}>
-          All
+          {t("All", "সব")}
         </Chip>
         {genreTree.map((g) => (
           <Chip key={g.id} active={genre === g.id} onClick={() => { setGenre(g.id); setSubs(new Set()); }}>
-            {g.label}
+            {term(g.label)}
           </Chip>
         ))}
       </Rail>
@@ -82,7 +87,7 @@ export default function Browse() {
               }`}
             >
               {subs.has(s.id) && <Check size={14} aria-hidden />}
-              {s.label}
+              {term(s.label)}
             </button>
           ))}
         </Rail>
@@ -90,19 +95,19 @@ export default function Browse() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-ink-soft" aria-live="polite">
-          {results.length} books
+          {n(results.length)} {t("books", "বই")}
         </span>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="px-3" onClick={() => setSheet("filter")}>
-            <SlidersHorizontal size={15} aria-hidden /> Filter
+            <SlidersHorizontal size={15} aria-hidden /> {t("Filter", "ফিল্টার")}
             {activeCount > 0 && (
               <Badge tone="solid" className="-mr-1 h-5 px-1.5">
-                {activeCount}
+                {n(activeCount)}
               </Badge>
             )}
           </Button>
           <Button variant="outline" size="sm" className="px-3" onClick={() => setSheet("sort")}>
-            <ArrowUpDown size={15} aria-hidden /> Sort
+            <ArrowUpDown size={15} aria-hidden /> {t("Sort", "সাজান")}
           </Button>
         </div>
       </div>
@@ -122,7 +127,7 @@ export default function Browse() {
       {results.length === 0 && (
         <EmptyState
           icon={SearchX}
-          title="No books match these filters"
+          title={t("No books match these filters", "এই ফিল্টারে কোনো বই নেই")}
           action={
             <Button
               size="sm"
@@ -133,14 +138,14 @@ export default function Browse() {
                 setLang("all");
               }}
             >
-              Reset
+              {t("Reset", "রিসেট")}
             </Button>
           }
         />
       )}
 
-      <Sheet open={sheet === "filter"} onClose={() => setSheet(null)} title="Filter">
-        <h3 className="mb-2 text-sm font-semibold text-ink-soft">Language</h3>
+      <Sheet open={sheet === "filter"} onClose={() => setSheet(null)} title={t("Filter", "ফিল্টার")}>
+        <h3 className="mb-2 text-sm font-semibold text-ink-soft">{t("Language", "ভাষা")}</h3>
         <div className="mb-4 grid grid-cols-3 gap-2">
           {(["all", "bn", "en"] as Lang[]).map((l) => (
             <button
@@ -153,18 +158,18 @@ export default function Browse() {
                   : "border-line-strong/50 hover:border-line-strong hover:bg-surface-2"
               }`}
             >
-              {{ all: "All", bn: "বাংলা", en: "English" }[l]}
+              {{ all: t("All", "সব"), bn: "বাংলা", en: "English" }[l]}
             </button>
           ))}
         </div>
-        <h3 className="text-sm font-semibold text-ink-soft">Genre</h3>
+        <h3 className="text-sm font-semibold text-ink-soft">{t("Genre", "ধরন")}</h3>
         <div>
           {genreTree.map((g) => (
             <Accordion
               key={g.id}
-              title={g.label}
+              title={term(g.label)}
               defaultOpen={genre === g.id}
-              meta={g.subs.filter((s) => subs.has(s.id)).length || undefined}
+              meta={n(g.subs.filter((s) => subs.has(s.id)).length || "") || undefined}
             >
               <ul className="flex flex-col">
                 {g.subs.map((s) => (
@@ -181,7 +186,7 @@ export default function Browse() {
                         genre === g.id && subs.has(s.id) ? "font-semibold text-forest" : "text-ink"
                       }`}
                     >
-                      {s.label}
+                      {term(s.label)}
                       {genre === g.id && subs.has(s.id) && <Check size={16} className="text-forest" aria-hidden />}
                     </button>
                   </li>
@@ -199,13 +204,13 @@ export default function Browse() {
               setLang("all");
             }}
           >
-            Reset
+            {t("Reset", "রিসেট")}
           </Button>
-          <Button onClick={() => setSheet(null)}>Show {results.length}</Button>
+          <Button onClick={() => setSheet(null)}>{t(`Show ${results.length}`, `${n(results.length)}টি দেখুন`)}</Button>
         </div>
       </Sheet>
 
-      <Sheet open={sheet === "sort"} onClose={() => setSheet(null)} title="Sort by">
+      <Sheet open={sheet === "sort"} onClose={() => setSheet(null)} title={t("Sort by", "সাজানোর ধরন")}>
         <ul className="flex flex-col gap-1">
           {(Object.keys(sorts) as Sort[]).map((s) => (
             <li key={s}>
@@ -219,7 +224,7 @@ export default function Browse() {
                   sort === s ? "bg-forest-soft font-semibold text-forest" : ""
                 }`}
               >
-                {sorts[s]}
+                {t(sorts[s][0], sorts[s][1])}
                 {sort === s && <Check size={18} className="text-forest" aria-hidden />}
               </button>
             </li>

@@ -10,6 +10,7 @@ import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { readingStreak, useLibrary } from "@/components/library-store";
 import { usePartner } from "@/components/partner-store";
+import { OwnedSection } from "@/components/profile/bookshelf";
 import { FavouriteTen } from "@/components/profile/favourite-ten";
 import { type ProfileTab, ProfileTabs, readAt } from "@/components/profile/profile-tabs";
 import { Sheet } from "@/components/sheet";
@@ -54,6 +55,10 @@ export default function Profile() {
     .filter(([, s]) => s === "following")
     .map(([h]) => h);
   const streak = readingStreak(library);
+  const owned = Object.entries(library)
+    .filter(([, e]) => e.owned)
+    .sort(([, a], [, b]) => b.updated - a.updated)
+    .map(([id]) => id);
 
   const stats = [
     { n: read.length, label: t("Read", "পড়েছি"), onClick: () => setTab("read") },
@@ -175,10 +180,20 @@ export default function Profile() {
 
       <FavouriteTen />
 
+      <OwnedSection
+        ids={owned}
+        href="/library?tab=owned"
+        empty={
+          <p className="rounded-2xl border-[1.5px] border-dashed border-line-strong/50 px-4 py-5 text-center text-sm text-ink-soft">
+            {t("Books you own show up here. Tap “I own a copy” on a book.", "আপনার কেনা বই এখানে থাকবে। বইয়ের পাতায় “আমার কপি আছে” চাপুন।")}
+          </p>
+        }
+      />
+
       <ProfileTabs tab={tab} onTab={setTab} />
 
       <div className="mt-10 rounded-2xl border border-line bg-surface px-4 shadow-xs">
-        <Accordion title="Boi-O Pro" meta={<Crown size={16} className="text-gold" aria-hidden />}>
+        <Accordion title={t("Boi-O Pro", "বই-ও প্রো")} meta={<Crown size={16} className="text-gold" aria-hidden />}>
           <ul className="list-disc pl-5">
             <li>{t("Reading stats", "পড়ার পরিসংখ্যান")}</li>
             <li>{t("Boi Mela wishlist & budget", "বইমেলা উইশলিস্ট ও বাজেট")}</li>
@@ -237,9 +252,9 @@ export default function Profile() {
         )}
       </Sheet>
 
-      <Sheet open={proOpen} onClose={() => setProOpen(false)} title="Boi-O Pro">
+      <Sheet open={proOpen} onClose={() => setProOpen(false)} title={t("Boi-O Pro", "বই-ও প্রো")}>
         <p className="text-3xl font-semibold">
-          ৳30 <span className="text-base font-normal text-ink-soft">/ {t("month", "মাস")}</span>
+          ৳{num(30)} <span className="text-base font-normal text-ink-soft">/ {t("month", "মাস")}</span>
         </p>
         <p className="mt-1 text-sm text-ink-soft">{t("From your mobile balance. Cancel anytime.", "মোবাইল ব্যালেন্স থেকে। যেকোনো সময় বাতিল করুন।")}</p>
         <Button className="mt-5 w-full" disabled>

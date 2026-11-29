@@ -1,10 +1,13 @@
 "use client";
 
 import { Star, StarHalf } from "lucide-react";
+import { useNum, useT } from "@/components/i18n";
 
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
+  const t = useT();
+  const n = useNum();
   return (
-    <span className="inline-flex text-gold" role="img" aria-label={`${value} out of 5`}>
+    <span className="inline-flex text-gold" role="img" aria-label={t(`${value} out of 5`, `৫-এর মধ্যে ${n(value)}`)}>
       {[1, 2, 3, 4, 5].map((i) =>
         value >= i ? (
           <Star key={i} size={size} fill="currentColor" strokeWidth={0} aria-hidden />
@@ -20,8 +23,10 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
 
 /** Half-star input: left half of a star = .5, right half = full. */
 export function StarInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const t = useT();
+  const n = useNum();
   return (
-    <div className="flex items-center justify-center gap-1 text-gold" role="radiogroup" aria-label="Rating">
+    <div className="flex items-center justify-center gap-1 text-gold" role="radiogroup" aria-label={t("Rating", "রেটিং")}>
       {[1, 2, 3, 4, 5].map((i) => (
         <span key={i} className="relative transition-transform has-[:hover]:scale-110 has-[:focus-visible]:scale-110">
           {value >= i ? (
@@ -34,7 +39,7 @@ export function StarInput({ value, onChange }: { value: number; onChange: (v: nu
           <button
             role="radio"
             aria-checked={value === i - 0.5}
-            aria-label={`${i - 0.5} stars`}
+            aria-label={t(`${i - 0.5} stars`, `${n(i - 0.5)} তারা`)}
             type="button"
             onClick={() => onChange(i - 0.5)}
             className="absolute inset-y-0 left-0 w-1/2 rounded-l-md"
@@ -42,7 +47,7 @@ export function StarInput({ value, onChange }: { value: number; onChange: (v: nu
           <button
             role="radio"
             aria-checked={value === i}
-            aria-label={`${i} stars`}
+            aria-label={t(`${i} stars`, `${n(i)} তারা`)}
             type="button"
             onClick={() => onChange(i)}
             className="absolute inset-y-0 right-0 w-1/2 rounded-r-md"

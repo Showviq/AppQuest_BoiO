@@ -4,30 +4,25 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
-// `shelf` is the reading STATUS (Letterboxd model, D-018): "want" is the
-// Reading list, "read" is Read. User-made collections live in useShelves().
-export type Shelf = "want" | "reading" | "read" | "rereading" | "onhold" | "abandoned" | "wishlist";
+// `shelf` is the reading STATUS (Letterboxd model, D-018): exactly one of
+// Reading, Reading list ("want") or Read. "none" keeps a book that has other
+// data (owned, notes, a rating) but no status. User collections live in useShelves().
+export type Shelf = "want" | "reading" | "read";
+export type EntryStatus = Shelf | "none";
 export const shelfLabels: Record<Shelf, string> = {
-  want: "Reading list",
   reading: "Reading",
+  want: "Reading list",
   read: "Read",
-  rereading: "Rereading",
-  onhold: "On hold",
-  abandoned: "Abandoned",
-  wishlist: "Wishlist",
 };
 export const shelfLabelsBn: Record<Shelf, string> = {
-  want: "পড়ার তালিকা",
   reading: "পড়ছি",
+  want: "পড়ার তালিকা",
   read: "পড়েছি",
-  rereading: "আবার পড়ছি",
-  onhold: "স্থগিত",
-  abandoned: "বাদ দিয়েছি",
-  wishlist: "ইচ্ছেতালিকা",
 };
 /** Bilingual status label: statusLabel(entry.shelf, t). */
-export const statusLabel = (s: Shelf, t: (en: string, bn: string) => string) => t(shelfLabels[s], shelfLabelsBn[s]);
-export const shelfOrder: Shelf[] = ["reading", "want", "read", "rereading", "onhold", "abandoned", "wishlist"];
+export const statusLabel = (s: EntryStatus, t: (en: string, bn: string) => string) =>
+  s === "none" ? "" : t(shelfLabels[s], shelfLabelsBn[s]);
+export const shelfOrder: Shelf[] = ["reading", "want", "read"];
 
 export type Ownership = "owned" | "forSale";
 export const ownershipLabels: Record<Ownership, string> = {
@@ -39,7 +34,7 @@ export type Session = { date: number; pages: number; minutes: number };
 export type Note = { date: number; text: string; page?: number };
 
 export type Entry = {
-  shelf: Shelf;
+  shelf: EntryStatus;
   page: number;
   rating?: number;
   review?: string;
@@ -54,16 +49,34 @@ type Library = Record<string, Entry>;
 
 export const isRead = (e?: Entry) => e?.shelf === "read";
 export const inReadingList = (e?: Entry) => e?.shelf === "want";
+export const isReading = (e?: Entry) => e?.shelf === "reading";
+export const isOwned = (e?: Entry) => Boolean(e?.owned);
 
-/** Leave a status: drop the entry unless it holds other data, else park it "on hold". */
-function clearStatus(lib: Library, bookId: string): Library {
+const hasData = (e: Entry) =>
+  Boolean(e.owned || e.forSale || e.favourite || e.rating || e.review || e.notes?.length || e.sessions?.length);
+
+/** Leave a status: drop the entry unless it holds other data, else keep it with no status. */
+function clearStatus(lib: Library, bookId: string, dropRating = true): Library {
   const prev = lib[bookId];
   const next = { ...lib };
   if (!prev) return next;
-  const keep = prev.owned || prev.forSale || prev.favourite || prev.notes?.length || prev.sessions?.length;
-  if (keep) next[bookId] = { ...prev, shelf: "onhold", rating: undefined, updated: Date.now() };
+  const kept: Entry = { ...prev, shelf: "none", rating: dropRating ? undefined : prev.rating, updated: Date.now() };
+  if (hasData(kept)) next[bookId] = kept;
   else delete next[bookId];
   return next;
+}
+
+/** Old statuses (v1/v2 before D-018 simplification) mapped onto the three that remain. */
+function migrate(raw: Record<string, Omit<Entry, "shelf"> & { shelf: string }>): Library {
+  const out: Library = {};
+  for (const [id, e] of Object.entries(raw)) {
+    const s = e.shelf;
+    const shelf: EntryStatus =
+      s === "rereading" || s === "onhold" ? "reading" : s === "wishlist" ? "want" : s === "reading" || s === "want" || s === "read" ? s : "none";
+    const next = { ...e, shelf };
+    if (shelf !== "none" || hasData(next)) out[id] = next;
+  }
+  return out;
 }
 
 const KEY = "boio-library-v2";
@@ -100,7 +113,9 @@ function makeSeed(): Library {
     feluda: { shelf: "read", page: 128, rating: 4.5, favourite: true, owned: true, updated: 1, sessions: [{ date: ago(20), pages: 128, minutes: 180 }] },
     "1984": { shelf: "read", page: 328, rating: 5, owned: true, forSale: true, updated: 1, sessions: [{ date: ago(50), pages: 328, minutes: 420 }] },
     gitanjali: { shelf: "want", page: 0, updated: 0 },
-    alchemist: { shelf: "wishlist", page: 0, updated: 0 },
+    alchemist: { shelf: "want", page: 0, updated: 0 },
+    srikanta: { shelf: "none", page: 0, owned: true, updated: 0 },
+    lalsalu: { shelf: "want", page: 0, owned: true, updated: 0 },
   };
 }
 
@@ -114,6 +129,12 @@ type Ctx = {
   toggleRead: (bookId: string, pages?: number) => void;
   /** One-tap Reading list (status "want"). */
   toggleReadingList: (bookId: string) => void;
+  /** One-tap Reading (currently reading). Starting a book already Read begins again at page 0. */
+  toggleReading: (bookId: string) => void;
+  /** Quick progress: add pages (logged as a session). Reaching `total` marks it Read. */
+  addPages: (bookId: string, pages: number, total: number) => void;
+  /** "I own a copy". Works without a status. */
+  setOwned: (bookId: string, owned: boolean) => void;
   /** Rate 0.5–5 (0 clears). A rating marks the book Read (and so off the Reading list). */
   rate: (bookId: string, rating: number, pages?: number) => void;
 };
@@ -125,7 +146,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
-      if (raw) setLibrary(JSON.parse(raw)); // v1 entries are a subset of v2 — load as-is
+      if (raw) setLibrary(migrate(JSON.parse(raw))); // v1 entries are a subset of v2
     } catch {}
   }, []);
 
@@ -186,6 +207,48 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const toggleReading = useCallback((bookId: string) => {
+    setLibrary((lib) => {
+      const prev = lib[bookId];
+      if (prev?.shelf === "reading") return persist(clearStatus(lib, bookId, false));
+      const base = prev ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
+      const page = base.shelf === "read" ? 0 : base.page;
+      return persist({ ...lib, [bookId]: { ...base, shelf: "reading", page, updated: Date.now() } });
+    });
+  }, []);
+
+  const addPages = useCallback((bookId: string, pages: number, total: number) => {
+    setLibrary((lib) => {
+      const prev = lib[bookId] ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
+      const page = Math.min(total, prev.page + pages);
+      const added = page - prev.page;
+      if (added <= 0) return lib;
+      const session = { date: Date.now(), pages: added, minutes: Math.max(1, Math.round(added * 1.5)) };
+      return persist({
+        ...lib,
+        [bookId]: {
+          ...prev,
+          page,
+          shelf: page >= total ? "read" : "reading",
+          sessions: [...(prev.sessions ?? []), session],
+          updated: Date.now(),
+        },
+      });
+    });
+  }, []);
+
+  const setOwned = useCallback((bookId: string, owned: boolean) => {
+    setLibrary((lib) => {
+      const prev = lib[bookId];
+      if (!prev && !owned) return lib;
+      const next: Entry = { ...(prev ?? { shelf: "none" as EntryStatus, page: 0, updated: 0 }), owned, updated: Date.now() };
+      const copy = { ...lib };
+      if (next.shelf === "none" && !hasData(next)) delete copy[bookId];
+      else copy[bookId] = next;
+      return persist(copy);
+    });
+  }, []);
+
   const rate = useCallback((bookId: string, rating: number, pages?: number) => {
     setLibrary((lib) => {
       if (!rating && !lib[bookId]) return lib;
@@ -199,7 +262,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <LibraryCtx.Provider value={{ library, set, remove, logSession, addNote, toggleRead, toggleReadingList, rate }}>
+    <LibraryCtx.Provider value={{ library, set, remove, logSession, addNote, toggleRead, toggleReadingList, toggleReading, addPages, setOwned, rate }}>
       {children}
     </LibraryCtx.Provider>
   );

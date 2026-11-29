@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
+import { Logo } from "@/components/logo";
+import { useNum, useT } from "@/components/i18n";
 
 /**
  * Shared frame for sign-in, join and reset: back button, wordmark, and a
@@ -15,6 +17,8 @@ export function AuthShell({
   progress?: { step: number; of: number };
   children: React.ReactNode;
 }) {
+  const t = useT();
+  const num = useNum();
   return (
     <div className="min-h-dvh sm:grid sm:place-items-center sm:px-6 sm:py-10">
       <main
@@ -26,16 +30,16 @@ export function AuthShell({
             <button
               type="button"
               onClick={onBack}
-              aria-label="Back"
+              aria-label={t("Back", "ফিরে যান")}
               className="-ml-2 grid size-11 place-items-center rounded-full hover:bg-surface-2"
             >
               <ArrowLeft size={22} />
             </button>
           )}
         </div>
-        <p className="mt-6 font-serif text-4xl tracking-tight text-forest">Boi-O</p>
+        <Logo className="mt-6 h-20" />
         {progress && (
-          <ol className="mt-6 flex gap-2" aria-label={`Step ${progress.step} of ${progress.of}`}>
+          <ol className="mt-6 flex gap-2" aria-label={t(`Step ${progress.step} of ${progress.of}`, `ধাপ ${num(progress.step)}/${num(progress.of)}`)}>
             {Array.from({ length: progress.of }, (_, n) => (
               <li
                 key={n}

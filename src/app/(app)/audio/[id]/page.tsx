@@ -4,6 +4,7 @@ import { Check, Clock, Download, Headphones, Pause, Play } from "lucide-react";
 import { notFound, useParams } from "next/navigation";
 import { useAudio } from "@/components/audio/audio-store";
 import { BookCover } from "@/components/book-cover";
+import { useLang, useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { Accordion, Avatar, BackButton, Button, Progress } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
@@ -14,6 +15,9 @@ export default function AudiobookPage() {
   const ab = getAudiobook(id);
   const book = getBook(id);
   const a = useAudio();
+  const t = useT();
+  const n = useNum();
+  const { lang } = useLang();
   if (!ab || !book) notFound();
 
   const narrator = getNarrator(ab.narrator)!;
@@ -32,11 +36,11 @@ export default function AudiobookPage() {
         <p className="text-ink-soft">{book.author}</p>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm text-ink-soft">
           <span className="flex items-center gap-1">
-            <Clock size={14} aria-hidden /> <span className="sr-only">Length</span> {fmtDuration(total)}
+            <Clock size={14} aria-hidden /> <span className="sr-only">{t("Length", "দৈর্ঘ্য")}</span> {fmtDuration(total, lang)}
           </span>
           <span className="flex items-center gap-1">
-            <Headphones size={14} aria-hidden /> {(ab.listeners / 1000).toFixed(1)}k
-            <span className="sr-only">listeners</span>
+            <Headphones size={14} aria-hidden /> {t(`${(ab.listeners / 1000).toFixed(1)}k`, `${n((ab.listeners / 1000).toFixed(1))} হাজার`)}
+            <span className="sr-only">{t("listeners", "শ্রোতা")}</span>
           </span>
           <Stars value={book.rating} size={12} />
         </div>
@@ -46,7 +50,7 @@ export default function AudiobookPage() {
         <div className="mt-6 flex items-center gap-3 text-xs text-ink-soft">
           <Progress value={(pos / total) * 100} className="flex-1" />
           <span className="tabular-nums">
-            {fmtTime(pos)} / {fmtTime(total)}
+            {fmtTime(pos, lang)} / {fmtTime(total, lang)}
           </span>
         </div>
       )}
@@ -54,20 +58,20 @@ export default function AudiobookPage() {
       <div className="mt-6 grid grid-cols-2 gap-3">
         <Button onClick={() => (isCurrent ? a.toggle() : a.play(ab.bookId))}>
           {isCurrent && a.playing ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}
-          {isCurrent && a.playing ? "Pause" : pos > 0 ? "Resume" : "Play"}
+          {isCurrent && a.playing ? t("Pause", "থামান") : pos > 0 ? t("Resume", "আবার শুরু") : t("Play", "চালান")}
         </Button>
         {dl === undefined ? (
           <Button variant="outline" onClick={() => a.download(ab.bookId)}>
-            <Download size={18} aria-hidden /> Download
+            <Download size={18} aria-hidden /> {t("Download", "ডাউনলোড")}
           </Button>
         ) : dl < 100 ? (
-          <div role="status" className="flex min-h-11 items-center gap-2 rounded-full border border-line px-4" aria-label={`Downloading ${dl}%`}>
+          <div role="status" className="flex min-h-11 items-center gap-2 rounded-full border border-line px-4" aria-label={t(`Downloading ${dl}%`, `ডাউনলোড হচ্ছে ${n(dl)}%`)}>
             <Progress value={dl} className="flex-1" />
-            <span className="text-xs tabular-nums text-ink-soft">{dl}%</span>
+            <span className="text-xs tabular-nums text-ink-soft">{n(dl)}%</span>
           </div>
         ) : (
           <Button variant="outline" disabled>
-            <Check size={18} aria-hidden /> Offline
+            <Check size={18} aria-hidden /> {t("Offline", "অফলাইনে আছে")}
           </Button>
         )}
       </div>
@@ -75,16 +79,16 @@ export default function AudiobookPage() {
       <div className="mt-8 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
         <Avatar name={narrator.name} />
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-ink-soft">Narrated by</p>
+          <p className="text-xs text-ink-soft">{t("Narrated by", "কণ্ঠে")}</p>
           <p className="font-medium">{narrator.name}</p>
           <p className="text-sm text-ink-soft">
-            {narrator.bio} · {narrator.titles} titles
+            {lang === "bn" ? narrator.bioBn ?? narrator.bio : narrator.bio} · {t(`${narrator.titles} titles`, `${n(narrator.titles)}টি বই`)}
           </p>
         </div>
       </div>
 
       <div className="mt-6 rounded-2xl border border-line bg-surface px-4 shadow-xs">
-        <Accordion title="Chapters" meta={ab.chapters.length} defaultOpen>
+        <Accordion title={t("Chapters", "অধ্যায়")} meta={n(ab.chapters.length)} defaultOpen>
           <ol className="-mx-1 flex flex-col">
             {ab.chapters.map((c, i) => {
               const active = isCurrent && a.chapter === i;
@@ -97,21 +101,21 @@ export default function AudiobookPage() {
                       active ? "bg-forest-soft" : ""
                     }`}
                   >
-                    <span className="w-6 shrink-0 text-xs tabular-nums text-ink-soft">{i + 1}</span>
+                    <span className="w-6 shrink-0 text-xs tabular-nums text-ink-soft">{n(i + 1)}</span>
                     <span className={`min-w-0 flex-1 ${active ? "font-semibold text-forest" : "text-ink"}`}>{c.title}</span>
                     {active && a.playing ? (
                       <Pause size={14} className="shrink-0 text-forest" aria-hidden />
                     ) : (
                       <Play size={14} className="shrink-0" aria-hidden />
                     )}
-                    <span className="w-12 shrink-0 text-right text-xs tabular-nums">{fmtTime(c.secs)}</span>
+                    <span className="w-12 shrink-0 text-right text-xs tabular-nums">{fmtTime(c.secs, lang)}</span>
                   </button>
                 </li>
               );
             })}
           </ol>
         </Accordion>
-        <Accordion title="About">
+        <Accordion title={t("About", "বিবরণ")}>
           <p className="font-serif text-ink">{book.blurb}</p>
         </Accordion>
       </div>

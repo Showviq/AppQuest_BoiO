@@ -6,6 +6,7 @@ import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
 import { BookActions } from "@/components/book-actions";
 import { BookCover } from "@/components/book-cover";
+import { isReading, useLibrary } from "@/components/library-store";
 import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { LogSheet } from "@/components/log/log-sheet";
@@ -16,6 +17,7 @@ import { Accordion, Avatar, BackButton, Badge, Button, Card, EmptyState } from "
 import { getBook } from "@/lib/mock-data";
 import { friendLogs, reviewsFor } from "@/lib/mock/logs";
 import { publishers } from "@/lib/mock/market";
+import { useTerm } from "@/lib/i18n-terms";
 import { authorSlugFor } from "@/lib/search";
 
 /** Mock half-star distribution (0.5 … 5) shaped around the average. */
@@ -43,7 +45,9 @@ export default function BookPage() {
   const book = getBook(id);
   const t = useT();
   const num = useNum();
+  const term = useTerm();
   const { follows, logs } = useSocial();
+  const { library } = useLibrary();
   const [logOpen, setLogOpen] = useState(false);
   if (!book) notFound();
 
@@ -58,6 +62,7 @@ export default function BookPage() {
   const mine: AnyLog[] = logs.filter((l) => l.bookId === book.id && l.review).map((l) => ({ ...l, handle: "me" }));
   const reviews: AnyLog[] = [...mine, ...reviewsFor(book.id)];
   const hist = histogram(book.rating);
+  const readingNow = book.readingNow + (isReading(library[book.id]) ? 1 : 0);
 
   return (
     <>
@@ -75,7 +80,7 @@ export default function BookPage() {
             </Link>
             <p className="mt-1 text-sm text-ink-soft">
               {num(book.year)} · {num(book.pages)} {t("pages", "পৃষ্ঠা")}
-              {book.genres[0] ? ` · ${book.genres[0]}` : ""}
+              {book.genres[0] ? ` · ${term(book.genres[0])}` : ""}
             </p>
             {publisher && (
               <Link
@@ -85,6 +90,10 @@ export default function BookPage() {
                 {publisher.name}
               </Link>
             )}
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink">
+              <span className="size-2 rounded-full bg-lime ring-2 ring-forest/30" aria-hidden />
+              {t(`${num(readingNow.toLocaleString("en-US"))} reading now`, `${num(readingNow)} জন এখন পড়ছেন`)}
+            </p>
           </div>
         </div>
       </header>
@@ -123,13 +132,13 @@ export default function BookPage() {
           <div className="mt-3 flex flex-wrap gap-2">
             {[...book.genres, ...book.moods].map((g) => (
               <Badge key={g} className="font-medium">
-                {g}
+                {term(g)}
               </Badge>
             ))}
           </div>
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
             <dt>{t("Language", "ভাষা")}</dt>
-            <dd className="text-ink">{book.lang === "bn" ? "বাংলা" : "English"}</dd>
+            <dd className="text-ink">{book.lang === "bn" ? t("Bangla", "বাংলা") : t("English", "ইংরেজি")}</dd>
             <dt>{t("Author", "লেখক")}</dt>
             <dd className="text-ink">{book.authorAlt}</dd>
           </dl>

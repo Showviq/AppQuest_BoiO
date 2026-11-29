@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-019 | 2026-11-29 | Reading model, Owned shelf, marketplace flow, groups vs book clubs, full Bangla | Accepted |
 | D-018 | 2026-11-29 | Mela Kantha redesign + Letterboxd-style social model, EN/BN navigation | Accepted |
 | D-017 | 2026-11-28 | HCI pass: one design system, WCAG 2.2 AA, all states designed | Accepted |
 | D-016 | 2026-11-27 | Post visibility: Everyone / Followers / Community | Superseded by D-018 |
@@ -24,6 +25,14 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-019 · Reading model, Owned, marketplace, community
+- **Reading status:** only **Reading** (currently reading), **Read** and **Reading list**. Tapping Reading on a book shows progress right there; the last page marks it Read. Dropped: Rereading, On hold, Abandoned, Wishlist (old data is migrated). Each book shows how many readers are reading it now.
+- **Owned:** "I own a copy" on any book. The profile shows an **Owned** shelf after Favourite 10; the library has an Owned tab.
+- **Marketplace (reader to reader, used books):** seller lists → buyer taps **Buy for ৳X** (asking price) or **Offer a price** (lower price) → seller accepts, declines or counters → on accept the listing is Reserved and both see a phone number (call/SMS; no in-app chat, D-015) → pay cash or bKash on handover → mark sold, rate each other.
+- **Community = Readers · Groups · Book clubs.** Groups: ongoing talk around a topic, genre, author or place; no fixed book; public or private. Book clubs: read one book together on a weekly schedule with check-ins, spoiler-gated discussion and meetings, then pick the next book. Any reader can create either (creator is admin/host); clubs run by verified publishers or authors get an Official badge.
+- **Language:** every page, filter and setting has English and Bangla; data vocabulary (genres, conditions, areas) is translated through `src/lib/i18n-terms.ts`.
+- **Logo:** `public/brand/logo-ink.png` (light theme) and `logo-cream.png` (dark theme), swapped in CSS; app icon and favicon generated from it.
 
 ### D-018 · Mela Kantha + Letterboxd model
 - **Look:** Twilight Indigo × Bioluminescent Lime, light and dark. Nakshi kantha motifs (lotus, kalka, tara, diamond border, running stitch) as faint background details, at most one per section. Tiro Bangla for titles, Bricolage Grotesque for section heads, Hind Siliguri for UI. Chosen from six directions on the design canvas.

@@ -7,7 +7,7 @@
 import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
-import { useT } from "@/components/i18n";
+import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
@@ -44,12 +44,13 @@ function LogForm({ initialBookId, onDone }: { initialBookId?: string; onDone: ()
 
 function BookPicker({ onPick }: { onPick: (b: Book) => void }) {
   const t = useT();
+  const num = useNum();
   const { library } = useLibrary();
   const [q, setQ] = useState("");
   const results = q.trim()
     ? searchBooks(q).slice(0, 8)
     : Object.entries(library)
-        .filter(([, e]) => e.shelf === "reading" || e.shelf === "rereading" || e.shelf === "want")
+        .filter(([, e]) => e.shelf === "reading" || e.shelf === "want")
         .sort(([, a], [, b]) => b.updated - a.updated)
         .map(([id]) => getBook(id))
         .filter((b): b is Book => Boolean(b))
@@ -84,7 +85,7 @@ function BookPicker({ onPick }: { onPick: (b: Book) => void }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-serif">{b.title}</span>
                 <span className="block truncate text-sm text-ink-soft">
-                  {b.author} · {b.year}
+                  {b.author} · {num(b.year)}
                 </span>
               </span>
               <ChevronRight size={18} className="shrink-0 text-ink-soft" aria-hidden />
@@ -110,15 +111,17 @@ function LogDetails({
   onDone: () => void;
   t: (en: string, bn: string) => string;
 }) {
+  const num = useNum();
   const { library, set } = useLibrary();
-  const { addLog } = useSocial();
+  const { addLog, logs } = useSocial();
   const toast = useToast();
   const entry = library[book.id];
 
   const [dated, setDated] = useState(true);
   const [date, setDate] = useState(today);
-  const [reread, setReread] = useState(entry?.shelf === "read");
-  const [rating, setRating] = useState(0);
+  // "Read before" only if I already logged it; the status alone may have just been set by finishing it.
+  const [reread, setReread] = useState(() => logs.some((l) => l.bookId === book.id));
+  const [rating, setRating] = useState(entry?.rating ?? 0);
   const [review, setReview] = useState("");
   const [spoiler, setSpoiler] = useState(false);
   const text = review.trim();
@@ -149,7 +152,7 @@ function LogDetails({
         <div className="min-w-0 flex-1">
           <p className="truncate font-serif text-lg leading-tight">{book.title}</p>
           <p className="truncate text-sm text-ink-soft">
-            {book.author} · {book.year}
+            {book.author} · {num(book.year)}
           </p>
         </div>
         {onChange && (
@@ -179,7 +182,7 @@ function LogDetails({
       <div className="mt-4 flex flex-col items-center">
         <StarInput value={rating} onChange={(v) => setRating((r) => (r === v ? 0 : v))} />
         <p className="mt-1 text-sm text-ink-soft" aria-live="polite">
-          {rating ? `${rating} / 5` : t("Tap to rate · half stars allowed", "রেটিং দিন · অর্ধেক তারাও চলে")}
+          {rating ? `${num(rating)} / ${num(5)}` : t("Tap to rate · half stars allowed", "রেটিং দিন · অর্ধেক তারাও চলে")}
         </p>
       </div>
 

@@ -77,44 +77,75 @@ export const myGroupIds = ["c1", "c3"];
 
 /* ── Communities ──────────────────────────────────────────────────────── */
 
+/** What a group gathers around. Groups have no fixed book or schedule. */
+export type GroupKind = "topic" | "genre" | "author" | "place";
+
 export type Room = {
   id: string;
   name: string;
   type: string; // literature type
   genre: string;
+  kind: GroupKind;
   members: number;
   private?: boolean;
   blurb: string;
+  /** Creator. Any reader can create a group and becomes its admin. */
+  admin: string;
+  mods?: string[];
+  /** Pinned by the admin (user content, not translated). */
+  pinned?: string;
 };
 
 export const rooms: Room[] = [
-  { id: "c1", name: "হুমায়ূন পাঠক সমাজ", type: "Fiction", genre: "Bangla fiction", members: 18200, blurb: "হিমু, মিসির আলি, শুভ্র" },
-  { id: "c2", name: "Thriller & Rohossho", type: "Fiction", genre: "Mystery", members: 9400, blurb: "Feluda to Nordic noir" },
-  { id: "c3", name: "কবিতার আড্ডা", type: "Poetry", genre: "Poetry", members: 6100, blurb: "রবীন্দ্র, নজরুল, জীবনানন্দ" },
-  { id: "c4", name: "DU Readers' Club", type: "Non-fiction", genre: "University", members: 2300, private: true, blurb: "Dhaka University readers" },
-  { id: "c5", name: "Classics, slowly", type: "Fiction", genre: "World literature", members: 4100, blurb: "One classic a month" },
-  { id: "c6", name: "১৯৭১ পাঠচক্র", type: "Non-fiction", genre: "History", members: 3600, blurb: "মুক্তিযুদ্ধের বই" },
-  { id: "c7", name: "Kishore Corner", type: "Children & YA", genre: "Young adult", members: 5200, blurb: "জাফর ইকবাল আর আরও" },
-  { id: "c8", name: "Sci-fi Dhaka", type: "Fiction", genre: "Science fiction", members: 1900, private: true, blurb: "Bangla & world SF" },
+  { id: "c1", name: "হুমায়ূন পাঠক সমাজ", type: "Fiction", genre: "Bangla fiction", kind: "author", members: 18200, blurb: "হিমু, মিসির আলি, শুভ্র", admin: "nusrat.reads", mods: ["tanvir"], pinned: "স্পয়লার দিলে ট্যাগ দিন।" },
+  { id: "c2", name: "Thriller & Rohossho", type: "Fiction", genre: "Mystery", kind: "genre", members: 9400, blurb: "Feluda to Nordic noir", admin: "rafi.bd", mods: ["ayesha_k"], pinned: "Mark spoilers. Be kind." },
+  { id: "c3", name: "কবিতার আড্ডা", type: "Poetry", genre: "Poetry", kind: "genre", members: 6100, blurb: "রবীন্দ্র, নজরুল, জীবনানন্দ", admin: "sadia.islam", mods: ["me"] },
+  { id: "c4", name: "DU Readers' Club", type: "Non-fiction", genre: "University", kind: "place", members: 2300, private: true, blurb: "Dhaka University readers", admin: "imran.h" },
+  { id: "c5", name: "Classics Corner", type: "Fiction", genre: "World literature", kind: "topic", members: 4100, blurb: "Any classic, any time", admin: "anika.r" },
+  { id: "c6", name: "১৯৭১ পাঠচক্র", type: "Non-fiction", genre: "History", kind: "topic", members: 3600, blurb: "মুক্তিযুদ্ধের বই", admin: "imran.h", mods: ["sadia.islam"] },
+  { id: "c7", name: "Kishore Corner", type: "Children & YA", genre: "Young adult", kind: "genre", members: 5200, blurb: "জাফর ইকবাল আর আরও", admin: "tanvir" },
+  { id: "c8", name: "Sci-fi Dhaka", type: "Fiction", genre: "Science fiction", kind: "genre", members: 1900, private: true, blurb: "Bangla & world SF", admin: "anika.r" },
 ];
 
-export type Topic = { id: string; title: string; user: string; replies: number; ago: string; spoiler?: boolean; body: string; thread: Comment[] };
+/** A few visible members per group: admin, mods, then others (mock). */
+export function roomMembers(r: Room): string[] {
+  const rest = persons.map((p) => p.handle).filter((h) => h !== "me" && h !== r.admin && !(r.mods ?? []).includes(h));
+  return [r.admin, ...(r.mods ?? []).filter((h) => h !== "me"), ...rest.slice(0, 4)];
+}
 
-export const announcements = [
-  { id: "a1", text: "December read: দেবী — discussion on the 20th" },
-  { id: "a2", text: "Be kind. Mark spoilers." },
-];
+export type Topic = {
+  id: string;
+  title: string;
+  user: string;
+  handle?: string;
+  /** Group the thread lives in. */
+  room?: string;
+  replies: number;
+  ago: string;
+  spoiler?: boolean;
+  body: string;
+  thread: Comment[];
+};
+
+/** @deprecated Use Room.pinned. */
+export const announcements = [{ id: "a1", text: "Be kind. Mark spoilers." }];
 
 export const topics: Topic[] = [
-  { id: "t1", title: "Favourite Himu moment?", user: "Nusrat", replies: 42, ago: "2h", body: "Mine is the river in ময়ূরাক্ষী.", thread: [
+  { id: "t1", room: "c1", title: "Favourite Himu moment?", user: "Nusrat", handle: "nusrat.reads", replies: 42, ago: "2h", body: "Mine is the river in ময়ূরাক্ষী.", thread: [
     { id: "x1", user: "Tanvir", handle: "tanvir", text: "Walking barefoot in the rain.", ago: "1h", replies: [
       { id: "x1r", user: "Ayesha", handle: "ayesha_k", text: "Classic", ago: "40m" },
     ] },
   ] },
-  { id: "t2", title: "Misir Ali vs Feluda logic", user: "Rafi", replies: 18, ago: "5h", body: "Who's the better reasoner?", thread: [
+  { id: "t2", room: "c2", title: "Misir Ali vs Feluda logic", user: "Rafi", handle: "rafi.bd", replies: 18, ago: "5h", body: "Who's the better reasoner?", thread: [
     { id: "x2", user: "Ayesha", handle: "ayesha_k", text: "Misir Ali, because he admits doubt.", ago: "3h" },
   ] },
-  { id: "t3", title: "Ending of দেবী explained", user: "Ayesha", replies: 27, ago: "1d", spoiler: true, body: "Ranu's final scene…", thread: [] },
+  { id: "t3", room: "c1", title: "Ending of দেবী explained", user: "Ayesha", handle: "ayesha_k", replies: 27, ago: "1d", spoiler: true, body: "Ranu's final scene…", thread: [] },
+  { id: "t4", room: "c3", title: "বনলতা সেন — প্রিয় লাইন?", user: "Sadia", handle: "sadia.islam", replies: 15, ago: "6h", body: "আমার: \"পাখির নীড়ের মত চোখ তুলে\"", thread: [] },
+  { id: "t5", room: "c4", title: "Nilkhet haul this week", user: "Imran", handle: "imran.h", replies: 9, ago: "1d", body: "Post what you found.", thread: [] },
+  { id: "t6", room: "c6", title: "একাত্তরের দিনগুলি — প্রথমবার পড়ছি", user: "Imran", handle: "imran.h", replies: 21, ago: "2d", body: "কোথা থেকে শুরু করা উচিত?", thread: [] },
+  { id: "t7", room: "c2", title: "Underrated Bangla thrillers", user: "Ayesha", handle: "ayesha_k", replies: 33, ago: "3d", body: "Beyond Feluda and Byomkesh.", thread: [] },
+  { id: "t8", room: "c5", title: "Is Srikanta a travel book?", user: "Anika", handle: "anika.r", replies: 7, ago: "4d", body: "It reads like one to me.", thread: [] },
+  { id: "t9", room: "c7", title: "দীপু নাম্বার টু — বড় হয়ে আবার পড়লাম", user: "Tanvir", handle: "tanvir", replies: 12, ago: "1w", body: "এখনো কাঁদায়।", thread: [] },
 ];
 
 export const leaderboard = [

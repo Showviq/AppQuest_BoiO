@@ -12,6 +12,7 @@ export type Person = {
   authors: string[];
   featured: string[]; // Favourite 10: up to 10 book ids, in order
   shelf: string[]; // public bookshelf book ids
+  owned: string[]; // physical copies on their home shelf, newest first
   stats: { books: number; pages: number; streak: number; reviews: number };
   reviews: { bookId: string; rating: number; text: string; ago: string }[];
   lists: { title: string; bookIds: string[] }[];
@@ -36,6 +37,7 @@ export const people: Person[] = [
     authors: ["সত্যজিৎ রায়", "হুমায়ূন আহমেদ"],
     featured: ["feluda", "pather-panchali", "himu", "gitanjali", "1984", "misir-ali", "lalsalu", "dipu", "agnibina", "alchemist"],
     shelf: ["feluda", "himu", "pather-panchali", "gitanjali", "1984"],
+    owned: ["himu", "pather-panchali", "feluda", "1984", "srikanta", "lalsalu"],
     stats: { books: 24, pages: 5820, streak: 7, reviews: 6 },
     reviews: [{ bookId: "feluda", rating: 4.5, text: "ফেলুদা কখনো পুরনো হয় না।", ago: "3d" }],
     lists: [{ title: "Rainy day reads", bookIds: ["himu", "gitanjali", "dipu"] }],
@@ -54,6 +56,7 @@ export const people: Person[] = [
     authors: ["বিভূতিভূষণ বন্দ্যোপাধ্যায়", "রবীন্দ্রনাথ ঠাকুর", "জাহানারা ইমাম"],
     featured: ["pather-panchali", "gitanjali", "ekattorer-dingulo", "srikanta", "lalsalu", "padma-nadir-majhi", "hajar-bochor", "agnibina", "himu", "feluda"],
     shelf: ["pather-panchali", "gitanjali", "ekattorer-dingulo", "srikanta", "lalsalu", "padma-nadir-majhi"],
+    owned: ["pather-panchali", "gitanjali", "srikanta", "ekattorer-dingulo", "lalsalu", "padma-nadir-majhi", "agnibina", "hajar-bochor", "himu"],
     stats: { books: 142, pages: 31200, streak: 41, reviews: 58 },
     reviews: [
       { bookId: "pather-panchali", rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", ago: "2h" },
@@ -78,6 +81,7 @@ export const people: Person[] = [
     authors: ["সত্যজিৎ রায়", "মুহম্মদ জাফর ইকবাল"],
     featured: ["feluda", "misir-ali", "dipu", "himu", "ekattorer-dingulo", "1984", "hajar-bochor", "lalsalu", "alchemist", "srikanta"],
     shelf: ["feluda", "misir-ali", "dipu", "himu"],
+    owned: ["feluda", "misir-ali", "dipu", "himu", "hajar-bochor"],
     stats: { books: 63, pages: 9800, streak: 3, reviews: 12 },
     reviews: [{ bookId: "feluda", rating: 4.5, text: "জাতিস্মর থিমটা দারুণ।", ago: "5h" }],
     lists: [{ title: "Rohossho for beginners", bookIds: ["feluda", "misir-ali"] }],
@@ -96,6 +100,7 @@ export const people: Person[] = [
     authors: ["হুমায়ূন আহমেদ", "George Orwell"],
     featured: ["misir-ali", "1984", "himu", "alchemist", "hajar-bochor", "feluda", "pather-panchali", "gitanjali", "dipu", "srikanta"],
     shelf: ["misir-ali", "1984", "himu", "alchemist", "hajar-bochor"],
+    owned: ["misir-ali", "1984", "himu", "alchemist", "hajar-bochor", "feluda", "pather-panchali"],
     stats: { books: 88, pages: 15400, streak: 12, reviews: 30 },
     reviews: [{ bookId: "misir-ali", rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", ago: "1d" }],
     lists: [{ title: "Mind games", bookIds: ["misir-ali", "1984"] }],
@@ -114,6 +119,7 @@ export const people: Person[] = [
     authors: ["George Orwell", "Paulo Coelho"],
     featured: ["1984", "alchemist", "agnibina", "dipu", "feluda", "misir-ali", "srikanta", "padma-nadir-majhi", "lalsalu", "pather-panchali"],
     shelf: ["1984", "alchemist"],
+    owned: ["1984", "alchemist"],
     stats: { books: 9, pages: 2100, streak: 1, reviews: 2 },
     reviews: [{ bookId: "alchemist", rating: 3.5, text: "Nice, but a bit too neat.", ago: "1mo" }],
     lists: [],
@@ -132,6 +138,7 @@ export const people: Person[] = [
     authors: ["জীবনানন্দ দাশ", "হুমায়ূন আহমেদ"],
     featured: ["gitanjali", "himu", "misir-ali", "pather-panchali", "agnibina", "padma-nadir-majhi", "lalsalu", "srikanta", "feluda", "hajar-bochor"],
     shelf: ["gitanjali", "himu", "misir-ali", "agnibina"],
+    owned: ["gitanjali", "himu", "misir-ali", "agnibina", "padma-nadir-majhi", "lalsalu", "srikanta"],
     stats: { books: 610, pages: 98000, streak: 22, reviews: 41 },
     reviews: [{ bookId: "himu", rating: 4, text: "হলুদ পাঞ্জাবি পরে হাঁটতে ইচ্ছে করে।", ago: "1w" }],
     lists: [],
@@ -151,6 +158,7 @@ export const people: Person[] = [
     authors: ["জাহানারা ইমাম", "জহির রায়হান"],
     featured: ["ekattorer-dingulo", "hajar-bochor", "lalsalu", "padma-nadir-majhi", "1984", "pather-panchali", "srikanta", "agnibina", "gitanjali", "misir-ali"],
     shelf: ["ekattorer-dingulo", "hajar-bochor", "lalsalu"],
+    owned: ["ekattorer-dingulo", "hajar-bochor", "lalsalu", "padma-nadir-majhi", "1984", "srikanta", "pather-panchali", "agnibina"],
     stats: { books: 288, pages: 51000, streak: 5, reviews: 64 },
     reviews: [{ bookId: "ekattorer-dingulo", rating: 5, text: "Every Bangladeshi should read this once.", ago: "3d" }],
     lists: [],
@@ -169,6 +177,7 @@ export const people: Person[] = [
     authors: ["সত্যজিৎ রায়", "মুহম্মদ জাফর ইকবাল"],
     featured: ["feluda", "dipu", "himu", "alchemist", "pather-panchali", "misir-ali", "1984", "gitanjali", "hajar-bochor", "agnibina"],
     shelf: ["feluda", "dipu", "alchemist"],
+    owned: ["feluda", "dipu", "alchemist", "himu", "misir-ali", "gitanjali"],
     stats: { books: 402, pages: 60500, streak: 9, reviews: 18 },
     reviews: [{ bookId: "dipu", rating: 4.5, text: "Still the best school story.", ago: "2w" }],
     lists: [],

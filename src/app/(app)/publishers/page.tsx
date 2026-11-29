@@ -30,7 +30,7 @@ export default function Publishers() {
                     {p.nameAlt} · {n(k(p.followers))} {t("followers", "ফলোয়ার")}
                   </span>
                   <span className="mt-0.5 flex items-center gap-1 text-xs text-marigold">
-                    <MapPin size={12} aria-hidden /> {p.stall}
+                    <MapPin size={12} aria-hidden /> {t(p.stall, n(p.stall.replace(/^Pavilion/, "প্যাভিলিয়ন").replace(/^Stall/, "স্টল")))}
                   </span>
                 </span>
               </Link>

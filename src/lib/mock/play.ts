@@ -3,28 +3,30 @@
 export type Badge = {
   id: string;
   name: string;
+  nameBn?: string;
   icon: "BookOpen" | "Flame" | "Languages" | "PenLine" | "Brain" | "MapPin" | "Feather" | "UsersRound" | "Moon";
   earned: boolean;
   how: string;
+  howBn?: string;
   progress?: number;
 };
 
 export const badges: Badge[] = [
-  { id: "first", name: "First book", icon: "BookOpen", earned: true, how: "Finish one book" },
-  { id: "streak7", name: "7-day streak", icon: "Flame", earned: true, how: "Read 7 days in a row" },
-  { id: "bangla10", name: "Bangla 10", icon: "Languages", earned: true, how: "Read 10 Bangla books" },
-  { id: "critic", name: "Critic", icon: "PenLine", earned: false, how: "Write 10 reviews", progress: 40 },
-  { id: "quiz", name: "Quiz master", icon: "Brain", earned: false, how: "Score 100% in 5 quizzes", progress: 60 },
-  { id: "mela", name: "Mela goer", icon: "MapPin", earned: false, how: "Check in at Boi Mela", progress: 0 },
-  { id: "poet", name: "Poetry lover", icon: "Feather", earned: true, how: "Read 3 poetry books" },
-  { id: "social", name: "Book buddy", icon: "UsersRound", earned: false, how: "Follow 10 readers", progress: 70 },
-  { id: "night", name: "Night owl", icon: "Moon", earned: false, how: "Log reading after midnight 5 times", progress: 20 },
+  { id: "first", name: "First book", nameBn: "প্রথম বই", icon: "BookOpen", earned: true, how: "Finish one book", howBn: "একটি বই শেষ করুন" },
+  { id: "streak7", name: "7-day streak", nameBn: "৭ দিনের ধারা", icon: "Flame", earned: true, how: "Read 7 days in a row", howBn: "টানা ৭ দিন পড়ুন" },
+  { id: "bangla10", name: "Bangla 10", nameBn: "বাংলা ১০", icon: "Languages", earned: true, how: "Read 10 Bangla books", howBn: "১০টি বাংলা বই পড়ুন" },
+  { id: "critic", name: "Critic", nameBn: "সমালোচক", icon: "PenLine", earned: false, how: "Write 10 reviews", howBn: "১০টি রিভিউ লিখুন", progress: 40 },
+  { id: "quiz", name: "Quiz master", nameBn: "কুইজ মাস্টার", icon: "Brain", earned: false, how: "Score 100% in 5 quizzes", howBn: "৫টি কুইজে ১০০% পান", progress: 60 },
+  { id: "mela", name: "Mela goer", nameBn: "মেলার মানুষ", icon: "MapPin", earned: false, how: "Check in at Boi Mela", howBn: "বইমেলায় চেক-ইন করুন", progress: 0 },
+  { id: "poet", name: "Poetry lover", nameBn: "কবিতাপ্রেমী", icon: "Feather", earned: true, how: "Read 3 poetry books", howBn: "৩টি কবিতার বই পড়ুন" },
+  { id: "social", name: "Book buddy", nameBn: "বইবন্ধু", icon: "UsersRound", earned: false, how: "Follow 10 readers", howBn: "১০ জন পাঠককে ফলো করুন", progress: 70 },
+  { id: "night", name: "Night owl", nameBn: "রাতজাগা পাঠক", icon: "Moon", earned: false, how: "Log reading after midnight 5 times", howBn: "৫ বার মাঝরাতের পর পড়া লিখে রাখুন", progress: 20 },
 ];
 
 export const dailyChallenges = [
-  { id: "d1", label: "Read 20 pages", done: 12, total: 20, xp: 20, href: "/library" },
-  { id: "d2", label: "Daily quiz", done: 0, total: 1, xp: 50, href: "/quiz/daily" },
-  { id: "d3", label: "Rate a book", done: 1, total: 1, xp: 10, href: "/discover" },
+  { id: "d1", label: "Read 20 pages", labelBn: "২০ পৃষ্ঠা পড়ুন", done: 12, total: 20, xp: 20, href: "/library" },
+  { id: "d2", label: "Daily quiz", labelBn: "আজকের কুইজ", done: 0, total: 1, xp: 50, href: "/quiz/daily" },
+  { id: "d3", label: "Rate a book", labelBn: "একটি বইয়ে রেটিং দিন", done: 1, total: 1, xp: 10, href: "/discover" },
 ];
 
 export const me = { name: "You", level: 7, xp: 1340, levelStart: 1100, nextXp: 1600, streak: 9 };

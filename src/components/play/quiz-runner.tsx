@@ -4,6 +4,7 @@ import { Check, RotateCcw, Timer, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { useLang, useNum, useT } from "@/components/i18n";
 import { Button, Progress, Switch, buttonClass, field } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import type { Question, Quiz } from "@/lib/mock/fandom";
@@ -21,25 +22,25 @@ function isCorrect(q: Question, a: number | boolean | string): boolean {
   }
 }
 
-function correctText(q: Question) {
+function correctText(q: Question, bn = false) {
   switch (q.kind) {
     case "tf":
-      return q.answer ? "True" : "False";
+      return q.answer ? (bn ? "সত্য" : "True") : bn ? "মিথ্যা" : "False";
     case "fill":
       return q.answer[0];
     case "quote":
       return getBook(q.options[q.answer])?.title ?? "";
     default:
-      return q.options[q.answer];
+      return (bn && q.optionsBn?.[q.answer]) || q.options[q.answer];
   }
 }
 
-const kindLabel: Record<Question["kind"], string> = {
-  mcq: "Multiple choice",
-  tf: "True or false",
-  fill: "Fill in the blank",
-  quote: "Match the quote",
-  image: "Picture",
+const kindLabel: Record<Question["kind"], [string, string]> = {
+  mcq: ["Multiple choice", "বহুনির্বাচনী"],
+  tf: ["True or false", "সত্য না মিথ্যা"],
+  fill: ["Fill in the blank", "শূন্যস্থান পূরণ"],
+  quote: ["Match the quote", "উক্তি মেলান"],
+  image: ["Picture", "ছবি"],
 };
 
 export function QuizRunner({ quiz }: { quiz: Quiz }) {
@@ -50,6 +51,9 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
   const [text, setText] = useState("");
   const [score, setScore] = useState(0);
   const [left, setLeft] = useState(quiz.seconds);
+  const t = useT();
+  const n = useNum();
+  const bn = useLang().lang === "bn";
 
   const q = quiz.questions[i];
   const answered = picked !== null;
@@ -61,8 +65,8 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
       setPicked("__timeout__");
       return;
     }
-    const t = setTimeout(() => setLeft((s) => s - 1), 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setLeft((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
   }, [phase, timed, answered, left]);
 
   const answer = (a: number | boolean | string) => {
@@ -92,19 +96,19 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
     return (
       <div className="mt-4 rounded-2xl border border-line bg-surface p-5 shadow-xs">
         <p className="text-ink-soft">
-          {quiz.questions.length} questions · +{quiz.xp} XP
+          {t(`${quiz.questions.length} questions · +${quiz.xp} XP`, `${n(quiz.questions.length)}টি প্রশ্ন · +${n(quiz.xp)} XP`)}
         </p>
         <Switch
           checked={timed}
           onChange={setTimed}
           label={
             <span className="flex items-center gap-2">
-              <Timer size={16} aria-hidden /> Timed · {quiz.seconds}s each
+              <Timer size={16} aria-hidden /> {t(`Timed · ${quiz.seconds}s each`, `সময় বাঁধা · প্রতিটি ${n(quiz.seconds)} সেকেন্ড`)}
             </span>
           }
         />
         <Button size="lg" className="mt-4 w-full" onClick={restart}>
-          Start
+          {t("Start", "শুরু করুন")}
         </Button>
       </div>
     );
@@ -119,15 +123,15 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
           <Trophy size={40} aria-hidden />
         </div>
         <p className="mt-4 text-4xl font-semibold tabular-nums">
-          {score}/{quiz.questions.length}
+          {n(score)}/{n(quiz.questions.length)}
         </p>
-        <p className="mt-1 text-lg font-semibold text-gold">+{xp} XP</p>
+        <p className="mt-1 text-lg font-semibold text-gold">+{n(xp)} XP</p>
         <div className="mt-8 grid w-full grid-cols-2 gap-3">
           <Button variant="outline" onClick={restart}>
-            <RotateCcw size={18} aria-hidden /> Retry
+            <RotateCcw size={18} aria-hidden /> {t("Retry", "আবার চেষ্টা")}
           </Button>
           <Link href="/quiz" className={buttonClass("primary", "md")}>
-            More quizzes
+            {t("More quizzes", "আরও কুইজ")}
           </Link>
         </div>
       </div>
@@ -149,24 +153,24 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
     answered && correct ? (
       <>
         <Check size={18} className="shrink-0" aria-hidden />
-        <span className="sr-only">Correct answer</span>
+        <span className="sr-only">{t("Correct answer", "সঠিক উত্তর")}</span>
       </>
     ) : answered && chosen ? (
       <>
         <X size={18} className="shrink-0" aria-hidden />
-        <span className="sr-only">Your answer</span>
+        <span className="sr-only">{t("Your answer", "আপনার উত্তর")}</span>
       </>
     ) : null;
 
   const options = (labels: string[]) => (
     <ul className="mt-4 flex flex-col gap-2">
-      {labels.map((label, n) => {
-        const correct = "answer" in q && q.answer === n;
+      {labels.map((label, k) => {
+        const correct = "answer" in q && q.answer === k;
         return (
           <li key={label}>
-            <button className={optionClass(correct, picked === n)} onClick={() => answer(n)} disabled={answered}>
+            <button className={optionClass(correct, picked === k)} onClick={() => answer(k)} disabled={answered}>
               <span className="min-w-0">{label}</span>
-              {mark(correct, picked === n)}
+              {mark(correct, picked === k)}
             </button>
           </li>
         );
@@ -180,11 +184,11 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
     <div className="mt-2">
       <div className="flex items-center justify-between gap-3 text-sm text-ink-soft">
         <span className="tabular-nums">
-          {i + 1}/{quiz.questions.length} · {kindLabel[q.kind]}
+          {n(i + 1)}/{n(quiz.questions.length)} · {t(...kindLabel[q.kind])}
         </span>
         {timed && (
           <span className={`flex items-center gap-1 tabular-nums ${left <= 5 ? "font-semibold text-danger" : ""}`}>
-            <Timer size={14} aria-hidden /> {left}s
+            <Timer size={14} aria-hidden /> {t(`${left}s`, `${n(left)} সে.`)}
           </span>
         )}
       </div>
@@ -193,8 +197,8 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
       <div className="mt-6">
         {q.kind === "quote" ? (
           <>
-            <p className="text-sm text-ink-soft">Which book is this from?</p>
-            <blockquote className="mt-2 border-l-2 border-gold pl-3 font-serif text-xl leading-relaxed">“{q.quote}”</blockquote>
+            <p className="text-sm text-ink-soft">{t("Which book is this from?", "এটি কোন বইয়ের?")}</p>
+            <blockquote className="mt-2 border-l-2 border-gold pl-3 font-serif text-xl leading-relaxed">“{t(q.quote, q.quoteBn ?? q.quote)}”</blockquote>
             {options(q.options.map((id) => getBook(id)?.title ?? id))}
           </>
         ) : q.kind === "image" ? (
@@ -204,13 +208,13 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
                 <BookCover book={getBook(q.bookId)!} />
               </div>
             )}
-            <h2 className="mt-4 text-xl font-medium">{q.q}</h2>
-            {options(q.options)}
+            <h2 className="mt-4 text-xl font-medium">{t(q.q, q.qBn ?? q.q)}</h2>
+            {options(bn && q.optionsBn ? q.optionsBn : q.options)}
           </>
         ) : (
           <>
-            <h2 className="text-xl font-medium">{q.q}</h2>
-            {q.kind === "mcq" && options(q.options)}
+            <h2 className="text-xl font-medium">{t(q.q, q.qBn ?? q.q)}</h2>
+            {q.kind === "mcq" && options(bn && q.optionsBn ? q.optionsBn : q.options)}
             {q.kind === "tf" && (
               <div className="mt-4 grid grid-cols-2 gap-3">
                 {[true, false].map((v) => (
@@ -220,7 +224,7 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
                     onClick={() => answer(v)}
                     disabled={answered}
                   >
-                    {v ? "True" : "False"}
+                    {v ? t("True", "সত্য") : t("False", "মিথ্যা")}
                     {mark(q.answer === v, picked === v)}
                   </button>
                 ))}
@@ -239,14 +243,14 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   disabled={answered}
-                  aria-label="Answer"
+                  aria-label={t("Answer", "উত্তর")}
                   autoComplete="off"
                   autoCapitalize="off"
                   enterKeyHint="done"
                   autoFocus
                 />
                 <Button type="submit" className="h-12 shrink-0" disabled={answered || !text.trim()}>
-                  OK
+                  {t("OK", "ঠিক আছে")}
                 </Button>
               </form>
             )}
@@ -261,10 +265,10 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
         >
           <span className={`flex min-w-0 items-center gap-2 font-semibold ${good ? "text-forest" : "text-danger"}`}>
             {good ? <Check size={18} className="shrink-0" aria-hidden /> : <X size={18} className="shrink-0" aria-hidden />}
-            {good ? "Correct" : picked === "__timeout__" ? `Time's up · ${correctText(q)}` : correctText(q)}
+            {good ? t("Correct", "সঠিক") : picked === "__timeout__" ? `${t("Time's up", "সময় শেষ")} · ${correctText(q, bn)}` : correctText(q, bn)}
           </span>
           <Button onClick={next} autoFocus>
-            {i === quiz.questions.length - 1 ? "Finish" : "Next"}
+            {i === quiz.questions.length - 1 ? t("Finish", "শেষ") : t("Next", "পরের")}
           </Button>
         </div>
       )}

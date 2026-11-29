@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { OtpBoxes } from "@/components/auth/otp-boxes";
+import { useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { Button, Field, PasswordInput, field } from "@/components/ui";
 
@@ -16,6 +17,7 @@ const emailOk = (v: string) => /^\S+@\S+\.\S+$/.test(v.trim());
 export default function Login() {
   const router = useRouter();
   const toast = useToast();
+  const t = useT();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -30,20 +32,20 @@ export default function Login() {
 
   const id = method === "phone" ? phone : email;
   const idValid = method === "phone" ? phoneOk(phone) : emailOk(email);
-  const idError = touched && id && !idValid ? (method === "phone" ? "Enter an 11-digit mobile number" : "Enter a valid email") : "";
+  const idError = touched && id && !idValid ? (method === "phone" ? t("Enter an 11-digit mobile number", "১১ সংখ্যার মোবাইল নম্বর দিন") : t("Enter a valid email", "সঠিক ইমেইল দিন")) : "";
   const canSubmit = useCode ? idValid && (!codeSent || code.length === 6) : idValid && Boolean(password);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !canSubmit) return;
     // Email and code sign-in are UI mockups only; the phone + password path is real.
-    if (method === "email") return toast("Email sign-in is coming soon");
+    if (method === "email") return toast(t("Email sign-in is coming soon", "ইমেইল দিয়ে সাইন ইন শিগগিরই আসছে"));
     if (useCode) {
       if (!codeSent) {
         setCodeSent(true);
-        return toast("Code sent (demo)", "success");
+        return toast(t("Code sent (demo)", "কোড পাঠানো হয়েছে (ডেমো)"), "success");
       }
-      return toast("Code sign-in is coming soon");
+      return toast(t("Code sign-in is coming soon", "কোড দিয়ে সাইন ইন শিগগিরই আসছে"));
     }
     setBusy(true);
     setError("");
@@ -55,13 +57,15 @@ export default function Login() {
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(d.error ?? "Something went wrong. Please try again.");
+        setError(d.error ?? t("Something went wrong. Please try again.", "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।"));
         return;
       }
-      toast("Welcome back", "success");
+      toast(t("Welcome back", "আবার স্বাগতম"), "success");
       router.push("/");
     } catch {
-      setError(navigator.onLine ? "Couldn’t reach Boi-O. Please try again." : "You’re offline. Check your connection.");
+      setError(navigator.onLine
+          ? t("Couldn’t reach Boi-O. Please try again.", "বই-ও-তে পৌঁছানো যায়নি। আবার চেষ্টা করুন।")
+          : t("You’re offline. Check your connection.", "আপনি অফলাইনে আছেন। সংযোগ দেখুন।"));
     } finally {
       setBusy(false);
     }
@@ -70,9 +74,9 @@ export default function Login() {
   return (
     <AuthShell onBack={() => router.back()}>
       <form onSubmit={submit} noValidate className="mt-8 flex flex-1 flex-col gap-5">
-        <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{t("Sign in", "সাইন ইন")}</h1>
 
-        <div role="group" aria-label="Sign in with" className="grid grid-cols-2 rounded-full bg-surface-2 p-1">
+        <div role="group" aria-label={t("Sign in with", "সাইন ইনের মাধ্যম")} className="grid grid-cols-2 rounded-full bg-surface-2 p-1">
           {(["phone", "email"] as Method[]).map((m) => (
             <button
               key={m}
@@ -87,13 +91,13 @@ export default function Login() {
                 method === m ? "bg-surface font-semibold text-ink shadow-sm" : "text-ink-soft hover:text-ink"
               }`}
             >
-              {m}
+              {m === "phone" ? t("Phone", "ফোন") : t("Email", "ইমেইল")}
             </button>
           ))}
         </div>
 
         {method === "phone" ? (
-          <Field label="Mobile number" error={idError}>
+          <Field label={t("Mobile number", "মোবাইল নম্বর")} error={idError}>
             {(a) => (
               <input
                 {...a}
@@ -110,7 +114,7 @@ export default function Login() {
             )}
           </Field>
         ) : (
-          <Field label="Email" error={idError}>
+          <Field label={t("Email", "ইমেইল")} error={idError}>
             {(a) => (
               <input
                 {...a}
@@ -132,16 +136,16 @@ export default function Login() {
         {useCode ? (
           codeSent && (
             <div>
-              <p className="mb-2 text-sm font-medium">Code</p>
+              <p className="mb-2 text-sm font-medium">{t("Code", "কোড")}</p>
               <OtpBoxes value={code} onChange={setCode} />
             </div>
           )
         ) : (
           <Field
-            label="Password"
+            label={t("Password", "পাসওয়ার্ড")}
             aside={
               <Link href="/forgot-password" className="text-sm font-medium text-forest underline-offset-4 hover:underline">
-                Forgot password?
+                {t("Forgot password?", "পাসওয়ার্ড ভুলে গেছেন?")}
               </Link>
             }
           >
@@ -160,7 +164,7 @@ export default function Login() {
           }}
           className="self-start rounded-md text-sm font-medium text-forest underline-offset-4 hover:underline"
         >
-          {useCode ? "Use password instead" : "Sign in with a code"}
+          {useCode ? t("Use password instead", "পাসওয়ার্ড দিয়ে ঢুকুন") : t("Sign in with a code", "কোড দিয়ে সাইন ইন")}
         </button>
 
         {error && (
@@ -171,12 +175,12 @@ export default function Login() {
 
         <div className="mt-auto flex flex-col gap-4 pt-4">
           <Button type="submit" size="lg" className="w-full" disabled={!canSubmit} loading={busy}>
-            {busy ? "Signing in…" : useCode && !codeSent ? "Send code" : "Sign in"}
+            {busy ? t("Signing in…", "সাইন ইন হচ্ছে…") : useCode && !codeSent ? t("Send code", "কোড পাঠান") : t("Sign in", "সাইন ইন")}
           </Button>
           <p className="text-center text-sm text-ink-soft">
-            New here?{" "}
+            {t("New here?", "নতুন?")}{" "}
             <Link href="/join" className="font-semibold text-forest underline-offset-4 hover:underline">
-              Join
+              {t("Join", "যোগ দিন")}
             </Link>
           </p>
         </div>

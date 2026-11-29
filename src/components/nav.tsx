@@ -21,6 +21,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LangToggle, useT } from "@/components/i18n";
 import { StitchLine } from "@/components/kantha/motifs";
+import { Logo } from "@/components/logo";
 import { LogSheet } from "@/components/log/log-sheet";
 
 type Tab = { href: string; en: string; bn: string; icon: typeof House };
@@ -140,8 +141,8 @@ export function SideNav() {
     }`;
   return (
     <nav aria-label={t("Main", "প্রধান")} className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 px-4 py-6 lg:flex">
-      <Link href="/" className="mb-6 px-4 font-serif text-3xl tracking-tight text-forest" aria-label="Boi-O">
-        বই-ও
+      <Link href="/" className="mb-4 rounded-xl px-3" aria-label={t("Boi-O home", "বই-ও হোম")}>
+        <Logo className="h-14" />
       </Link>
       {sideTabs.map(({ href, en, bn, icon: Icon }) => {
         const active = current === href;

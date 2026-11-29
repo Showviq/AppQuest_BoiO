@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useT } from "@/components/i18n";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -22,6 +23,7 @@ export function Sheet({
   dismissible?: boolean;
 }) {
   const titleId = useId();
+  const tr = useT();
   const panel = useRef<HTMLDivElement>(null);
   // Stay mounted briefly after `open` turns false so the exit animation can play.
   const [mounted, setMounted] = useState(open);
@@ -114,7 +116,7 @@ export function Sheet({
               type="button"
               data-close
               onClick={onClose}
-              aria-label="Close"
+              aria-label={tr("Close", "বন্ধ করুন")}
               className="-mr-2 grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
             >
               <X size={18} />

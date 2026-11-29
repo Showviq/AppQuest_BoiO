@@ -396,3 +396,12 @@ html[data-motion="reduce"] *::after {
   border: 1.5px dashed color-mix(in srgb, var(--forest) 30%, transparent);
   border-radius: inherit;
 }
+
+/* Logo swap: navy wordmark on light, cream wordmark on dark. */
+.logo-cream { display: none; }
+:root[data-theme="dark"] .logo-ink { display: none; }
+:root[data-theme="dark"] .logo-cream { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo-ink { display: none; }
+  :root:not([data-theme="light"]) .logo-cream { display: block; }
+}

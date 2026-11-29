@@ -3,16 +3,18 @@
 import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { BackButton, Button, Chip, Field, PageTitle, Switch, field, Rail, textareaField } from "@/components/ui";
 import { type Book, books, getBook } from "@/lib/mock-data";
 
-type Design = { id: string; label: string; paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; ink: string; soft: string };
+type Design = { id: string; label: string; bn: string; paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; ink: string; soft: string };
 
 const designs: Design[] = [
   {
     id: "paper",
     label: "Paper",
+    bn: "কাগজ",
     ink: "#262722",
     soft: "#66665a",
     paint: (c, w, h) => {
@@ -26,6 +28,7 @@ const designs: Design[] = [
   {
     id: "forest",
     label: "Forest",
+    bn: "সবুজ বন",
     ink: "#f3eedd",
     soft: "#c9c3ad",
     paint: (c, w, h) => {
@@ -39,6 +42,7 @@ const designs: Design[] = [
   {
     id: "dusk",
     label: "Dusk",
+    bn: "গোধূলি",
     ink: "#fff3dc",
     soft: "#f2d3b5",
     paint: (c, w, h) => {
@@ -52,6 +56,7 @@ const designs: Design[] = [
   {
     id: "alpona",
     label: "Alpona",
+    bn: "আলপনা",
     ink: "#fbe8c4",
     soft: "#e9c99a",
     paint: (c, w, h) => {
@@ -73,6 +78,7 @@ const designs: Design[] = [
   {
     id: "night",
     label: "Night",
+    bn: "রাত",
     ink: "#ece5d1",
     soft: "#a3a08f",
     paint: (c, w, h) => {
@@ -181,6 +187,8 @@ export default function QuotePage() {
 function QuoteInner() {
   const params = useSearchParams();
   const toast = useToast();
+  const t = useT();
+  const n = useNum();
   const [bookId, setBookId] = useState(getBook(params.get("book") ?? "")?.id ?? "pather-panchali");
   const [quote, setQuote] = useState("পৃথিবীর পথে পথে কত না অজানা আনন্দ ছড়ানো রয়েছে।");
   const [designId, setDesignId] = useState("paper");
@@ -216,7 +224,7 @@ function QuoteInner() {
       a.download = `boio-quote-${book.id}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast("Saved image", "success");
+      toast(t("Saved image", "ছবি সেভ হয়েছে"), "success");
     }, "image/png");
   };
 
@@ -232,15 +240,15 @@ function QuoteInner() {
           </Button>
         }
       >
-        Quote card
+        {t("Quote card", "উদ্ধৃতি কার্ড")}
       </PageTitle>
 
       <div className={`mx-auto ${aspect === "square" ? "max-w-sm" : "max-w-[15rem]"}`}>
-        <canvas ref={canvas} className="h-auto w-full rounded-2xl shadow-lg" aria-label="Quote card preview" role="img" />
+        <canvas ref={canvas} className="h-auto w-full rounded-2xl shadow-lg" aria-label={t("Quote card preview", "উদ্ধৃতি কার্ডের প্রিভিউ")} role="img" />
       </div>
 
       <div className="mt-6 flex flex-col gap-5">
-        <Field label="Book">
+        <Field label={t("Book", "বই")}>
           {(a) => (
             <select {...a} value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}>
               {books.map((b) => (
@@ -251,36 +259,36 @@ function QuoteInner() {
             </select>
           )}
         </Field>
-        <Field label="Quote" aside={<span className="text-xs tabular-nums text-ink-soft">{quote.length}/240</span>}>
+        <Field label={t("Quote", "উদ্ধৃতি")} aside={<span className="text-xs tabular-nums text-ink-soft">{n(quote.length)}/{n(240)}</span>}>
           {(a) => (
             <textarea
               {...a}
               value={quote}
               onChange={(e) => setQuote(e.target.value.slice(0, 240))}
               rows={3}
-              placeholder="Quote"
+              placeholder={t("Quote", "উদ্ধৃতি")}
               className={`${textareaField} resize-none font-serif text-base`}
             />
           )}
         </Field>
 
         <div>
-          <p className="mb-2 text-sm font-medium">Background</p>
-          <Rail as="div" className="gap-2" role="group" label="Background">
+          <p className="mb-2 text-sm font-medium">{t("Background", "ব্যাকগ্রাউন্ড")}</p>
+          <Rail as="div" className="gap-2" role="group" label={t("Background", "ব্যাকগ্রাউন্ড")}>
             {designs.map((d) => (
               <Chip key={d.id} active={designId === d.id} onClick={() => setDesignId(d.id)}>
-                {d.label}
+                {t(d.label, d.bn)}
               </Chip>
             ))}
           </Rail>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Segment label="Font" value={typo} onChange={setTypo} options={[["serif", "Serif"], ["sans", "Sans"]]} />
-          <Segment label="Size" value={size} onChange={setSize} options={[["s", "S"], ["m", "M"], ["l", "L"]]} />
+          <Segment label={t("Font", "ফন্ট")} value={typo} onChange={setTypo} options={[["serif", t("Serif", "সেরিফ")], ["sans", t("Sans", "স্যান্স")]]} />
+          <Segment label={t("Size", "আকার")} value={size} onChange={setSize} options={[["s", t("S", "ছোট")], ["m", t("M", "মাঝারি")], ["l", t("L", "বড়")]]} />
         </div>
-        <Segment label="Format" value={aspect} onChange={setAspect} options={[["square", "Square 1:1"], ["story", "Story 9:16"]]} />
-        <Switch label="Show cover" checked={cover} onChange={setCover} />
+        <Segment label={t("Format", "ফরম্যাট")} value={aspect} onChange={setAspect} options={[["square", t("Square 1:1", "বর্গ ১:১")], ["story", t("Story 9:16", "স্টোরি ৯:১৬")]]} />
+        <Switch label={t("Show cover", "প্রচ্ছদ দেখান")} checked={cover} onChange={setCover} />
       </div>
     </>
   );
