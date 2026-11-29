@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
     const user = await finishOtp(req.cookies.get("boio_otp")?.value, String(body.otp ?? "").trim());
     const res = NextResponse.json({ ok: true, user: publicUser(user) });
     res.cookies.set("boio_otp", "", { path: "/api/auth", maxAge: 0 });
-    setSession(res, user.id);
+    setSession(res, user, true);
     return res;
   } catch (e) {
     if (e instanceof FlowError) return NextResponse.json({ error: e.userMessage }, { status: e.status });

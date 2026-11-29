@@ -2,11 +2,13 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
+import { findById, type User } from "@/server/store/users";
 
 /** Boi-O's own session (Applink is never called on login or page load). */
 
 export const SESSION_COOKIE = "boio_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
+const OTP_FRESH_MS = 10 * 60 * 1000; // a verified phone code may set a new password this long
 
 function secret() {
   const s = process.env.SESSION_SECRET;
@@ -16,10 +18,15 @@ function secret() {
 
 const sign = (data: string) => createHmac("sha256", secret()).update(data).digest("base64url");
 
-export function setSession(res: NextResponse, userId: string) {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: Date.now() + MAX_AGE * 1000 })).toString(
-    "base64url"
-  );
+export function setSession(res: NextResponse, user: User, viaOtp = false) {
+  const payload = Buffer.from(
+    JSON.stringify({
+      uid: user.id,
+      v: user.sessionVersion ?? 0,
+      exp: Date.now() + MAX_AGE * 1000,
+      ...(viaOtp && { otp: Date.now() }),
+    })
+  ).toString("base64url");
   res.cookies.set(SESSION_COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
@@ -33,7 +40,7 @@ export function clearSession(res: NextResponse) {
   res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
-export async function getSessionUserId(): Promise<string | null> {
+export async function getSession(): Promise<{ user: User; otpFresh: boolean } | null> {
   const raw = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!raw) return null;
   const [payload, sig] = raw.split(".");
@@ -42,9 +49,17 @@ export async function getSessionUserId(): Promise<string | null> {
   const given = Buffer.from(sig);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try {
-    const { uid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return typeof uid === "string" && exp > Date.now() ? uid : null;
-  } catch {
+    const { uid, exp, v, otp } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (typeof uid !== "string" || !(exp > Date.now())) return null;
+    const user = findById(uid);
+    if (!user || (v ?? 0) !== (user.sessionVersion ?? 0)) return null;
+    return { user, otpFresh: typeof otp === "number" && Date.now() - otp < OTP_FRESH_MS };
+  } catch (e) {
+    console.error("[session]", (e as Error).message);
     return null;
   }
+}
+
+export async function getSessionUserId(): Promise<string | null> {
+  return (await getSession())?.user.id ?? null;
 }

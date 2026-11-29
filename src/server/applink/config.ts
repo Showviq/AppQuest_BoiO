@@ -29,6 +29,15 @@ export const endpoints = {
   get otpVerify() {
     return optional("APPLINK_OTP_VERIFY_URL");
   },
+  get subscriptionSend() {
+    return optional("APPLINK_SUBSCRIPTION_SEND_URL");
+  },
+  get chargingInfo() {
+    return optional("APPLINK_CHARGING_INFO_URL");
+  },
+  get smsSend() {
+    return optional("APPLINK_SMS_SEND_URL");
+  },
 };
 
 export type Endpoint = keyof typeof endpoints;

@@ -1,17 +1,32 @@
 "use client";
 
 import { Download, KeyRound, LogOut, UserX } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { LangToggle, useT } from "@/components/i18n";
+import { LangToggle, useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { type A11y, type TextSize, a11yDefaults, applyA11y, loadA11y } from "@/components/settings/a11y";
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
-import { Accordion, Avatar, BackButton, Button, EmptyState, Field, PageTitle, PasswordInput, Switch } from "@/components/ui";
+import { Accordion, Avatar, BackButton, Badge, Button, EmptyState, Field, PageTitle, PasswordInput, Switch, buttonClass } from "@/components/ui";
 import { blockedDemo } from "@/lib/mock/people";
 
 type Theme = "system" | "light" | "dark";
+type Membership = "active" | "pending" | "blocked" | "inactive";
+type Me = { membership: Membership; charge: { amount: string; frequency: string } };
+const memberLabel = {
+  active: ["Active", "চালু", "forest"],
+  pending: ["Activating", "চালু হচ্ছে", "gold"],
+  blocked: ["Payment failed", "পেমেন্ট হয়নি", "danger"],
+  inactive: ["Not active", "চালু নেই", "neutral"],
+} as const;
+const FREQ: Record<string, readonly [string, string]> = {
+  daily: ["day", "দিন"],
+  weekly: ["week", "সপ্তাহ"],
+  monthly: ["month", "মাস"],
+  yearly: ["year", "বছর"],
+};
 type Privacy = { privateHistory: boolean; showActivity: boolean };
 const PRIVACY_KEY = "boio-privacy";
 const sizes: { id: TextSize; label: string; bn: string }[] = [
@@ -56,7 +71,12 @@ function Segmented<T extends string>({
 
 export default function Settings() {
   const t = useT();
+  const num = useNum();
   const toast = useToast();
+  const [me, setMe] = useState<Me | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
   const social = useSocial();
   const { library } = useLibrary();
   const [privacy, setPrivacy] = useState<Privacy>({ privateHistory: false, showActivity: true });
@@ -66,6 +86,8 @@ export default function Settings() {
   const [pwOpen, setPwOpen] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "" });
   const [signingOut, setSigningOut] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState("");
   const pwShort = pw.next.length > 0 && pw.next.length < 8;
 
   useEffect(() => {
@@ -76,6 +98,70 @@ export default function Settings() {
       if (raw) setPrivacy((p) => ({ ...p, ...JSON.parse(raw) }));
     } catch {}
   }, []);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => setMe(d.user))
+      .catch(() => {});
+  }, []);
+
+  const cancelMembership = async () => {
+    setCancelling(true);
+    setCancelError("");
+    try {
+      const res = await fetch("/api/subscription/cancel", { method: "POST" });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error);
+      setMe(d.user);
+      setCancelOpen(false);
+      toast(t("Membership cancelled", "মেম্বারশিপ বাতিল হয়েছে"), "success");
+    } catch {
+      setCancelError(t("Not cancelled yet. Please try again.", "এখনো বাতিল হয়নি। আবার চেষ্টা করুন।"));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwBusy || !pw.current || pw.next.length < 8) return;
+    setPwBusy(true);
+    setPwError("");
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pw),
+      });
+      if (!res.ok) {
+        const { code } = await res.json().catch(() => ({}));
+        setPwError(
+          code === "current"
+            ? t("Current password is wrong.", "বর্তমান পাসওয়ার্ড ভুল।")
+            : code === "limit"
+              ? t("Too many attempts. Try again in 15 minutes.", "অনেকবার চেষ্টা হয়েছে। ১৫ মিনিট পর আবার চেষ্টা করুন।")
+              : code === "session"
+                ? t("Sign in first.", "আগে সাইন ইন করুন।")
+                : t("Something went wrong. Please try again.", "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।")
+        );
+        return;
+      }
+      setPwOpen(false);
+      setPw({ current: "", next: "" });
+      toast(t("Password updated", "পাসওয়ার্ড আপডেট হয়েছে"), "success");
+    } catch {
+      setPwError(t("Couldn’t reach Boi-O. Please try again.", "বই-ও-তে পৌঁছানো যায়নি। আবার চেষ্টা করুন।"));
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const charge = (c: Me["charge"]) => {
+    if (Number(c.amount) === 0) return t("Free", "ফ্রি");
+    const f = FREQ[c.frequency] ?? [c.frequency, c.frequency];
+    return `৳${num(c.amount)} / ${t(f[0], f[1])}`;
+  };
 
   const updatePrivacy = (patch: Partial<Privacy>) => {
     const next = { ...privacy, ...patch };
@@ -120,6 +206,7 @@ export default function Settings() {
     setSigningOut(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setSigningOut(false);
+    setMe(null);
     toast(t("Signed out", "সাইন আউট হয়েছে"), "success");
   };
 
@@ -150,14 +237,43 @@ export default function Settings() {
             </div>
           </div>
           <div className="mt-2 flex flex-col items-start">
-            <Button variant="ghost" className="-ml-3" onClick={() => setPwOpen(true)}>
-              <KeyRound size={18} aria-hidden /> {t("Change password", "পাসওয়ার্ড বদলান")}
-            </Button>
-            <Button variant="ghost" className="-ml-3 text-danger hover:bg-danger-soft" onClick={signOut} loading={signingOut}>
-              {!signingOut && <LogOut size={18} aria-hidden />} {t("Sign out", "সাইন আউট")}
-            </Button>
+            {me ? (
+              <>
+                <Button variant="ghost" className="-ml-3" onClick={() => setPwOpen(true)}>
+                  <KeyRound size={18} aria-hidden /> {t("Change password", "পাসওয়ার্ড বদলান")}
+                </Button>
+                <Button variant="ghost" className="-ml-3 text-danger hover:bg-danger-soft" onClick={signOut} loading={signingOut}>
+                  {!signingOut && <LogOut size={18} aria-hidden />} {t("Sign out", "সাইন আউট")}
+                </Button>
+              </>
+            ) : (
+              <Link href="/login" className={buttonClass("primary")}>
+                {t("Sign in", "সাইন ইন")}
+              </Link>
+            )}
           </div>
         </Accordion>
+
+        {me && (
+          <Accordion
+            title={t("Membership", "মেম্বারশিপ")}
+            meta={<Badge tone={memberLabel[me.membership][2]}>{t(memberLabel[me.membership][0], memberLabel[me.membership][1])}</Badge>}
+          >
+            {me.membership === "inactive" ? (
+              <Link href="/join" className={buttonClass("primary")}>
+                {t("Join again", "আবার যোগ দিন")}
+              </Link>
+            ) : (
+              <>
+                <p className="text-ink">{charge(me.charge)}</p>
+                {me.membership === "blocked" && <p>{t("Recharge your balance to continue.", "চালু রাখতে ব্যালেন্স রিচার্জ করুন।")}</p>}
+                <Button variant="ghost" className="-ml-3 mt-1 text-danger hover:bg-danger-soft" onClick={() => setCancelOpen(true)}>
+                  {t("Cancel membership", "মেম্বারশিপ বাতিল করুন")}
+                </Button>
+              </>
+            )}
+          </Accordion>
+        )}
 
         <Accordion title={t("Privacy", "গোপনীয়তা")}>
           <div className="text-ink">
@@ -234,18 +350,39 @@ export default function Settings() {
 
       </div>
 
-      <Sheet open={pwOpen} onClose={() => setPwOpen(false)} title={t("Change password", "পাসওয়ার্ড বদলান")}>
+      <Sheet
+        open={cancelOpen}
+        onClose={() => {
+          setCancelOpen(false);
+          setCancelError("");
+        }}
+        title={t("Cancel membership?", "মেম্বারশিপ বাতিল করবেন?")}
+        dismissible={!cancelling}
+      >
+        <p className="text-ink-soft">{t("Charges stop. Your account and books stay.", "চার্জ বন্ধ হবে। আপনার অ্যাকাউন্ট ও বই থাকবে।")}</p>
+        {cancelError && (
+          <p className="mt-3 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">
+            {cancelError}
+          </p>
+        )}
+        <Button className="mt-5 w-full" onClick={cancelMembership} loading={cancelling}>
+          {t("Yes, cancel", "হ্যাঁ, বাতিল করুন")}
+        </Button>
+      </Sheet>
+
+      <Sheet open={pwOpen} onClose={() => { setPwOpen(false); setPwError(""); setPw({ current: "", next: "" }); }} title={t("Change password", "পাসওয়ার্ড বদলান")}>
         <form
           className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!pw.current || pw.next.length < 8) return;
-            setPwOpen(false);
-            setPw({ current: "", next: "" });
-            toast(t("Password updated", "পাসওয়ার্ড আপডেট হয়েছে"), "success");
-          }}
+          onSubmit={changePassword}
         >
-          <Field label={t("Current password", "বর্তমান পাসওয়ার্ড")}>
+          <Field
+            label={t("Current password", "বর্তমান পাসওয়ার্ড")}
+            aside={
+              <Link href="/forgot-password" className="text-sm font-medium text-forest underline-offset-4 hover:underline">
+                {t("Forgot?", "ভুলে গেছেন?")}
+              </Link>
+            }
+          >
             {(a) => (
               <PasswordInput
                 {...a}
@@ -272,7 +409,12 @@ export default function Settings() {
               />
             )}
           </Field>
-          <Button type="submit" className="mt-2 w-full" disabled={!pw.current || pw.next.length < 8}>
+          {pwError && (
+            <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">
+              {pwError}
+            </p>
+          )}
+          <Button type="submit" className="mt-2 w-full" disabled={!pw.current || pw.next.length < 8} loading={pwBusy}>
             {t("Save", "সংরক্ষণ করুন")}
           </Button>
         </form>

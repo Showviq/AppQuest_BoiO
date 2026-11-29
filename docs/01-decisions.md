@@ -4,6 +4,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-021 | 2026-11-29 | Accounts: change and reset password, temporary store hardened | Accepted |
+| D-020 | 2026-11-29 | Membership state: cancel in app, login separate from entitlement | Accepted |
 | D-019 | 2026-11-29 | Reading model, Owned shelf, marketplace flow, groups vs book clubs, full Bangla | Accepted |
 | D-018 | 2026-11-29 | Mela Kantha redesign + Letterboxd-style social model, EN/BN navigation | Accepted |
 | D-017 | 2026-11-28 | HCI pass: one design system, WCAG 2.2 AA, all states designed | Accepted |
@@ -25,6 +27,24 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-021 · Accounts and passwords
+- **Change password:** needs the current password (5 tries / 15 min).
+- **Forgot password:** Boi-O's own 6-digit code by SMS API (5 minutes, 5 tries, only its hash kept in memory), then a new password within 10 minutes. Cancelled members go through `/join?reset=1` so the charge is shown and consent recorded. Unknown numbers get the same answer and no SMS.
+- **Why not Applink OTP:** live test 2026-11-29: an already subscribed number gets `E1351` and no SMS. (Unpublished by Applink; Ideamart documents it as "user already registered".) Join shows "already a member".
+- **Off until `APPLINK_SMS_SEND_URL` is set.** Set it only when sent SMS are free to the subscriber: Applink's site lists ৳2 per SMS, and anyone can request a code for someone else's number.
+- **Either way:** every other device is signed out (`sessionVersion` in the signed cookie). Sessions from before this change stay valid until the password changes.
+- **Sign in with a code:** removed until the SMS API is on (Applink OTP refuses members).
+- **Login:** 10 tries per number, 30 per IP, per 15 min.
+- **Store (until the backend, D-010):** `.data/users.json`. scrypt-hashed passwords, phone stored as a hash for lookup, atomic writes, and a damaged file stops the app from saving instead of being replaced.
+
+### D-020 · Membership state
+- **Cancel:** Settings → Membership calls Applink unregister. Shown as cancelled only when Applink answers `UNREGISTERED`.
+- **Login is not entitlement:** any verified number gets a session; `membership` is `active` (REGISTERED, TRIAL), `pending`, `blocked` or `inactive`. Nothing paid is built yet; paid features must check for `active` on the server.
+- **Unverified notifications:** live ones carry no password, so they only trigger a status lookup at Applink; their content is never trusted.
+- **Notifications:** recorded before matching a user, so one that arrives during `/otp/verify` isn't lost. Duplicates and older events are ignored.
+- **Consent:** every opt-in is kept (`consentHistory`).
+- **Sign-up resumes** at the profile step if the user left before choosing a password (same session, no second OTP).
 
 ### D-019 · Reading model, Owned, marketplace, community
 - **Reading status:** only **Reading** (currently reading), **Read** and **Reading list**. Tapping Reading on a book shows progress right there; the last page marks it Read. Dropped: Rereading, On hold, Abandoned, Wishlist (old data is migrated). Each book shows how many readers are reading it now.
@@ -101,7 +121,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
   - Show number + charge + "cancel anytime" in a consent sheet **before** the OTP is sent; store the consent (time, channel, amount, frequency).
   - The charge text comes from `BOIO_SUB_CHARGE_BDT` / `BOIO_SUB_FREQUENCY` and **must match** the Applink app's settings.
   - Applink is used once to bind the phone. After that, Boi-O has its own login (phone + password, own session cookie). Nothing on login or page load calls Applink.
-- **Open:** what charge the Applink app was created with. See D-004 options.
+- **Open:** final charge for the Applink app. Currently ৳1.00 daily in the portal, for testing only (2026-11-29); not a decision. See D-004 options.
 
 ---
 

@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Local Applink contract mock — OTP endpoints only.
+ * Local Applink contract mock — OTP, subscription/send (unregister) and sms/send.
  * Enabled only when APPLINK_DEV_MOCK=1 (never in production). Point
  * APPLINK_OTP_REQUEST_URL / APPLINK_OTP_VERIFY_URL here during development.
- * The code is always 123456.
+ * The code is always 123456. Numbers ending 000 verify as REG_PENDING (charge not completed).
  */
 
 const MOCK_OTP = "123456";
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pat
   }
   const route = (await params).path.join("/");
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body || Object.values(body).some((v) => typeof v !== "string")) {
+  if (!body || Object.entries(body).some(([k, v]) => !["destinationAddresses", "subscriberIds"].includes(k) && typeof v !== "string")) {
     return fail("E1312", "Invalid request: every value must be a string");
   }
   if (body.applicationId !== process.env.APPLINK_APP_ID || body.password !== process.env.APPLINK_PASSWORD) {
@@ -43,7 +43,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pat
     if (Date.now() - ref.at > 5 * 60 * 1000) return fail("E1851", "The OTP request has expired");
     if (body.otp !== MOCK_OTP) return fail("E1850", "Invalid OTP");
     refs.delete(String(body.referenceNo));
-    return reply({ statusCode: "S1000", statusDetail: "Success", subscriptionStatus: "REGISTERED", subscriberId: ref.sub });
+    const subscriptionStatus = ref.sub.endsWith("000") ? "REG_PENDING" : "REGISTERED";
+    return reply({ statusCode: "S1000", statusDetail: "Success", subscriptionStatus, subscriberId: ref.sub });
+  }
+
+  if (route === "subscription/send") {
+    const allowed = new Set(["applicationId", "password", "subscriberId", "action"]);
+    if (Object.keys(body).some((k) => !allowed.has(k)) || !body.subscriberId) return fail("E1312", "Invalid request");
+    if (body.action !== "0") return fail("E1312", "Mock supports unregister only");
+    return reply({ statusCode: "S1000", statusDetail: "Success", subscriptionStatus: "UNREGISTERED." });
+  }
+
+  if (route === "sms/send") {
+    if (!Array.isArray(body.destinationAddresses) || !body.message) return fail("E1312", "Invalid request");
+    console.log("[mock sms]", body.message); // local development only
+    return reply({ statusCode: "S1000", statusDetail: "Success" });
   }
 
   return fail("E1309", "Service not provisioned in mock");

@@ -1,8 +1,9 @@
 import "server-only";
 import { applinkCredentials, requireEndpoint } from "./config";
+import { normalizeStatus } from "./status";
 
 /**
- * Minimal Applink client (OTP only for now).
+ * Minimal Applink client (OTP, unregister, status lookup, SMS).
  * Contract: dev.applink.com.bd docs / Applink-as-a-Skill `references/13-curl-reference.md`.
  * - Credentials travel in the JSON body; every value is a string.
  * - HTTP 200 is not success: decide from `statusCode`.
@@ -39,7 +40,7 @@ const kinds: Record<string, ApplinkError["kind"]> = {
   E1603: "transient",
 };
 
-async function post(url: string, body: Record<string, string>): Promise<ApplinkResponse> {
+async function post(url: string, body: Record<string, string | string[]>): Promise<ApplinkResponse> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -71,6 +72,34 @@ function expect(res: ApplinkResponse, ok: string) {
   }
 }
 
+/** One SMS to one subscriber. S1000 = accepted by Applink, not delivered. */
+export async function sendSms(subscriberId: string, message: string) {
+  const res = await post(requireEndpoint("smsSend"), {
+    version: "1.0",
+    ...applinkCredentials(),
+    message,
+    destinationAddresses: [subscriberId],
+  });
+  expect(res, "S1000");
+  // A send can be accepted overall and still fail for the recipient.
+  const each = Array.isArray(res.destinationResponses) ? res.destinationResponses : [];
+  for (const d of each) expect({ statusCode: String(d?.statusCode ?? ""), statusDetail: String(d?.statusDetail ?? "") }, "S1000");
+}
+
+/** Applink's own record of one subscriber's status. Read-only: charges nothing. */
+export async function lookupStatus(subscriberId: string) {
+  const res = await post(requireEndpoint("chargingInfo"), { ...applinkCredentials(), subscriberIds: [subscriberId] });
+  expect(res, "S1000");
+  // Documented as destinationResponses; the live API answers subscriberInfo (seen 2026-11-30).
+  const list = [res.subscriberInfo, res.destinationResponses].find(Array.isArray) as Record<string, unknown>[] | undefined;
+  const mine = list?.find((x) => x?.subscriberId === subscriberId);
+  if (!mine) throw new ApplinkError("NO_SUBSCRIBER", "Subscriber missing from response", "unknown");
+  expect({ statusCode: String(mine.statusCode ?? ""), statusDetail: String(mine.statusDetail ?? "") }, "S1000");
+  const status = normalizeStatus(String(mine.subscriptionStatus ?? ""));
+  if (!status) throw new ApplinkError("NO_STATUS", "Missing subscriptionStatus", "unknown");
+  return status;
+}
+
 /** `tel:8801XXXXXXXXX` — the form the OTP endpoints publish. */
 export const toTel = (msisdn880: string) => `tel:${msisdn880}`;
 
@@ -94,6 +123,20 @@ export async function verifyOtp(referenceNo: string, otp: string) {
   expect(res, "S1000");
   return {
     subscriberId: String(res.subscriberId ?? ""),
-    subscriptionStatus: String(res.subscriptionStatus ?? "INITIAL"),
+    subscriptionStatus: normalizeStatus(String(res.subscriptionStatus ?? "INITIAL")),
   };
+}
+
+/**
+ * Opt the subscriber out. Returns the resulting state: S1000 only means "processed",
+ * so the caller must check for UNREGISTERED. `subscriberId` is sent exactly as stored.
+ */
+export async function unregister(subscriberId: string) {
+  const res = await post(requireEndpoint("subscriptionSend"), {
+    ...applinkCredentials(),
+    subscriberId,
+    action: "0",
+  });
+  expect(res, "S1000");
+  return normalizeStatus(String(res.subscriptionStatus ?? ""));
 }

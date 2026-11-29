@@ -18,7 +18,7 @@ import { useSocial } from "@/components/social/social-store";
 import { Accordion, Avatar, Badge, Button, Skeleton, buttonClass } from "@/components/ui";
 import { getPerson } from "@/lib/mock/people";
 
-type Me = { id: string; name: string | null; phone: string; subscriptionStatus: string; profileComplete: boolean };
+type Me = { id: string; name: string | null; phone: string; profileComplete: boolean };
 const partnerStatus = {
   pending: ["Under review", "যাচাই চলছে"],
   approved: ["Verified", "যাচাইকৃত"],
@@ -123,6 +123,11 @@ export default function Profile() {
               </Badge>
             )}
           </p>
+          {!me.profileComplete && (
+            <Link href="/join" className={buttonClass("primary", "sm")}>
+              {t("Finish sign-up", "সাইন আপ শেষ করুন")}
+            </Link>
+          )}
           {demo.bio && <p className="max-w-sm break-words text-ink-soft">{demo.bio}</p>}
         </header>
       ) : (

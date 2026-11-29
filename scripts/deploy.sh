@@ -10,7 +10,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 cd "$(dirname "$0")/.."
-git ls-files -co --exclude-standard | grep -v '^~\$' > "$TMP/files.txt"
+git ls-files -co --exclude-standard | grep -vE '^~\$|\.(docx|xlsx|pptx)$' > "$TMP/files.txt"
 tar -czf "$TMP/boio.tgz" -T "$TMP/files.txt"
 scp -i "$KEY" -q "$TMP/boio.tgz" "$HOST:/tmp/boio.tgz"
 ssh -i "$KEY" "$HOST" 'set -e

@@ -38,12 +38,22 @@ async function post(url: string, body: unknown, t: Tr) {
 const RESEND_AFTER = 30;
 const FREQ_BN: Record<string, string> = { daily: "দৈনিক", weekly: "সাপ্তাহিক", monthly: "মাসিক", day: "দিন", week: "সপ্তাহ", month: "মাস" };
 
-export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
+export function JoinFlow({
+  plan,
+  mock,
+  resume,
+  reset,
+}: {
+  plan: Plan;
+  mock: boolean;
+  resume: boolean; // signed in, profile not finished
+  reset: boolean; // came from "forgot password"
+}) {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
   const n = useNum();
-  const [step, setStep] = useState<Step>("phone");
+  const [step, setStep] = useState<Step>(resume ? "profile" : "phone");
   const [phone, setPhone] = useState("");
   const [last3, setLast3] = useState("");
   const [otp, setOtp] = useState("");
@@ -93,9 +103,11 @@ export function JoinFlow({ plan, mock }: { plan: Plan; mock: boolean }) {
     setError("");
     try {
       const d = await post("/api/auth/otp/verify", { otp }, t);
+      const active = d.user.membership === "active";
+      if (!active) toast(t("Number verified. Membership isn’t active yet.", "নম্বর যাচাই হয়েছে। মেম্বারশিপ এখনো চালু হয়নি।"));
       if (d.user.profileComplete) {
-        toast(t("Welcome back", "আবার স্বাগতম"), "success");
-        router.push("/");
+        if (active) toast(t("Welcome back", "আবার স্বাগতম"), "success");
+        router.push(reset ? "/forgot-password?verified=1" : "/");
       } else {
         setStep("profile");
       }
