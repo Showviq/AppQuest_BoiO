@@ -37,7 +37,7 @@ const sections: Record<string, Section> = {
 
   "/market": { bn: "মার্কেটপ্লেস", label: "Marketplace", parent: "/more" },
   "/audio": { bn: "অডিওবুক", label: "Audiobooks", parent: "/more" },
-  "/story": { bn: "গল্প", label: "Stories", parent: "/more" },
+  "/classics": { bn: "চিত্রকথা", label: "Illustrated Classics", parent: "/more" },
   "/characters": { bn: "চরিত্র", label: "Characters", parent: "/more" },
   "/quiz": { bn: "কুইজ", label: "Quizzes", parent: "/more" },
   "/achievements": { bn: "অর্জন", label: "Achievements", parent: "/profile" },
@@ -52,7 +52,7 @@ const sections: Record<string, Section> = {
 };
 
 // Sections that are only containers for /x/[id] pages (no index page of their own).
-const noIndex = new Set(["/book", "/author", "/publisher", "/post", "/review", "/u", "/story", "/admin", "/shelf"]);
+const noIndex = new Set(["/book", "/author", "/publisher", "/post", "/review", "/u", "/admin", "/shelf"]);
 
 export type Crumb = { href: string; label: string; bn?: string };
 

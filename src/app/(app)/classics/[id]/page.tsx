@@ -71,7 +71,7 @@ export default function Story() {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <BackButton />
+        <BackButton href="/classics" />
         <IconButton onClick={() => setOpen(true)} label={t("Reader settings", "পড়ার সেটিংস")}>
           <Settings2 size={22} aria-hidden />
         </IconButton>

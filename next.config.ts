@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       { source: "/journal/:id", destination: "/magazine/:id", permanent: true },
       { source: "/moods", destination: "/discover", permanent: true },
       { source: "/quote", destination: "/highlights/card", permanent: true },
+      { source: "/story/:id", destination: "/classics/:id", permanent: true },
     ];
   },
 };

@@ -57,7 +57,7 @@ const groups: Group[] = [
     bn: "শুনুন ও খেলুন",
     items: [
       { href: "/audio", en: "Audiobooks", bn: "অডিওবুক", icon: Headphones },
-      { href: "/story/himu", en: "Stories", bn: "গল্প", icon: BookOpenText },
+      { href: "/classics", en: "Illustrated Classics", bn: "চিত্রকথা", icon: BookOpenText },
       { href: "/characters", en: "Characters", bn: "চরিত্র", icon: Drama },
       { href: "/quiz", en: "Quizzes", bn: "কুইজ", icon: Gamepad2 },
       { href: "/achievements", en: "Achievements", bn: "অর্জন", icon: Award },
