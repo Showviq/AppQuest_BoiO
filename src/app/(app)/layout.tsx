@@ -1,6 +1,7 @@
 import { AudioProvider } from "@/components/audio/audio-store";
 import { AudioSpacer, MiniPlayer } from "@/components/audio/player";
 import { HighlightsProvider } from "@/components/highlights/highlights-store";
+import { AuthorPostsProvider } from "@/components/social/author-posts";
 import { NotFinishedNotice } from "@/components/library/not-finished-notice";
 import { LibraryProvider } from "@/components/library-store";
 import { SocialProvider } from "@/components/social/social-store";
@@ -12,6 +13,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <SocialProvider>
       <AudioProvider>
       <HighlightsProvider>
+      <AuthorPostsProvider>
         <a href="#main" className="skip-link">
           Skip to content
         </a>
@@ -31,6 +33,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <NotFinishedNotice />
         <MiniPlayer />
         <BottomNav />
+      </AuthorPostsProvider>
       </HighlightsProvider>
       </AudioProvider>
       </SocialProvider>

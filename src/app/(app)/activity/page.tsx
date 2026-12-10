@@ -12,6 +12,8 @@ import { Avatar, BackButton, Button, EmptyState, IconButton, PageTitle, Skeleton
 import { friendHighlights } from "@/lib/mock/highlights";
 import { friendListAdds, friendLogs } from "@/lib/mock/logs";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
+import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
+import type { AuthorPost } from "@/lib/mock/author-posts";
 import { getPerson } from "@/lib/mock/people";
 
 type Tab = "friends" | "you" | "incoming";
@@ -32,13 +34,15 @@ const daysAgo = (iso: string) => Math.max(0, Math.round((Date.parse(new Date().t
 type Item =
   | { kind: "log"; key: string; day: number; hours: number; log: (typeof friendLogs)[number] }
   | { kind: "list"; key: string; day: number; hours: number; handle: string; bookId: string; ago: string }
-  | { kind: "highlight"; key: string; day: number; hours: number; h: (typeof friendHighlights)[number] };
+  | { kind: "highlight"; key: string; day: number; hours: number; h: (typeof friendHighlights)[number] }
+  | { kind: "post"; key: string; day: number; hours: number; post: AuthorPost };
 
 export default function Activity() {
   const t = useT();
   const num = useNum();
   const toast = useToast();
   const social = useSocial();
+  const authors = useAuthorPosts();
   const [tab, setTab] = useState<Tab>("friends");
   const following = (h: string) => social.follows[h] === "following";
   const since = (ts: number) => {
@@ -67,6 +71,13 @@ export default function Activity() {
       .map((h) => {
         const hours = Math.round((Date.now() - h.created) / 3_600_000);
         return { kind: "highlight" as const, key: h.id, day: Math.floor(hours / 24), hours, h };
+      }),
+    // Posts from authors I follow (D-027).
+    ...authors.all
+      .filter((p) => authors.following.includes(p.author) && !p.id.startsWith("mine-"))
+      .map((post) => {
+        const hours = Math.round((Date.now() - post.created) / 3_600_000);
+        return { kind: "post" as const, key: post.id, day: Math.floor(hours / 24), hours, post };
       }),
   ].sort((a, b) => a.hours - b.hours);
   const days = [...new Set(items.map((i) => Math.min(i.day, 7)))];
@@ -134,6 +145,8 @@ export default function Activity() {
                           <LogRow who={who(i.log.handle)} bookId={i.log.bookId} rating={i.log.rating} kind={i.log.reread ? "reread" : "read"} ago={i.log.ago} />
                         ) : i.kind === "highlight" ? (
                           <HighlightCard h={i.h} compact />
+                        ) : i.kind === "post" ? (
+                          <AuthorPostCard post={i.post} />
                         ) : (
                           <LogRow who={who(i.handle)} bookId={i.bookId} kind="list" ago={i.ago} />
                         )}

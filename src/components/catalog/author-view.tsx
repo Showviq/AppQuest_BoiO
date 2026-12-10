@@ -8,6 +8,7 @@ import { EntityView } from "@/components/catalog/entity-view";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useAgo } from "@/components/social/community-format";
+import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -52,12 +53,14 @@ export function AuthorView({
   const ago = useAgo();
   const toast = useToast();
   const { logs } = useSocial();
-  const [following, setFollowing] = useState(false);
+  const ap = useAuthorPosts();
   const [tip, setTip] = useState(false);
 
   const mockId = mockAuthorFor(person.id);
   const entry = mockId ? getAuthorEntry(mockId) : undefined;
   const pro = entry?.profile;
+  const following = !!mockId && ap.following.includes(mockId);
+  const posts = mockId ? ap.all.filter((p) => p.author === mockId) : [];
   const name = person.name_bn ?? person.name_rom ?? "";
   const nameAlt = person.name_rom ?? name;
   const rating = entry ? authorRating(entry) : { avg: 0, count: 0 };
@@ -133,19 +136,15 @@ export function AuthorView({
           },
           {
             id: "posts",
-            label: t("Updates", "আপডেট"),
+            label: t("Posts", "পোস্ট"),
             content:
-              pro.posts.length === 0 ? (
-                <EmptyState compact icon={MessageSquareText} title={t("No updates yet", "এখনো আপডেট নেই")} />
+              posts.length === 0 ? (
+                <EmptyState compact icon={MessageSquareText} title={t("No posts yet", "এখনো কোনো পোস্ট নেই")} />
               ) : (
-                <ul className="divide-y divide-line">
-                  {pro.posts.map((p) => (
-                    <li key={p.text} className="py-4">
-                      <p className="flex flex-wrap items-center gap-1 text-sm font-medium">
-                        {nameAlt} <BadgeCheck size={14} className="text-forest" aria-hidden />{" "}
-                        <span className="font-normal text-ink-soft">· {ago(p.ago)}</span>
-                      </p>
-                      <p className="mt-1 text-body leading-relaxed">{p.text}</p>
+                <ul className="flex flex-col gap-3">
+                  {posts.map((p) => (
+                    <li key={p.id}>
+                      <AuthorPostCard post={p} showAuthor={false} />
                     </li>
                   ))}
                 </ul>
@@ -167,7 +166,7 @@ export function AuthorView({
           )}
           {pro && (
             <span>
-              {n(fmt(pro.followers + (following ? 1 : 0)))} {t("followers", "ফলোয়ার")}
+              {n(fmt(pro.followers))} {t("followers", "ফলোয়ার")}
             </span>
           )}
           {pro && <span>{born(pro.born)}</span>}
@@ -180,7 +179,7 @@ export function AuthorView({
               variant={following ? "outline" : "primary"}
               aria-pressed={following}
               onClick={() => {
-                setFollowing(!following);
+                if (mockId) ap.toggleFollow(mockId);
                 toast(following ? t("Unfollowed", "আনফলো করা হলো") : t(`Following ${nameAlt}`, `${name}-কে ফলো করছেন`), following ? "info" : "success");
               }}
             >
