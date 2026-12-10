@@ -9,7 +9,8 @@ import { migrateBookIds } from "@/lib/migrate-book-ids";
 // `shelf` is the reading STATUS (Letterboxd model, D-018; D-027): exactly one of
 // Reading, Reading list ("want"), Read or Not finished ("dnf"). "none" keeps a book that
 // has other data (owned, notes, a rating) but no status. User collections live in useShelves().
-// A Reading book with no progress for NOT_FINISHED_AFTER_DAYS moves to Not finished on load.
+// A Reading book with no progress for STILL_READING_AFTER_DAYS gets a gentle "Still reading?"
+// prompt; at NOT_FINISHED_AFTER_DAYS it moves to Not finished on load (notice + undo).
 export type Shelf = "want" | "reading" | "read" | "dnf";
 export type EntryStatus = Shelf | "none";
 export const shelfLabels: Record<Shelf, string> = {
@@ -28,8 +29,10 @@ export const shelfLabelsBn: Record<Shelf, string> = {
 export const statusLabel = (s: EntryStatus, t: (en: string, bn: string) => string) =>
   s === "none" ? "" : t(shelfLabels[s], shelfLabelsBn[s]);
 export const shelfOrder: Shelf[] = ["reading", "want", "read", "dnf"];
-/** Days without progress before a Reading book moves to Not finished (D-027). */
-export const NOT_FINISHED_AFTER_DAYS = 30;
+/** Days without progress before "Still reading?" is asked (D-027, owner revision). */
+export const STILL_READING_AFTER_DAYS = 30;
+/** Days without progress before a Reading book moves to Not finished by itself. */
+export const NOT_FINISHED_AFTER_DAYS = 60;
 
 export type Ownership = "owned" | "forSale";
 export const ownershipLabels: Record<Ownership, string> = {
@@ -112,6 +115,10 @@ export function lastProgress(e: Entry): number {
   return isTime(e.updated) ? e.updated : Date.now();
 }
 
+/** A Reading book idle long enough to ask "Still reading?" (but not yet moved). */
+export const askStillReading = (e: Entry, now = Date.now()) =>
+  e.shelf === "reading" && now - lastProgress(e) >= STILL_READING_AFTER_DAYS * DAY;
+
 /** Reading books idle for NOT_FINISHED_AFTER_DAYS → Not finished. Returns the moved ids. */
 function autoNotFinished(lib: Library, now = Date.now()): { lib: Library; moved: string[] } {
   const moved: string[] = [];
@@ -158,8 +165,9 @@ function makeSeed(): Library {
     [W.alchemist]: { shelf: "want", page: 0, updated: 0 },
     [W.srikanta]: { shelf: "none", page: 0, owned: true, updated: 0 },
     [W.lalsalu]: { shelf: "want", page: 0, owned: true, updated: 0 },
-    // Idle since last month: moves to Not finished on first load (shows the notice + undo).
-    [W["padma-nadir-majhi"]]: { shelf: "reading", page: 46, updated: 0, sessions: [{ date: ago(41), pages: 46, minutes: 70 }] },
+    // Idle 5 weeks: "Still reading?" prompt. Idle 2 months: moves to Not finished on first load.
+    [W.dipu]: { shelf: "reading", page: 30, updated: 0, sessions: [{ date: ago(35), pages: 30, minutes: 40 }] },
+    [W["padma-nadir-majhi"]]: { shelf: "reading", page: 46, updated: 0, sessions: [{ date: ago(65), pages: 46, minutes: 70 }] },
   };
 }
 

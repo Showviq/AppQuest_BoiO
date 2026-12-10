@@ -70,7 +70,7 @@ const groups: Group[] = [
     items: [
       { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
       { href: "/boimela", en: "Boi Mela", bn: "বইমেলা", icon: MapPin },
-      { href: "/journal", en: "Journals", bn: "জার্নাল", icon: Newspaper },
+      { href: "/magazine", en: "Magazine", bn: "সাময়িকী", icon: Newspaper },
       { href: "/settings", en: "Settings", bn: "সেটিংস", icon: Settings },
     ],
   },

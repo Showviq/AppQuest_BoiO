@@ -13,6 +13,7 @@ import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
 import { LibraryNav } from "@/components/library/library-nav";
+import { StillReadingPrompt } from "@/components/library/not-finished-notice";
 import { type Entry, statusLabel, useLibrary } from "@/components/library-store";
 import { LogSheet } from "@/components/log/log-sheet";
 import { ShelfGrid } from "@/components/profile/bookshelf";
@@ -106,6 +107,7 @@ function Library() {
       <PageTitle>{t("Library", "লাইব্রেরি")}</PageTitle>
 
       <LibraryNav />
+      <StillReadingPrompt className="mb-3" />
 
       {/* Reading now */}
       <section aria-labelledby="lib-now" className="stitch relative isolate overflow-hidden rounded-3xl bg-forest p-4 text-on-forest shadow-sm">

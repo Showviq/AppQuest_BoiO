@@ -1,4 +1,4 @@
-// Original demo articles for Journals (D-027; was Magazine).
+// Original demo articles for the Magazine (BN সাময়িকী; one piece = article / লেখা).
 
 export type Article = {
   id: string;
