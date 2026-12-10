@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronDown, ChevronsUpDown, Drama, ExternalLink, Headphones, MessageSquareText, PenLine, Quote, Search, Star, Tag, UsersRound,
+  Check, ChevronDown, ChevronsUpDown, Drama, ExternalLink, MessageSquareText, PenLine, Quote, Search, Star, Tag, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -22,8 +22,9 @@ import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { subjectTitle } from "@/lib/catalog-subjects";
 import { useTerm } from "@/lib/i18n-terms";
-import { audioHref, authorHref, bookHref, publisherHref } from "@/lib/links";
-import { getAudiobook } from "@/lib/mock/audio";
+import { authorHref, bookHref, publisherHref } from "@/lib/links";
+import { audiobooksFor } from "@/lib/mock/audio";
+import { AudioRow } from "@/components/audio/audio-row";
 import { clubs } from "@/lib/mock/clubs";
 import { characters } from "@/lib/mock/fandom";
 import { friendLogs, reviewsFor } from "@/lib/mock/logs";
@@ -194,6 +195,7 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
   const reviews: AnyLog[] = [...mine, ...reviewsFor(work.id)];
   const readingNow = book.readingNow + (isReading(library[work.id]) ? 1 : 0);
   const many = work.editions.length > 1;
+  const recordings = audiobooksFor(work.id);
   const fmt = (e: Edition) =>
     [e.format && FORMAT[e.format] ? t(...FORMAT[e.format]) : null, e.pub_year ? num(e.pub_year) : null, e.publisher]
       .filter(Boolean)
@@ -544,6 +546,21 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
 
       <WorkStructure work={work} />
 
+      {recordings.length > 0 && (
+        <section aria-labelledby="w-audio" className="mt-8">
+          <Heading id="w-audio" meta={num(recordings.length)}>
+            {t("Audiobooks", "অডিওবুক")}
+          </Heading>
+          <ul className="divide-y divide-line">
+            {recordings.map((r) => (
+              <li key={r.id}>
+                <AudioRow audioId={r.id} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {work.adaptations.length > 0 && (
         <section aria-labelledby="w-adapt" className="mt-8">
           <Heading id="w-adapt" meta={num(work.adaptations.length)}>
@@ -591,12 +608,10 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
 /** Boi-O extras that exist for some works only: quote card, audiobook, characters, clubs reading it. */
 function Extras({ book }: { book: ReturnType<typeof bookFromWork> }) {
   const t = useT();
-  const audio = getAudiobook(book.id);
   const cast = characters.filter((c) => c.books.includes(book.id));
   const reading = clubs.filter((c) => c.bookId === book.id);
   const links = [
     ...(book.enriched ? [{ href: `/quote?book=${book.slug}`, label: t("Quote card", "উক্তি কার্ড"), icon: Quote }] : []),
-    ...(audio ? [{ href: audioHref(book.id), label: t("Listen", "শুনুন"), icon: Headphones }] : []),
     ...cast.map((c) => ({ href: `/characters/${c.id}`, label: t(c.nameAlt, c.name), icon: Drama })),
     ...reading.map((c) => ({ href: `/clubs/${c.id}`, label: c.name, icon: UsersRound })),
   ];

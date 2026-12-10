@@ -1,17 +1,19 @@
 "use client";
 
 // Mockup audio engine: no real audio. A 1-second clock advances the position while "playing".
+// Keyed by audiobook id (an audiobook is its own title, D-027); old saves keyed by work id are mapped.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { type Audiobook, chapterStarts, getAudiobook, totalSecs } from "@/lib/mock/audio";
+import { type Audiobook, chapterStarts, getAudiobook, toAudioId, totalSecs } from "@/lib/mock/audio";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type Sleep = null | { kind: "mins"; left: number } | { kind: "chapter" };
 export type Bookmark = { at: number; label: string };
 
 type State = {
-  bookId: string | null;
-  pos: number; // secs from start of book
+  /** Audiobook playing (or last played). */
+  audioId: string | null;
+  pos: number; // secs from start of the recording
   playing: boolean;
   speed: number;
   sleep: Sleep;
@@ -23,7 +25,7 @@ type State = {
 type Ctx = State & {
   book: Audiobook | null;
   chapter: number;
-  play: (bookId: string, at?: number) => void;
+  play: (audioId: string, at?: number) => void;
   toggle: () => void;
   seek: (secs: number) => void;
   skip: (delta: number) => void;
@@ -32,22 +34,26 @@ type Ctx = State & {
   setSleep: (s: Sleep) => void;
   addBookmark: () => void;
   removeBookmark: (at: number) => void;
-  download: (bookId: string) => void;
+  download: (audioId: string) => void;
   close: () => void;
 };
 
 const AudioCtx = createContext<Ctx | null>(null);
-const KEY = "boio-audio-v1";
+const KEY = "boio-audio-v2";
+const OLD_KEY = "boio-audio-v1";
+
+const rekey = <T,>(m: Record<string, T> | undefined) =>
+  Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [toAudioId(k), v]));
 
 const initial: State = {
-  bookId: null,
+  audioId: null,
   pos: 0,
   playing: false,
   speed: 1,
   sleep: null,
   bookmarks: {},
-  downloads: { feluda: 100 },
-  resume: { himu: 1840, feluda: 3900 },
+  downloads: { "sonar-kella-tahsin": 100 },
+  resume: { "himu-shimul": 1840, "sonar-kella-tahsin": 3900 },
 };
 
 function chapterAt(book: Audiobook, pos: number) {
@@ -67,9 +73,23 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     try {
       migrateBookIds();
       const raw = localStorage.getItem(KEY);
+      const old = raw ? null : localStorage.getItem(OLD_KEY);
       if (raw) {
         const saved = JSON.parse(raw) as Partial<State>;
         setS((cur) => ({ ...cur, ...saved, playing: false, sleep: null }));
+      } else if (old) {
+        // v1 was keyed by work id: map each key to that work's audiobook.
+        const v1 = JSON.parse(old) as Partial<State> & { bookId?: string | null };
+        setS((cur) => ({
+          ...cur,
+          speed: v1.speed ?? cur.speed,
+          audioId: v1.bookId ? toAudioId(v1.bookId) : null,
+          bookmarks: rekey(v1.bookmarks),
+          downloads: rekey(v1.downloads),
+          resume: rekey(v1.resume),
+          playing: false,
+          sleep: null,
+        }));
       }
     } catch {}
     loaded.current = true;
@@ -79,8 +99,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!loaded.current) return;
     try {
-      const { bookId, speed, bookmarks, downloads, resume } = s;
-      localStorage.setItem(KEY, JSON.stringify({ bookId, speed, bookmarks, downloads, resume }));
+      const { audioId, speed, bookmarks, downloads, resume } = s;
+      localStorage.setItem(KEY, JSON.stringify({ audioId, speed, bookmarks, downloads, resume }));
     } catch {}
   }, [s]);
 
@@ -89,7 +109,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     if (!s.playing) return;
     const t = setInterval(() => {
       setS((cur) => {
-        const book = cur.bookId ? getAudiobook(cur.bookId) : undefined;
+        const book = cur.audioId ? getAudiobook(cur.audioId) : undefined;
         if (!book) return { ...cur, playing: false };
         const total = totalSecs(book);
         const pos = Math.min(total, cur.pos + cur.speed);
@@ -103,7 +123,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
           playing = false;
         }
         if (pos >= total) playing = false;
-        return { ...cur, pos, playing, sleep, resume: { ...cur.resume, [book.bookId]: pos } };
+        return { ...cur, pos, playing, sleep, resume: { ...cur.resume, [book.id]: pos } };
       });
     }, 1000);
     return () => clearInterval(t);
@@ -124,23 +144,23 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(t);
   }, [downloading]);
 
-  const book = s.bookId ? getAudiobook(s.bookId) ?? null : null;
+  const book = s.audioId ? getAudiobook(s.audioId) ?? null : null;
 
-  const play = useCallback((bookId: string, at?: number) => {
+  const play = useCallback((audioId: string, at?: number) => {
     setS((cur) => ({
       ...cur,
-      bookId,
-      pos: at ?? (cur.bookId === bookId ? cur.pos : cur.resume[bookId] ?? 0),
+      audioId,
+      pos: at ?? (cur.audioId === audioId ? cur.pos : cur.resume[audioId] ?? 0),
       playing: true,
     }));
   }, []);
 
   const seek = useCallback((secs: number) => {
     setS((cur) => {
-      const b = cur.bookId ? getAudiobook(cur.bookId) : undefined;
+      const b = cur.audioId ? getAudiobook(cur.audioId) : undefined;
       if (!b) return cur;
       const pos = Math.max(0, Math.min(totalSecs(b), secs));
-      return { ...cur, pos, resume: { ...cur.resume, [b.bookId]: pos } };
+      return { ...cur, pos, resume: { ...cur.resume, [b.id]: pos } };
     });
   }, []);
 
@@ -151,7 +171,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       chapter: book ? chapterAt(book, s.pos) : 0,
       play,
       seek,
-      toggle: () => setS((cur) => ({ ...cur, playing: cur.bookId ? !cur.playing : false })),
+      toggle: () => setS((cur) => ({ ...cur, playing: cur.audioId ? !cur.playing : false })),
       skip: (d) => seek(s.pos + d),
       goChapter: (i) => {
         if (!book) return;
@@ -162,25 +182,25 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       setSleep: (sleep) => setS((cur) => ({ ...cur, sleep })),
       addBookmark: () =>
         setS((cur) => {
-          if (!cur.bookId) return cur;
-          const b = getAudiobook(cur.bookId);
+          if (!cur.audioId) return cur;
+          const b = getAudiobook(cur.audioId);
           const label = b ? b.chapters[chapterAt(b, cur.pos)].title : "";
-          const list = cur.bookmarks[cur.bookId] ?? [];
+          const list = cur.bookmarks[cur.audioId] ?? [];
           if (list.some((x) => Math.abs(x.at - cur.pos) < 5)) return cur;
           return {
             ...cur,
-            bookmarks: { ...cur.bookmarks, [cur.bookId]: [...list, { at: cur.pos, label }].sort((a, c) => a.at - c.at) },
+            bookmarks: { ...cur.bookmarks, [cur.audioId]: [...list, { at: cur.pos, label }].sort((a, c) => a.at - c.at) },
           };
         }),
       removeBookmark: (at) =>
         setS((cur) =>
-          cur.bookId
-            ? { ...cur, bookmarks: { ...cur.bookmarks, [cur.bookId]: (cur.bookmarks[cur.bookId] ?? []).filter((x) => x.at !== at) } }
+          cur.audioId
+            ? { ...cur, bookmarks: { ...cur.bookmarks, [cur.audioId]: (cur.bookmarks[cur.audioId] ?? []).filter((x) => x.at !== at) } }
             : cur
         ),
-      download: (bookId) =>
-        setS((cur) => (bookId in cur.downloads ? cur : { ...cur, downloads: { ...cur.downloads, [bookId]: 0 } })),
-      close: () => setS((cur) => ({ ...cur, bookId: null, playing: false, sleep: null })),
+      download: (audioId) =>
+        setS((cur) => (audioId in cur.downloads ? cur : { ...cur, downloads: { ...cur.downloads, [audioId]: 0 } })),
+      close: () => setS((cur) => ({ ...cur, audioId: null, playing: false, sleep: null })),
     }),
     [s, book, play, seek]
   );

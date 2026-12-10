@@ -8,8 +8,8 @@ const enc = (k: string) => encodeURIComponent(k);
 
 /** /book/<slug>. Takes a work id, slug or old demo id. */
 export const bookHref = (key: string) => `/book/${enc(getBook(key)?.slug ?? key)}`;
-/** /audio/<slug> for a book with an audiobook. */
-export const audioHref = (key: string) => `/audio/${enc(getBook(key)?.slug ?? key)}`;
+/** An audiobook page (its own title, D-027): /audio/<audiobook id>. */
+export const audioHref = (audioId: string) => `/audio/${enc(audioId)}`;
 /** /author/<slug or person id>. */
 export const authorHref = (key: string) => `/author/${enc(key)}`;
 /** /publisher/<slug or publisher id>. */

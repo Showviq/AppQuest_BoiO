@@ -99,8 +99,8 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
   if (!book) return null;
   const total = totalSecs(a.book);
   const starts = chapterStarts(a.book);
-  const marks = a.bookmarks[a.book.bookId] ?? [];
-  const dl = a.downloads[a.book.bookId];
+  const marks = a.bookmarks[a.book.id] ?? [];
+  const dl = a.downloads[a.book.id];
   const sleepLabel =
     a.sleep?.kind === "mins" ? fmtTime(a.sleep.left, lang) : a.sleep?.kind === "chapter" ? t("End of chapter", "অধ্যায় শেষে") : null;
 
@@ -243,7 +243,7 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
       <div className="mt-6 flex min-h-11 flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
         {dl === undefined ? (
           <button
-            onClick={() => a.download(a.book!.bookId)}
+            onClick={() => a.download(a.book!.id)}
             className="-ml-2 flex min-h-11 items-center gap-2 rounded-full px-2 font-medium text-forest hover:bg-forest-soft"
           >
             <Download size={18} aria-hidden /> {t("Download for offline", "অফলাইনের জন্য ডাউনলোড")}
@@ -260,7 +260,7 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
           </span>
         )}
         <Link
-          href={audioHref(a.book.bookId)}
+          href={audioHref(a.book.id)}
           onClick={onClose}
           className="ml-auto inline-flex min-h-11 items-center rounded-full px-2 text-ink-soft underline-offset-4 hover:text-ink hover:underline"
         >
