@@ -1,7 +1,7 @@
 "use client";
 
-// Home top (D-027, docs/10 §5.1): the Today card (greeting, streak, today's quiz, Line of the
-// day) and the Continue row (Reading with progress, audiobook resume; tap = + sheet on Progress).
+// Home top (D-027, docs/10 §5.1): the Today card (greeting, streak, today's quiz, A reader
+// highlighted) and the Continue row (Reading with progress, audiobook resume; tap = + sheet on Progress).
 
 import { Brain, Check, Flame, Headphones, Play } from "lucide-react";
 import Link from "next/link";
@@ -13,11 +13,13 @@ import { useNum, useT } from "@/components/i18n";
 import { StillReadingPrompt } from "@/components/library/not-finished-notice";
 import { readingStreak, useLibrary } from "@/components/library-store";
 import { Countdown, useDailyQuiz } from "@/components/play/daily-quiz";
-import { Rail } from "@/components/ui";
-import { bookHref } from "@/lib/links";
+import { Avatar, Rail } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getAudiobook } from "@/lib/mock/audio";
-import { lineOfDay } from "@/lib/mock/home-editorial";
+import { highlightHref } from "@/components/highlights/highlight-ui";
+import { useVisibleHighlights } from "@/components/highlights/highlights-store";
+import { dayNumber } from "@/lib/dates";
+import { getPerson } from "@/lib/mock/people";
 
 function useGreeting() {
   const t = useT();
@@ -38,8 +40,6 @@ export function TodayCard() {
   const { library } = useLibrary();
   const quiz = useDailyQuiz();
   const streak = readingStreak(library);
-  const line = lineOfDay();
-  const book = getBook(line.bookId);
 
   return (
     <section aria-labelledby="h-today" className="stitch relative overflow-hidden rounded-3xl bg-forest p-5 text-on-forest shadow-sm">
@@ -54,12 +54,7 @@ export function TodayCard() {
         )}
       </div>
 
-      {/* Line of the day: a highlight from a classic, page style; opens the book. */}
-      <Link href={bookHref(line.bookId)} className="page-paper mt-4 block px-4 pb-3 pt-4 transition-transform hover:-translate-y-0.5">
-        <span className="text-2xs font-semibold uppercase tracking-wider text-ink-soft">{t("Line of the day", "আজকের পঙ্‌ক্তি")}</span>
-        <blockquote className="mt-1 font-serif text-lg leading-[2rem] text-ink">{line.text}</blockquote>
-        {book && <span className="mt-1 block text-right font-serif text-sm text-forest">— {book.title}</span>}
-      </Link>
+      <ReaderHighlight />
 
       <div className="mt-3 flex items-center gap-3 rounded-2xl bg-on-forest/10 px-3 py-2.5 text-sm">
         <Brain size={18} className="shrink-0" aria-hidden />
@@ -86,6 +81,39 @@ export function TodayCard() {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * "A reader highlighted": one public highlight by another reader, the same all day (picked by
+ * the Bangladesh date, so server and browser agree). Spoilers are skipped. Opens its page.
+ */
+function ReaderHighlight() {
+  const t = useT();
+  const n = useNum();
+  const { others } = useVisibleHighlights();
+  const pool = others.filter((h) => !h.spoiler).sort((a, b) => a.id.localeCompare(b.id));
+  if (!pool.length) return null;
+  const h = pool[dayNumber() % pool.length];
+  const book = getBook(h.bookId);
+  const who = getPerson(h.handle)?.name ?? h.handle;
+  return (
+    <Link href={highlightHref(h)} className="page-paper mt-4 block px-4 pb-3 pt-4 transition-transform hover:-translate-y-0.5">
+      <span className="flex items-center gap-2 text-2xs font-semibold uppercase tracking-wider text-ink-soft">
+        <Avatar name={who} size="sm" />
+        <span className="min-w-0">
+          <span className="block truncate normal-case tracking-normal text-xs text-ink">{who}</span>
+          {t("A reader highlighted", "পাঠকের হাইলাইট")}
+        </span>
+      </span>
+      <blockquote className="mt-2 line-clamp-4 font-serif text-lg leading-[2rem] text-ink">{h.text}</blockquote>
+      {book && (
+        <span className="mt-1 block text-right font-serif text-sm text-forest">
+          — {book.title}
+          {h.page ? <span className="text-ink-soft"> · {t("p.", "পৃ.")} {n(h.page)}</span> : null}
+        </span>
+      )}
+    </Link>
   );
 }
 

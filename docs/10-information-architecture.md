@@ -66,7 +66,9 @@ Home must be worth opening every day: varied, personal, and new on every visit. 
    - greeting by time of day (morning, afternoon, evening, night; EN/BN);
    - reading streak;
    - today's quiz: Play, or "done ✓" with the score and a countdown to the next;
-   - **Line of the day**: one line from a classic, drawn like a highlight (page style), tapping opens the book.
+   - **A reader highlighted** (পাঠকের হাইলাইট): one public highlight by another reader (no spoilers, respecting
+     private accounts), the same all day and new tomorrow (picked by the Bangladesh date), page style with the
+     reader and the book; tapping opens the highlight page.
 2. **Continue**: books in Reading with progress bars and the audiobook to resume. Tapping a book opens
    the + sheet on Progress for that book. The gentle "Still reading?" prompt (30 days idle) sits here too.
 
@@ -95,7 +97,7 @@ Rules:
   a "Show hidden sections" link at the bottom resets this.
 - **Starter order** for a new reader (empty library): Today → Picked for you (popular) → Illustrated
   Classics → Magazine → Clubs → Popular shelves.
-- **Something new every visit:** Line of the day (daily), a rotating highlight (per visit), newest friend
+- **Something new every visit:** A reader highlighted (daily), a rotating highlight (per visit), newest friend
   activity first.
 - **Boi Mela** appears as the fair card while it runs (and in the Season slot in February), never all year.
 

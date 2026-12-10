@@ -108,7 +108,9 @@ export function RotatingHighlight() {
   const who = pick.handle === "me" ? t("You", "আপনি") : getPerson(pick.handle)?.name ?? pick.handle;
   return (
     <figure className="page-paper px-5 pb-3 pt-5">
-      <blockquote className="font-serif text-xl leading-[2rem]">{pick.text}</blockquote>
+      <Link href={`/highlights/${pick.id}`} className="block hover:opacity-90">
+        <blockquote className="font-serif text-xl leading-[2rem]">{pick.text}</blockquote>
+      </Link>
       <figcaption className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-soft">
         <span>
           {who}

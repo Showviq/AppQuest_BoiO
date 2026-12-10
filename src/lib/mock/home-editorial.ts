@@ -1,22 +1,7 @@
-// Home editorial seed (D-027, docs/10 §5): the Line of the day pool and the one Season slot.
-// Lines are from public-domain classics (Tagore's গীতাঞ্জলি). Seasons have date windows.
+// Home editorial seed (D-027, docs/10 §5): the one Season slot. Seasons have date windows.
 
 import { dayKey } from "@/lib/dates";
 import { W } from "@/lib/mock/catalog-map";
-
-export type Line = { text: string; bookId: string; page?: number };
-
-export const linesOfDay: Line[] = [
-  { text: "আমার মাথা নত করে দাও হে তোমার চরণধুলার তলে।", bookId: W.gitanjali },
-  { text: "জগতে আনন্দযজ্ঞে আমার নিমন্ত্রণ।", bookId: W.gitanjali },
-  { text: "আলো আমার, আলো ওগো, আলো ভুবন-ভরা।", bookId: W.gitanjali },
-  { text: "আজি ঝড়ের রাতে তোমার অভিসার, পরানসখা বন্ধু হে আমার।", bookId: W.gitanjali },
-  { text: "যেথায় থাকে সবার অধম দীনের হতে দীন, সেইখানে যে চরণ তোমার রাজে।", bookId: W.gitanjali },
-];
-
-const dayIndex = (d = new Date()) => Math.floor((d.getTime() - d.getTimezoneOffset() * 60_000) / 86_400_000);
-/** The same line all day, a new one tomorrow. */
-export const lineOfDay = (d = new Date()) => linesOfDay[dayIndex(d) % linesOfDay.length];
 
 export type Season = {
   id: string;
