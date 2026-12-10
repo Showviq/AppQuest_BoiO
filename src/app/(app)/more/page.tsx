@@ -2,8 +2,8 @@
 
 import {
   Activity, Award, BadgeCheck, BookHeart, BookOpenText, CalendarDays, ChartPie, Compass, Drama, Gamepad2, Headphones,
-  BookOpenCheck, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, Quote, ScanBarcode, Search, Settings, ShoppingBag, SlidersHorizontal,
-  Store, Target, Trophy, UsersRound,
+  BookOpenCheck, Highlighter, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, PenTool, ScanBarcode, Search, Settings, ShoppingBag,
+  SlidersHorizontal, Store, Target, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { LangToggle, useT } from "@/components/i18n";
@@ -12,6 +12,7 @@ import { PageTitle } from "@/components/ui";
 type Item = { href: string; en: string; bn: string; icon: typeof Search };
 type Group = { en: string; bn: string; items: Item[] };
 
+// Grouped as in docs/10-information-architecture.md §4, most used first.
 const groups: Group[] = [
   {
     en: "Find",
@@ -32,10 +33,9 @@ const groups: Group[] = [
       { href: "/library", en: "Library", bn: "লাইব্রেরি", icon: Library },
       { href: "/diary", en: "Diary", bn: "ডায়েরি", icon: NotebookPen },
       { href: "/shelves", en: "Shelves", bn: "শেলফ", icon: BookHeart },
+      { href: "/highlights", en: "Highlights", bn: "হাইলাইট", icon: Highlighter },
       { href: "/goals", en: "Goals", bn: "লক্ষ্য", icon: Target },
       { href: "/stats", en: "Stats", bn: "পরিসংখ্যান", icon: ChartPie },
-      { href: "/highlights", en: "Highlights", bn: "হাইলাইট", icon: Quote },
-      { href: "/activity", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
     ],
   },
   {
@@ -45,12 +45,8 @@ const groups: Group[] = [
       { href: "/community#readers", en: "Readers", bn: "পাঠক", icon: UsersRound },
       { href: "/community#groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
       { href: "/community#clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: BookOpenCheck },
+      { href: "/activity", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
     ],
-  },
-  {
-    en: "Marketplace",
-    bn: "মার্কেটপ্লেস",
-    items: [{ href: "/market", en: "Buy & sell", bn: "কেনাবেচা", icon: ShoppingBag }],
   },
   {
     en: "Listen & play",
@@ -58,19 +54,30 @@ const groups: Group[] = [
     items: [
       { href: "/audio", en: "Audiobooks", bn: "অডিওবুক", icon: Headphones },
       { href: "/classics", en: "Illustrated Classics", bn: "চিত্রকথা", icon: BookOpenText },
+      { href: "/quiz", en: "Daily quiz", bn: "আজকের কুইজ", icon: Gamepad2 },
       { href: "/characters", en: "Characters", bn: "চরিত্র", icon: Drama },
-      { href: "/quiz", en: "Quizzes", bn: "কুইজ", icon: Gamepad2 },
       { href: "/achievements", en: "Achievements", bn: "অর্জন", icon: Award },
-      { href: "/leaderboard", en: "Leaderboard", bn: "লিডারবোর্ড", icon: Trophy },
     ],
   },
   {
-    en: "Events & more",
-    bn: "ইভেন্ট ও আরও",
+    en: "Events & reading",
+    bn: "ইভেন্ট ও পাঠ",
     items: [
       { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
       { href: "/boimela", en: "Boi Mela", bn: "বইমেলা", icon: MapPin },
       { href: "/magazine", en: "Magazine", bn: "সাময়িকী", icon: Newspaper },
+    ],
+  },
+  {
+    en: "Buy & sell",
+    bn: "কেনাবেচা",
+    items: [{ href: "/market", en: "Marketplace", bn: "মার্কেটপ্লেস", icon: ShoppingBag }],
+  },
+  {
+    en: "Account",
+    bn: "অ্যাকাউন্ট",
+    items: [
+      { href: "/studio", en: "Studio", bn: "স্টুডিও", icon: PenTool },
       { href: "/settings", en: "Settings", bn: "সেটিংস", icon: Settings },
     ],
   },

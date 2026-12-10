@@ -1,34 +1,12 @@
-// Home rails (D-018): discovery first. Pure helpers over the mock data.
+// Home rails (D-018, D-027): pure helpers over the mock data. Fairs come from lib/mock/events.
 
 import { type Book, books, getBook } from "@/lib/mock-data";
-import { melaStalls } from "@/lib/mock/events";
-import { publishers } from "@/lib/mock/market";
 import { W } from "@/lib/mock/catalog-map";
-
-/** Seasonal: show the Boi Mela block on Home while the fair is on. */
-export const MELA_LIVE = true;
-export const MELA_NEW_TITLES = 312;
 
 /** Editorially picked each week (demo). */
 export const BOOK_OF_THE_WEEK = W.feluda;
 
 const isBook = (b: Book | undefined): b is Book => Boolean(b);
-
-/** New Mela titles with their stall, from publishers that have a stall. */
-export function melaBooks(): { book: Book; stall: string }[] {
-  const out: { book: Book; stall: string }[] = [];
-  const seen = new Set<string>();
-  for (const p of publishers) {
-    const stall = melaStalls.find((s) => s.publisherId === p.id)?.stall ?? p.stall;
-    for (const id of p.sections.flatMap((s) => s.bookIds)) {
-      const book = getBook(id);
-      if (!book || seen.has(id)) continue;
-      seen.add(id);
-      out.push({ book, stall });
-    }
-  }
-  return out.slice(0, 8);
-}
 
 /** Most-rated books, top 10. */
 export const popularThisWeek = () => [...books].sort((a, b) => b.ratings - a.ratings).slice(0, 10);

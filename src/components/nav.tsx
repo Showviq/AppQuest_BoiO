@@ -23,6 +23,7 @@ import { LangToggle, useT } from "@/components/i18n";
 import { StitchLine } from "@/components/kantha/motifs";
 import { Logo } from "@/components/logo";
 import { AddSheet, openAdd } from "@/components/add-sheet";
+import { fairsNow } from "@/lib/mock/events";
 
 type Tab = { href: string; en: string; bn: string; icon: typeof House };
 
@@ -170,9 +171,8 @@ export function SideNav() {
 }
 
 const shortcuts = [
-  { href: "/boimela", en: "Boi Mela 2027", bn: "বইমেলা ২০২৭", icon: MapPin },
   { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
-  { href: "/clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: UsersRound },
+  { href: "/community?tab=clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: UsersRound },
   { href: "/market", en: "Marketplace", bn: "মার্কেটপ্লেস", icon: ShoppingBag },
 ];
 
@@ -182,6 +182,7 @@ export function RightRail() {
   const router = useRouter();
   const path = usePathname();
   const [q, setQ] = useState("");
+  const fair = fairsNow(14)[0];
   return (
     <aside aria-label={t("Shortcuts", "শর্টকাট")} className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 px-6 py-6 xl:flex">
       {path !== "/search" && (
@@ -213,7 +214,8 @@ export function RightRail() {
           {t("Explore", "ঘুরে দেখুন")}
         </h2>
         <ul>
-          {shortcuts.map(({ href, en, bn, icon: Icon }) => (
+          {/* A fair only while one runs or starts within 14 days (D-027). */}
+          {[...(fair ? [{ href: fair.href ?? "/events", en: fair.name, bn: fair.nameBn, icon: MapPin }] : []), ...shortcuts].map(({ href, en, bn, icon: Icon }) => (
             <li key={href}>
               <Link
                 href={href}
