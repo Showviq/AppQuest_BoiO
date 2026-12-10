@@ -11,6 +11,7 @@ import { Avatar, Badge, Progress } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { useMyPosts } from "@/components/social/my-posts";
 import { type Audience, type Post } from "@/lib/mock/social";
+import { bookHref } from "@/lib/links";
 
 const audienceIcon: Record<Audience, { Icon: typeof Globe; label: string }> = {
   public: { Icon: Globe, label: "Everyone" },
@@ -71,7 +72,7 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
               <b>{post.community}</b>
             ))}
           {book && post.kind !== "quote" && post.kind !== "recommend" && (
-            <Link href={`/book/${book.id}`} className="font-serif underline-offset-4 hover:text-forest hover:underline">
+            <Link href={bookHref(book.id)} className="font-serif underline-offset-4 hover:text-forest hover:underline">
               {book.title}
             </Link>
           )}
@@ -122,7 +123,7 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
 
         {post.kind === "recommend" && book && (
           <Link
-            href={`/book/${book.id}`}
+            href={bookHref(book.id)}
             className="card-hover mt-2 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xs"
           >
             <BookCover book={book} size="sm" />

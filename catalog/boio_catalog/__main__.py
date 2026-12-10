@@ -1,0 +1,136 @@
+"""python -m boio_catalog <command>   (run from catalog/, see catalog/README.md)"""
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+
+from .db import connect, migrate
+
+
+def main(argv=None) -> None:
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    p = argparse.ArgumentParser(prog="boio_catalog")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("migrate", help="create/upgrade schema")
+    s = sub.add_parser("nanl-list", help="crawl NANL list pages (resumable)")
+    s.add_argument("--pages", type=int, help="stop after N pages")
+    s.add_argument("--restart", action="store_true")
+    s.add_argument("--rate", type=float, default=3.0, help="max requests/second (adaptive)")
+    s = sub.add_parser("nanl-details", help="fetch NANL detail pages for discovered ISBNs (resumable)")
+    s.add_argument("--limit", type=int)
+    s.add_argument("--rate", type=float, default=3.0, help="max requests/second (adaptive)")
+    s = sub.add_parser("nanl-crawl", help="full NANL run: all list pages, then all details")
+    s.add_argument("--rate", type=float, default=3.0, help="max requests/second (adaptive)")
+    sub.add_parser("rokomari-load", help="load downloaded Rokomari parquet into raw")
+    sub.add_parser("rokomari-meta", help="store the Rokomari dataset's lastModified (offer seen_at)")
+    sub.add_parser("ol-fetch", help="stream-filter Open Library dumps (large download)")
+    sub.add_parser("ol-load", help="load filtered Open Library files into raw")
+    s = sub.add_parser("wiki-fetch", help="Wikipedia intros for the most popular works via Wikidata (resumable)")
+    s.add_argument("--top", type=int, default=3000, help="top N works by popularity (+ all with 5+ editions)")
+    s.add_argument("--limit", type=int, help="stop after N works this run")
+    s.add_argument("--quiet", action="store_true", help="progress lines only")
+    s = sub.add_parser("wikidata-fetch", help="Wikidata work items + authors for popular / translated works (resumable)")
+    s.add_argument("--top", type=int, default=3000, help="top N works by popularity")
+    s.add_argument("--cap", type=int, default=5000, help="total works incl. translated / foreign ones")
+    s.add_argument("--limit", type=int, help="stop after N works this run")
+    s.add_argument("--no-details", action="store_true", help="skip the batch re-fetch of matched items")
+    s.add_argument("--quiet", action="store_true", help="progress lines only")
+    sub.add_parser("wiki-lists", help="Bangla Wikipedia list pages of the big series (a few requests)")
+    sub.add_parser("build", help="rebuild catalog + serving from raw")
+    s = sub.add_parser("series", help="recompute collections / volumes / series on the live catalog (build does this too)")
+    s.add_argument("--dry", action="store_true", help="print counts only, write nothing")
+    sub.add_parser("slugs", help="assign URL slugs to works/people/publishers that lack one (run after build)")
+    s = sub.add_parser("search", help="try a search")
+    s.add_argument("q")
+    s.add_argument("--limit", type=int, default=10)
+    sub.add_parser("stats", help="row counts per layer")
+    s = sub.add_parser("review", help="list open review items")
+    s.add_argument("--limit", type=int, default=20)
+    a = p.parse_args(argv)
+
+    if a.cmd == "ol-fetch":
+        from .sources import openlibrary as ol
+        ol.fetch_editions(); ol.fetch_works(); ol.fetch_authors()
+        return
+
+    conn = connect()
+    if a.cmd == "migrate":
+        migrate(conn)
+        print("schema ok")
+    elif a.cmd == "nanl-list":
+        from .sources import nanl
+        nanl.crawl_list(conn, a.pages, a.restart, a.rate)
+    elif a.cmd == "nanl-details":
+        from .sources import nanl
+        nanl.crawl_details(conn, a.limit, a.rate)
+    elif a.cmd == "nanl-crawl":
+        from .sources import nanl
+        nanl.crawl_list(conn, rate=a.rate)
+        nanl.crawl_details(conn, rate=a.rate)
+    elif a.cmd == "rokomari-load":
+        from .sources import rokomari
+        rokomari.load(conn)
+    elif a.cmd == "rokomari-meta":
+        from .sources import rokomari
+        rokomari.fetch_meta(conn)
+    elif a.cmd == "ol-load":
+        from .sources import openlibrary as ol
+        ol.load(conn)
+    elif a.cmd == "wiki-fetch":
+        from .sources import wikipedia
+        wikipedia.fetch(conn, a.top, a.limit, not a.quiet)
+    elif a.cmd == "wikidata-fetch":
+        from .sources import wikidata
+        wikidata.fetch(conn, a.top, a.cap, a.limit, not a.quiet, not a.no_details)
+    elif a.cmd == "wiki-lists":
+        from .sources import wikilists
+        wikilists.fetch(conn)
+    elif a.cmd == "series":
+        from .series import run
+        run(conn, dry=a.dry)
+    elif a.cmd == "build":
+        from .build import build
+        build(conn)
+    elif a.cmd == "slugs":
+        from .slugs import assign
+        assign(conn)
+    elif a.cmd == "search":
+        from .search import search
+        t = time.perf_counter()
+        rows = search(conn, a.q, a.limit)
+        ms = (time.perf_counter() - t) * 1000
+        for r in rows:
+            print(f"{r['score']} {'✓' if r['verified'] else ' '} {r['title']}  |  {r['title_rom'] or ''}  —  {r['authors'] or '?'}"
+                  f"  ({r['year'] or '?'}, {r['publisher_bn'] or r['publisher_en'] or '?'}, {r['edition_count']} ed.)")
+        print(f"{len(rows)} results in {ms:.0f} ms")
+    elif a.cmd == "stats":
+        for row in conn.execute(
+            """SELECT 'raw.' || source, count(*) FROM raw.record GROUP BY source
+               UNION ALL SELECT 'catalog.work', count(*) FROM catalog.work
+               UNION ALL SELECT 'catalog.edition', count(*) FROM catalog.edition
+               UNION ALL SELECT 'catalog.edition (with ISBN)', count(isbn13) FROM catalog.edition
+               UNION ALL SELECT 'catalog.person', count(*) FROM catalog.person
+               UNION ALL SELECT 'catalog.publisher', count(*) FROM catalog.publisher
+               UNION ALL SELECT 'catalog.cover', count(*) FROM catalog.cover
+               UNION ALL SELECT 'catalog.offer', count(*) FROM catalog.offer
+               UNION ALL SELECT 'catalog.description (' || source || ')', count(*) FROM catalog.description GROUP BY source
+               UNION ALL SELECT 'catalog.work (description: ' || description_source || ')', count(*)
+                 FROM catalog.work WHERE description IS NOT NULL GROUP BY description_source
+               UNION ALL SELECT 'serving.book_search (verified)', count(*) FROM serving.book_search WHERE verified
+               UNION ALL SELECT 'review_queue (open)', count(*) FROM catalog.review_queue WHERE status = 'open'
+               UNION ALL SELECT 'serving.book_search', count(*) FROM serving.book_search
+               ORDER BY 1"""
+        ):
+            print(f"{row[0]:32} {row[1]:>9,}")
+        size = conn.execute("SELECT pg_size_pretty(pg_database_size(current_database()))").fetchone()[0]
+        print(f"{'database size':32} {size:>9}")
+    elif a.cmd == "review":
+        for r in conn.execute(
+            "SELECT id, kind, payload FROM catalog.review_queue WHERE status = 'open' ORDER BY id LIMIT %s", (a.limit,)
+        ):
+            print(r[0], r[1], r[2])
+
+
+if __name__ == "__main__":
+    main()

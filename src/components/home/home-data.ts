@@ -3,13 +3,14 @@
 import { type Book, books, getBook } from "@/lib/mock-data";
 import { melaStalls } from "@/lib/mock/events";
 import { publishers } from "@/lib/mock/market";
+import { W } from "@/lib/mock/catalog-map";
 
 /** Seasonal: show the Boi Mela block on Home while the fair is on. */
 export const MELA_LIVE = true;
 export const MELA_NEW_TITLES = 312;
 
 /** Editorially picked each week (demo). */
-export const BOOK_OF_THE_WEEK = "feluda";
+export const BOOK_OF_THE_WEEK = W.feluda;
 
 const isBook = (b: Book | undefined): b is Book => Boolean(b);
 

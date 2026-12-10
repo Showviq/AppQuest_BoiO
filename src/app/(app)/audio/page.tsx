@@ -8,6 +8,7 @@ import { BookCover } from "@/components/book-cover";
 import { Avatar, BackButton, IconButton, PageTitle, Progress, SectionHead, Rail } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { audiobooks, fmtDuration, narrators, totalSecs } from "@/lib/mock/audio";
+import { audioHref } from "@/lib/links";
 
 export default function AudioHome() {
   const a = useAudio();
@@ -31,7 +32,7 @@ export default function AudioHome() {
               const total = totalSecs(ab);
               return (
                 <li key={ab.bookId} className="card-hover flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xs">
-                  <Link href={`/audio/${ab.bookId}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl">
+                  <Link href={audioHref(ab.bookId)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl">
                     <BookCover book={book} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-serif">{book.title}</span>
@@ -60,7 +61,7 @@ export default function AudioHome() {
             const book = getBook(ab.bookId)!;
             return (
               <li key={ab.bookId} className="w-28 shrink-0">
-                <Link href={`/audio/${ab.bookId}`} className="group block rounded-lg">
+                <Link href={audioHref(ab.bookId)} className="group block rounded-lg">
                   <BookCover book={book} />
                   <p className="mt-2 line-clamp-1 font-serif text-sm group-hover:underline underline-offset-4">{book.title}</p>
                   <p className="flex items-center gap-1 text-xs text-ink-soft">
@@ -91,7 +92,7 @@ export default function AudioHome() {
                   {theirs.map((ab) => (
                     <li key={ab.bookId}>
                       <Link
-                        href={`/audio/${ab.bookId}`}
+                        href={audioHref(ab.bookId)}
                         aria-label={getBook(ab.bookId)!.title}
                         className="block rounded-lg transition-opacity hover:opacity-85"
                       >

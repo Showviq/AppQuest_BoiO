@@ -11,6 +11,9 @@ import { Accordion, BackButton, Button, EmptyState, Field, IconButton, PageTitle
 import { useTerm } from "@/lib/i18n-terms";
 import { books, getBook } from "@/lib/mock-data";
 import { type Crowd, type MelaStall, crowd, crowdByHour, melaStalls, signings } from "@/lib/mock/events";
+import { W } from "@/lib/mock/catalog-map";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
+import { bookHref, mockPublisherHref } from "@/lib/links";
 
 type Tab = "map" | "stalls" | "schedule" | "wishlist";
 type Wish = { bookId: string; price: number; qty: number };
@@ -186,7 +189,7 @@ export default function BoiMela() {
               .slice(0, 6)
               .map((b) => (
                 <li key={b.id} className="w-20 shrink-0">
-                  <Link href={`/book/${b.id}`} aria-label={b.title} className="block rounded-lg transition-opacity hover:opacity-85">
+                  <Link href={bookHref(b.id)} aria-label={b.title} className="block rounded-lg transition-opacity hover:opacity-85">
                     <BookCover book={b} size="sm" />
                   </Link>
                 </li>
@@ -214,7 +217,7 @@ export default function BoiMela() {
             </ul>
             {stall.publisherId && (
               <Link
-                href={`/publisher/${stall.publisherId}`}
+                href={mockPublisherHref(stall.publisherId)}
                 className={buttonClass("primary", "lg", "mt-6 w-full")}
               >
                 <Store size={18} aria-hidden /> {t("Storefront", "দোকান")}
@@ -278,8 +281,8 @@ function Wishlist() {
   const t = useT();
   const n = useNum();
   const [items, setItems] = useState<Wish[]>([
-    { bookId: "himu", price: 200, qty: 1 },
-    { bookId: "dipu", price: 250, qty: 1 },
+    { bookId: W.himu, price: 200, qty: 1 },
+    { bookId: W.dipu, price: 250, qty: 1 },
   ]);
   const [budget, setBudget] = useState(1500);
   const [addOpen, setAddOpen] = useState(false);
@@ -287,6 +290,7 @@ function Wishlist() {
 
   useEffect(() => {
     try {
+      migrateBookIds();
       const raw = localStorage.getItem(WKEY);
       if (raw) {
         const d = JSON.parse(raw);

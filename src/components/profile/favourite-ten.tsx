@@ -14,6 +14,7 @@ import { Sheet } from "@/components/sheet";
 import { EmptyState, searchField } from "@/components/ui";
 import { books, getBook, searchBooks } from "@/lib/mock-data";
 import { getPerson } from "@/lib/mock/people";
+import { bookHref } from "@/lib/links";
 
 export const FAVOURITE_MAX = 10;
 
@@ -65,7 +66,7 @@ export function FavouriteTen() {
       <ul className="grid grid-cols-5 gap-2">
         {favs.map((b) => (
           <li key={b.id}>
-            <Link href={`/book/${b.id}`} className="block rounded-md">
+            <Link href={bookHref(b.id)} className="block rounded-md">
               <BookCover book={b} size="sm" fill />
             </Link>
           </li>

@@ -1,0 +1,196 @@
+-- Serving layer: safe to DROP and recreate at any time (it only reads catalog.*).
+
+DROP MATERIALIZED VIEW IF EXISTS serving.book_search;
+DROP VIEW IF EXISTS serving.work_author;
+DROP VIEW IF EXISTS serving.work_translation;
+
+-- Who is the author of a work? Editions disagree: one edition of পথের পাঁচালী credits its
+-- editor (আনিসুজ্জামান) as author. Per work, each person credited as author is counted by
+-- editions; a person is a MAIN author unless they are credited on a strict minority of the
+-- work's author-credited editions while the top-credited person has a strict majority.
+-- Minority "authors" are contributors (shown as editors by the app). Real co-authors are
+-- credited together on most editions, so they stay main authors.
+-- rank: main authors first, then by edition count, then credit position. The app's work page
+-- (src/server/catalog/db.ts getWork) reads this view too.
+CREATE VIEW serving.work_author AS
+WITH c AS (
+  SELECT e.work_id, c.person_id, count(DISTINCT e.id) AS editions, min(c.position) AS pos
+  FROM catalog.edition e
+  JOIN catalog.contribution c ON c.edition_id = e.id AND c.role = 'author'
+  GROUP BY e.work_id, c.person_id
+), t AS (
+  SELECT e.work_id, count(DISTINCT e.id) AS total
+  FROM catalog.edition e
+  JOIN catalog.contribution c ON c.edition_id = e.id AND c.role = 'author'
+  GROUP BY e.work_id
+), m AS (
+  SELECT c.*, t.total,
+         NOT (c.editions * 2 < t.total AND max(c.editions) OVER (PARTITION BY c.work_id) * 2 > t.total) AS main
+  FROM c JOIN t USING (work_id)
+)
+SELECT work_id, person_id, editions, total, main,
+       row_number() OVER (PARTITION BY work_id ORDER BY main DESC, editions DESC, pos, person_id)::int AS rank
+FROM m;
+
+-- Translations of a work, Goodreads-style: one work across languages, its editions grouped by
+-- (language, translators) = one "translation"; reprints of a translation are its editions.
+-- One row per (work_id, lang, translator_ids):
+--   lang             edition language (ISO 639-1: bn, en …; 'und' when unknown)
+--   translator_ids   uuid[] sorted ('{}' = no translator credited)
+--   translators      display names, credit order ("" when none)
+--   edition_count    editions in this group; edition_ids newest first
+--   first_year / last_year   publication years seen
+--   title            most common edition title in the group
+--   is_original      no translator AND lang = catalog.work.orig_lang (the untranslated text);
+--                    no translator in another language = translator unknown (is_original false)
+--   position         display order: original first, then Bangla, then most editions
+-- Filter by work_id (the view is computed per work; edition_work index).
+CREATE VIEW serving.work_translation AS
+WITH et AS (
+  SELECT e.id, e.work_id, coalesce(e.lang, 'und') AS lang, e.pub_year, e.title,
+         coalesce(t.ids, '{}') AS translator_ids, coalesce(t.names, '') AS translators
+  FROM catalog.edition e
+  LEFT JOIN LATERAL (
+    SELECT array_agg(c.person_id ORDER BY c.person_id) AS ids,
+           string_agg(coalesce(p.name_bn, p.name_rom), ', ' ORDER BY c.position) AS names
+    FROM catalog.contribution c JOIN catalog.person p ON p.id = c.person_id
+    WHERE c.edition_id = e.id AND c.role = 'translator'
+  ) t ON true
+), g AS (
+  SELECT et.work_id, et.lang, et.translator_ids,
+         min(et.translators)                                         AS translators,
+         count(*)::int                                               AS edition_count,
+         array_agg(et.id ORDER BY et.pub_year DESC NULLS LAST, et.id) AS edition_ids,
+         min(et.pub_year)                                            AS first_year,
+         max(et.pub_year)                                            AS last_year,
+         mode() WITHIN GROUP (ORDER BY et.title)                     AS title,
+         (cardinality(et.translator_ids) = 0 AND et.lang = w.orig_lang) AS is_original
+  FROM et JOIN catalog.work w ON w.id = et.work_id
+  GROUP BY et.work_id, et.lang, et.translator_ids, w.orig_lang
+)
+SELECT g.*,
+       row_number() OVER (PARTITION BY g.work_id
+                          ORDER BY g.is_original DESC, (g.lang = 'bn') DESC, g.edition_count DESC,
+                                   g.first_year NULLS LAST, g.translators)::int AS position
+FROM g;
+
+CREATE MATERIALIZED VIEW serving.book_search AS
+WITH wa AS MATERIALIZED (SELECT * FROM serving.work_author),
+isb AS (   -- every ISBN that should find this work when scanned: own, alternate, contested
+  SELECT e.work_id, array_agg(DISTINCT x.isbn) AS isbns
+  FROM catalog.edition e
+  JOIN LATERAL (
+    SELECT e.isbn13 AS isbn WHERE e.isbn13 IS NOT NULL
+    UNION ALL
+    SELECT i.value FROM catalog.identifier i
+    WHERE i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('isbn13_alt', 'isbn_claimed')
+  ) x ON true
+  GROUP BY e.work_id
+), ed AS (
+  SELECT e.work_id,
+         count(*)                                           AS edition_count,
+         min(e.pub_year)                                    AS min_year,
+         max(e.pages)                                       AS pages,
+         mode() WITHIN GROUP (ORDER BY e.lang)              AS lang,
+         mode() WITHIN GROUP (ORDER BY e.publisher_id)      AS publisher_id,
+         string_agg(DISTINCT e.title, ' ')                  AS edition_titles,
+         string_agg(DISTINCT e.title_rom, ' ')              AS edition_titles_rom,
+         max((e.extra->>'isbn_registered')::date)           AS registered
+  FROM catalog.edition e
+  GROUP BY e.work_id
+), ver AS (     -- works with at least one edition in the national ISBN registry (NANL)
+  SELECT DISTINCT e.work_id
+  FROM catalog.edition e
+  JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'nanl'
+), sub AS (
+  SELECT work_id, array_agg(DISTINCT subject ORDER BY subject) AS subjects
+  FROM catalog.subject GROUP BY work_id
+), au AS (    -- main authors, most-credited first (serving.work_author)
+  SELECT wa.work_id,
+         array_agg(p.id ORDER BY wa.rank)                                  AS author_ids,
+         string_agg(coalesce(p.name_bn, p.name_rom), ', ' ORDER BY wa.rank) AS authors,
+         string_agg(concat_ws(' ', p.name_bn, p.name_rom), ' ' ORDER BY wa.rank) AS author_text
+  FROM wa
+  JOIN catalog.person p ON p.id = wa.person_id
+  WHERE wa.main
+  GROUP BY wa.work_id
+), co AS (    -- minority "authors" (usually editors credited as author on one edition)
+  SELECT wa.work_id,
+         string_agg(coalesce(p.name_bn, p.name_rom), ', ' ORDER BY wa.rank) AS contributors,
+         string_agg(concat_ws(' ', p.name_bn, p.name_rom), ' ' ORDER BY wa.rank) AS contributor_text
+  FROM wa
+  JOIN catalog.person p ON p.id = wa.person_id
+  WHERE NOT wa.main
+  GROUP BY wa.work_id
+), pal AS (
+  SELECT wa.work_id, string_agg(DISTINCT a.text, ' ') AS alias_text
+  FROM wa
+  JOIN catalog.alias a ON a.entity_type = 'person' AND a.entity_id = wa.person_id
+  WHERE wa.main
+  GROUP BY wa.work_id
+), wal AS (
+  SELECT entity_id AS work_id, string_agg(text, ' ') AS alias_text
+  FROM catalog.alias WHERE entity_type = 'work' GROUP BY entity_id
+), cv AS (
+  SELECT DISTINCT ON (e.work_id) e.work_id, c.url
+  FROM catalog.edition e JOIN catalog.cover c ON c.edition_id = e.id
+  ORDER BY e.work_id, (c.source = 'publisher') DESC, e.pub_year DESC NULLS LAST
+)
+SELECT w.id                                  AS work_id,
+       w.title,
+       w.title_rom,
+       coalesce(w.first_year, ed.min_year)    AS year,
+       ed.lang,
+       ed.pages,
+       ed.edition_count,
+       (ver.work_id IS NOT NULL)              AS verified,
+       ed.registered,
+       sub.subjects,
+       (w.description IS NOT NULL)            AS has_description,
+       -- PLACEHOLDER until real reading data exists: edition count, +2 if in the ISBN registry.
+       (ed.edition_count + CASE WHEN ver.work_id IS NOT NULL THEN 2 ELSE 0 END)::numeric AS popularity,
+       isb.isbns,
+       au.author_ids,
+       au.authors,
+       co.contributors,
+       pb.name_bn                             AS publisher_bn,
+       pb.name_en                             AS publisher_en,
+       cv.url                                 AS cover_url,
+       catalog.norm(concat_ws(' ',
+         w.title, w.title_rom, w.orig_title, w.subtitle, ed.edition_titles, ed.edition_titles_rom,
+         au.author_text, pal.alias_text, co.contributor_text, wal.alias_text, pb.name_bn, pb.name_en)) AS search_text,
+       catalog.norm(w.title)                                                      AS title_norm,
+       catalog.norm(w.title_rom)                                                  AS rom_norm,
+       catalog.norm(concat_ws(' ', au.author_text, pal.alias_text))               AS author_norm,
+       -- space-insensitive title match: same definition as work grouping (catalog.title_key)
+       catalog.title_key(w.title)                                                 AS title_key,
+       catalog.title_key(concat_ws(' ', w.title, w.title_rom, ed.edition_titles, ed.edition_titles_rom)) AS title_compact,
+       w.orig_title,                          -- original-language title, when known (build._original)
+       w.orig_lang,
+       w.visibility,                          -- listed | unlisted | hidden (catalog/RULES.md "Visibility")
+       w.kind_hint                            -- 'academic' (exam guides, textbooks) or NULL
+FROM catalog.work w
+JOIN ed       ON ed.work_id = w.id
+LEFT JOIN ver ON ver.work_id = w.id
+LEFT JOIN sub ON sub.work_id = w.id
+LEFT JOIN isb ON isb.work_id = w.id
+LEFT JOIN au  ON au.work_id = w.id
+LEFT JOIN co  ON co.work_id = w.id
+LEFT JOIN pal ON pal.work_id = w.id
+LEFT JOIN wal ON wal.work_id = w.id
+LEFT JOIN cv  ON cv.work_id = w.id
+LEFT JOIN catalog.publisher pb ON pb.id = ed.publisher_id;
+
+-- book_search_pk (unique) is required by build's REFRESH MATERIALIZED VIEW CONCURRENTLY.
+CREATE UNIQUE INDEX book_search_pk     ON serving.book_search (work_id);
+CREATE INDEX book_search_text_trgm     ON serving.book_search USING gin (search_text gin_trgm_ops);
+CREATE INDEX book_search_title_trgm    ON serving.book_search USING gin (title_norm gin_trgm_ops);
+CREATE INDEX book_search_title_eq      ON serving.book_search (title_norm);
+CREATE INDEX book_search_rom_eq        ON serving.book_search (rom_norm);
+CREATE INDEX book_search_key_eq        ON serving.book_search (title_key);
+CREATE INDEX book_search_compact_trgm  ON serving.book_search USING gin (title_compact gin_trgm_ops);
+CREATE INDEX book_search_isbns         ON serving.book_search USING gin (isbns);
+CREATE INDEX book_search_authors       ON serving.book_search USING gin (author_ids);
+CREATE INDEX book_search_subjects      ON serving.book_search USING gin (subjects);
+
+-- The app's search query lives in catalog/boio_catalog/search.py (SEARCH_SQL).

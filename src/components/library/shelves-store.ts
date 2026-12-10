@@ -6,6 +6,8 @@
 // so data saved under the same key keeps loading.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { W } from "@/lib/mock/catalog-map";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type CustomShelf = {
   id: string;
@@ -23,9 +25,9 @@ export const shelfColors = ["#2e3192", "#b4235a", "#0f766e", "#9a6500", "#5e2a84
 
 const KEY = "boio-shelves-v1";
 const seed: CustomShelf[] = [
-  { id: "s1", name: "বর্ষার বই", description: "Rainy afternoon reads.", isPublic: true, color: "#2c5866", coverBookId: "padma-nadir-majhi", bookIds: ["padma-nadir-majhi", "pather-panchali", "hajar-bochor"] },
-  { id: "s2", name: "Detectives I love", isPublic: true, color: "#3b2a4a", bookIds: ["feluda", "misir-ali"] },
-  { id: "s3", name: "Gift ideas", isPublic: false, color: "#b08d3c", bookIds: ["gitanjali", "alchemist"] },
+  { id: "s1", name: "বর্ষার বই", description: "Rainy afternoon reads.", isPublic: true, color: "#2c5866", coverBookId: W["padma-nadir-majhi"], bookIds: [W["padma-nadir-majhi"], W["pather-panchali"], W["hajar-bochor"]] },
+  { id: "s2", name: "Detectives I love", isPublic: true, color: "#3b2a4a", bookIds: [W.feluda, W["misir-ali"]] },
+  { id: "s3", name: "Gift ideas", isPublic: false, color: "#b08d3c", bookIds: [W.gitanjali, W.alchemist] },
 ];
 
 export function useShelves() {
@@ -36,6 +38,7 @@ export function useShelves() {
 
   useEffect(() => {
     try {
+      migrateBookIds();
       const raw = localStorage.getItem(KEY);
       const parsed: unknown = raw ? JSON.parse(raw) : null;
       if (Array.isArray(parsed)) {

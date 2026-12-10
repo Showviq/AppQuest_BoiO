@@ -12,8 +12,8 @@ import { chapterStarts, fmtDuration, fmtTime, getAudiobook, getNarrator, totalSe
 
 export default function AudiobookPage() {
   const { id } = useParams<{ id: string }>();
-  const ab = getAudiobook(id);
-  const book = getBook(id);
+  const book = getBook(decodeURIComponent(id));
+  const ab = book ? getAudiobook(book.id) : undefined;
   const a = useAudio();
   const t = useT();
   const n = useNum();

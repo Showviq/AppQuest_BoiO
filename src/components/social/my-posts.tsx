@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import type { Audience, Post } from "@/lib/mock/social";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 // Posts the signed-in user writes. Mockup phase (D-011): kept in this browser only.
 const KEY = "boio-my-posts";
@@ -13,6 +14,7 @@ let cache: { raw: string | null; posts: Post[] } = { raw: null, posts: EMPTY };
 function read(): Post[] {
   let raw: string | null = null;
   try {
+    migrateBookIds();
     raw = localStorage.getItem(KEY);
   } catch {}
   if (raw === cache.raw) return cache.posts;

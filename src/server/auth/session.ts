@@ -41,7 +41,11 @@ export function clearSession(res: NextResponse) {
 }
 
 export async function getSession(): Promise<{ user: User; otpFresh: boolean } | null> {
-  const raw = (await cookies()).get(SESSION_COOKIE)?.value;
+  return sessionFromCookie((await cookies()).get(SESSION_COOKIE)?.value);
+}
+
+/** The session a raw cookie value carries (signature, expiry and session version checked). Also used by src/middleware.ts. */
+export function sessionFromCookie(raw: string | undefined): { user: User; otpFresh: boolean } | null {
   if (!raw) return null;
   const [payload, sig] = raw.split(".");
   if (!payload || !sig) return null;

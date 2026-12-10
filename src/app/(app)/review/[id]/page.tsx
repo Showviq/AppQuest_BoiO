@@ -13,6 +13,7 @@ import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Badge, Button, EmptyState, SkeletonList } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
+import { bookHref } from "@/lib/links";
 
 export default function ReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -72,7 +73,7 @@ export default function ReviewPage() {
               onClick={() => {
                 removeLog(log.id);
                 toast(t("Deleted", "মুছে ফেলা হয়েছে"));
-                router.push(`/book/${book.id}`);
+                router.push(bookHref(book.id));
               }}
             >
               <Trash2 size={15} aria-hidden /> {t("Delete", "মুছুন")}
@@ -81,14 +82,15 @@ export default function ReviewPage() {
         </header>
 
         <Link
-          href={`/book/${book.id}`}
+          href={bookHref(book.id)}
           className="mt-4 flex items-center gap-4 rounded-2xl border border-line bg-surface p-3 shadow-xs transition-colors hover:bg-surface-2"
         >
           <BookCover book={book} size="sm" />
           <span className="min-w-0 flex-1">
             <span className="block break-words font-serif text-2xl leading-tight">{book.title}</span>
             <span className="block truncate text-sm text-ink-soft">
-              {book.author} · {num(book.year)}
+              {book.author}
+                  {book.year ? <> · {num(book.year)}</> : null}
             </span>
           </span>
         </Link>

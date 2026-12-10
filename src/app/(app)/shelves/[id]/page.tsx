@@ -13,6 +13,7 @@ import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Badge, BackButton, Button, buttonClass, EmptyState, IconButton, Skeleton } from "@/components/ui";
 import { books, getBook, searchBooks } from "@/lib/mock-data";
+import { bookHref } from "@/lib/links";
 
 export default function ShelfDetail() {
   const { id } = useParams<{ id: string }>();
@@ -131,7 +132,7 @@ export default function ShelfDetail() {
             <li key={bid} className="flex items-center gap-3 py-3">
               <span className="w-5 shrink-0 text-center text-sm tabular-nums text-ink-soft">{num(i + 1)}</span>
               <Link
-                href={`/book/${b.id}`}
+                href={bookHref(b.id)}
                 className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl"
               >
                 <BookCover book={b} size="sm" />

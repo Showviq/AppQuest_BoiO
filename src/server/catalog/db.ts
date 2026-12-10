@@ -1,0 +1,878 @@
+// Read-only access to the book catalog (catalog/ pipeline, D-023).
+// Goodreads model: a work groups editions; ratings and reviews belong to the work.
+// The pipeline adds serving columns over time (popularity, registered, subjects …):
+// queries check which exist and fall back, so the app works on any build.
+import "server-only";
+import { Pool } from "pg";
+import { subjectGroup } from "@/lib/catalog-subjects";
+import { majorAuthors } from "@/lib/catalog-series";
+import { latinPhonKey } from "./phon";
+
+const g = globalThis as unknown as { catalogPool2?: Pool };
+const pool =
+  g.catalogPool2 ??
+  new Pool({
+    connectionString: process.env.CATALOG_DATABASE_URL ?? "postgresql://boio:boio_local_only@127.0.0.1:5433/boio_catalog",
+    max: 5,
+    // During a pipeline rebuild the serving view is locked: fail fast (pages show their
+    // offline state, Discover serves cached rails) instead of piling up waiting requests.
+    lock_timeout: 2000,
+    statement_timeout: 8000,
+  });
+if (process.env.NODE_ENV !== "production") g.catalogPool2 = pool;
+
+/**
+ * True when the catalog can't answer right now rather than the request being wrong: a pipeline
+ * rebuild holds its tables (lock timeout 55P03, statement timeout 57014) or the database is down.
+ * Pages render a "being updated" state for these instead of an error.
+ */
+export function isCatalogUnavailable(e: unknown): boolean {
+  const code = (e as { code?: string } | null)?.code;
+  return code === "55P03" || code === "57014" || code === "ECONNREFUSED" || code === "57P03";
+}
+
+export type WorkHit = {
+  work_id: string;
+  title: string;
+  title_rom: string | null;
+  authors: string | null;
+  year: number | null;
+  lang: string | null;
+  publisher_bn: string | null;
+  publisher_en: string | null;
+  edition_count: number;
+  cover_url: string | null;
+  /** URL key (/book/<slug>); null on builds without catalog.slug. */
+  slug: string | null;
+  /** Only on a person's list: their role(s) on this work, e.g. "translator". */
+  role?: string | null;
+  /** single | collection | part; null on builds without catalog.work.kind. */
+  kind?: WorkKind | null;
+  /** A collection's volume label in its series ("ভলিউম ১/২"), when the series numbers volumes. */
+  volume?: string | null;
+};
+
+export type Offer = { seller: string; url: string | null; price_bdt: string | null; seen_at: string | null };
+
+export type Edition = {
+  id: string;
+  isbn13: string | null;
+  claimed_isbns: string[];
+  title: string;
+  title_rom: string | null;
+  subtitle: string | null;
+  publisher: string | null;
+  publisher_id: string | null;
+  publisher_slug: string | null;
+  pub_year: number | null;
+  pages: number | null;
+  lang: string | null;
+  format: string | null;
+  edition_stmt: string | null;
+  price_bdt: string | null;
+  price_date: string | null;
+  cover_url: string | null;
+  offers: Offer[];
+};
+
+/**
+ * One translation of a work (serving.work_translation): editions sharing a language and translator set.
+ * No translator in a language other than the original means "translator unknown", not original.
+ */
+export type Translation = {
+  lang: string;
+  translators: string;
+  translator_ids: string[];
+  edition_count: number;
+  edition_ids: string[];
+  first_year: number | null;
+  last_year: number | null;
+  is_original: boolean;
+};
+
+/** Another work this one adapts, or that adapts it (catalog.work_relation). `detail`: graphic_novel, abridged … */
+export type RelatedWork = { id: string; slug: string | null; title: string; detail: string | null; cover_url: string | null; authors: string | null };
+
+export type Work = {
+  id: string;
+  slug: string | null;
+  title: string;
+  title_rom: string | null;
+  orig_title: string | null;
+  orig_lang: string | null;
+  subtitle: string | null;
+  first_year: number | null;
+  description: string | null;
+  description_source: string | null;
+  description_url: string | null;
+  authors: { id: string; slug: string | null; name: string; alt: string | null; role: string }[];
+  subjects: string[];
+  editions: Edition[];
+  /** In display order. Empty on builds without serving.work_translation. */
+  translations: Translation[];
+  adaptations: RelatedWork[];
+  adapted_from: RelatedWork[];
+  /** Part B (catalog/sql/004_series.sql). single | collection | part; 'single' on older builds. */
+  kind: WorkKind;
+  /** A collection's contents in order; an item links to its work only when the catalog matched it. */
+  contents: ContentItem[];
+  /** Collections that hold this work (detail = its position there). */
+  contained_in: RelatedWork[];
+  /** For a part: the whole work (detail = this part's position, e.g. "১ম পর্ব"). */
+  part_of: RelatedWork | null;
+  /** Series this work belongs to, with its neighbours. */
+  series: SeriesRef[];
+};
+
+export type WorkKind = "single" | "collection" | "part";
+export type ContentItem = { position: number; title: string; author: string | null; work: RelatedWork | null };
+/** A work's place in a series; prev/next are the neighbouring books (or collections, for a collection). */
+export type SeriesRef = {
+  id: string;
+  slug: string | null;
+  title: string;
+  position: string | null;
+  is_collection: boolean;
+  prev: (RelatedWork & { position: string | null }) | null;
+  next: (RelatedWork & { position: string | null }) | null;
+};
+/** A collection's listed contents on the series page (titles; key set when the catalog linked the work). */
+export type SeriesContent = { title: string; key: string | null };
+export type SeriesItem = WorkHit & { position: string | null; kind: WorkKind; contents?: SeriesContent[] };
+export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; books: SeriesItem[]; collections: SeriesItem[] };
+
+export type Sort = "relevance" | "popular" | "newest";
+export type ListParams = {
+  q?: string;
+  lang?: string;
+  sort?: Sort;
+  subject?: string;
+  era?: "classic";
+  author?: string;
+  publisher?: string;
+  offset?: number;
+  limit?: number;
+};
+
+// The app shows only catalog.work.description, which the pipeline fills from the sources in
+// DISPLAY_DESCRIPTION_SOURCES (catalog/boio_catalog/build.py; Wikipedia only today, shown as
+// "Source: Wikipedia" linked to the article). Other candidates sit in catalog.description, unread here.
+// Extra guard: Rokomari text (not cleared for public use) stays hidden in production even if
+// a build were to display it, unless CATALOG_SHOW_ROKOMARI_TEXT=1. The only place this is decided.
+// Anything that advertises a description (e.g. serving.has_description) must go through this too.
+export const SHOW_ROKOMARI_TEXT = process.env.NODE_ENV !== "production" || process.env.CATALOG_SHOW_ROKOMARI_TEXT === "1";
+const descAllowed = (source: string | null) => SHOW_ROKOMARI_TEXT || source !== "rokomari";
+/** SQL for "this work has a description we may show" (book_search alias b). */
+export const HAS_DESCRIPTION_SQL = (cols: Set<string>) =>
+  !cols.has("has_description")
+    ? "false"
+    : SHOW_ROKOMARI_TEXT
+      ? "b.has_description"
+      : "(b.has_description AND (SELECT w.description_source FROM catalog.work w WHERE w.id = b.work_id) IS DISTINCT FROM 'rokomari')";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (s: string | undefined): s is string => !!s && UUID.test(s);
+
+// ───────────── which optional serving columns exist (cached briefly) ─────────────
+/** Pseudo-column in servingCols(): catalog.slug exists (catalog/sql/003_slugs.sql). */
+const SLUGS = "#catalog.slug";
+/** Pseudo-column in servingCols(): catalog.work.kind and series tables exist (catalog/sql/004_series.sql). */
+const KINDS = "#catalog.work.kind";
+/** Pseudo-column in servingCols(): catalog.series names / phon / search keys exist (004_series.sql). */
+const SERIES_KEYS = "#catalog.series.names";
+let colCache: { at: number; cols: Set<string> } | null = null;
+async function servingCols(): Promise<Set<string>> {
+  if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
+  const { rows } = await pool.query<{ attname: string }>(
+    `SELECT attname FROM pg_attribute WHERE attrelid = to_regclass('serving.book_search') AND attnum > 0 AND NOT attisdropped
+     UNION ALL SELECT $1 WHERE to_regclass('catalog.slug') IS NOT NULL
+     UNION ALL SELECT $2 WHERE to_regclass('catalog.series_entry') IS NOT NULL
+       AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.work') AND attname = 'kind' AND NOT attisdropped)
+     UNION ALL SELECT $3 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.series') AND attname = 'search' AND NOT attisdropped)
+       AND to_regproc('catalog.series_fold') IS NOT NULL`,
+    [SLUGS, KINDS, SERIES_KEYS],
+  );
+  colCache = { at: Date.now(), cols: new Set(rows.map((r) => r.attname)) };
+  return colCache.cols;
+}
+
+// ───────────── URL keys (catalog.slug) ─────────────
+export type EntityType = "work" | "person" | "publisher" | "series";
+const ETYPES: EntityType[] = ["work", "person", "publisher", "series"];
+
+/** SQL for an entity's primary slug, or NULL when the build has no slug table. */
+function slugSql(type: EntityType | null, idExpr: string) {
+  if (!type || !ETYPES.includes(type)) return "NULL::text";
+  return `(SELECT sl.slug FROM catalog.slug sl WHERE sl.entity_type = '${type}' AND sl.entity_id = ${idExpr} AND sl.is_primary)`;
+}
+const hasSlugs = async () => (await servingCols()).has(SLUGS);
+
+/**
+ * A URL key (slug or UUID, old ones included) → the entity's current id and its primary slug.
+ * Merged entities are followed through catalog.redirect. Null when the key is unknown; whether
+ * the entity itself still exists is up to the caller (getWork / getPerson / getPublisher).
+ */
+export async function resolveKey(type: EntityType, key: string): Promise<{ id: string; slug: string | null } | null> {
+  const slugs = await hasSlugs();
+  let id: string | undefined;
+  if (UUID.test(key)) id = await resolveId(key);
+  else if (slugs) {
+    const { rows } = await pool.query<{ id: string }>(
+      `SELECT coalesce(r.new_id, s.entity_id) AS id FROM catalog.slug s
+       LEFT JOIN catalog.redirect r ON r.old_id = s.entity_id
+       WHERE s.entity_type = $1 AND s.slug = $2`,
+      [type, key.toLowerCase()],
+    );
+    id = rows[0]?.id;
+  }
+  if (!id) return null;
+  if (!slugs) return { id, slug: null };
+  const { rows } = await pool.query<{ slug: string }>(
+    `SELECT slug FROM catalog.slug WHERE entity_type = $1 AND entity_id = $2 AND is_primary`,
+    [type, id],
+  );
+  return { id, slug: rows[0]?.slug ?? null };
+}
+
+const HIT_COLS = (cols: Set<string>) =>
+  `b.work_id, b.title, b.title_rom, b.authors, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
+   b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, b.cover_url,
+   ${slugSql(cols.has(SLUGS) ? "work" : null, "b.work_id")} AS slug,
+   ${
+     cols.has(KINDS)
+       ? `(SELECT kw.kind FROM catalog.work kw WHERE kw.id = b.work_id) AS kind,
+          (SELECT ve.position FROM catalog.series_entry ve
+           WHERE ve.work_id = b.work_id AND ve.is_collection AND ve.position ~* '(ভলিউম|খণ্ড|volume|vol\\.)' LIMIT 1) AS volume`
+       : "NULL::text AS kind, NULL::text AS volume"
+   }`;
+
+function orderBy(sort: Sort, cols: Set<string>) {
+  if (sort === "newest") {
+    return cols.has("registered") ? "b.registered DESC NULLS LAST, b.year DESC NULLS LAST" : "b.year DESC NULLS LAST, b.edition_count DESC";
+  }
+  return [
+    "(b.authors IS NOT NULL) DESC",
+    cols.has("popularity") ? "b.popularity DESC NULLS LAST" : null,
+    "b.edition_count DESC",
+    "(b.cover_url IS NOT NULL) DESC",
+    "b.year DESC NULLS LAST",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Visibility (catalog/RULES.md, catalog.work.visibility): 'listed' works show everywhere; 'unlisted'
+ * ones (Arabic/Urdu titles, exam guides and textbooks, foreign Open Library-only books) only in an
+ * ISBN scan and in search when the query is their exact title; 'hidden' ones nowhere (book page 404).
+ * Builds without the column list everything.
+ */
+const LISTED = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility = 'listed'" : "true");
+const NOT_HIDDEN = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility <> 'hidden'" : "true");
+
+/**
+ * A ?subject= value → the catalog subjects it means: a group key (novel, poetry …: every seller
+ * category whose name fits, see SUBJECT_GROUPS), else the category itself, case-insensitively.
+ */
+const subjectCache = new Map<string, { at: number; names: string[] }>();
+async function subjectNames(subject: string): Promise<string[]> {
+  const key = subject.toLowerCase();
+  const c = subjectCache.get(key);
+  if (c && Date.now() - c.at < 10 * 60_000) return c.names;
+  const g = subjectGroup(subject);
+  const { rows } = g
+    ? await pool.query<{ s: string }>(
+        "SELECT DISTINCT subject AS s FROM catalog.subject WHERE subject ~* $1 AND ($2::text IS NULL OR subject !~* $2)",
+        [g.match, g.except ?? null],
+      )
+    : await pool.query<{ s: string }>("SELECT DISTINCT subject AS s FROM catalog.subject WHERE lower(subject) = lower($1)", [subject]);
+  const names = rows.length ? rows.map((r) => r.s) : [subject];
+  subjectCache.set(key, { at: Date.now(), names });
+  return names;
+}
+
+function toIsbnDigits(q: string) {
+  return q.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[^0-9Xx]/g, "");
+}
+
+/**
+ * "The query names this series" (catalog/RULES.md "Series search"), for series alias `s` and a
+ * query row `q` with f = catalog.series_fold(query) and p = its Latin phonetic key (phon.ts):
+ * the folded query equals one of the series' names (spaces ignored), or starts with one followed
+ * by more words ("tin goyenda volume 5"), or its phonetic key equals one of the name keys.
+ * A query that only shares a word with the name ("আলী" / বেসিক আলী) is not strong.
+ */
+const STRONG_SERIES = `(EXISTS (SELECT 1 FROM unnest(s.names) x
+                          WHERE replace(x, ' ', '') = replace(q.f, ' ', '') OR (length(x) >= 3 AND q.f LIKE x || ' %'))
+                       OR (q.p IS NOT NULL AND q.p = ANY(s.phon)))`;
+
+/** Substring hits from which search skips fuzzy (trigram) candidates: the query is a common word. */
+const MANY = 300;
+
+/** catalog.series_fold of an already catalog.norm()-ed column (no second norm call per row). */
+const FOLD_NORMED = (expr: string) => `translate(replace(${expr}, U&'\\09BC', ''), 'ীূঈঊঙৎণষসঁঃ', 'িুইউংতনশশ')`;
+
+/**
+ * The one list query behind search, browse, Discover rails, author and publisher pages.
+ * Ranking with `q` matches catalog/boio_catalog/search.py. Returns one page plus `hasMore`.
+ */
+export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMore: boolean }> {
+  const cols = await servingCols();
+  const q = (p.q ?? "").trim();
+  const limit = Math.min(Math.max(p.limit ?? 20, 1), 60);
+  const offset = Math.max(p.offset ?? 0, 0);
+  const sort: Sort = p.sort ?? (q ? "relevance" : "popular");
+  const args: unknown[] = [];
+  const arg = (v: unknown) => {
+    args.push(v);
+    return `$${args.length}`;
+  };
+
+  // ISBN (incl. contested ones) finds the work directly.
+  const digits = toIsbnDigits(q);
+  if (q && /^(97[89])?\d{9}[\dXx]$/.test(digits)) {
+    const isbn = (await pool.query<{ i: string | null }>("SELECT catalog.isbn13($1) AS i", [digits])).rows[0]?.i;
+    if (isbn) {
+      const { rows } = await pool.query<WorkHit>(`SELECT ${HIT_COLS(cols)} FROM serving.book_search b WHERE b.isbns @> ARRAY[$1] AND ${NOT_HIDDEN(cols)}`, [
+        isbn,
+      ]);
+      return { hits: offset ? [] : rows, hasMore: false };
+    }
+  }
+
+  // Without a query (browse, rails, popular, author and publisher lists): listed works only.
+  // With one, see the search branch below.
+  const where: string[] = q ? [] : [LISTED(cols)];
+  if (p.lang && /^[a-z]{2,3}$/.test(p.lang) && cols.has("lang")) where.push(`b.lang = ${arg(p.lang)}`);
+  if (p.subject) {
+    const subjects = await subjectNames(p.subject);
+    where.push(
+      cols.has("subjects")
+        ? `b.subjects && ${arg(subjects)}::text[]`
+        : `b.work_id IN (SELECT work_id FROM catalog.subject WHERE subject = ANY(${arg(subjects)}::text[]))`,
+    );
+  }
+  if (p.era === "classic") where.push("b.year BETWEEN 1850 AND 1960");
+  if (sort === "newest") {
+    where.push(cols.has("registered") ? "b.registered IS NOT NULL" : "b.year <= extract(year FROM now())::int");
+  }
+  let role = "";
+  if (isUuid(p.author)) {
+    const a = arg(p.author);
+    where.push(
+      `b.work_id IN (SELECT e.work_id FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = ${a})`,
+    );
+    role = `, (SELECT string_agg(DISTINCT c.role, ',') FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id
+               WHERE e.work_id = b.work_id AND c.person_id = ${a}) AS role`;
+  }
+  if (isUuid(p.publisher)) {
+    where.push(`b.work_id IN (SELECT work_id FROM catalog.edition WHERE publisher_id = ${arg(p.publisher)})`);
+  }
+
+  const page = `LIMIT ${arg(limit + 1)} OFFSET ${arg(offset)}`;
+  let rows: WorkHit[];
+  if (!q) {
+    rows = (
+      await pool.query<WorkHit>(
+        `SELECT ${HIT_COLS(cols)}${role} FROM serving.book_search b
+         ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+         ORDER BY ${orderBy(sort, cols)} ${page}`,
+        args,
+      )
+    ).rows;
+  } else {
+    const qa = arg(q);
+    // Series the query names (STRONG_SERIES): their members rank right after exact title matches,
+    // even when their own title doesn't contain the name (মিসির আলি → দেবী).
+    const seriesKeys = cols.has(SERIES_KEYS) && cols.has(KINDS) && sort === "relevance";
+    const pa = seriesKeys ? arg(latinPhonKey(q)) : null;
+    const member = seriesKeys
+      ? `b.work_id IN (SELECT se.work_id FROM catalog.series_entry se WHERE se.series_id IN (SELECT id FROM ss))`
+      : "false";
+    // Multi-word queries: works whose title (or romanized title) has every word, as a word start,
+    // before works that match only some of them ("misir ali": মিসির আলি দশ before নাসির আলী's books).
+    const allWords = `(cardinality(q.w) > 1 AND (SELECT bool_and(h.t LIKE '% ' || x || '%') FROM unnest(q.w) x,
+                        (SELECT ' ' || ${FOLD_NORMED("concat_ws(' ', b.title_norm, b.rom_norm)")} AS t) h))`;
+    const order =
+      sort === "relevance"
+        ? "b.exact DESC, b.member DESC, b.all_words DESC, b.score DESC, b.edition_count DESC, b.work_id"
+        : orderBy(sort, cols);
+    const client = await pool.connect();
+    try {
+      await client.query("SET pg_trgm.word_similarity_threshold = 0.5");
+      rows = (
+        await client.query<WorkHit>(
+          `WITH q AS (SELECT catalog.norm(${qa}) AS n, catalog.title_key(${qa}) AS k,
+                             ${seriesKeys ? `catalog.series_fold(${qa}) AS f, ${pa}::text AS p,` : ""}
+                             coalesce(regexp_split_to_array(${FOLD_NORMED(`catalog.norm(${qa})`)}, ' '), '{}') AS w,
+                             (SELECT count(*) FROM (SELECT 1 FROM serving.book_search c
+                                                    WHERE c.search_text LIKE '%' || catalog.norm(${qa}) || '%' LIMIT ${MANY}) x) >= ${MANY} AS many)
+           ${seriesKeys ? `, ss AS (SELECT s.id FROM catalog.series s, q WHERE ${STRONG_SERIES} LIMIT 3)` : ""},
+           b AS (
+             SELECT b.*, coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k, false) AS exact,
+                    ${member} AS member,
+                    coalesce(${allWords}, false) AS all_words,
+                    greatest(similarity(b.title_norm, q.n), similarity(coalesce(b.rom_norm, ''), q.n),
+                             0.9 * word_similarity(q.n, coalesce(b.author_norm, '')),
+                             -- (skipped for a common word: thousands of long texts, ~300 ms)
+                             CASE WHEN q.many THEN 0 ELSE 0.6 * word_similarity(q.n, b.search_text) END) AS score
+             FROM serving.book_search b, q
+             -- Candidates: substring matches, plus fuzzy (trigram word) matches unless the substring
+             -- alone already finds plenty (a common word such as আলী: fuzzy would add ~20k rows) or
+             -- the query names a series (its members are the answer; "misir ali" ≠ নাসির আলী)
+             WHERE b.work_id IN (
+               SELECT c.work_id FROM serving.book_search c, q WHERE c.search_text LIKE '%' || q.n || '%'
+               UNION ALL
+               SELECT c.work_id FROM serving.book_search c, q
+               WHERE NOT q.many ${seriesKeys ? "AND NOT EXISTS (SELECT 1 FROM ss)" : ""} AND q.n <% c.search_text
+               ${seriesKeys ? "UNION ALL SELECT se.work_id FROM catalog.series_entry se WHERE se.series_id IN (SELECT id FROM ss)" : ""})
+               ${where.length ? `AND ${where.join(" AND ")}` : ""})
+           SELECT ${HIT_COLS(cols)}${role} FROM b
+           -- unlisted works only on an exact title match; hidden never
+           WHERE ${cols.has("visibility") ? "(b.visibility = 'listed' OR (b.visibility = 'unlisted' AND b.exact))" : "true"}
+           ORDER BY ${order} ${page}`,
+          args,
+        )
+      ).rows;
+    } finally {
+      client.release();
+    }
+  }
+  return { hits: rows.slice(0, limit), hasMore: rows.length > limit };
+}
+
+/** Typeahead: a handful of best matches. */
+export async function suggestWorks(q: string) {
+  return (await listWorks({ q, limit: 6 })).hits;
+}
+
+// ───────────── Discover rails (cached; stale copy served if the DB is rebuilding) ─────────────
+export type Rail = { id: string; title: [string, string]; href: string; hits: WorkHit[] };
+const railCache = new Map<string, { at: number; hits: WorkHit[] }>();
+async function cachedList(key: string, p: ListParams) {
+  const c = railCache.get(key);
+  if (c && Date.now() - c.at < 5 * 60_000) return c.hits;
+  try {
+    const { hits } = await listWorks(p);
+    railCache.set(key, { at: Date.now(), hits });
+    return hits;
+  } catch {
+    return c?.hits ?? [];
+  }
+}
+
+export async function discoverRails(subjects: { subject: string; title: [string, string] }[]): Promise<Rail[]> {
+  const defs: (Omit<Rail, "hits"> & { p: ListParams })[] = [
+    { id: "popular", title: ["Popular books", "জনপ্রিয় বই"], href: "/browse?sort=popular", p: { sort: "popular", limit: 16 } },
+    { id: "new", title: ["New books", "নতুন বই"], href: "/browse?sort=newest", p: { sort: "newest", limit: 16 } },
+    { id: "classic", title: ["Classics", "ক্লাসিক"], href: "/browse?era=classic", p: { era: "classic", limit: 16 } },
+    ...subjects.map((s) => ({
+      id: `s-${s.subject}`,
+      title: s.title,
+      href: `/browse?subject=${encodeURIComponent(s.subject)}`,
+      p: { subject: s.subject, limit: 16 },
+    })),
+  ];
+  const rails = await Promise.all(defs.map(async ({ p, ...d }) => ({ ...d, hits: await cachedList(d.id, p) })));
+  return rails.filter((r) => r.hits.length >= 4);
+}
+
+export async function catalogStats() {
+  const { rows } = await pool.query<{ works: number; editions: number; people: number }>(
+    `SELECT (SELECT count(*) FROM catalog.work)::int AS works, (SELECT count(*) FROM catalog.edition)::int AS editions,
+            (SELECT count(*) FROM catalog.person)::int AS people`,
+  );
+  return rows[0];
+}
+
+/** Follow merges so old links keep working. */
+async function resolveId(id: string) {
+  const r = await pool.query<{ new_id: string }>("SELECT new_id FROM catalog.redirect WHERE old_id = $1", [id]);
+  return r.rows[0]?.new_id ?? id;
+}
+
+export type Person = {
+  id: string;
+  slug: string | null;
+  name_bn: string | null;
+  name_rom: string | null;
+  born: number | null;
+  died: number | null;
+  roles: { role: string; works: number }[];
+};
+
+export async function getPerson(id: string): Promise<Person | null> {
+  if (!isUuid(id)) return null;
+  const pid = await resolveId(id);
+  const slug = slugSql((await hasSlugs()) ? "person" : null, "id");
+  const [p, roles] = await Promise.all([
+    pool.query(`SELECT id, ${slug} AS slug, name_bn, name_rom, born, died FROM catalog.person WHERE id = $1`, [pid]),
+    pool.query<{ role: string; works: number }>(
+      `SELECT c.role, count(DISTINCT e.work_id)::int AS works
+       FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
+       WHERE c.person_id = $1 GROUP BY c.role ORDER BY works DESC`,
+      [pid],
+    ),
+  ]);
+  if (!p.rows[0]) return null;
+  return { ...p.rows[0], roles: roles.rows };
+}
+
+export type Publisher = { id: string; slug: string | null; name_bn: string | null; name_en: string | null; works: number; editions: number };
+
+export async function getPublisher(id: string): Promise<Publisher | null> {
+  if (!isUuid(id)) return null;
+  const pid = await resolveId(id);
+  const slug = slugSql((await hasSlugs()) ? "publisher" : null, "p.id");
+  const { rows } = await pool.query<Publisher>(
+    `SELECT p.id, ${slug} AS slug, p.name_bn, p.name_en,
+            (SELECT count(DISTINCT work_id) FROM catalog.edition WHERE publisher_id = p.id)::int AS works,
+            (SELECT count(*) FROM catalog.edition WHERE publisher_id = p.id)::int AS editions
+     FROM catalog.publisher p WHERE p.id = $1`,
+    [pid],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * People on a work page. Authors come in the pipeline's order (serving.work_author: most-credited
+ * first); someone credited as author on only a minority of editions while the main author is on
+ * most (e.g. an editor listed as author on one edition) is returned as 'editor'.
+ * Falls back to plain credit order on builds without that view.
+ */
+async function workPeople(wid: string) {
+  const slug = slugSql((await hasSlugs()) ? "person" : null, "id");
+  try {
+    return await pool.query<Work["authors"][number]>(
+      `WITH r AS (
+         SELECT p.id, coalesce(p.name_bn, p.name_rom) AS name, CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt,
+                CASE WHEN c.role = 'author' AND wa.main IS FALSE THEN 'editor' ELSE c.role END AS role,
+                min(c.position) AS pos, min(wa.rank) AS rk
+         FROM catalog.edition e
+         JOIN catalog.contribution c ON c.edition_id = e.id
+         JOIN catalog.person p ON p.id = c.person_id
+         LEFT JOIN serving.work_author wa ON c.role = 'author' AND wa.work_id = e.work_id AND wa.person_id = p.id
+         WHERE e.work_id = $1
+         GROUP BY p.id, 4)
+       SELECT id, ${slug} AS slug, name, alt, role FROM r ORDER BY (role = 'author') DESC, rk NULLS LAST, pos`,
+      [wid],
+    );
+  } catch {
+    return pool.query<Work["authors"][number]>(
+      `SELECT p.id, ${slugSql(null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
+              CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, c.role, min(c.position) AS pos
+       FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id JOIN catalog.person p ON p.id = c.person_id
+       WHERE e.work_id = $1 GROUP BY p.id, c.role ORDER BY (c.role = 'author') DESC, pos`,
+      [wid],
+    );
+  }
+}
+
+const relatedWork = (r: RelatedWork): RelatedWork => ({
+  id: r.id,
+  slug: r.slug,
+  title: r.title,
+  detail: r.detail,
+  cover_url: r.cover_url,
+  authors: r.authors,
+});
+
+export async function getWork(id: string): Promise<Work | null> {
+  if (!isUuid(id)) return null;
+  const wid = await resolveId(id);
+  const slugs = await hasSlugs();
+  const slugOf = (type: EntityType, expr: string) => slugSql(slugs ? type : null, expr);
+
+  const w = await pool
+    .query(
+      `SELECT id, ${slugOf("work", "id")} AS slug, title, title_rom, orig_title, orig_lang, subtitle, first_year,
+              description, description_source, description_url, visibility
+       FROM catalog.work WHERE id = $1`,
+      [wid],
+    )
+    .catch(() =>
+      // Builds before orig_title/orig_lang
+      pool.query(
+        `SELECT id, ${slugOf("work", "id")} AS slug, title, title_rom, NULL AS orig_title, NULL AS orig_lang, subtitle, first_year,
+                description, description_source, description_url, 'listed' AS visibility
+         FROM catalog.work WHERE id = $1`,
+        [wid],
+      ),
+    );
+  // Hidden works (catalog/RULES.md "Visibility") have no page; middleware already 404s them.
+  if (!w.rows[0] || w.rows[0].visibility === "hidden") return null;
+  delete w.rows[0].visibility;
+
+  const [authors, editions, subjects, translations, related] = await Promise.all([
+    workPeople(wid),
+    pool.query<Omit<Edition, "offers">>(
+      `SELECT e.id, e.isbn13, e.title, e.title_rom, e.subtitle, coalesce(pb.name_bn, pb.name_en) AS publisher, e.publisher_id,
+              ${slugOf("publisher", "e.publisher_id")} AS publisher_slug,
+              e.pub_year, e.pages, e.lang, e.format, e.edition_stmt, e.price_bdt::text, e.price_date::text,
+              (SELECT url FROM catalog.cover cv WHERE cv.edition_id = e.id LIMIT 1) AS cover_url,
+              coalesce((SELECT array_agg(i.value) FROM catalog.identifier i
+                        WHERE i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'isbn_claimed'), '{}') AS claimed_isbns
+       FROM catalog.edition e LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
+       WHERE e.work_id = $1
+       ORDER BY (e.isbn13 IS NOT NULL) DESC, e.pages IS NULL, e.pub_year DESC NULLS LAST`,
+      [wid],
+    ),
+    pool.query<{ subject: string }>(`SELECT DISTINCT subject FROM catalog.subject WHERE work_id = $1 LIMIT 12`, [wid]),
+    // Optional: older builds lack these.
+    pool
+      .query<Translation>(
+        `SELECT lang, translators, translator_ids::text[] AS translator_ids, edition_count, edition_ids::text[] AS edition_ids,
+                first_year, last_year, is_original
+         FROM serving.work_translation WHERE work_id = $1 ORDER BY position`,
+        [wid],
+      )
+      .then((r) => r.rows)
+      .catch(() => [] as Translation[]),
+    pool
+      .query<RelatedWork & { dir: "adaptation" | "source" }>(
+        `SELECT CASE WHEN r.related_work_id = $1 THEN 'adaptation' ELSE 'source' END AS dir,
+                o.id, ${slugOf("work", "o.id")} AS slug, o.title, r.detail, b.cover_url, b.authors
+         FROM catalog.work_relation r
+         JOIN catalog.work o ON o.id = CASE WHEN r.related_work_id = $1 THEN r.work_id ELSE r.related_work_id END
+         LEFT JOIN serving.book_search b ON b.work_id = o.id
+         WHERE (r.work_id = $1 OR r.related_work_id = $1) AND r.kind = 'adaptation_of' AND o.visibility <> 'hidden'
+         ORDER BY b.edition_count DESC NULLS LAST, o.title
+         LIMIT 40`,
+        [wid],
+      )
+      .then((r) => r.rows)
+      .catch(() => []),
+  ]);
+
+  // Offers are optional: the table may be empty or mid-rebuild.
+  const offers = new Map<string, Offer[]>();
+  try {
+    const { rows } = await pool.query<Offer & { edition_id: string }>(
+      `SELECT edition_id, seller, url, price_bdt::text, seen_at::text FROM catalog.offer
+       WHERE edition_id = ANY($1::uuid[]) ORDER BY price_bdt NULLS LAST`,
+      [editions.rows.map((e) => e.id)],
+    );
+    for (const { edition_id, ...o } of rows) offers.set(edition_id, [...(offers.get(edition_id) ?? []), o]);
+  } catch {}
+
+  const work = w.rows[0];
+  const structure = await workStructure(wid, slugs);
+  if (!descAllowed(work.description_source)) Object.assign(work, { description: null, description_source: null, description_url: null });
+
+  return {
+    ...work,
+    authors: authors.rows,
+    editions: editions.rows.map((e) => ({ ...e, offers: offers.get(e.id) ?? [] })),
+    subjects: subjects.rows.map((s) => s.subject),
+    translations,
+    adaptations: related.filter((r) => r.dir === "adaptation").map(relatedWork),
+    adapted_from: related.filter((r) => r.dir === "source").map(relatedWork),
+    ...structure,
+  };
+}
+
+// ───────────── collections, volumes, series (catalog/sql/004_series.sql) ─────────────
+type Structure = Pick<Work, "kind" | "contents" | "contained_in" | "part_of" | "series">;
+const NO_STRUCTURE: Structure = { kind: "single", contents: [], contained_in: [], part_of: null, series: [] };
+
+/** Kind, contents, "also in", whole work and series of a work. Empty on builds without part B. */
+async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
+  const slugOf = (expr: string) => slugSql(slugs ? "work" : null, expr);
+  const rel = (alias: string) =>
+    `${alias}.id, ${slugOf(`${alias}.id`)} AS slug, ${alias}.title, b.cover_url, b.authors`;
+  try {
+    const [k, contents, within, series] = await Promise.all([
+      // extra.contents: lines an owner or librarian set (override 'contents'): shown at once; the
+      // next build also writes them to work_content (source 'owner') in place of the source's list.
+      pool.query<{ kind: WorkKind; owner: unknown }>("SELECT kind, extra->'contents' AS owner FROM catalog.work WHERE id = $1", [wid]),
+      pool.query<{ position: number; title: string; author: string | null } & Partial<RelatedWork>>(
+        // Content columns come last: the joined work's (null) title must not hide the listed title.
+        `SELECT ${rel("o")}, c.position, c.title, c.author
+         FROM catalog.work_content c
+         LEFT JOIN catalog.work o ON o.id = c.contained_work_id AND o.visibility <> 'hidden'
+         LEFT JOIN serving.book_search b ON b.work_id = o.id
+         WHERE c.work_id = $1 ORDER BY c.position LIMIT 200`,
+        [wid],
+      ),
+      pool.query<RelatedWork & { kind: string }>(
+        `SELECT r.kind, r.detail, ${rel("o")}
+         FROM catalog.work_relation r
+         JOIN catalog.work o ON o.id = r.related_work_id AND o.visibility <> 'hidden'
+         LEFT JOIN serving.book_search b ON b.work_id = o.id
+         WHERE r.work_id = $1 AND r.kind = 'part_of'
+         UNION ALL
+         SELECT r.kind, r.detail, ${rel("o")}
+         FROM catalog.work_relation r
+         JOIN catalog.work o ON o.id = r.work_id AND o.visibility <> 'hidden'
+         LEFT JOIN serving.book_search b ON b.work_id = o.id
+         WHERE r.related_work_id = $1 AND r.kind = 'contains'
+         LIMIT 60`,
+        [wid],
+      ),
+      // Each series with this work's neighbours among entries of the same type (books / collections).
+      pool.query<{
+        id: string; slug: string | null; title: string; position: string | null; is_collection: boolean;
+        prev: (RelatedWork & { position: string | null }) | null; next: (RelatedWork & { position: string | null }) | null;
+      }>(
+        `WITH e AS (
+           SELECT se.series_id, se.work_id, se.position, se.is_collection,
+                  row_number() OVER (PARTITION BY se.series_id, se.is_collection ORDER BY se.sort_key NULLS LAST, o.title, se.work_id) AS n
+           FROM catalog.series_entry se JOIN catalog.work o ON o.id = se.work_id AND o.visibility <> 'hidden'
+           WHERE se.series_id IN (SELECT series_id FROM catalog.series_entry WHERE work_id = $1)),
+         nb AS (
+           SELECT e.series_id, e.is_collection, e.n, e.position,
+                  json_build_object('id', o.id, 'slug', ${slugOf("o.id")}, 'title', o.title, 'detail', NULL,
+                                    'cover_url', b.cover_url, 'authors', b.authors, 'position', e.position) AS j
+           FROM e JOIN catalog.work o ON o.id = e.work_id LEFT JOIN serving.book_search b ON b.work_id = o.id)
+         SELECT s.id, ${slugSql(slugs ? "series" : null, "s.id")} AS slug, s.title, me.position, me.is_collection,
+                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.n = me.n - 1) AS prev,
+                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.n = me.n + 1) AS next
+         FROM e me JOIN catalog.series s ON s.id = me.series_id
+         WHERE me.work_id = $1 ORDER BY s.title`,
+        [wid],
+      ),
+    ]);
+    const part = within.rows.find((r) => r.kind === "part_of");
+    const owner = k.rows[0]?.owner;
+    const ownLines = Array.isArray(owner) ? owner.map(String).filter((s) => s.trim()) : [];
+    return {
+      kind: k.rows[0]?.kind ?? "single",
+      contents: ownLines.length
+        ? ownLines.map((title, i) => ({ position: i + 1, title, author: null, work: null }))
+        : contents.rows.map(({ position, title, author, ...o }) => ({
+            position,
+            title,
+            author,
+            work: o.id ? relatedWork({ ...(o as RelatedWork), detail: null }) : null,
+          })),
+      contained_in: within.rows.filter((r) => r.kind === "contains").map(relatedWork),
+      part_of: part ? relatedWork(part) : null,
+      series: series.rows,
+    };
+  } catch {
+    return NO_STRUCTURE;
+  }
+}
+
+/** A series page: its books by position, and separately its collections (omnibus volumes, box sets). */
+export async function getSeries(id: string): Promise<Series | null> {
+  if (!isUuid(id)) return null;
+  const sid = await resolveId(id);
+  const cols = await servingCols();
+  const s = await pool.query<{ id: string; slug: string | null; title: string; title_rom: string | null }>(
+    `SELECT id, ${slugSql(cols.has(SLUGS) ? "series" : null, "id")} AS slug, title, title_rom FROM catalog.series WHERE id = $1`,
+    [sid],
+  );
+  if (!s.rows[0]) return null;
+  const { rows } = await pool.query<SeriesItem & { is_collection: boolean }>(
+    `SELECT ${HIT_COLS(cols)}, se.position, se.is_collection
+     FROM catalog.series_entry se
+     JOIN serving.book_search b ON b.work_id = se.work_id
+     WHERE se.series_id = $1 AND ${NOT_HIDDEN(cols)}
+     ORDER BY se.sort_key NULLS LAST, b.title, b.work_id
+     LIMIT 1000`,
+    [sid],
+  );
+  const strip = (r: SeriesItem & { is_collection: boolean }): SeriesItem => {
+    const { is_collection, ...item } = r;
+    void is_collection;
+    return item;
+  };
+  // What each collection holds (titles in order), for the "Volumes" list.
+  const collIds = rows.filter((r) => r.is_collection).map((r) => r.work_id);
+  const held = new Map<string, SeriesContent[]>();
+  if (collIds.length) {
+    const slugs = cols.has(SLUGS);
+    const c = await pool
+      .query<{ work_id: string; title: string; key: string | null }>(
+        `SELECT c.work_id, c.title, CASE WHEN o.id IS NOT NULL THEN coalesce(${slugSql(slugs ? "work" : null, "o.id")}, o.id::text) END AS key
+         FROM catalog.work_content c
+         LEFT JOIN catalog.work o ON o.id = c.contained_work_id AND o.visibility <> 'hidden'
+         WHERE c.work_id = ANY($1::uuid[]) ORDER BY c.work_id, c.position`,
+        [collIds],
+      )
+      .catch(() => ({ rows: [] as { work_id: string; title: string; key: string | null }[] }));
+    for (const { work_id, ...it } of c.rows) held.set(work_id, [...(held.get(work_id) ?? []), it]);
+  }
+  return {
+    ...s.rows[0],
+    books: rows.filter((r) => !r.is_collection).map(strip),
+    collections: rows.filter((r) => r.is_collection).map((r) => ({ ...strip(r), contents: held.get(r.work_id) ?? [] })),
+  };
+}
+
+export type SeriesHit = {
+  id: string;
+  slug: string | null;
+  title: string;
+  title_rom: string | null;
+  books: number;
+  collections: number;
+  /** Up to three covers of its first entries, for the stacked-books visual. */
+  covers: { id: string; title: string; url: string | null }[];
+  /** Its main author(s), up to two (majorAuthors). */
+  authors: string | null;
+  /**
+   * The query names this series (STRONG_SERIES): shown above the books, its members first among
+   * them. Otherwise a weaker name match, shown below the books.
+   */
+  strong: boolean;
+};
+
+/** Weak (non-strong) series below this name similarity are not returned. */
+const WEAK_SERIES_MIN = 0.3;
+
+/**
+ * Series whose name matches `q`, best first: strong matches (the query names the series), then
+ * name similarity, then size. Candidates: substring / trigram word match on series.search (all
+ * its folded names; index series_search_trgm, catalog/sql/004_series.sql) plus strong matches on
+ * the stored names and phonetic keys. Empty on builds without series.
+ */
+export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
+  const term = q.trim();
+  if (term.length < 2) return [];
+  const cols = await servingCols();
+  if (!cols.has(KINDS)) return [];
+  const keys = cols.has(SERIES_KEYS);
+  const { rows } = await pool.query<SeriesHit & { entries: [string | null, boolean][] }>(
+    `WITH q AS (SELECT catalog.norm($1) AS n${keys ? ", catalog.series_fold($1) AS f, $3::text AS p" : ""}),
+     c AS (
+       ${
+         keys
+           ? `SELECT s.id FROM catalog.series s, q WHERE s.search LIKE '%' || q.f || '%' OR q.f <% s.search
+              UNION SELECT s.id FROM catalog.series s, q WHERE ${STRONG_SERIES}`
+           : `SELECT s.id FROM catalog.series s, q
+              WHERE catalog.norm(s.title) LIKE '%' || q.n || '%' OR catalog.norm(s.title_rom) LIKE '%' || q.n || '%'
+                 OR catalog.norm(s.title) % q.n OR catalog.norm(s.title_rom) % q.n`
+       }),
+     s AS (
+       SELECT s.id, s.title, s.title_rom, ${keys ? STRONG_SERIES : "false"} AS strong,
+              greatest(similarity(catalog.norm(s.title), q.n), coalesce(similarity(catalog.norm(s.title_rom), q.n), 0)) AS score
+       FROM catalog.series s, q
+       WHERE q.n IS NOT NULL AND s.id IN (SELECT id FROM c))
+     SELECT s.id, ${slugSql(cols.has(SLUGS) ? "series" : null, "s.id")} AS slug, s.title, s.title_rom, s.strong,
+            e.books, e.collections, coalesce(e.covers, '[]') AS covers, e.entries
+     FROM s CROSS JOIN LATERAL (
+       SELECT count(*) FILTER (WHERE NOT se.is_collection)::int AS books,
+              count(*) FILTER (WHERE se.is_collection)::int AS collections,
+              (SELECT json_agg(x) FROM (
+                 SELECT b2.work_id AS id, b2.title, b2.cover_url AS url
+                 FROM catalog.series_entry s2 JOIN serving.book_search b2 ON b2.work_id = s2.work_id
+                 WHERE s2.series_id = s.id AND ${NOT_HIDDEN(cols).replace("b.", "b2.")}
+                 ORDER BY (b2.cover_url IS NOT NULL) DESC, s2.is_collection, s2.sort_key NULLS LAST LIMIT 3) x) AS covers,
+              json_agg(json_build_array(b.authors, se.is_collection) ORDER BY se.sort_key NULLS LAST, b.title) AS entries
+       FROM catalog.series_entry se JOIN serving.book_search b ON b.work_id = se.work_id
+       WHERE se.series_id = s.id AND ${NOT_HIDDEN(cols)}) e
+     WHERE e.books + e.collections > 0 AND (s.strong OR s.score >= ${WEAK_SERIES_MIN})
+     ORDER BY s.strong DESC, (s.score >= 0.5) DESC, e.books + e.collections DESC, s.score DESC, s.title
+     LIMIT $2`,
+    keys ? [term, Math.min(Math.max(limit, 1), 10), latinPhonKey(term)] : [term, Math.min(Math.max(limit, 1), 10)],
+  );
+  return rows.map(({ entries, ...r }) => ({
+    ...r,
+    authors: majorAuthors((entries ?? []).map(([authors, is_collection]) => ({ authors, is_collection }))),
+  }));
+}
+
+/** The same pool, for the review/claims module (src/server/catalog/review.ts), which also writes. */
+export const catalogPool = pool;

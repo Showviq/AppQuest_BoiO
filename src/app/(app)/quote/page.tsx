@@ -7,6 +7,7 @@ import { useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { BackButton, Button, Chip, Field, PageTitle, Switch, field, Rail, textareaField } from "@/components/ui";
 import { type Book, books, getBook } from "@/lib/mock-data";
+import { W } from "@/lib/mock/catalog-map";
 
 type Design = { id: string; label: string; bn: string; paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void; ink: string; soft: string };
 
@@ -189,7 +190,7 @@ function QuoteInner() {
   const toast = useToast();
   const t = useT();
   const n = useNum();
-  const [bookId, setBookId] = useState(getBook(params.get("book") ?? "")?.id ?? "pather-panchali");
+  const [bookId, setBookId] = useState(getBook(params.get("book") ?? "")?.id ?? W["pather-panchali"]);
   const [quote, setQuote] = useState("পৃথিবীর পথে পথে কত না অজানা আনন্দ ছড়ানো রয়েছে।");
   const [designId, setDesignId] = useState("paper");
   const [typo, setTypo] = useState<"serif" | "sans">("serif");

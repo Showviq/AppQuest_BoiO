@@ -7,6 +7,7 @@ import { type Publisher, publishers } from "@/lib/mock/market";
 import { type Person, people } from "@/lib/mock/people";
 import { type AuthorProfile, authors as proAuthors } from "@/lib/mock/pro";
 import { type PublicShelf, publicShelves } from "@/lib/mock/public-shelves";
+import { bookHref, mockAuthorHref, mockPublisherHref } from "@/lib/links";
 
 /* ── Text folding ───────────────────────────────────────────────────────── */
 
@@ -72,7 +73,7 @@ export type AuthorEntry = {
   aliases: string[];
 };
 
-/** The slug for a book's author (links from book pages: `/author/${authorSlugFor(book)}`). */
+/** The slug for a book's author (links from book pages: mockAuthorHref(authorSlugFor(book))). */
 export function authorSlugFor(book: Pick<Book, "author" | "authorAlt">): string {
   const pro = proAuthors.find((a) => [a.name, a.nameAlt].some((n) => n === book.author || n === book.authorAlt));
   if (pro) return pro.id;
@@ -200,9 +201,9 @@ export function shelfHref(s: ShelfHit) {
 export function suggestAll(q: string, opts: SearchOptions = {}, max = 8): Suggestion[] {
   const r = searchAll(q, opts);
   const out: Suggestion[] = [];
-  for (const b of r.book.slice(0, 4)) out.push({ kind: "book", id: b.id, label: b.title, alt: `${b.titleAlt} · ${b.author}`, href: `/book/${b.id}`, book: b });
-  for (const a of r.author.slice(0, 2)) out.push({ kind: "author", id: a.id, label: a.name, alt: a.nameAlt, href: `/author/${a.id}` });
-  for (const p of r.publisher.slice(0, 2)) out.push({ kind: "publisher", id: p.id, label: p.name, alt: p.nameAlt, href: `/publisher/${p.id}` });
+  for (const b of r.book.slice(0, 4)) out.push({ kind: "book", id: b.id, label: b.title, alt: `${b.titleAlt} · ${b.author}`, href: bookHref(b.id), book: b });
+  for (const a of r.author.slice(0, 2)) out.push({ kind: "author", id: a.id, label: a.name, alt: a.nameAlt, href: mockAuthorHref(a.id) });
+  for (const p of r.publisher.slice(0, 2)) out.push({ kind: "publisher", id: p.id, label: p.name, alt: p.nameAlt, href: mockPublisherHref(p.id) });
   for (const s of r.shelf.slice(0, 2)) out.push({ kind: "shelf", id: s.id, label: s.name, alt: `@${s.owner}`, href: shelfHref(s) });
   for (const p of r.reader.slice(0, 2)) out.push({ kind: "reader", id: p.handle, label: p.name, alt: `@${p.handle}`, href: `/u/${p.handle}` });
   return out.slice(0, max);

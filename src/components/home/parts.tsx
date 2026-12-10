@@ -8,6 +8,7 @@ import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson } from "@/lib/mock/people";
+import { bookHref } from "@/lib/links";
 
 /** Section heading in the display face, with an optional "All" link. */
 export function RailHead({ id, title, href, more, extra }: { id?: string; title: string; href?: string; more?: string; extra?: React.ReactNode }) {
@@ -70,7 +71,7 @@ export function ShelfTile({ shelf, href }: { shelf: ShelfTileData; href: string 
 /** Cover + title + caption, for rails. */
 export function CoverLink({ book, caption, width = "w-28" }: { book: Book; caption?: React.ReactNode; width?: string }) {
   return (
-    <Link href={`/book/${book.id}`} className={`group block shrink-0 rounded-lg ${width}`}>
+    <Link href={bookHref(book.id)} className={`group block shrink-0 rounded-lg ${width}`}>
       <span className="block transition-transform duration-200 group-hover:-translate-y-0.5">
         <BookCover book={book} fill />
       </span>

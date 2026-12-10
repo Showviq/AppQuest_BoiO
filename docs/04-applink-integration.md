@@ -7,14 +7,16 @@ Applink runs on the **Banglalink** network (numbers starting 014 / 019). Every c
 |---|---|
 | SP account created + approval email | ✅ Done |
 | App created + approval email | ✅ Done |
-| App approved / credentials received | ❓ |
+| App approved / credentials received | ✅ Done (live calls working) |
 | OTP built against local mock | ✅ 2026-11-26 |
 | Server with fixed IP deployed (65.0.242.101, D-014) | ✅ 2026-11-27 |
-| OTP tested on real Applink | ⬜ add 65.0.242.101 to allowed hosts + test numbers |
-| SMS / USSD / Subscription / CaaS | ⬜ |
+| OTP tested on real Applink | ✅ 2026-11-29 |
+| Subscription notification on real Applink | ✅ 2026-11-30 |
+| SMS, CaaS | Receive URLs set 2026-11-30 · ⬜ code |
+| ~~USSD~~ | Not available for now |
 
 ## API roles
-See **D-004** in [decisions](01-decisions.md) (Option A recommended: free membership via OTP + Subscription, revenue via CaaS).
+See **D-004** in [decisions](01-decisions.md) (Option A recommended: free membership via OTP + Subscription, revenue via CaaS), with SMS and USSD as changed by **D-022**.
 
 ## OTP: implemented
 ```
@@ -49,8 +51,48 @@ Settings → Membership → `POST /api/subscription/cancel` → Applink `/subscr
 
 **Switch to real Applink:** set `APPLINK_APP_ID`, `APPLINK_PASSWORD`, point `APPLINK_OTP_*_URL` to `https://api.applink.com.bd/otp/...`, set `APPLINK_DEV_MOCK=0`, run from a whitelisted IP.
 
-## Planned flows (not built yet)
-- **SMS:** `LOG 45` → MO webhook → progress updated → reply "Page 45 ✓ Streak 6". Also `STREAK`, `QUOTE`, `TRENDING`, `STOP`.
-- **USSD:** `1 Trending · 2 Find a stall · 3 My reading · 4 Unsubscribe`, session state server-side.
-- **Subscription:** mirror status from subscriber notifications; unregister from app, SMS and USSD.
-- **CaaS:** Pro pass / tips: `/caas/direct/debit` (P1003, OTP sent) → `/caas/otp/verify` → settle on charging notification. Idempotent `externalTrxId`.
+## Portal URLs
+Base: `https://65-0-242-101.sslip.io`. One receive URL per API, set once; it changes only if the domain changes.
+
+| API | Portal field | URL | Portal | Route |
+|---|---|---|---|---|
+| Subscription | Notification URL | `https://65-0-242-101.sslip.io/api/applink/subscription/notify` | Set | Live |
+| SMS | MO / receive URL | `https://65-0-242-101.sslip.io/api/applink/sms/receive` | Set 2026-11-30 | Not built (404), unused: send only |
+| SMS | Delivery report URL | blank | - | Not planned now |
+| CaaS | Charging notification URL | `https://65-0-242-101.sslip.io/api/applink/caas/charging-notification` | Set 2026-11-30 | Not built (404) |
+| ~~USSD~~ | ~~Receive URL~~ | ~~`https://65-0-242-101.sslip.io/api/applink/ussd/receive`~~ | Not available | - |
+
+- **Before any CaaS charge:** the charging notification route must be live. It is the final result of a charge (`paidAmount`, `balanceDue`).
+- The sending URL is separate, in our server env: `APPLINK_SMS_SEND_URL` = `https://api.applink.com.bd/sms/send`. **Keep it unset for now:** in today's code, setting it also turns on password reset by SMS, which anyone can request for someone else's number (D-021, D-022). Separate the two before offer SMS goes live.
+- All sending needs `65.0.242.101` in allowed hosts.
+
+## Use cases (none built)
+### SMS: readers only receive, ৳2 per SMS, opt-in only (D-022)
+| Use | Who gets it | Status |
+|---|---|---|
+| Promotional offers: book discounts, publisher and Boi Mela offers | Opted in to offers | Planned |
+| Event reminder | Opted in for that event | Idea |
+| New book by a followed author | Opted in for that author | Idea |
+
+**Rules**
+- Off by default. A separate opt-in from sign-up, showing **৳2 per SMS** before the reader agrees; consent saved with time and price.
+- Opt-out any time in Settings. Readers can't text us, so the app must offer it.
+- Send only to a list of opted-in `subscriberId`s. **Never `tel:all`**: it would reach readers who didn't agree.
+- One part only, so the price stays ৳2: 160 characters in English, 70 in Bangla.
+- **Required first, not built:** opt-in setting, saved consent, sending to a list.
+- **Demand is unproven:** few readers may pay ৳2 for an ad. Ask Applink whether the publisher can pay instead.
+
+**Dropped:** `LOG` / `STREAK` / `QUOTE` / `TRENDING` / `STOP` texts (readers can't text us), Daily Boi quote, streak nudges, marketplace alerts (use in-app). **Off:** password reset by SMS.
+
+### ~~USSD~~: not available for now
+No USSD service is available for our app, so nothing is planned on it. Kept only in case it opens:
+- ~~Daily Boi Quiz: 3 questions, score and streak on screen (main idea)~~
+- ~~Campus battle: quiz points count for your university~~
+- ~~Reader's vote: book of the week~~
+- ~~What should I read? mood, then one suggestion~~
+- ~~Find a stall: Boi Mela only~~
+- ~~Unsubscribe~~
+
+### CaaS
+Where to charge is still to be decided (Pro pass and author tips are the candidates, D-004).
+Flow: `/caas/direct/debit` (P1003, OTP sent, nothing charged) → `/caas/otp/verify` (money moves) → charging notification (final result). Idempotent `externalTrxId`.

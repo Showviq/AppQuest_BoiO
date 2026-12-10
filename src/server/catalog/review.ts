@@ -1,0 +1,882 @@
+// The people who keep the catalog right (docs/07-catalog-plan.md D, catalog/sql/005_review.sql):
+// the librarians' review queue, readers' reports, author/publisher claims and owner edits.
+// Every approval is stored durably (catalog.decision or catalog.override) so the pipeline
+// re-applies it on each build (catalog/README.md "Decisions").
+import "server-only";
+import type { PoolClient } from "pg";
+import {
+  type Bi,
+  type Choice,
+  type DecideBody,
+  type EntityKind,
+  FIX_FIELDS,
+  OWNER_FIELDS,
+  type OwnerField,
+  type PageClaim,
+  type QueueItem,
+  type QueueStatus,
+  type Ref,
+  REPORT_REASONS,
+  type WorkEditable,
+} from "@/lib/catalog-review";
+import { catalogPool as pool } from "@/server/catalog/db";
+import { findById } from "@/server/store/users";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID.test(s);
+const QID = /^Q\d{1,12}$/;
+
+export class ReviewError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+// ───────────────────────── statuses ─────────────────────────
+
+const STATUS: Record<QueueStatus, { review: string[]; claim: string[]; check: string[] }> = {
+  open: { review: ["open"], claim: ["open"], check: ["pending"] },
+  skipped: { review: ["skipped"], claim: ["skipped"], check: ["skipped"] },
+  decided: { review: ["accepted", "rejected"], claim: ["approved", "rejected", "revoked"], check: ["ok"] },
+};
+
+const INDEX_SQL = `
+  SELECT 'suggestion:' || id AS ref, 'user_report' AS kind, created_at, 0 AS pri, id FROM catalog.suggestion WHERE status = ANY($1)
+  UNION ALL SELECT 'claim:' || id, 'claim', created_at, 1, id FROM catalog.claim WHERE status = ANY($2)
+  UNION ALL SELECT 'override:' || id, 'owner_edit', created_at, 2, id FROM catalog.override WHERE check_status = ANY($3)
+  UNION ALL SELECT 'review:' || id, kind, created_at, 3, id FROM catalog.review_queue WHERE status = ANY($1)`;
+
+export async function queueCounts(status: QueueStatus): Promise<{ kind: string; n: number }[]> {
+  const s = STATUS[status];
+  const { rows } = await pool.query<{ kind: string; n: number }>(
+    `SELECT kind, count(*)::int AS n, min(pri) AS pri FROM (${INDEX_SQL}) x GROUP BY kind ORDER BY min(pri), kind`,
+    [s.review, s.claim, s.check],
+  );
+  return rows.map(({ kind, n }) => ({ kind, n }));
+}
+
+export async function queuePage(p: { status: QueueStatus; kind?: string; offset: number; limit: number }) {
+  const s = STATUS[p.status];
+  const { rows } = await pool.query<{ ref: string; kind: string }>(
+    `SELECT ref, kind FROM (${INDEX_SQL}) x WHERE ($4::text IS NULL OR kind = $4)
+     ORDER BY pri, ${p.status === "open" ? "created_at, id" : "created_at DESC, id DESC"} LIMIT $5 OFFSET $6`,
+    [s.review, s.claim, s.check, p.kind ?? null, p.limit + 1, p.offset],
+  );
+  const page = rows.slice(0, p.limit);
+  const items = await loadItems(page.map((r) => r.ref));
+  return { items, hasMore: rows.length > p.limit };
+}
+
+// ───────────────────────── readable entities ─────────────────────────
+
+const enc = encodeURIComponent;
+const hrefOf = (type: EntityKind, key: string) => `/${type === "work" ? "book" : type === "person" ? "author" : "publisher"}/${enc(key)}`;
+
+/** ids → current ids (merged ones followed through catalog.redirect). */
+async function follow(ids: string[]): Promise<Map<string, string>> {
+  const ok = [...new Set(ids.filter(isUuid))];
+  if (!ok.length) return new Map();
+  const { rows } = await pool.query<{ a: string; b: string }>(
+    `SELECT x::text AS a, coalesce(r.new_id, x)::text AS b FROM unnest($1::uuid[]) x LEFT JOIN catalog.redirect r ON r.old_id = x`,
+    [ok],
+  );
+  return new Map(rows.map((r) => [r.a, r.b]));
+}
+
+async function workRefs(ids: string[]): Promise<Map<string, Ref>> {
+  const f = await follow(ids);
+  const { rows } = await pool.query(
+    `SELECT w.id::text, w.title, w.title_rom, w.visibility, b.authors, b.year, b.edition_count,
+            (SELECT slug FROM catalog.slug s WHERE s.entity_type = 'work' AND s.entity_id = w.id AND s.is_primary) AS slug
+     FROM catalog.work w LEFT JOIN serving.book_search b ON b.work_id = w.id WHERE w.id = ANY($1::uuid[])`,
+    [[...new Set(f.values())]],
+  );
+  const by = new Map<string, Ref>();
+  for (const r of rows)
+    by.set(r.id, {
+      type: "work",
+      id: r.id,
+      label: r.title,
+      alt: r.title_rom,
+      sub: [r.authors, r.year, r.edition_count ? `${r.edition_count} ed.` : null, r.visibility !== "listed" ? r.visibility : null]
+        .filter(Boolean)
+        .join(" · "),
+      href: hrefOf("work", r.slug ?? r.id),
+    });
+  return new Map([...f].flatMap(([a, b]) => (by.get(b) ? [[a, by.get(b)!]] : [])));
+}
+
+async function personRefs(ids: string[]): Promise<Map<string, Ref>> {
+  const f = await follow(ids);
+  const { rows } = await pool.query(
+    `SELECT p.id::text, p.name_bn, p.name_rom, p.born, p.died,
+            (SELECT slug FROM catalog.slug s WHERE s.entity_type = 'person' AND s.entity_id = p.id AND s.is_primary) AS slug,
+            (SELECT string_agg(t, ' · ') FROM (
+               SELECT w.title AS t FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
+               JOIN catalog.work w ON w.id = e.work_id WHERE c.person_id = p.id
+               GROUP BY w.id, w.title ORDER BY count(*) DESC, w.title LIMIT 3) s) AS top,
+            (SELECT count(DISTINCT e.work_id) FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
+             WHERE c.person_id = p.id)::int AS works
+     FROM catalog.person p WHERE p.id = ANY($1::uuid[])`,
+    [[...new Set(f.values())]],
+  );
+  const by = new Map<string, Ref>();
+  for (const r of rows)
+    by.set(r.id, {
+      type: "person",
+      id: r.id,
+      label: r.name_bn ?? r.name_rom ?? "?",
+      alt: r.name_bn ? r.name_rom : null,
+      sub: [`${r.works} books`, r.born || r.died ? `${r.born ?? "?"}–${r.died ?? ""}` : null, r.top].filter(Boolean).join(" · "),
+      href: hrefOf("person", r.slug ?? r.id),
+    });
+  return new Map([...f].flatMap(([a, b]) => (by.get(b) ? [[a, by.get(b)!]] : [])));
+}
+
+async function publisherRefs(ids: string[]): Promise<Map<string, Ref>> {
+  const f = await follow(ids);
+  const { rows } = await pool.query(
+    `SELECT p.id::text, p.name_bn, p.name_en,
+            (SELECT slug FROM catalog.slug s WHERE s.entity_type = 'publisher' AND s.entity_id = p.id AND s.is_primary) AS slug,
+            (SELECT count(*) FROM catalog.edition e WHERE e.publisher_id = p.id)::int AS eds,
+            (SELECT string_agg(t, ' · ') FROM (SELECT DISTINCT w.title AS t FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id
+              WHERE e.publisher_id = p.id LIMIT 3) s) AS top
+     FROM catalog.publisher p WHERE p.id = ANY($1::uuid[])`,
+    [[...new Set(f.values())]],
+  );
+  const by = new Map<string, Ref>();
+  for (const r of rows)
+    by.set(r.id, {
+      type: "publisher",
+      id: r.id,
+      label: r.name_bn ?? r.name_en ?? "?",
+      alt: r.name_bn ? r.name_en : null,
+      sub: [`${r.eds} editions`, r.top].filter(Boolean).join(" · "),
+      href: hrefOf("publisher", r.slug ?? r.id),
+    });
+  return new Map([...f].flatMap(([a, b]) => (by.get(b) ? [[a, by.get(b)!]] : [])));
+}
+
+const refsOf = (type: EntityKind) => (type === "work" ? workRefs : type === "person" ? personRefs : publisherRefs);
+
+/** Editions by id or by ISBN (owned or claimed), with work, publisher and credits. */
+async function editionRefs(ids: string[], isbns: string[] = []): Promise<(Ref & { work_id: string; isbn: string | null })[]> {
+  const { rows } = await pool.query(
+    `SELECT e.id::text, e.title, e.isbn13, e.pub_year, e.lang, e.work_id::text, w.title AS wtitle,
+            coalesce(pb.name_bn, pb.name_en) AS pub,
+            (SELECT slug FROM catalog.slug s WHERE s.entity_type = 'work' AND s.entity_id = e.work_id AND s.is_primary) AS slug,
+            (SELECT string_agg(coalesce(p.name_bn, p.name_rom), ', ' ORDER BY c.position) FROM catalog.contribution c
+               JOIN catalog.person p ON p.id = c.person_id WHERE c.edition_id = e.id AND c.role = 'author') AS authors,
+            (SELECT string_agg(coalesce(p.name_bn, p.name_rom), ', ' ORDER BY c.position) FROM catalog.contribution c
+               JOIN catalog.person p ON p.id = c.person_id WHERE c.edition_id = e.id AND c.role = 'translator') AS translators,
+            (SELECT string_agg(i.value, ', ') FROM catalog.identifier i
+               WHERE i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'isbn_claimed') AS claimed
+     FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
+     WHERE e.id = ANY($1::uuid[]) OR e.isbn13 = ANY($2::text[])
+        OR e.id IN (SELECT entity_id FROM catalog.identifier WHERE entity_type = 'edition' AND scheme = 'isbn_claimed' AND value = ANY($2::text[]))
+     LIMIT 12`,
+    [ids.filter(isUuid), isbns],
+  );
+  return rows.map((r) => ({
+    type: "edition" as const,
+    id: r.id,
+    work_id: r.work_id,
+    isbn: r.isbn13,
+    label: r.title,
+    sub: [
+      r.authors,
+      r.translators ? `tr. ${r.translators}` : null,
+      r.pub,
+      r.pub_year,
+      r.lang,
+      r.isbn13 ? `ISBN ${r.isbn13}` : r.claimed ? `ISBN? ${r.claimed}` : null,
+      r.wtitle !== r.title ? `in “${r.wtitle}”` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    href: `${hrefOf("work", r.slug ?? r.work_id)}?edition=${r.id}`,
+  }));
+}
+
+/** key_map natural keys (person_link n:<name> …) → current ids. */
+async function keyIds(type: "person" | "publisher", keys: string[]): Promise<Map<string, string>> {
+  if (!keys.length) return new Map();
+  const { rows } = await pool.query<{ k: string; id: string }>(
+    `SELECT k.natural_key AS k, coalesce(r.new_id, k.id)::text AS id FROM catalog.key_map k
+     LEFT JOIN catalog.redirect r ON r.old_id = k.id WHERE k.entity_type = $1 AND k.natural_key = ANY($2)`,
+    [type, keys],
+  );
+  return new Map(rows.map((r) => [r.k, r.id]));
+}
+
+/** Two natural keys from "kind:a|b". */
+const pairKeys = (dedupe: string) => {
+  const rest = dedupe.slice(dedupe.indexOf(":") + 1);
+  const i = rest.indexOf("|");
+  return i < 0 ? [rest] : [rest.slice(0, i), rest.slice(i + 1)];
+};
+
+// ───────────────────────── queue items ─────────────────────────
+
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const base = (ref: string, kind: string, r: Row, note: string | null): QueueItem => ({
+  ref,
+  kind,
+  status: r.status,
+  created_at: new Date(r.created_at).toISOString(),
+  decided_by: r.decided_by ?? null,
+  decided_at: r.decided_at ? new Date(r.decided_at).toISOString() : null,
+  note,
+  facts: [],
+  refs: [],
+  approve: ["Approve", "অনুমোদন"],
+  reject: ["Reject", "বাতিল"],
+});
+
+const userName = (id: string | null) => {
+  if (!id) return "—";
+  if (id.startsWith("demo:")) return id;
+  const u = findById(id);
+  return u?.name ? `${u.name} (${id.slice(0, 8)})` : id.slice(0, 8);
+};
+
+async function loadItems(refs: string[]): Promise<QueueItem[]> {
+  const ids = (src: string) => refs.filter((r) => r.startsWith(src + ":")).map((r) => Number(r.split(":")[1]));
+  const [rq, sg, cl, ov] = await Promise.all([
+    pool.query(`SELECT * FROM catalog.review_queue WHERE id = ANY($1)`, [ids("review")]),
+    pool.query(`SELECT * FROM catalog.suggestion WHERE id = ANY($1)`, [ids("suggestion")]),
+    pool.query(`SELECT * FROM catalog.claim WHERE id = ANY($1)`, [ids("claim")]),
+    pool.query(`SELECT *, check_status AS status, checked_by AS decided_by, checked_at AS decided_at FROM catalog.override WHERE id = ANY($1)`, [ids("override")]),
+  ]);
+  const out = new Map<string, QueueItem>();
+  await Promise.all([
+    ...rq.rows.map(async (r) => out.set(`review:${r.id}`, await reviewItem(r))),
+    ...sg.rows.map(async (r) => out.set(`suggestion:${r.id}`, await suggestionItem(r))),
+    ...cl.rows.map(async (r) => out.set(`claim:${r.id}`, await claimItem(r))),
+    ...ov.rows.map(async (r) => out.set(`override:${r.id}`, await overrideItem(r))),
+  ]);
+  return refs.map((r) => out.get(r)).filter((x): x is QueueItem => !!x);
+}
+
+const show = (v: unknown) => (v == null ? "—" : typeof v === "string" ? v : JSON.stringify(v));
+
+async function reviewItem(r: Row): Promise<QueueItem> {
+  const it = base(`review:${r.id}`, r.kind, r, r.note);
+  const p = r.payload ?? {};
+  it.rule = p.rule ?? null;
+  switch (r.kind) {
+    case "person_link":
+    case "publisher_link": {
+      const type = r.kind === "person_link" ? "person" : "publisher";
+      const keys = pairKeys(r.dedupe_key);
+      const km = await keyIds(type, keys);
+      const refs = await refsOf(type)([...km.values()]);
+      const items = keys.map((k, i): Ref => {
+        const id = km.get(k);
+        return (id && refs.get(id)) || { type, id: k, label: [p.a, p.b][i] ?? k, sub: "not in the current build" };
+      });
+      it.refs.push({ k: ["Same?", "একই?"], items });
+      if (p.evidence != null) it.facts.push({ k: ["Evidence", "প্রমাণ"], v: String(p.evidence) });
+      if (p.titles?.length) it.facts.push({ k: ["Titles", "বই"], v: p.titles.join(" · ") });
+      if (items[0]?.id && items[0].id === items[1]?.id) it.facts.push({ k: ["Now", "এখন"], v: "already one entity" });
+      it.approve = type === "person" ? ["Same person", "একই ব্যক্তি"] : ["Same publisher", "একই প্রকাশক"];
+      it.reject = type === "person" ? ["Different people", "ভিন্ন ব্যক্তি"] : ["Different publishers", "ভিন্ন প্রকাশক"];
+      break;
+    }
+    case "isbn_conflict": {
+      const eds = p.isbn ? await editionRefs([], [p.isbn]) : [];
+      it.facts.push({ k: ["ISBN", "আইএসবিএন"], v: p.isbn ?? "?" });
+      for (const [k, label] of [["kept", ["Kept", "রাখা হয়েছে"]], ["split", ["Split off", "আলাদা করা"]]] as const)
+        for (const [src, title] of Object.entries(p[k] ?? {})) it.facts.push({ k: label as unknown as Bi, v: `${title} (${src})` });
+      it.refs.push({ k: ["Editions with this ISBN", "এই আইএসবিএনের সংস্করণ"], items: eds });
+      it.approve = ["Keep apart", "আলাদা থাকুক"];
+      it.reject = ["Same book", "একই বই"];
+      break;
+    }
+    case "translator_author": {
+      const [ed] = await editionRefs([p.edition]);
+      if (ed) {
+        it.refs.push({ k: ["Edition", "সংস্করণ"], items: [ed] });
+        const w = await workRefs([ed.work_id]);
+        if (w.get(ed.work_id)) it.refs.push({ k: ["Its work", "এর বই"], items: [w.get(ed.work_id)!] });
+      }
+      const { rows } = await pool.query<{ work_id: string }>(
+        `SELECT work_id::text FROM serving.book_search WHERE title_key = ANY(ARRAY[catalog.title_key($1), catalog.title_key($2)])
+           AND work_id <> coalesce($3::uuid, '00000000-0000-0000-0000-000000000000') ORDER BY edition_count DESC LIMIT 6`,
+        [p.work_title ?? p.title ?? "", p.title ?? "", ed?.work_id ?? null],
+      );
+      const cands = await workRefs(rows.map((x) => x.work_id));
+      it.choices = [...cands.values()].map(choiceOf);
+      it.pick = "work";
+      it.needChoice = true;
+      it.facts.push({ k: ["Title", "শিরোনাম"], v: p.title ?? "" });
+      if (p.works) it.facts.push({ k: ["Matching works", "মিলে যাওয়া বই"], v: String(p.works) });
+      it.approve = ["Translator · join work", "অনুবাদক · বইয়ে যোগ"];
+      it.reject = ["Really the author", "আসলেই লেখক"];
+      break;
+    }
+    case "work_relation": {
+      const refs = await workRefs([p.work, ...(p.candidates ?? [])]);
+      if (refs.get(p.work)) it.refs.push({ k: ["Adaptation", "রূপান্তর"], items: [refs.get(p.work)!] });
+      it.choices = (p.candidates ?? []).map((c: string) => refs.get(c)).filter(Boolean).map(choiceOf);
+      it.pick = "work";
+      it.needChoice = true;
+      it.facts.push({ k: ["Kind", "ধরন"], v: p.kind ?? "" });
+      it.approve = ["Adaptation of…", "এর রূপান্তর…"];
+      it.reject = ["None of these", "কোনোটিই নয়"];
+      break;
+    }
+    case "wikidata_match": {
+      const refs = await workRefs([p.work]);
+      if (refs.get(p.work)) it.refs.push({ k: ["Book", "বই"], items: [refs.get(p.work)!] });
+      it.choices = (p.qids ?? []).map((q: string) => ({ id: q, label: q, href: `https://www.wikidata.org/wiki/${q}` }));
+      it.needChoice = true;
+      it.approve = ["This item", "এই আইটেম"];
+      it.reject = ["None", "কোনোটিই নয়"];
+      break;
+    }
+    case "person_wikidata": {
+      const node = pairKeys(r.dedupe_key)[0];
+      const km = await keyIds("person", [node]);
+      const refs = await personRefs([...km.values()]);
+      const ref = km.get(node) ? refs.get(km.get(node)!) : undefined;
+      it.refs.push({ k: ["Person", "ব্যক্তি"], items: [ref ?? { type: "person", id: node, label: p.name ?? node, sub: "not in the current build" }] });
+      const qids: string[] = p.qids ?? [p.qid, p.other_qid].filter(Boolean);
+      it.choices = qids.map((q) => ({ id: q, label: q, href: `https://www.wikidata.org/wiki/${q}` }));
+      it.needChoice = true;
+      it.approve = ["This item", "এই আইটেম"];
+      it.reject = ["None", "কোনোটিই নয়"];
+      break;
+    }
+    default:
+      for (const [k, v] of Object.entries(p)) if (k !== "rule") it.facts.push({ k: [k, k], v: show(v) });
+  }
+  return it;
+}
+
+const choiceOf = (r: Ref): Choice => ({ id: r.id, label: r.label, sub: r.sub, href: r.href });
+
+async function suggestionItem(r: Row): Promise<QueueItem> {
+  const it = base(`suggestion:${r.id}`, "user_report", r, r.decision_note);
+  const type = r.entity_type as EntityKind;
+  const refs = await refsOf(type)([r.entity_id, r.target_id].filter(Boolean));
+  const reason = REPORT_REASONS.find((x) => x.id === r.reason);
+  it.facts.push({ k: ["Reason", "কারণ"], v: reason ? reason.label[0] : r.reason });
+  if (r.note) it.facts.push({ k: ["Note", "নোট"], v: r.note });
+  it.facts.push({ k: ["From", "পাঠিয়েছেন"], v: r.reporter_id ? userName(r.reporter_id) : "signed out" });
+  if (refs.get(r.entity_id)) it.refs.push({ k: ["Page", "পাতা"], items: [refs.get(r.entity_id)!] });
+  if (r.target_id && refs.get(r.target_id)) it.refs.push({ k: ["Duplicate of", "যার নকল"], items: [refs.get(r.target_id)!] });
+  it.fix = { type, fields: FIX_FIELDS[type] };
+  if (r.reason === "duplicate") {
+    it.pick = type;
+    it.choices = r.target_id && refs.get(r.target_id) ? [choiceOf(refs.get(r.target_id)!)] : [];
+    it.approve = ["Merge", "একত্র করুন"];
+  } else if (r.reason === "wrong_author" && type === "work") {
+    const { rows } = await pool.query<{ id: string }>(
+      `SELECT DISTINCT c.person_id::text AS id FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id
+       WHERE e.work_id = $1 AND c.role = 'author' LIMIT 8`,
+      [refs.get(r.entity_id)?.id ?? r.entity_id],
+    );
+    const people = await personRefs(rows.map((x) => x.id));
+    it.choices = [...people.values()].map(choiceOf);
+    it.approve = ["Remove credit / fix", "ক্রেডিট সরান / ঠিক করুন"];
+  } else if (r.reason === "not_a_book") {
+    it.approve = ["Hide", "লুকান"];
+  }
+  return it;
+}
+
+async function claimItem(r: Row): Promise<QueueItem> {
+  const it = base(`claim:${r.id}`, "claim", r, r.note);
+  const refs = await refsOf(r.entity_type)([r.entity_id]);
+  if (refs.get(r.entity_id)) it.refs.push({ k: ["Page", "পাতা"], items: [refs.get(r.entity_id)!] });
+  it.facts.push({ k: ["User", "ব্যবহারকারী"], v: userName(r.user_id) });
+  it.facts.push({ k: ["Evidence", "প্রমাণ"], v: r.evidence });
+  if (r.link) it.facts.push({ k: ["Link", "লিংক"], v: r.link });
+  const { rows } = await pool.query<{ user_id: string }>(
+    `SELECT user_id FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2`,
+    [r.entity_type, r.entity_id],
+  );
+  if (rows.length) it.facts.push({ k: ["Current owners", "বর্তমান মালিক"], v: rows.map((o) => userName(o.user_id)).join(", ") });
+  it.approve = ["Verify owner", "মালিক যাচাই"];
+  return it;
+}
+
+async function overrideItem(r: Row): Promise<QueueItem> {
+  const it = base(`override:${r.id}`, "owner_edit", r, r.note);
+  const refs = await refsOf(r.entity_type)([r.entity_id]);
+  if (refs.get(r.entity_id)) it.refs.push({ k: ["Book", "বই"], items: [refs.get(r.entity_id)!] });
+  it.facts.push({ k: ["By", "করেছেন"], v: `${userName(r.editor)} · ${r.source ?? ""}` });
+  it.facts.push({ k: ["Field", "ঘর"], v: r.field });
+  const val = (v: unknown) => (r.field === "description" && v && typeof v === "object" ? show((v as { text?: string }).text) : show(v));
+  it.facts.push({ k: ["Was", "আগে"], v: val(r.old_value) });
+  it.facts.push({ k: ["Now", "এখন"], v: val(r.value) });
+  it.approve = ["Looks right", "ঠিক আছে"];
+  it.reject = ["Revert", "ফিরিয়ে নিন"];
+  return it;
+}
+
+// ───────────────────────── field overrides (applied now + at every build) ─────────────────────────
+
+const TABLE: Record<string, string> = { work: "catalog.work", edition: "catalog.edition", person: "catalog.person", publisher: "catalog.publisher" };
+const COLUMNS: Record<string, Set<string>> = {
+  work: new Set(["title", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents"]),
+  person: new Set(["name_bn", "name_rom", "born", "died", "wikidata_qid"]),
+  publisher: new Set(["name_bn", "name_en"]),
+};
+const INTS = new Set(["first_year", "born", "died"]);
+
+/** A form value → the stored JSON value, validated per field. */
+function coerce(field: string, raw: unknown): unknown {
+  if (field === "contents") {
+    const list = (Array.isArray(raw) ? raw : String(raw ?? "").split("\n")).map((s) => String(s).trim()).filter(Boolean);
+    if (list.length > 300) throw new ReviewError("too many lines");
+    return list.map((s) => s.slice(0, 300));
+  }
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  if (INTS.has(field)) {
+    const n = Number(s.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))));
+    if (!Number.isInteger(n) || n < 0 || n > new Date().getFullYear() + 2) throw new ReviewError(`bad ${field}`);
+    return n;
+  }
+  if (field === "series_pos") {
+    const n = Number(s);
+    if (!Number.isFinite(n) || n < 0 || n > 10000) throw new ReviewError("bad series number");
+    return n;
+  }
+  if (field === "visibility" && !["listed", "unlisted", "hidden"].includes(s)) throw new ReviewError("bad visibility");
+  if (field === "wikidata_qid" && !QID.test(s)) throw new ReviewError("bad Wikidata id");
+  return s.slice(0, field === "description" ? 4000 : 300);
+}
+
+async function currentValue(c: PoolClient, et: string, id: string, field: string): Promise<unknown> {
+  const sel =
+    field === "contents"
+      ? "coalesce(extra->'contents', '[]'::jsonb)"
+      : field === "description"
+        ? "jsonb_build_object('text', description, 'source', description_source, 'url', description_url)"
+        : `to_jsonb(${field})`;
+  const { rows } = await c.query(`SELECT ${sel} AS v FROM ${TABLE[et]} WHERE id = $1`, [id]);
+  if (!rows[0]) throw new ReviewError("not found", 404);
+  return rows[0].v;
+}
+
+async function writeValue(c: PoolClient, et: string, id: string, field: string, v: unknown) {
+  if (field === "contents") {
+    await c.query(`UPDATE catalog.work SET extra = jsonb_set(coalesce(extra, '{}'), '{contents}', coalesce($1::jsonb, '[]')) WHERE id = $2`, [
+      JSON.stringify(v ?? []),
+      id,
+    ]);
+  } else if (field === "description") {
+    const d = (v ?? {}) as { text?: string | null; source?: string | null; url?: string | null };
+    await c.query(`UPDATE catalog.work SET description = $1, description_source = $2, description_url = $3 WHERE id = $4`, [
+      d.text ?? null,
+      d.text ? (d.source ?? null) : null,
+      d.url ?? null,
+      id,
+    ]);
+  } else {
+    await c.query(`UPDATE ${TABLE[et]} SET ${field} = $1 WHERE id = $2`, [v, id]);
+  }
+}
+
+/**
+ * Store a human edit as catalog.override (re-applied by every build) and apply it now.
+ * description is stored as {text, source}; contents as a list of lines (README "Decisions").
+ */
+async function setField(
+  c: PoolClient,
+  o: { et: EntityKind; id: string; field: string; value: unknown; editor: string; source: string; note?: string | null; check?: boolean },
+) {
+  if (!COLUMNS[o.et]?.has(o.field)) throw new ReviewError(`field ${o.field} cannot be edited`);
+  const old = await currentValue(c, o.et, o.id, o.field);
+  if (JSON.stringify(old) === JSON.stringify(o.value)) return null;
+  const { rows } = await c.query<{ id: string }>(
+    `INSERT INTO catalog.override (entity_type, entity_id, field, value, editor, note, source, old_value, check_status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text`,
+    [o.et, o.id, o.field, JSON.stringify(o.value), o.editor, o.note ?? null, o.source, JSON.stringify(old), o.check ? "pending" : null],
+  );
+  await writeValue(c, o.et, o.id, o.field, o.value);
+  return rows[0].id;
+}
+
+/** Undo one override: delete it; restore the value it replaced unless a newer edit of that field exists. */
+async function revertOverride(c: PoolClient, id: string) {
+  const { rows } = await c.query(`DELETE FROM catalog.override WHERE id = $1 RETURNING *`, [id]);
+  const o = rows[0];
+  if (!o) return;
+  const newer = await c.query(
+    `SELECT 1 FROM catalog.override WHERE entity_type = $1 AND entity_id = $2 AND field = $3 AND created_at > $4 LIMIT 1`,
+    [o.entity_type, o.entity_id, o.field, o.created_at],
+  );
+  if (!newer.rowCount && COLUMNS[o.entity_type]?.has(o.field)) await writeValue(c, o.entity_type, o.entity_id, o.field, o.old_value);
+}
+
+async function decision(
+  c: PoolClient,
+  d: { kind: string; st: string; sid: string | null; ot?: string; oid?: string | null; data?: object; source: string; by: string; note?: string | null },
+) {
+  await c.query(
+    `INSERT INTO catalog.decision (kind, subject_type, subject_id, object_type, object_id, data, source, decided_by, note)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [d.kind, d.st, d.sid, d.ot ?? null, d.oid ?? null, JSON.stringify(d.data ?? {}), d.source, d.by, d.note ?? null],
+  );
+}
+
+const log = (c: PoolClient, actor: string, action: string, ref: string, detail: object = {}) =>
+  c.query(`INSERT INTO catalog.edit_log (actor, action, ref, detail) VALUES ($1, $2, $3, $4)`, [actor, action, ref, JSON.stringify(detail)]);
+
+async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const r = await fn(c);
+    await c.query("COMMIT");
+    return r;
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+const one = async (c: PoolClient, sql: string, id: number) => {
+  const { rows } = await c.query(sql + " WHERE id = $1 FOR UPDATE", [id]);
+  if (!rows[0]) throw new ReviewError("not found", 404);
+  return rows[0];
+};
+
+// ───────────────────────── decide ─────────────────────────
+
+/** A librarian's approve / reject / skip / undo on one queue item. */
+export async function decide(actor: string, b: DecideBody): Promise<void> {
+  const [src, raw] = String(b.ref ?? "").split(":");
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id <= 0) throw new ReviewError("bad ref");
+  if (!["approve", "reject", "skip", "undo"].includes(b.action)) throw new ReviewError("bad action");
+  const note = b.note?.trim().slice(0, 1000) || null;
+  const ref = `${src}:${id}`;
+  await tx(async (c) => {
+    if (src === "review") await decideReview(c, id, actor, b, note, ref);
+    else if (src === "suggestion") await decideSuggestion(c, id, actor, b, note, ref);
+    else if (src === "claim") await decideClaim(c, id, actor, b, note);
+    else if (src === "override") await decideOwnerEdit(c, id, actor, b, note);
+    else throw new ReviewError("bad ref");
+    await log(c, actor, b.action, ref, { choice: b.choice, field: b.field, value: b.value, note });
+  });
+}
+
+/** Undo a decided item: revoke its decisions, revert its overrides. */
+async function undoEffects(c: PoolClient, ref: string, actor: string) {
+  await c.query(`UPDATE catalog.decision SET revoked_at = now(), revoked_by = $2 WHERE source = $1 AND revoked_at IS NULL`, [ref, actor]);
+  const { rows } = await c.query<{ id: string }>(`SELECT id::text FROM catalog.override WHERE source = $1 ORDER BY created_at DESC`, [ref]);
+  for (const o of rows) await revertOverride(c, o.id);
+}
+
+const needChoice = (b: DecideBody, ok: (s: string) => boolean = isUuid) => {
+  if (!b.choice || !ok(b.choice)) throw new ReviewError("pick one first");
+  return b.choice;
+};
+
+async function decideReview(c: PoolClient, id: number, by: string, b: DecideBody, note: string | null, ref: string) {
+  const r = await one(c, "SELECT * FROM catalog.review_queue", id);
+  const set = (status: string) =>
+    c.query(
+      `UPDATE catalog.review_queue SET status = $2, decided_by = $3, decided_at = CASE WHEN $2 = 'open' THEN NULL ELSE now() END, note = $4 WHERE id = $1`,
+      [id, status, status === "open" ? null : by, note ?? r.note],
+    );
+  if (b.action === "undo") {
+    await undoEffects(c, ref, by);
+    return set("open");
+  }
+  if (b.action === "skip") return set("skipped");
+  if (r.status === "accepted" || r.status === "rejected") throw new ReviewError("already decided: undo first", 409);
+  const p = r.payload ?? {};
+  const common = { source: ref, by, note };
+
+  if (r.kind === "person_link" || r.kind === "publisher_link") {
+    const type = r.kind === "person_link" ? "person" : "publisher";
+    const [ak, bk] = pairKeys(r.dedupe_key);
+    const km = await keyIds(type, [ak, bk]);
+    const kind = (b.action === "approve" ? "same_" : "not_same_") + type;
+    await decision(c, { ...common, kind, st: type, sid: km.get(ak) ?? null, ot: type, oid: km.get(bk) ?? null, data: { a_key: ak, b_key: bk } });
+  } else if (r.kind === "isbn_conflict") {
+    if (b.action === "reject") {
+      // isbn:<isbn>:<source>:<source_id>
+      const [, isbn, source, ...rest] = String(r.dedupe_key).split(":");
+      const kept = await c.query<{ id: string }>(`SELECT id::text FROM catalog.edition WHERE isbn13 = $1`, [isbn]);
+      await decision(c, { ...common, kind: "isbn_same_edition", st: "edition", sid: kept.rows[0]?.id ?? null, data: { isbn, source, source_id: rest.join(":") } });
+    }
+  } else if (r.kind === "translator_author") {
+    if (b.action === "approve") {
+      const target = needChoice(b);
+      const ed = await c.query<{ work_id: string }>(`SELECT work_id::text FROM catalog.edition WHERE id = $1`, [p.edition]);
+      const sw = ed.rows[0]?.work_id ?? null;
+      if (sw === target) throw new ReviewError("that is the same work");
+      const people = await c.query<{ id: string }>(
+        `SELECT DISTINCT c.person_id::text AS id FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id
+         WHERE e.work_id = $1 AND c.role = 'author'`,
+        [sw],
+      );
+      await decision(c, {
+        ...common,
+        kind: "translator_credit",
+        st: "work",
+        sid: sw,
+        ot: "work",
+        oid: target,
+        data: { edition_id: p.edition, person_ids: people.rows.map((x) => x.id) },
+      });
+    }
+  } else if (r.kind === "work_relation") {
+    if (b.action === "approve") {
+      const target = needChoice(b);
+      await decision(c, { ...common, kind: "work_relation", st: "work", sid: p.work, ot: "work", oid: target, data: { kind: "adaptation_of", detail: p.kind ?? null } });
+    }
+  } else if (r.kind === "wikidata_match") {
+    if (b.action === "approve") {
+      const qid = needChoice(b, (s) => QID.test(s));
+      await decision(c, { ...common, kind: "work_wikidata", st: "work", sid: p.work, data: { qid } });
+    }
+  } else if (r.kind === "person_wikidata") {
+    if (b.action === "approve") {
+      const qid = needChoice(b, (s) => QID.test(s));
+      const node = pairKeys(r.dedupe_key)[0];
+      const pid = (await keyIds("person", [node])).get(node) ?? null;
+      await decision(c, { ...common, kind: "person_wikidata", st: "person", sid: pid, data: { qid, key: node } });
+      if (pid) await setField(c, { et: "person", id: pid, field: "wikidata_qid", value: qid, editor: by, source: ref, note });
+    }
+  }
+  await set(b.action === "approve" ? "accepted" : "rejected");
+}
+
+async function decideSuggestion(c: PoolClient, id: number, by: string, b: DecideBody, note: string | null, ref: string) {
+  const r = await one(c, "SELECT * FROM catalog.suggestion", id);
+  const set = (status: string) =>
+    c.query(
+      `UPDATE catalog.suggestion SET status = $2, decided_by = $3, decided_at = CASE WHEN $2 = 'open' THEN NULL ELSE now() END,
+              decision_note = $4 WHERE id = $1`,
+      [id, status, status === "open" ? null : by, note ?? r.decision_note],
+    );
+  if (b.action === "undo") {
+    await undoEffects(c, ref, by);
+    return set("open");
+  }
+  if (b.action === "skip") return set("skipped");
+  if (r.status === "accepted" || r.status === "rejected") throw new ReviewError("already decided: undo first", 409);
+  if (b.action === "reject") return set("rejected");
+
+  const type = r.entity_type as EntityKind;
+  const eid = (await follow([r.entity_id])).get(r.entity_id) ?? r.entity_id;
+  const common = { source: ref, by, note };
+  if (b.field) {
+    if (!FIX_FIELDS[type].includes(b.field)) throw new ReviewError("field not allowed");
+    await setField(c, { et: type, id: eid, field: b.field, value: coerce(b.field, b.value), editor: by, source: ref, note });
+  }
+  if (r.reason === "duplicate") {
+    const target = b.choice ?? r.target_id;
+    if (!isUuid(target)) throw new ReviewError("pick the other page first");
+    const tid = (await follow([target])).get(target) ?? target;
+    if (tid === eid) throw new ReviewError("that is the same page");
+    const kind = type === "work" ? "merge_work" : `same_${type}`;
+    await decision(c, { ...common, kind, st: type, sid: eid, ot: type, oid: tid });
+  } else if (r.reason === "not_a_book" && type === "work" && !b.field) {
+    await setField(c, { et: "work", id: eid, field: "visibility", value: "hidden", editor: by, source: ref, note });
+  } else if (r.reason === "wrong_author" && type === "work" && b.choice) {
+    if (!isUuid(b.choice)) throw new ReviewError("bad person");
+    await decision(c, { ...common, kind: "drop_credit", st: "work", sid: eid, ot: "person", oid: b.choice, data: { role: "author" } });
+  }
+  await set("accepted");
+}
+
+async function decideClaim(c: PoolClient, id: number, by: string, b: DecideBody, note: string | null) {
+  const r = await one(c, "SELECT * FROM catalog.claim", id);
+  const set = (status: string) =>
+    c.query(`UPDATE catalog.claim SET status = $2, decided_by = $3, decided_at = CASE WHEN $2 = 'open' THEN NULL ELSE now() END, note = $4 WHERE id = $1`, [
+      id,
+      status,
+      status === "open" ? null : by,
+      note ?? r.note,
+    ]);
+  if (b.action === "undo") {
+    await c.query(`DELETE FROM catalog.owner WHERE claim_id = $1`, [id]);
+    return set("open");
+  }
+  if (b.action === "skip") return set("skipped");
+  if (!["open", "skipped"].includes(r.status)) throw new ReviewError("already decided: undo first", 409);
+  if (b.action === "approve") {
+    await c.query(
+      `INSERT INTO catalog.owner (entity_type, entity_id, user_id, claim_id, verified_by) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (entity_type, entity_id, user_id) DO UPDATE SET claim_id = EXCLUDED.claim_id, verified_by = EXCLUDED.verified_by`,
+      [r.entity_type, r.entity_id, r.user_id, id, by],
+    );
+  }
+  await set(b.action === "approve" ? "approved" : "rejected");
+}
+
+async function decideOwnerEdit(c: PoolClient, id: number, by: string, b: DecideBody, note: string | null) {
+  const r = await one(c, "SELECT * FROM catalog.override", id);
+  if (!r.check_status) throw new ReviewError("not an owner edit");
+  if (b.action === "reject") {
+    await revertOverride(c, String(id));
+    return;
+  }
+  const status = b.action === "approve" ? "ok" : b.action === "skip" ? "skipped" : "pending";
+  await c.query(`UPDATE catalog.override SET check_status = $2, checked_by = $3, checked_at = $4, note = coalesce($5, note) WHERE id = $1`, [
+    id,
+    status,
+    status === "pending" ? null : by,
+    status === "pending" ? null : new Date(),
+    note,
+  ]);
+}
+
+// ───────────────────────── readers: reports ─────────────────────────
+
+export async function createSuggestion(s: {
+  type: EntityKind;
+  id: string;
+  reason: string;
+  target?: string | null;
+  note?: string | null;
+  reporter: string | null;
+}) {
+  const reason = REPORT_REASONS.find((x) => x.id === s.reason && x.types.includes(s.type));
+  if (!reason) throw new ReviewError("bad reason");
+  if (!isUuid(s.id) || (s.target && !isUuid(s.target))) throw new ReviewError("bad id");
+  const exists = await pool.query(`SELECT 1 FROM ${TABLE[s.type]} WHERE id = $1`, [(await follow([s.id])).get(s.id)]);
+  if (!exists.rowCount) throw new ReviewError("not found", 404);
+  const note = s.note?.trim().slice(0, 1000) || null;
+  if (s.reason === "other" && !note) throw new ReviewError("add a note");
+  await pool.query(
+    `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, target_id, note, reporter_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [s.type, s.id, s.reason, s.reason === "duplicate" ? (s.target ?? null) : null, note, s.reporter],
+  );
+}
+
+// ───────────────────────── claims and owners ─────────────────────────
+
+export async function pageClaim(type: "person" | "publisher", id: string, userId: string | null): Promise<PageClaim> {
+  const { rows } = await pool.query<{ claimed: boolean; mine: boolean; pending: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2) AS claimed,
+            EXISTS (SELECT 1 FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3) AS mine,
+            EXISTS (SELECT 1 FROM catalog.claim WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3 AND status IN ('open', 'skipped')) AS pending`,
+    [type, id, userId ?? ""],
+  );
+  return { signedIn: !!userId, ...rows[0] };
+}
+
+export async function createClaim(c: { type: "person" | "publisher"; id: string; userId: string; evidence: string; link?: string | null }) {
+  if (!isUuid(c.id)) throw new ReviewError("bad id");
+  const evidence = c.evidence.trim().slice(0, 1000);
+  if (evidence.length < 10) throw new ReviewError("evidence too short");
+  const link = c.link?.trim().slice(0, 300) || null;
+  if (link && !/^https?:\/\/\S+$/i.test(link)) throw new ReviewError("bad link");
+  const exists = await pool.query(`SELECT 1 FROM ${TABLE[c.type]} WHERE id = $1`, [c.id]);
+  if (!exists.rowCount) throw new ReviewError("not found", 404);
+  const st = await pageClaim(c.type, c.id, c.userId);
+  if (st.mine) throw new ReviewError("already yours", 409);
+  try {
+    await pool.query(`INSERT INTO catalog.claim (entity_type, entity_id, user_id, evidence, link) VALUES ($1, $2, $3, $4, $5)`, [
+      c.type,
+      c.id,
+      c.userId,
+      evidence,
+      link,
+    ]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") throw new ReviewError("already sent", 409);
+    throw e;
+  }
+}
+
+/** The pages (person / publisher) this user owns that credit or publish the work. */
+async function ownerOf(c: PoolClient | typeof pool, userId: string, workId: string) {
+  const { rows } = await c.query<{ entity_type: string; entity_id: string }>(
+    `SELECT o.entity_type, o.entity_id::text FROM catalog.owner o
+     WHERE o.user_id = $1 AND (
+       (o.entity_type = 'person' AND EXISTS (SELECT 1 FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id
+          WHERE e.work_id = $2 AND c.person_id = o.entity_id AND c.role = 'author'))
+       OR (o.entity_type = 'publisher' AND EXISTS (SELECT 1 FROM catalog.edition e WHERE e.work_id = $2 AND e.publisher_id = o.entity_id)))
+     ORDER BY o.entity_type = 'person' DESC LIMIT 1`,
+    [userId, workId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Current owner-editable values when this user may edit the work, else null. */
+export async function workEditable(userId: string | null, workId: string): Promise<WorkEditable | null> {
+  if (!userId || !isUuid(workId)) return null;
+  if (!(await ownerOf(pool, userId, workId))) return null;
+  const { rows } = await pool.query(
+    `SELECT subtitle, first_year, series, series_pos::text, description, description_source,
+            coalesce(extra->'contents', '[]'::jsonb) AS contents FROM catalog.work WHERE id = $1`,
+    [workId],
+  );
+  const w = rows[0];
+  if (!w) return null;
+  return {
+    subtitle: w.subtitle,
+    first_year: w.first_year,
+    series: w.series,
+    series_pos: w.series_pos,
+    // Only an owner's own text is edited here; a sourced description (Wikipedia …) is replaced, not edited.
+    description: w.description_source === "author" || w.description_source === "publisher" ? w.description : null,
+    contents: Array.isArray(w.contents) ? w.contents.map(String) : [],
+  };
+}
+
+/** A claimed owner edits safe fields of their own book: applied now, flagged for a spot-check. */
+export async function ownerEdit(userId: string, workId: string, changes: Partial<Record<OwnerField, unknown>>) {
+  if (!isUuid(workId)) throw new ReviewError("bad id");
+  const fields = Object.keys(changes).filter((f): f is OwnerField => (OWNER_FIELDS as readonly string[]).includes(f));
+  if (!fields.length) throw new ReviewError("nothing to change");
+  return tx(async (c) => {
+    const own = await ownerOf(c, userId, workId);
+    if (!own) throw new ReviewError("not your book", 403);
+    const source = `owner:${own.entity_type}/${own.entity_id}`;
+    let n = 0;
+    for (const f of fields) {
+      let value = coerce(f, changes[f]);
+      if (f === "description") value = value ? { text: value, source: own.entity_type === "person" ? "author" : "publisher", url: null } : null;
+      if (f === "description" && value === null) {
+        // Clearing: only the owner's own text can be cleared.
+        const cur = (await currentValue(c, "work", workId, "description")) as { source?: string } | null;
+        if (cur?.source !== "author" && cur?.source !== "publisher") continue;
+        value = { text: null, source: null, url: null };
+      }
+      if (await setField(c, { et: "work", id: workId, field: f, value, editor: userId, source, check: true })) n++;
+    }
+    await log(c, userId, "owner_edit", `work:${workId}`, { fields, source });
+    return n;
+  });
+}
+
+// ───────────────────────── pickers ─────────────────────────
+
+/** Typeahead for a person or publisher (catalog.alias, trigram). */
+export async function pickEntities(type: "person" | "publisher", q: string): Promise<Choice[]> {
+  const { rows } = await pool.query<{ id: string }>(
+    `SELECT a.entity_id::text AS id FROM catalog.alias a WHERE a.entity_type = $1 AND a.norm % catalog.norm($2)
+     GROUP BY a.entity_id ORDER BY max(similarity(a.norm, catalog.norm($2))) DESC LIMIT 6`,
+    [type, q],
+  );
+  const refs = await refsOf(type)(rows.map((r) => r.id));
+  return rows.map((r) => refs.get(r.id)).filter((x): x is Ref => !!x).map(choiceOf);
+}
+
+/** Route-handler error → JSON response (ReviewError keeps its status; catalog offline → 503). */
+export function errorJson(e: unknown) {
+  if (e instanceof ReviewError) return Response.json({ error: e.message }, { status: e.status });
+  const code = (e as { code?: string } | null)?.code;
+  if (code === "55P03" || code === "57014" || code === "ECONNREFUSED" || code === "57P03")
+    return Response.json({ error: "The catalog is being updated. Try again in a minute." }, { status: 503 });
+  console.error("[catalog review]", e);
+  return Response.json({ error: "Something went wrong." }, { status: 500 });
+}

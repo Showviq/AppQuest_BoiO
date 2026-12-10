@@ -3,6 +3,8 @@
 // Mockup state: the reader's library lives in localStorage until the backend exists.
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { W } from "@/lib/mock/catalog-map";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 // `shelf` is the reading STATUS (Letterboxd model, D-018): exactly one of
 // Reading, Reading list ("want") or Read. "none" keeps a book that has other
@@ -87,7 +89,7 @@ const ago = (d: number) => Date.now() - d * DAY;
 
 function makeSeed(): Library {
   return {
-    himu: {
+    [W.himu]: {
       shelf: "reading",
       page: 58,
       owned: true,
@@ -99,7 +101,7 @@ function makeSeed(): Library {
       ],
       notes: [{ date: ago(1), page: 40, text: "হিমুর হলুদ পাঞ্জাবি — প্রথম দেখা।" }],
     },
-    "pather-panchali": {
+    [W["pather-panchali"]]: {
       shelf: "reading",
       page: 112,
       owned: true,
@@ -110,12 +112,12 @@ function makeSeed(): Library {
         { date: ago(6), pages: 25, minutes: 40 },
       ],
     },
-    feluda: { shelf: "read", page: 128, rating: 4.5, favourite: true, owned: true, updated: 1, sessions: [{ date: ago(20), pages: 128, minutes: 180 }] },
-    "1984": { shelf: "read", page: 328, rating: 5, owned: true, forSale: true, updated: 1, sessions: [{ date: ago(50), pages: 328, minutes: 420 }] },
-    gitanjali: { shelf: "want", page: 0, updated: 0 },
-    alchemist: { shelf: "want", page: 0, updated: 0 },
-    srikanta: { shelf: "none", page: 0, owned: true, updated: 0 },
-    lalsalu: { shelf: "want", page: 0, owned: true, updated: 0 },
+    [W.feluda]: { shelf: "read", page: 128, rating: 4.5, favourite: true, owned: true, updated: 1, sessions: [{ date: ago(20), pages: 128, minutes: 180 }] },
+    [W["1984"]]: { shelf: "read", page: 328, rating: 5, owned: true, forSale: true, updated: 1, sessions: [{ date: ago(50), pages: 328, minutes: 420 }] },
+    [W.gitanjali]: { shelf: "want", page: 0, updated: 0 },
+    [W.alchemist]: { shelf: "want", page: 0, updated: 0 },
+    [W.srikanta]: { shelf: "none", page: 0, owned: true, updated: 0 },
+    [W.lalsalu]: { shelf: "want", page: 0, owned: true, updated: 0 },
   };
 }
 
@@ -145,6 +147,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      migrateBookIds();
       const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
       if (raw) setLibrary(migrate(JSON.parse(raw))); // v1 entries are a subset of v2
     } catch {}

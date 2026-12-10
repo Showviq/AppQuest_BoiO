@@ -162,7 +162,7 @@ export default function Studio() {
                   {t("Save", "সংরক্ষণ")}
                 </Button>
               </form>
-              <p className="mt-2 text-sm">{t("Shown in the app and the USSD stall finder.", "অ্যাপ ও USSD স্টল খোঁজায় দেখানো হয়।")}</p>
+              <p className="mt-2 text-sm">{t("Shown on the Boi Mela page.", "বইমেলা পাতায় দেখানো হয়।")}</p>
             </Accordion>
             <Accordion title={t("Promote", "প্রচার করুন")} meta={t("Invoice", "ইনভয়েস")}>
               <ul className="grid gap-3">

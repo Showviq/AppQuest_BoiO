@@ -20,6 +20,7 @@ import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Badge, EmptyState, Tabs, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
+import { bookHref } from "@/lib/links";
 
 export type ProfileTab = "read" | "list" | "reviews" | "shelves";
 type Sort = "recent" | "rating" | "title";
@@ -113,7 +114,7 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
             if (!b) return null;
             return (
               <li key={id}>
-                <Link href={`/book/${id}`} className="flex flex-col gap-1 rounded-md">
+                <Link href={bookHref(id)} className="flex flex-col gap-1 rounded-md">
                   <BookCover book={b} size="sm" fill />
                   {kind === "read" && (
                     <span className="flex h-3.5 items-center">{rating ? <Stars value={rating} size={10} /> : null}</span>

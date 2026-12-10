@@ -21,6 +21,7 @@ import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
 import { EmptyState, PageTitle, Tabs, buttonClass, cn } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
+import { bookHref } from "@/lib/links";
 
 type Tab = "read" | "list" | "owned";
 const TABS: Tab[] = ["read", "list", "owned"];
@@ -180,11 +181,11 @@ function Library() {
                     reading.length > 1 ? "w-[86%] sm:w-[22rem]" : "w-full sm:max-w-md"
                   )}
                 >
-                  <Link href={`/book/${id}`} className="block w-20 shrink-0 rounded-md">
+                  <Link href={bookHref(id)} className="block w-20 shrink-0 rounded-md">
                     <BookCover book={b} size="sm" fill />
                   </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <Link href={`/book/${id}`} className="line-clamp-2 font-serif text-lg leading-snug hover:underline">
+                    <Link href={bookHref(id)} className="line-clamp-2 font-serif text-lg leading-snug hover:underline">
                       {b.title}
                     </Link>
                     <p className="truncate text-xs opacity-75">{b.author}</p>
@@ -283,7 +284,7 @@ function Library() {
             <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5">
               {list.map(({ id, b }) => (
                 <li key={id} className="flex min-w-0 flex-col">
-                  <Link href={`/book/${id}`} className="block rounded-md">
+                  <Link href={bookHref(id)} className="block rounded-md">
                     <BookCover book={b} size="sm" fill />
                   </Link>
                   <p className="mt-1.5 truncate text-sm font-medium">{b.title}</p>

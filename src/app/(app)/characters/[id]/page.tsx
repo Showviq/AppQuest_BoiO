@@ -9,6 +9,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import { Accordion, BackButton, Badge, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { getCharacter } from "@/lib/mock/fandom";
+import { bookHref } from "@/lib/links";
 
 export default function CharacterPage() {
   const { id } = useParams<{ id: string }>();
@@ -86,7 +87,7 @@ export default function CharacterPage() {
             return (
               b && (
                 <li key={bid}>
-                  <Link href={`/book/${bid}`} aria-label={b.title} className="block rounded-lg transition-opacity hover:opacity-85">
+                  <Link href={bookHref(bid)} aria-label={b.title} className="block rounded-lg transition-opacity hover:opacity-85">
                     <BookCover book={b} />
                   </Link>
                 </li>

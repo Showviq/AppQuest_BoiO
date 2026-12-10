@@ -1,0 +1,25 @@
+# Local catalog database. Start: docker compose -f catalog/docker-compose.yml up -d
+services:
+  catalog-db:
+    image: postgres:17-alpine
+    container_name: boio-catalog-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: boio_catalog
+      POSTGRES_USER: boio
+      POSTGRES_PASSWORD: boio_local_only
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - boio_catalog_data:/var/lib/postgresql/data
+    # Keep the footprint small on a 16 GB machine.
+    command: >
+      postgres -c shared_buffers=256MB -c work_mem=16MB
+               -c maintenance_work_mem=128MB -c effective_cache_size=1GB
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+volumes:
+  boio_catalog_data:

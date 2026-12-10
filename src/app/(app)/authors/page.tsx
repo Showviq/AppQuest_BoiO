@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useNum, useT } from "@/components/i18n";
 import { Avatar, BackButton, PageTitle } from "@/components/ui";
 import { authorRating, popularAuthors } from "@/lib/search";
+import { mockAuthorHref } from "@/lib/links";
 
 export default function Authors() {
   const t = useT();
@@ -18,7 +19,7 @@ export default function Authors() {
           const r = authorRating(a);
           return (
             <li key={a.id}>
-              <Link href={`/author/${a.id}`} className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
+              <Link href={mockAuthorHref(a.id)} className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
                 <Avatar name={a.nameAlt} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1 font-medium">

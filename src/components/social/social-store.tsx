@@ -8,6 +8,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Log } from "@/lib/mock/logs";
+import { W } from "@/lib/mock/catalog-map";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type FollowState = "none" | "requested" | "following";
 export type MyLog = Omit<Log, "handle" | "ago"> & { created: number };
@@ -30,8 +32,8 @@ const seed: State = {
   followers: ["nusrat.reads", "tanvir"],
   isPrivate: false,
   logs: [
-    { id: "m1", bookId: "feluda", rating: 4.5, review: "ফেলুদা কখনো পুরনো হয় না।", date: "2026-11-20", created: Date.now() - 9 * 86_400_000 },
-    { id: "m2", bookId: "1984", rating: 5, date: "2026-10-08", created: Date.now() - 50 * 86_400_000 },
+    { id: "m1", bookId: W.feluda, rating: 4.5, review: "ফেলুদা কখনো পুরনো হয় না।", date: "2026-11-20", created: Date.now() - 9 * 86_400_000 },
+    { id: "m2", bookId: W["1984"], rating: 5, date: "2026-10-08", created: Date.now() - 50 * 86_400_000 },
   ],
 };
 
@@ -57,6 +59,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      migrateBookIds();
       const raw = localStorage.getItem(KEY);
       if (raw) {
         latest.current = { ...seed, ...JSON.parse(raw) };

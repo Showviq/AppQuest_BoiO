@@ -20,6 +20,7 @@ import { getBook } from "@/lib/mock-data";
 import { friendLogs, popularReviews } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
 import { shelvesBy } from "@/lib/mock/public-shelves";
+import { bookHref } from "@/lib/links";
 
 type Tab = "read" | "reviews" | "shelves";
 const head = "mb-3 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft";
@@ -138,7 +139,7 @@ export default function PublicProfile() {
                   const b = getBook(id);
                   return b ? (
                     <li key={id}>
-                      <Link href={`/book/${id}`} className="block rounded-md transition-transform duration-200 hover:-translate-y-0.5">
+                      <Link href={bookHref(id)} className="block rounded-md transition-transform duration-200 hover:-translate-y-0.5">
                         <BookCover book={b} size="sm" fill />
                       </Link>
                     </li>
@@ -174,7 +175,7 @@ export default function PublicProfile() {
                   const r = ratingOf.get(id);
                   return (
                     <li key={id} className="flex flex-col gap-1">
-                      <Link href={`/book/${id}`} className="block rounded-md transition-transform duration-200 hover:-translate-y-0.5">
+                      <Link href={bookHref(id)} className="block rounded-md transition-transform duration-200 hover:-translate-y-0.5">
                         <BookCover book={b} size="sm" fill />
                       </Link>
                       {r ? <Stars value={r} size={11} /> : null}
@@ -200,7 +201,7 @@ export default function PublicProfile() {
                       log={{ id: `${p.handle}-${r.bookId}`, bookId: r.bookId, rating: r.rating, review: r.text }}
                       who={{ handle: p.handle, name: p.name }}
                       ago={agoText(r.ago)}
-                      href={`/book/${r.bookId}`}
+                      href={bookHref(r.bookId)}
                     />
                   </li>
                 ))}

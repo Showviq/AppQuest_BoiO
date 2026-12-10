@@ -1,8 +1,22 @@
 // Demo data for the UI mockup. Public metadata only (title, author, year).
 // Covers are generated from title + palette — no copyrighted cover art.
+// Each demo book is a real catalog work (lib/mock/catalog-map.ts): `id` is the work id, the
+// fields below are its demo enrichment (ratings, moods, blurb …). Catalog works a reader has
+// shelved or logged are remembered here too (rememberBook), so lists can show them.
+
+import { MOCK_WORKS, type MockBookId, W, workIdFor } from "@/lib/mock/catalog-map";
 
 export type Book = {
+  /** Catalog work id (UUID). */
   id: string;
+  /** URL key: /book/<slug>. */
+  slug: string;
+  /** Old demo id (himu, pather-panchali …) for demo books. */
+  mockId?: MockBookId;
+  /** True for demo books: ratings, moods, blurb etc. are demo enrichment. */
+  enriched?: boolean;
+  /** An open cover image, when the catalog has one. */
+  coverUrl?: string | null;
   title: string; // display title (original language)
   titleAlt: string; // English / transliterated title
   author: string;
@@ -21,7 +35,7 @@ export type Book = {
   blurb: string;
 };
 
-export const books: Book[] = [
+const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
   {
     id: "himu",
     title: "ময়ূরাক্ষী",
@@ -285,7 +299,47 @@ export const moods = [
   "Emotionally intense",
 ];
 
-export const getBook = (id: string) => books.find((b) => b.id === id);
+export const books: Book[] = demoBooks.map((b) => ({
+  ...b,
+  id: MOCK_WORKS[b.id].id,
+  slug: MOCK_WORKS[b.id].slug,
+  mockId: b.id,
+  enriched: true,
+}));
+
+/* ── Catalog works the reader has used (shelved, logged …), kept on this device ─── */
+
+const KNOWN = "boio-books-v1";
+const known = new Map<string, Book>();
+let loaded = false;
+function loadKnown() {
+  if (loaded || typeof window === "undefined") return;
+  loaded = true;
+  try {
+    for (const b of JSON.parse(localStorage.getItem(KNOWN) ?? "[]") as Book[]) known.set(b.id, b);
+  } catch {}
+}
+
+/** Remember a catalog work so lists (library, diary, profile …) can show it. Cheap to call on every render. */
+export function rememberBook(b: Book) {
+  if (b.enriched) return;
+  loadKnown();
+  const prev = known.get(b.id);
+  if (prev && JSON.stringify(prev) === JSON.stringify(b)) return;
+  known.set(b.id, b);
+  try {
+    localStorage.setItem(KNOWN, JSON.stringify([...known.values()].slice(-500)));
+  } catch {}
+}
+
+/** A book by work id, slug or old demo id: demo books first, then remembered catalog works. */
+export function getBook(key: string): Book | undefined {
+  const id = workIdFor(key);
+  const demo = books.find((b) => b.id === id || b.slug === key);
+  if (demo) return demo;
+  loadKnown();
+  return known.get(id) ?? [...known.values()].find((b) => b.slug === key);
+}
 
 /* ── Search: Bangla / Banglish / typo tolerant (demo version) ───────────── */
 
@@ -351,10 +405,10 @@ export type FeedItem = {
 };
 
 export const feed: FeedItem[] = [
-  { id: "f1", user: "Nusrat", handle: "nusrat.reads", bookId: "pather-panchali", kind: "review", rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", likes: 48, ago: "2h" },
-  { id: "f2", user: "Tanvir", handle: "tanvir", bookId: "feluda", kind: "finished", rating: 4.5, likes: 21, ago: "5h" },
-  { id: "f3", user: "Ayesha", handle: "ayesha_k", bookId: "misir-ali", kind: "review", rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", spoiler: true, likes: 33, ago: "1d" },
-  { id: "f4", user: "Rafi", handle: "rafi.bd", bookId: "1984", kind: "started", likes: 9, ago: "1d" },
+  { id: "f1", user: "Nusrat", handle: "nusrat.reads", bookId: W["pather-panchali"], kind: "review", rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", likes: 48, ago: "2h" },
+  { id: "f2", user: "Tanvir", handle: "tanvir", bookId: W.feluda, kind: "finished", rating: 4.5, likes: 21, ago: "5h" },
+  { id: "f3", user: "Ayesha", handle: "ayesha_k", bookId: W["misir-ali"], kind: "review", rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", spoiler: true, likes: 33, ago: "1d" },
+  { id: "f4", user: "Rafi", handle: "rafi.bd", bookId: W["1984"], kind: "started", likes: 9, ago: "1d" },
 ];
 
 export type Community = { id: string; name: string; members: number; topic: string };

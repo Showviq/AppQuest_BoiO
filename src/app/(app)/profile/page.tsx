@@ -202,7 +202,6 @@ export default function Profile() {
           <ul className="list-disc pl-5">
             <li>{t("Reading stats", "পড়ার পরিসংখ্যান")}</li>
             <li>{t("Boi Mela wishlist & budget", "বইমেলা উইশলিস্ট ও বাজেট")}</li>
-            <li>{t("Daily quote by SMS", "প্রতিদিন SMS-এ উক্তি")}</li>
           </ul>
           <Button className="mt-4" onClick={() => setProOpen(true)}>
             {t("See plan", "প্ল্যান দেখুন")}

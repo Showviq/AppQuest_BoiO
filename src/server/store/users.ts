@@ -27,6 +27,8 @@ export type User = {
   consent: Consent; // latest opt-in
   consentHistory?: Consent[]; // earlier opt-ins, oldest first
   createdAt: string;
+  /** Catalog staff (src/server/auth/roles.ts). Set by hand in the store until there is an admin UI. */
+  role?: "librarian" | "admin";
 };
 
 const FILE = path.join(process.cwd(), ".data", "users.json");

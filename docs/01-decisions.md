@@ -4,6 +4,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-023 | 2026-12-09 | Own book catalog: NANL first, Open Library, Wikipedia; Rokomari secondary; one page per book, author, publisher | Proposed |
+| D-022 | 2026-11-30 | SMS is receive-only and opt-in (৳2 each); USSD not available | Accepted |
 | D-021 | 2026-11-29 | Accounts: change and reset password, temporary store hardened | Accepted |
 | D-020 | 2026-11-29 | Membership state: cancel in app, login separate from entitlement | Accepted |
 | D-019 | 2026-11-29 | Reading model, Owned shelf, marketplace flow, groups vs book clubs, full Bangla | Accepted |
@@ -27,6 +29,22 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-023 · Own book catalog (proposed)
+- **Sources:** National Library ISBN registry (NANL) is the primary source and the authority for ISBNs. Open Library (open data) for work grouping, authors and covers. Wikipedia/Wikidata for descriptions (CC BY-SA, credited), original language and title. The Rokomari dataset is secondary: factual fields fill gaps, and a Rokomari price with a link to the product is shown, marked as possibly out of date. Its descriptions are stored but not shown (ask Rokomari before publishing them); its covers and ratings are never used. Data sources are never shown publicly, except a description's credit and the Rokomari price link.
+- **Structure:** PostgreSQL with three layers. `raw` keeps records as fetched, `catalog` holds cleaned works, editions, people and publishers and is rebuilt from raw at any time, `serving` is a flattened search view. IDs and readable slugs stay stable across rebuilds (key map + redirects); human edits are kept as overrides that always win.
+- **Goodreads model:** a work groups all its editions and translations; ratings and reviews belong to the work. Translations are grouped by language and translator on the book page. Adaptations (graphic novel, abridged, young readers) and collections are separate works, linked.
+- **Uniqueness:** an edition is keyed by ISBN-13 when one is valid. If two records share an ISBN but not a title, they are split: the registry record keeps the ISBN, otherwise all keep it as "claimed" and a scan offers each. Works merge only on title evidence plus author evidence. Uncertain links go to a review queue.
+- **One page per thing:** `/book/<slug>`, `/author/<slug>`, `/publisher/<slug>` show the catalog data plus Boi-O's own layer (ratings, reviews, shelves, clubs). There are no separate catalog pages.
+- **Covers:** Open Library covers and generated covers for now; more sources later (see the plan). Never copied from a store without permission.
+- **Open:** ask NANL for permission or a bulk export; ask Rokomari about descriptions and covers; who reviews the queue.
+- Plan: [Catalog plan](07-catalog-plan.md). Rules: [`catalog/RULES.md`](../catalog/RULES.md). Details: [`catalog/README.md`](../catalog/README.md).
+
+### D-022 · SMS and USSD, realistic scope
+- **SMS:** readers only receive, at ৳2 per SMS. So SMS is only for things a reader opts in to, mainly promotional offers. No texts from readers, no nudges, no marketplace alerts (replaces the SMS parts of D-004 and D-015).
+- **Password reset by SMS stays off** (D-021: only if free to the reader). Until another method exists, a reader who forgets the password has no self-service reset, except cancelled members through `/join?reset=1`.
+- **USSD:** no service available for now; crossed out in the docs.
+- Rules and list: [Applink integration](04-applink-integration.md).
 
 ### D-021 · Accounts and passwords
 - **Change password:** needs the current password (5 tries / 15 min).
@@ -86,7 +104,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ### D-015 · Scope cut: messages, exchange, lending
 - **Why:** less to build and moderate before the deadline; DMs need abuse handling; exchange and lending need trust and dispute flows.
-- **Instead:** marketplace buyers tap **Request**, and the seller gets an **SMS** (Applink) with the buyer's request. "Share" keeps Copy link and Quote card.
+- **Instead:** marketplace buyers tap **Request**, and the seller gets ~~an **SMS** (Applink)~~ an in-app alert (D-022) with the buyer's request. "Share" keeps Copy link and Quote card.
 
 ### D-014 · Minimal deploy (real OTP)
 - **Why:** Applink only accepts calls from allow-listed IPs (`E1303`). Home IPs rotate (seen: .31 → .21 in minutes), so calls must come from a fixed IP.
@@ -147,14 +165,14 @@ Constraint from the docs: **one Applink app = one subscription charge**, and OTP
 |---|---|
 | OTP | Sign-up: verify phone + opt in to the free Boi-O service |
 | Subscription | Membership lifecycle: register/unregister, `STOP`, subscriber notifications, base size as a growth metric |
-| SMS | Two-way: `LOG 45`, `STREAK`, `QUOTE`, `TRENDING`, `STOP`; return/event reminders |
-| USSD | Boi Mela offline companion: trending, stall finder, my reading, unsubscribe |
+| SMS | ~~Two-way: `LOG 45`, `STREAK`, `QUOTE`, `TRENDING`, `STOP`; return/event reminders~~ Opt-in offers only (D-022) |
+| ~~USSD~~ | ~~Boi Mela offline companion: trending, stall finder, my reading, unsubscribe~~ Not available (D-022) |
 | CaaS | All revenue, OTP-confirmed one-time charges: **Pro pass** (৳30 / 30 days), **author tips** (৳2/5/10), **Boi Mela pass**, later audiobook purchases and event tickets |
 
 **Option B: the subscription is Pro**
 The Applink app charges (e.g. ৳30/month). OTP = "Go Pro" only. Free users sign up without Applink. Recurring revenue, but OTP is no longer the sign-up and free users aren't reachable by SMS/USSD.
 
-- **Why A:** Every reader joins through Applink (OTP + Subscription), gets SMS/USSD access, and every API has a distinct job. Revenue still runs on Applink (CaaS). Needs the Applink app set to free / ৳0.
+- **Why A:** Every reader joins through Applink (OTP + Subscription), gets ~~SMS/USSD access~~ opt-in SMS (D-022), and every API has a distinct job. Revenue still runs on Applink (CaaS). Needs the Applink app set to free / ৳0.
 - **Check with Applink:** free subscription allowed? CaaS amounts and limits? Revenue share.
 
 ### D-005 · Applink adapter

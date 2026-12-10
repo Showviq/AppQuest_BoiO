@@ -1,0 +1,165 @@
+"use client";
+
+// Collections, volumes and series on the book page (catalog/sql/004_series.sql):
+// kind badge, "Series: X #3" with previous/next, "Part of …", "Contains: …" and "Also in: …".
+// Ratings stay per work: each contained book shows its own, never the collection's.
+
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { CatalogCover } from "@/components/catalog/catalog-cover";
+import { useNum, useT } from "@/components/i18n";
+import { useLibrary } from "@/components/library-store";
+import { Stars } from "@/components/stars";
+import { Badge, Card } from "@/components/ui";
+import { bookHref, seriesHref } from "@/lib/links";
+import { getBook } from "@/lib/mock-data";
+import type { RelatedWork, SeriesRef, Work } from "@/server/catalog/db";
+
+/** "#3" for a number, the text itself for "ভলিউম ১২" / "১ম পর্ব". */
+export const positionLabel = (p: string | null) => (!p ? "" : /^[\d০-৯]/.test(p) ? `#${p}` : p);
+
+/** Kind badge next to the title: Collection / Volume. Nothing for a single book. */
+export function KindBadge({ work }: { work: Pick<Work, "kind"> }) {
+  const t = useT();
+  if (work.kind === "collection") return <Badge tone="forest">{t("Collection", "সংকলন")}</Badge>;
+  if (work.kind === "part") return <Badge>{t("Volume", "খণ্ড")}</Badge>;
+  return null;
+}
+
+/** Header lines: "Part of <whole> · ১ম পর্ব" and one "Series: <name> #3" per series, with prev/next. */
+export function SeriesLines({ work }: { work: Work }) {
+  const t = useT();
+  if (!work.part_of && work.series.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-col gap-1 text-sm text-ink-soft">
+      {work.part_of && (
+        <p>
+          {t("Part of ", "")}
+          <Link href={bookHref(work.part_of.slug ?? work.part_of.id)} className="font-medium text-forest underline-offset-4 hover:underline">
+            {work.part_of.title}
+          </Link>
+          {t("", "-এর অংশ")}
+          {work.part_of.detail ? ` · ${work.part_of.detail}` : ""}
+        </p>
+      )}
+      {work.series.map((s) => (
+        <SeriesLine key={s.id} s={s} />
+      ))}
+    </div>
+  );
+}
+
+function SeriesLine({ s }: { s: SeriesRef }) {
+  const t = useT();
+  const nb = (w: SeriesRef["prev"], dir: "prev" | "next") =>
+    w && (
+      <Link
+        href={bookHref(w.slug ?? w.id)}
+        aria-label={`${dir === "prev" ? t("Previous", "আগের") : t("Next", "পরের")}: ${w.title}`}
+        title={w.title}
+        className="inline-flex size-9 items-center justify-center rounded-full border border-line text-ink hover:bg-surface-2"
+      >
+        {dir === "prev" ? <ChevronLeft size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
+      </Link>
+    );
+  return (
+    <p className="flex flex-wrap items-center gap-2">
+      <span>
+        {t("Series: ", "সিরিজ: ")}
+        <Link href={seriesHref(s.slug ?? s.id)} className="font-medium text-forest underline-offset-4 hover:underline">
+          {s.title}
+        </Link>
+        {s.position ? ` ${positionLabel(s.position)}` : ""}
+      </span>
+      {(s.prev || s.next) && (
+        <span className="inline-flex gap-1">
+          {nb(s.prev, "prev")}
+          {nb(s.next, "next")}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** One book in a list: cover, title, author and its own rating (demo or mine). */
+function Row({ w, position, title, author }: { w: RelatedWork | null; position?: string; title: string; author?: string | null }) {
+  const t = useT();
+  const { library } = useLibrary();
+  const rating = w ? (library[w.id]?.rating ?? getBook(w.id)?.rating ?? 0) : 0;
+  const body = (
+    <>
+      {position && <span className="w-8 shrink-0 text-center font-display text-sm font-semibold tabular-nums text-ink-soft">{position}</span>}
+      {w ? (
+        <CatalogCover id={w.id} title={w.title} author={w.authors ?? ""} url={w.cover_url} size="sm" />
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <p className={`font-serif leading-snug ${w ? "" : "text-ink-soft"}`}>{w?.title ?? title}</p>
+        {(w?.authors ?? author) && <p className="truncate text-sm text-forest">{w?.authors ?? author}</p>}
+        {rating > 0 && (
+          <span className="mt-1 flex items-center gap-1 text-xs text-ink-soft">
+            <Stars value={rating} size={11} />
+            <span className="sr-only">{t(`Rated ${rating}`, `রেটিং ${rating}`)}</span>
+          </span>
+        )}
+      </div>
+    </>
+  );
+  return (
+    <li>
+      {w ? (
+        <Link href={bookHref(w.slug ?? w.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
+          {body}
+        </Link>
+      ) : (
+        <div className="flex items-center gap-3 py-3">{body}</div>
+      )}
+    </li>
+  );
+}
+
+function Heading({ id, children, meta }: { id: string; children: React.ReactNode; meta?: React.ReactNode }) {
+  return (
+    <div className="mb-3 flex items-baseline justify-between gap-3">
+      <h2 id={id} className="font-display text-lg font-semibold tracking-tight">
+        {children}
+      </h2>
+      {meta && <span className="text-sm text-ink-soft">{meta}</span>}
+    </div>
+  );
+}
+
+/** "Contains: …" for a collection (in order) and "Also in: …" for a work inside collections. */
+export function WorkStructure({ work }: { work: Work }) {
+  const t = useT();
+  const num = useNum();
+  return (
+    <>
+      {work.contents.length > 0 && (
+        <section aria-labelledby="w-contains" className="mt-8">
+          <Heading id="w-contains" meta={num(work.contents.length)}>
+            {t("Contains", "যা আছে")}
+          </Heading>
+          <Card className="px-4">
+            <ol className="divide-y divide-line">
+              {work.contents.map((c) => (
+                <Row key={c.position} w={c.work} position={num(c.position)} title={c.title} author={c.author} />
+              ))}
+            </ol>
+          </Card>
+        </section>
+      )}
+      {work.contained_in.length > 0 && (
+        <section aria-labelledby="w-also" className="mt-8">
+          <Heading id="w-also" meta={num(work.contained_in.length)}>
+            {t("Also in", "যে সংকলনে আছে")}
+          </Heading>
+          <ul className="divide-y divide-line">
+            {work.contained_in.map((c) => (
+              <Row key={c.id} w={c} title={c.title} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}

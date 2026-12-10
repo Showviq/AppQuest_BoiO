@@ -1,6 +1,6 @@
 # Boi-O
 
-A social reading app for Bangladesh: track, rate and discover Bangla and English books. Built for AppQuest 2.0 with Applink: phone sign-up by OTP today; SMS, USSD and carrier billing next.
+A social reading app for Bangladesh: track, rate and discover Bangla and English books. Built for AppQuest 2.0 with Applink: phone sign-up by OTP and subscription today; one-time carrier billing and opt-in SMS offers next.
 
 ## Run locally
 Requires Node 20+.

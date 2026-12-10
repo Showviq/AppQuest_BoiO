@@ -8,6 +8,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { type Listing, getListing, sellers } from "@/lib/mock/market";
+import { W } from "@/lib/mock/catalog-map";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export const ME = "me";
 
@@ -46,6 +48,7 @@ function seed(): State {
   const now = Date.now();
   let old: MyListing[] = [];
   try {
+    migrateBookIds();
     const raw = localStorage.getItem(OLD_KEY);
     if (raw) old = (JSON.parse(raw) as Listing[]).map((l) => ({ ...l, status: "active" as const, at: now }));
   } catch {}
@@ -54,8 +57,8 @@ function seed(): State {
     ratings: {},
     listings: [
       ...old,
-      { id: "my1", bookId: "misir-ali", seller: ME, condition: "Good", price: 200, area: "Mirpur", pickup: true, delivery: true, note: "Name written inside the cover.", ago: "1d", status: "active", at: now - 26 * H },
-      { id: "my2", bookId: "padma-nadir-majhi", seller: ME, condition: "Like New", price: 240, area: "Mirpur", pickup: true, delivery: false, ago: "6d", status: "sold", at: now - 150 * H },
+      { id: "my1", bookId: W["misir-ali"], seller: ME, condition: "Good", price: 200, area: "Mirpur", pickup: true, delivery: true, note: "Name written inside the cover.", ago: "1d", status: "active", at: now - 26 * H },
+      { id: "my2", bookId: W["padma-nadir-majhi"], seller: ME, condition: "Like New", price: 240, area: "Mirpur", pickup: true, delivery: false, ago: "6d", status: "sold", at: now - 150 * H },
     ],
     requests: [
       { id: "r1", listingId: "my1", dir: "in", kind: "offer", price: 170, method: "pickup", message: "Can pick up today evening.", party: "Sadia", status: "waiting", at: now - 3 * H },

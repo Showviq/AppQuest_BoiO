@@ -10,6 +10,8 @@ import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { useLang, useNum, useT } from "@/components/i18n";
+import { W } from "@/lib/mock/catalog-map";
+import { bookHref } from "@/lib/links";
 
 const DAY = 86_400_000;
 
@@ -30,7 +32,7 @@ export default function Diary() {
   const [sheet, setSheet] = useState<"session" | "note" | null>(null);
 
   const active = Object.entries(library).filter(([, e]) => e.shelf === "reading");
-  const [bookId, setBookId] = useState(active[0]?.[0] ?? "himu");
+  const [bookId, setBookId] = useState(active[0]?.[0] ?? W.himu);
   const [pages, setPages] = useState(10);
   const [minutes, setMinutes] = useState(20);
   const [note, setNote] = useState("");
@@ -167,7 +169,7 @@ export default function Diary() {
                     ))}
                   </ul>
                   <Link
-                    href={`/book/${id}`}
+                    href={bookHref(id)}
                     className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-forest underline-offset-4 hover:underline"
                   >
                     {t("Open book", "বইটি খুলুন")}

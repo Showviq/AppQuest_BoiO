@@ -20,6 +20,7 @@ import { friendLogs } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
 import { publicShelves } from "@/lib/mock/public-shelves";
 import { useTerm } from "@/lib/i18n-terms";
+import { bookHref } from "@/lib/links";
 
 const isBook = (b: Book | undefined): b is Book => Boolean(b);
 
@@ -148,7 +149,7 @@ function BookOfTheWeek() {
   return (
     <section aria-labelledby="h-botw" className="stitch relative flex items-end gap-4 overflow-hidden rounded-2xl bg-surface p-5 shadow-xs">
       <Tara className="pointer-events-none absolute -right-8 -top-8 size-32 text-marigold opacity-25" />
-      <Link href={`/book/${book.id}`} className="relative w-28 shrink-0 shadow-lg" tabIndex={-1} aria-hidden>
+      <Link href={bookHref(book.id)} className="relative w-28 shrink-0 shadow-lg" tabIndex={-1} aria-hidden>
         <BookCover book={book} fill />
       </Link>
       <div className="relative flex min-w-0 flex-col gap-1.5">
@@ -164,7 +165,7 @@ function BookOfTheWeek() {
         </p>
         <div className="mt-1 flex gap-2">
           <ReadingListToggle book={book} />
-          <Link href={`/book/${book.id}`} className="inline-flex h-10 items-center rounded-full bg-lime px-4 text-sm font-bold text-on-lime shadow-sm transition hover:brightness-105">
+          <Link href={bookHref(book.id)} className="inline-flex h-10 items-center rounded-full bg-lime px-4 text-sm font-bold text-on-lime shadow-sm transition hover:brightness-105">
             {t("Details", "বিস্তারিত")}
           </Link>
         </div>
@@ -249,7 +250,7 @@ function PopularThisWeek() {
         <ol className="flex gap-2">
           {popularThisWeek().map((b, i) => (
             <li key={b.id} className="shrink-0 snap-start">
-              <Link href={`/book/${b.id}`} className="group flex items-end" aria-label={`${i + 1}. ${b.title}`}>
+              <Link href={bookHref(b.id)} className="group flex items-end" aria-label={`${i + 1}. ${b.title}`}>
                 <span
                   aria-hidden
                   className="-mr-3 font-display text-[6.5rem] font-extrabold leading-[0.8] text-transparent opacity-90"

@@ -12,8 +12,12 @@ next-env.d.ts
 .env*
 !.env.example
 
-# local dev data store
+# local dev data store (also holds downloaded catalog source data: never commit)
 /.data/
+
+# catalog pipeline
+/catalog/.venv/
+__pycache__/
 
 # misc
 .DS_Store
@@ -30,6 +34,9 @@ AppQuest-2.0-Delegate-Booklet-*.pdf
 ULTIMATE MASTER PROMPT.docx
 00-booklet-short-note.md
 01-key-considerations.md
+
+# Internal planning docs (kept locally, not published)
+/internal/
 
 # Office lock files
 ~$*

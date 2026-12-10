@@ -14,6 +14,7 @@ import { EmptyState, IconButton, Progress } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { chapterStarts, fmtTime, getNarrator, totalSecs } from "@/lib/mock/audio";
 import { type Sleep, useAudio } from "./audio-store";
+import { audioHref } from "@/lib/links";
 
 const speeds = [0.75, 1, 1.25, 1.5, 2];
 const sleeps: { label: string; bn: string; value: Sleep }[] = [
@@ -259,7 +260,7 @@ function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
           </span>
         )}
         <Link
-          href={`/audio/${a.book.bookId}`}
+          href={audioHref(a.book.bookId)}
           onClick={onClose}
           className="ml-auto inline-flex min-h-11 items-center rounded-full px-2 text-ink-soft underline-offset-4 hover:text-ink hover:underline"
         >

@@ -1,16 +1,18 @@
 # Roadmap
 
-## Competition sprint (26–30 Nov)
+## Competition sprint (from 26 Nov)
+_Submission deadline extended; new date not announced (2026-11-30)._
+
 | Day | Goal | Done when |
 |---|---|---|
 | **Wed 26** | Docs, decisions, repo + app skeleton, Applink mock running | Repo builds; mock responds |
 | **Thu 27** | Mentor check-in. OTP sign-up + search + library | Sign up with OTP on mock; add a book |
-| **Fri 28** | SMS `LOG` + USSD Boi Mela menu | Text/USSD on mock updates app |
+| ~~**Fri 28**~~ | ~~SMS `LOG` + USSD Boi Mela menu~~ | Cut (D-022) |
 | **Sat 29** | Subscription (Pro). Deploy. Switch to sandbox if approved. Proposal PDF draft | Pro unlocks only after confirmation; public URL |
-| **Sun 30** | Demo video (≤ 2 min), README, portal submission (submit early, update later) | Submitted before 11:59 PM |
+| **Submission** | Demo video (≤ 2 min), README, portal submission (submit early, update later) | Submitted before the new deadline |
 
-## Enhancement sprint (6–16 Dec, if shortlisted)
-Apply jury feedback · live Applink APIs · CaaS author tips · follow + feed · reading goals · Boi Mela wishlist · finale demo rehearsal.
+## Enhancement sprint (if shortlisted; was 6–16 Dec, may move)
+Apply jury feedback · CaaS author tips on live Applink · opt-in offer SMS · follow + feed · reading goals · Boi Mela wishlist · finale demo rehearsal.
 
 ## After the competition
 | When | Theme |

@@ -1,0 +1,2036 @@
+"""raw.* (+ overrides) → catalog.* → serving.*
+
+The canonical layer is a pure function of raw records, human overrides and the
+persistent key_map, so the whole thing can be rebuilt after any schema or rule change.
+
+Steps
+  1. extract   : each raw record → a flat Candidate (one parser per source)
+  2. editions  : group candidates by ISBN (union-find); ISBN-less ones attach by title+publisher
+  3. people    : author names linked across sources/scripts when they are the sole author
+                 of the same ISBN; weak links that would join two Bangla names, or a romanized
+                 name to a name that does not sound like it (text.names_compatible), go to review
+     3b. scripts : a romanized-only name joins a Bangla name when their phonetic keys match and
+                 both are credited as author of the same title or phonetic title (see _link_scripts)
+  4. publishers: same idea
+  5. works     : one work per creative work across languages. Editions grouped by
+                 (title_key, any shared author), by Open Library work key, by (phonetic title, author)
+                 across scripts (translations: দ্য আলকেমিস্ট = The Alchemist) and by Wikidata item.
+                 title_key = catalog.title_key() (articles, edition labels, spelling variants folded).
+                 Titles used by 3+ different first authors, none on most editions (কবিতা সমগ্র …),
+                 match on first author only. Adaptations (graphic novel, abridged …) stay separate
+                 works, linked in catalog.work_relation. orig_title / orig_lang filled where the
+                 editions show them (_original).
+     descriptions: every candidate (Wikipedia, Open Library, Rokomari) → catalog.description;
+                 the displayed one (catalog.work.description*) is the first source in
+                 DISPLAY_DESCRIPTION_SOURCES that has text for the work
+  6. ids       : clusters resolved to stable UUIDs through catalog.key_map (+ redirects)
+     5b. romanized: a Latin title spelled like a Bangla one (Mayurakshi = ময়ূরাক্ষী), same author
+     5c. translator credited as author: such a work joins the translated original (_translator_as_author)
+     visibility  : listed / unlisted / hidden per work (text.visibility, RULES.md)
+  7. write     : COPY into staging tables, apply overrides, swap into catalog.* in one short
+                 transaction, then REFRESH serving.book_search CONCURRENTLY
+  decisions    : people's decisions (catalog.decision, decisions.py) are applied at the step they
+                 concern: ISBN split (2), same / not same person and publisher (3, 4: cannot-link
+                 pairs in the DSU), Wikidata ties (3c), credits and work merges / vetoes (5)
+"""
+from __future__ import annotations
+
+import datetime as dt
+import gc
+import json
+import os
+import pickle
+import tempfile
+import re
+import time
+import unicodedata
+import uuid
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from itertools import groupby
+
+from . import decisions
+from .series import KINDS, SERIES_TABLES, series_tag_base
+from .series import compute as series_compute
+from .series import write as series_write
+from .sources.rokomari import clean_description
+from .text import (BN_DIGITS, Normalizer, adaptation, clean, is_academic, is_bangla, isbn13, keys_close,
+                   name_keys, names_compatible, self_subtitle_main, split_names, strip_title_tags,
+                   title_phon_keys, title_rom,
+                   title_words, visibility)
+
+# Lower number wins when sources disagree. Human overrides beat everything (applied last).
+# NANL (the national ISBN registry) is the primary source; a work with any NANL edition is
+# "verified". Rokomari-only books stay in the catalog, unverified.
+PRIORITY = {"nanl": 1, "ol_edition": 2, "rokomari": 3}
+# Per-field exceptions. NANL's "Year" is the ISBN registration date, not publication,
+# so publication years from the others win; NANL stays the fallback.
+FIELD_PRIORITY = {
+    "year": {"ol_edition": 1, "rokomari": 2, "nanl": 3},
+}
+# Edition price_bdt is the registry list price (NANL only). Seller prices live in catalog.offer.
+# A title used by this many different first authors, none of them on most of its editions, is
+# generic (কবিতা সমগ্র, রচনাবলী): its editions group by first author only, never through
+# co-authors/editors.
+GENERIC_TITLE_AUTHORS = 3
+# Description sources the app may show, in priority order. All candidates are kept in
+# catalog.description regardless; only these reach catalog.work.description (and so the app
+# and serving.has_description). Rokomari text is not cleared for public use; Open Library
+# descriptions are often English blurbs of mixed quality. Add "openlibrary" here to show them.
+DISPLAY_DESCRIPTION_SOURCES = ["wikipedia"]
+# Script linking (_link_scripts). A title credited to more Bangla-named author clusters than this
+# is generic (কবিতা সমগ্র, a textbook title): sharing it proves nothing about who is who.
+SCRIPT_LINK_MAX_BN_AUTHORS = 3
+# A phonetic key shared by this many different Bangla-named people is a common name
+# (মোঃ আব্দুর রহিম): one shared title is not enough, two are needed.
+SCRIPT_LINK_COMMON_NAME = 3
+DESCRIPTION_LICENSE = {"wikipedia": "CC BY-SA 4.0"}
+# Swapped columns that are not in the staging COPY (set in build_stage afterwards).
+# work.extra holds only override-set values (contents) today: copied with the swap so it survives.
+SWAP_EXTRA = {"work": ", kind, extra", "series": ", search"}  # set after the COPY (series.write)
+
+
+@dataclass(slots=True)  # ~300k of these: slots roughly halve their memory
+class Cand:
+    source: str
+    source_id: str
+    isbns: list[str] = field(default_factory=list)
+    title: str | None = None
+    title_rom: str | None = None
+    subtitle: str | None = None
+    authors: list[str] = field(default_factory=list)
+    translators: list[str] = field(default_factory=list)
+    editors: list[str] = field(default_factory=list)
+    publisher: str | None = None
+    year: int | None = None
+    date: str | None = None
+    pages: int | None = None
+    lang: str | None = None
+    edition_stmt: str | None = None
+    format: str | None = None
+    price: float | None = None
+    price_date: str | None = None
+    subjects: list[str] = field(default_factory=list)
+    cover: str | None = None
+    ol_work: str | None = None
+    ol_authors: list[str] = field(default_factory=list)
+    aliases: list[str] = field(default_factory=list)
+    claimed_isbns: list[str] = field(default_factory=list)  # ISBN this source gave but the registry disagrees
+    offer_url: str | None = None      # seller product page (Rokomari)
+    offer_price: float | None = None  # seller list price, BDT
+    description: str | None = None    # Rokomari only (provisional, see sources/rokomari.py)
+
+    @property
+    def prio(self) -> int:
+        return PRIORITY.get(self.source, 9)
+
+
+# ───────────────────────── memory helpers ─────────────────────────
+
+
+def _mem(peak: bool = False) -> int:
+    """This process's resident memory (or its peak) in MB; 0 if unavailable."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t)] + [
+                    (f"_{i}", ctypes.c_size_t) for i in range(6)]  # full PROCESS_MEMORY_COUNTERS, or the call fails
+            c = PMC()
+            c.cb = ctypes.sizeof(PMC)
+            psapi = ctypes.WinDLL("psapi")
+            psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            if not psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(c), c.cb):
+                return 0
+            return (c.PeakWorkingSetSize if peak else c.WorkingSetSize) // 2**20
+        import resource  # Linux: ru_maxrss is the peak, in KB
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+    except Exception:
+        return 0
+
+
+class Spool:
+    """Append-only row list kept on disk (pickled in batches), for big COPY inputs."""
+
+    def __init__(self, batch: int = 20000):
+        self.f = tempfile.TemporaryFile()
+        self.buf: list = []
+        self.batch = batch
+        self.n = 0
+
+    def append(self, row) -> None:
+        self.buf.append(row)
+        self.n += 1
+        if len(self.buf) >= self.batch:
+            pickle.dump(self.buf, self.f, protocol=pickle.HIGHEST_PROTOCOL)
+            self.buf = []
+
+    def __len__(self) -> int:
+        return self.n
+
+    def __iter__(self):
+        if self.buf:
+            pickle.dump(self.buf, self.f, protocol=pickle.HIGHEST_PROTOCOL)
+            self.buf = []
+        self.f.seek(0)
+        while True:
+            try:
+                yield from pickle.load(self.f)
+            except EOFError:
+                return
+
+
+# ───────────────────────── parsing helpers ─────────────────────────
+
+_YEAR = re.compile(r"(1[89]\d\d|20[0-3]\d)")
+_NUM = re.compile(r"\d+(?:\.\d+)?")
+_FORMAT = {
+    "হার্ডকভার": "hardcover", "hardcover": "hardcover", "পেপারব্যাক": "paperback", "paperback": "paperback",
+    "ইবুক": "ebook", "ebook": "ebook", "e-book": "ebook",
+}
+_HONORIFIC = re.compile(
+    r"^(?:(?:dr|prof|professor|md|mr|mrs|ms|engr|ড|ডঃ|ডা|প্রফেসর|অধ্যাপক|মোঃ|মো)[.:ঃ]?\s+)+", re.I
+)
+
+
+def _year(s) -> int | None:
+    if s is None:
+        return None
+    m = _YEAR.findall(str(s).translate(BN_DIGITS))
+    return int(m[-1]) if m else None
+
+
+def _num(s) -> float | None:
+    if s is None:
+        return None
+    m = _NUM.search(str(s).translate(BN_DIGITS).replace(",", ""))
+    return float(m.group()) if m else None
+
+
+def _lang(s) -> str | None:
+    if not s:
+        return None
+    s = str(s).lower()
+    for needles, code in (
+        (("বাংলা", "bangla", "bengali", "ben"), "bn"),
+        (("english", "ইংরেজি", "eng"), "en"),
+        (("arabic", "আরবি", "ara"), "ar"),
+        (("urdu", "উর্দু", "urd"), "ur"),
+        (("hindi", "হিন্দি", "hin"), "hi"),
+    ):
+        if any(n in s for n in needles):
+            return code
+    return None
+
+
+def _strip_format(name: str | None) -> tuple[str | None, str | None]:
+    if not name:
+        return None, None
+    m = re.search(r"\(([^()]+)\)\s*$", name)
+    if m and m.group(1).strip().lower() in _FORMAT:
+        return clean(name[: m.start()]), _FORMAT[m.group(1).strip().lower()]
+    return clean(name), None
+
+
+def person_key_text(name: str) -> str:
+    return _HONORIFIC.sub("", name).strip()
+
+
+# ───────────────────────── 1. extract ─────────────────────────
+
+
+def _from_nanl(sid: str, d: dict, fetched) -> Cand:
+    bn, en = clean(d.get("Book Name (BN)")), clean(d.get("Book Name (EN)"))
+    title = bn if is_bangla(bn) else (bn or en)
+    date = d.get("Year")
+    return Cand(
+        "nanl", sid,
+        isbns=[x for x in [isbn13(d.get("ISBN") or sid)] if x],
+        title=title,
+        title_rom=en if en and not is_bangla(en) else None,
+        authors=split_names(clean(d.get("Author"))),
+        translators=split_names(clean(d.get("Translator"))),
+        publisher=clean(d.get("Publisher Name")),
+        year=_year(date),
+        date=date if date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) else None,  # ISBN registration date
+        price=_num(d.get("Price")),
+        price_date=date if date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) else None,
+        lang="bn" if is_bangla(title) else None,
+    )
+
+
+def _from_rokomari(sid: str, d: dict, fetched) -> Cand:
+    s = d.get("spec") or {}
+    title, fmt = _strip_format(clean(s.get("Title")))
+    _, fmt2 = _strip_format(d.get("name"))
+    slug = (d.get("slug") or "").replace("-", " ").strip()
+    rid, rslug = d.get("id"), d.get("slug")
+    return Cand(
+        "rokomari", sid,
+        isbns=[x for x in [isbn13(s.get("ISBN"))] if x],
+        title=title,
+        title_rom=slug or None,
+        authors=split_names(clean(s.get("Author"))),
+        translators=split_names(clean(s.get("Translator"))),
+        editors=split_names(clean(s.get("Editor"))),
+        publisher=clean(s.get("Publisher")),
+        year=_year(s.get("Edition")),
+        pages=int(_num(s.get("Number of Pages")) or 0) or None,
+        lang=_lang(s.get("Language")) or ("bn" if is_bangla(title) else None),
+        edition_stmt=clean(s.get("Edition")),
+        format=fmt or fmt2,
+        subjects=[c for c in [clean(d.get("category"))] if c],
+        aliases=[slug] if slug else [],
+        offer_url=f"https://www.rokomari.com/book/{rid}/{rslug}" if rid and rslug else None,
+        offer_price=_num(d.get("regular_price")) or _num(d.get("price")),  # list price, not the discount
+        description=clean_description(d.get("description")),  # cleaned at load too; re-applied so rule changes need no reload
+    )
+
+
+def ol_description(d: dict) -> str | None:
+    """Open Library work `description`: a string or {"type": "/type/text", "value": ...}."""
+    v = d.get("description")
+    if isinstance(v, dict):
+        v = v.get("value")
+    if not isinstance(v, str):
+        return None
+    v = unicodedata.normalize("NFC", v).replace("\r\n", "\n").strip()
+    return v or None
+
+
+def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
+    isbns = [isbn13(x) for x in (d.get("isbn_13") or []) + (d.get("isbn_10") or [])]
+    wkey = (d.get("works") or [{}])[0].get("key")
+    work = works.get(wkey) or {}
+    akeys = [a.get("key") for a in d.get("authors") or [] if isinstance(a, dict) and a.get("key")]
+    if not akeys:
+        akeys = work.get("authors", [])
+    names = [authors[k]["name"] for k in akeys if k in authors and authors[k].get("name")]
+    langs = [l.get("key", "").rsplit("/", 1)[-1] for l in d.get("languages") or [] if isinstance(l, dict)]
+    covers = [c for c in d.get("covers") or [] if isinstance(c, int) and c > 0]
+    title = clean(d.get("title"))
+    pubs = d.get("publishers") or []
+    return Cand(
+        "ol_edition", sid,
+        isbns=list(dict.fromkeys(x for x in isbns if x)),
+        title=title,
+        title_rom=title if title and not is_bangla(title) else None,
+        subtitle=clean(d.get("subtitle")),
+        authors=names,
+        publisher=clean(pubs[0]) if pubs else None,
+        year=_year(d.get("publish_date")),
+        pages=d.get("number_of_pages") if isinstance(d.get("number_of_pages"), int) else None,
+        lang=_lang(langs[0]) if langs else None,
+        edition_stmt=clean(d.get("edition_name")),
+        format=_FORMAT.get((d.get("physical_format") or "").lower()),
+        subjects=list(work.get("subjects", []))[:15],
+        cover=f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg" if covers else None,
+        ol_work=wkey,
+        ol_authors=[k for k in akeys if k in authors],
+    )
+
+
+def extract(conn) -> tuple[list[Cand], dict]:
+    works, authors = {}, {}
+    for key, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'ol_work'"):
+        works[key] = {
+            "title": d.get("title"),
+            "subjects": [s for s in d.get("subjects") or [] if isinstance(s, str)],
+            "authors": [a["author"]["key"] for a in d.get("authors") or []
+                        if isinstance(a, dict) and isinstance(a.get("author"), dict) and a["author"].get("key")],
+            "first_year": _year(d.get("first_publish_date")),
+            "description": ol_description(d),
+        }
+    for key, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'ol_author'"):
+        authors[key] = {
+            "name": clean(d.get("name")),
+            "alt": [clean(x) for x in d.get("alternate_names") or [] if isinstance(x, str)],
+            "born": _year(d.get("birth_date")),
+            "died": _year(d.get("death_date")),
+            "wikidata": (d.get("remote_ids") or {}).get("wikidata"),
+        }
+    cands: list[Cand] = []
+    with conn.cursor(name="raw_scan") as cur:
+        cur.itersize = 5000
+        cur.execute("SELECT source, source_id, data, fetched_at FROM raw.record WHERE source IN ('nanl','rokomari','ol_edition')")
+        for source, sid, d, fetched in cur:
+            if source == "nanl":
+                c = _from_nanl(sid, d, fetched)
+            elif source == "rokomari":
+                c = _from_rokomari(sid, d, fetched)
+            else:
+                c = _from_ol(sid, d, fetched, works, authors)
+            if c.title:
+                cands.append(c)
+    return cands, {"works": works, "authors": authors}
+
+
+# ───────────────────────── union-find + stable ids ─────────────────────────
+
+
+class DSU:
+    """Union-find with optional cannot-link pairs (human not_same_* decisions): forbid(tag, A, B)
+    makes any union that would put a node of A and a node of B in one cluster a no-op (union
+    returns None, the pair is logged in `vetoed`)."""
+
+    def __init__(self):
+        self.p: dict = {}
+        self.tags: dict = {}     # root → {(tag, side)}: only roots of clusters named by a decision
+        self.vetoed: list = []
+
+    def find(self, x):
+        self.p.setdefault(x, x)
+        while self.p[x] != x:
+            self.p[x] = self.p[self.p[x]]
+            x = self.p[x]
+        return x
+
+    def forbid(self, tag, a_nodes, b_nodes) -> None:
+        for side, nodes in ((0, a_nodes), (1, b_nodes)):
+            for n in nodes:
+                self.tags.setdefault(self.find(n), set()).add((tag, side))
+
+    def union(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            ta, tb = self.tags.get(ra), self.tags.get(rb)
+            if ta and tb:
+                if any((t, 1 - s) in tb for t, s in ta):
+                    self.vetoed.append((a, b))
+                    return None
+            self.p[rb] = ra
+            if tb:
+                self.tags[ra] = (ta or set()) | self.tags.pop(rb)
+        return ra
+
+    def groups(self) -> dict:
+        out = defaultdict(list)
+        for x in list(self.p):
+            out[self.find(x)].append(x)
+        return out
+
+
+class Resolver:
+    """Cluster of natural keys → stable uuid via catalog.key_map."""
+
+    def __init__(self, conn, etype: str):
+        self.etype = etype
+        self.key_to_id: dict[str, uuid.UUID] = {}
+        self.created: dict[uuid.UUID, dt.datetime] = {}
+        for k, i, c in conn.execute(
+            "SELECT natural_key, id, created_at FROM catalog.key_map WHERE entity_type = %s", (etype,)
+        ):
+            self.key_to_id[k] = i
+            self.created[i] = min(c, self.created.get(i, c))
+        self.claimed: set[uuid.UUID] = set()
+        self.key_updates: list[tuple[str, uuid.UUID]] = []
+        self.redirects: list[tuple[uuid.UUID, uuid.UUID]] = []
+        self._moved: dict[str, str] = {}
+
+    def current(self, i) -> str:
+        """An id (str) after this build's redirects: the id its cluster kept."""
+        if len(self._moved) != len(self.redirects):
+            self._moved = {str(o): str(n) for o, n in self.redirects}
+        seen = set()
+        i = str(i)
+        while i in self._moved and i not in seen:
+            seen.add(i)
+            i = self._moved[i]
+        return i
+
+    def resolve(self, clusters: list[list[str]], prefer: set | None = None) -> list[uuid.UUID]:
+        """prefer (str ids): when a cluster holds several existing ids, one of these survives
+        (merge_work: the `into` work), else the oldest."""
+        out: list = [None] * len(clusters)
+        far = dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+        prefer = prefer or set()
+        for i in sorted(range(len(clusters)), key=lambda i: -len(clusters[i])):
+            keys = clusters[i]
+            free = {self.key_to_id[k] for k in keys if k in self.key_to_id} - self.claimed
+            if free:
+                chosen = min(free, key=lambda x: (str(x) not in prefer, self.created.get(x, far), str(x)))
+                for x in free - {chosen}:
+                    self.redirects.append((x, chosen))
+                    self.claimed.add(x)
+            else:
+                chosen = uuid.uuid4()
+            self.claimed.add(chosen)
+            for k in keys:
+                if self.key_to_id.get(k) != chosen:
+                    self.key_to_id[k] = chosen
+                    self.key_updates.append((k, chosen))
+            out[i] = chosen
+        return out
+
+    def flush(self, conn) -> None:
+        with conn.cursor() as cur:
+            cur.execute("CREATE TEMP TABLE _km (natural_key text, id uuid) ON COMMIT DROP")
+            with cur.copy("COPY _km FROM STDIN") as cp:
+                for k, i in self.key_updates:
+                    cp.write_row((k, i))
+            cur.execute(
+                """INSERT INTO catalog.key_map (entity_type, natural_key, id)
+                   SELECT DISTINCT ON (natural_key) %s, natural_key, id FROM _km
+                   ON CONFLICT (entity_type, natural_key) DO UPDATE SET id = EXCLUDED.id""",
+                (self.etype,),
+            )
+            cur.execute("DROP TABLE _km")
+            for old, new in self.redirects:
+                cur.execute("UPDATE catalog.redirect SET new_id = %s WHERE new_id = %s", (new, old))
+                cur.execute(
+                    """INSERT INTO catalog.redirect (entity_type, old_id, new_id, reason) VALUES (%s, %s, %s, 'merged')
+                       ON CONFLICT (old_id) DO UPDATE SET new_id = EXCLUDED.new_id""",
+                    (self.etype, old, new),
+                )
+
+
+# ───────────────────────── build ─────────────────────────
+
+
+def _pick(cands: list[Cand], attr: str, prefer_bangla: bool = False):
+    """Highest-priority non-empty value (optionally Bangla-script first). Returns (value, cand)."""
+    fp = FIELD_PRIORITY.get(attr)
+    ordered = sorted(cands, key=lambda c: fp.get(c.source, 9) if fp else c.prio)
+    if prefer_bangla:
+        for c in ordered:
+            v = getattr(c, attr)
+            if v and is_bangla(v):
+                return v, c
+    for c in ordered:
+        v = getattr(c, attr)
+        if v:
+            return v, c
+    return None, None
+
+
+def titles_agree(a: Cand, b: Cand, norm) -> bool:
+    """Same book? Compares titles in the same script only; if nothing is comparable, assume yes."""
+    compared = False
+    for x in (a.title, a.title_rom):
+        for y in (b.title, b.title_rom):
+            if not x or not y or is_bangla(x) != is_bangla(y):
+                continue
+            nx, ny = norm(x), norm(y)
+            if not nx or not ny:
+                continue
+            compared = True
+            if nx in ny or ny in nx or SequenceMatcher(None, nx, ny).ratio() >= 0.5:
+                return True
+    return not compared
+
+
+def _link_names(dsu: DSU, review: list, nodes_bn: dict, edges: Counter, kind: str, display: dict,
+                names_ok=None) -> None:
+    """Union name nodes along edges, strongest first. A weak (single-evidence) edge that would
+    join two clusters that both already have a Bangla-script name goes to review instead.
+    names_ok(a, b) (people only): a single-evidence edge with a romanized side must also pass it
+    (the two spellings sound alike), else review: one shared ISBN once attached "Michael
+    Madhusudan Dutt" to মাসুম খান (a translator/author mix-up in one source)."""
+    has_bn = {k: bool(nodes_bn.get(k)) for k in nodes_bn}
+    for (a, b), w in edges.most_common():
+        ra, rb = dsu.find(a), dsu.find(b)
+        if ra == rb:
+            continue
+        if names_ok and w < 2 and not (nodes_bn.get(a) and nodes_bn.get(b)) and not names_ok(a, b):
+            review.append((kind, f"{kind}:{min(a, b)}|{max(a, b)}",
+                           {"a": display.get(a, a), "b": display.get(b, b), "evidence": w,
+                            "rule": "sole author of one shared ISBN, names do not sound alike"}))
+            continue
+        if w >= 2 or not (has_bn.get(ra) and has_bn.get(rb)):
+            r = dsu.union(ra, rb)
+            if r is not None:   # None: a not_same_* decision forbids it
+                has_bn[r] = has_bn.get(ra) or has_bn.get(rb)
+        else:
+            review.append((kind, f"{kind}:{min(a, b)}|{max(a, b)}",
+                           {"a": display.get(a, a), "b": display.get(b, b), "evidence": w}))
+
+
+def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, tkey,
+                  p_bn: dict, p_counts: dict, p_display: dict) -> list[tuple[str, str]]:
+    """Step 3b: join romanized-only people to Bangla-named people. NANL and Open Library often
+    give only an English spelling ("Bibhutibushan bandopadhyay"), so without this পথের পাঁচালী
+    splits into one work per spelling. Evidence needed, all of it:
+      * the two names have the same phonetic key (text.name_key; or keys one edit apart, then
+        on 2+ titles where this is the only Bangla-named author, and not a common name);
+      * both are credited as author on editions with the same title_key (the work-grouping key)
+        or the same phonetic title (text.title_phon_keys: The Alchemist = দ্য আলকেমিস্ট, so a
+        foreign author spelled in English on the original and in Bangla on a translation links),
+        on a title with at most SCRIPT_LINK_MAX_BN_AUTHORS Bangla-named authors;
+      * common names (key shared by SCRIPT_LINK_COMMON_NAME+ Bangla people) and short keys
+        (< 6 letters) need 2+ such titles;
+      * the romanized side has no Bangla name yet and matches exactly one Bangla person.
+    Only romanized-only clusters move, each into one Bangla cluster, so two Bangla-named
+    people are never joined here. Near misses go to review. Returns the links made
+    (romanized display name, Bangla display name)."""
+    bn_roots = {pdsu.find(n) for n, b in p_bn.items() if b}
+    nkey: dict[str, str] = {}          # main phonetic key
+    nkeys: dict[str, list[str]] = {}   # + ch=k variant for romanized names (Michael = মাইকেল)
+    for node, cnt in p_counts.items():
+        ks = name_keys(person_key_text(cnt.most_common(1)[0][0]))
+        if ks:
+            nkey[node], nkeys[node] = ks[0], ks
+    # how many different Bangla-named people (clusters) carry each key
+    common = Counter(k for k, _ in {(nkey[n], pdsu.find(n)) for n in nkey if p_bn.get(n)})
+
+    # (title, author node). A title is the edition's title_key (the work-grouping key, step 5) or
+    # one of its phonetic keys ("~" + key, from the title and the romanized title). tdsu ties an
+    # edition's keys together so one book never counts as two titles of evidence.
+    pairs = set()
+    tdsu = DSU()
+    for g in ed_groups:
+        cs = [cands[i] for i in g]
+        title = _pick(cs, "title", True)[0]
+        tk = tkey(title)
+        if not tk:
+            continue
+        keys = [tk]
+        if not adaptation(title):
+            ts = (title,) if not is_bangla(title) else (title, _pick(cs, "title_rom")[0])
+            keys += ["~" + k for t in ts for k in title_phon_keys(t)]
+        for k in keys[1:]:
+            tdsu.union(tk, k)
+        for c in cs:
+            for name in c.authors:
+                k = norm(person_key_text(name))
+                if k and "n:" + k in nkey:
+                    for t in keys:
+                        pairs.add((t, "n:" + k))
+    pairs = sorted(pairs)
+
+    # (romanized root, Bangla root) → [titles exact, titles close, titles where it is the sole
+    # Bangla author, Bangla keys matched, (romanized node, Bangla node) for display]
+    ev: dict[tuple, list] = {}
+    for tk, grp in groupby(pairs, key=lambda x: x[0]):
+        nodes = [n for _, n in grp]
+        bn_nodes = [n for n in nodes if p_bn.get(n)]
+        if not bn_nodes:
+            continue
+        rom = [n for n in nodes if not p_bn.get(n) and pdsu.find(n) not in bn_roots]
+        if not rom:
+            continue
+        b_roots = {pdsu.find(n) for n in bn_nodes}
+        if len(b_roots) > SCRIPT_LINK_MAX_BN_AUTHORS:
+            continue
+        for a in rom:
+            for b in bn_nodes:
+                if nkey[b] in nkeys[a]:
+                    tier = 0
+                elif any(keys_close(x, nkey[b]) for x in nkeys[a]):
+                    tier = 1
+                else:
+                    continue
+                e = ev.setdefault((pdsu.find(a), pdsu.find(b)), [set(), set(), set(), set(), (a, b)])
+                t = tdsu.find(tk)  # one id per book, whichever of its keys matched
+                e[tier].add(t)
+                if len(b_roots) == 1:
+                    e[2].add(t)
+                e[3].add(nkey[b])
+    del pairs
+
+    by_rom: dict[str, list] = defaultdict(list)
+    for (ra, rb), e in ev.items():
+        by_rom[ra].append((rb, e))
+    del ev
+    links: list[tuple[str, str]] = []
+    for ra, options in by_rom.items():
+        ok = []
+        for rb, (exact, close, sole, keys, _) in options:
+            n_people = max(common[k] for k in keys)
+            short = min(len(k) for k in keys) < 6  # "Arup Roy" = arpr: too little to go on alone
+            if exact and (len(exact) >= 2 or (n_people < SCRIPT_LINK_COMMON_NAME and not short)):
+                ok.append(rb)
+            elif not exact and len(close & sole) >= 2 and n_people < SCRIPT_LINK_COMMON_NAME:
+                ok.append(rb)
+        if len(ok) == 1:
+            if pdsu.union(ok[0], ra) is None:  # Bangla root stays the root; None: a decision forbids it
+                continue
+            a, b = next(o[1][4] for o in options if o[0] == ok[0])
+            links.append((p_display.get(a, a), p_display.get(b, b)))
+            continue
+        for rb, (exact, close, sole, keys, (a, b)) in options:
+            titles = sorted(t.lstrip("~") for t in exact | close)
+            review.append(("person_link", f"person_link:{min(a, b)}|{max(a, b)}", {
+                "a": p_display.get(a, a), "b": p_display.get(b, b), "evidence": len(titles),
+                "rule": "phonetic name match on the same title" + (" (ambiguous)" if len(ok) > 1 else ""),
+                "titles": titles[:3]}))
+    return links
+
+
+def _wikipedia(conn) -> tuple[dict, dict]:
+    """raw 'wikipedia' records (see sources/wikipedia.py) keyed by the work id they were matched
+    for (followed through redirects) and by that work's edition ids, so merges/splits still land."""
+    redirect = {str(o): str(n) for o, n in conn.execute(
+        "SELECT old_id, new_id FROM catalog.redirect WHERE entity_type IN ('work', 'edition')")}
+    by_work, by_edition = {}, {}
+    rank = {"high": 0, "medium": 1}
+    rows = conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'wikipedia'").fetchall()
+    for qid, d in sorted(rows, key=lambda r: rank.get((r[1].get("match") or {}).get("confidence"), 9)):
+        for ref in d.get("works") or []:
+            wid = ref.get("work_id")
+            # (record, the title it was matched on): ids can move to a different book later
+            # (an ISBN-conflict split keeps the edition id with the ISBN), so build re-checks it.
+            if wid:
+                by_work.setdefault(redirect.get(wid, wid), (d, ref.get("title")))
+            for e in ref.get("edition_ids") or []:
+                by_edition.setdefault(redirect.get(e, e), (d, ref.get("title")))
+    return by_work, by_edition
+
+
+def _wikidata(conn, keep: set = frozenset()) -> dict:
+    """raw 'wikidata_work' / 'wikidata_person' records (sources/wikidata.py).
+    works: QID → record (high/medium only, or a QID in `keep`: work_wikidata decisions); persons:
+    QID → record; by_ed: edition id → [(QID, confidence, title matched on)] (through redirects);
+    ambiguous: work id → state entry."""
+    redirect = {str(o): str(n) for o, n in conn.execute(
+        "SELECT old_id, new_id FROM catalog.redirect WHERE entity_type IN ('work', 'edition')")}
+    works, by_ed = {}, defaultdict(list)
+    for qid, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'wikidata_work'"):
+        refs = [r for r in d.get("works") or [] if r.get("confidence") in ("high", "medium")]
+        if not refs and qid not in keep:
+            continue
+        works[qid] = d
+        for r in refs:
+            for e in r.get("edition_ids") or []:
+                by_ed[redirect.get(e, e)].append((qid, r["confidence"], r.get("title")))
+    persons = {q: d for q, d in conn.execute(
+        "SELECT source_id, data FROM raw.record WHERE source = 'wikidata_person'")}
+    st = conn.execute("SELECT state->'ambiguous' FROM raw.crawl_state WHERE source = 'wikidata'").fetchone()
+    return {"works": works, "persons": persons, "by_ed": dict(by_ed), "ambiguous": (st[0] if st else None) or {}}
+
+
+def wd_names(d: dict) -> list[str]:
+    """Every label, alias and native-language name of a Wikidata record."""
+    out = list((d.get("labels") or {}).values())
+    out += [a for vs in (d.get("aliases") or {}).values() for a in vs]
+    out += [x for x in d.get("native") or [] if x]
+    out += [t["text"] for t in d.get("title") or [] if t.get("text")]
+    return list(dict.fromkeys(x for x in out if x))
+
+
+class WdNames:
+    """Does a credited name spell a Wikidata person? Bangla: same title_key (spelling variants
+    folded); Latin: same letters; either script: same long phonetic key (ফিওদোর দস্তয়েভস্কি =
+    Fyodor Dostoevsky, অর্নেস্ট = আর্নেস্ট হেমিংওয়ে). Scripts other than Bangla/Latin are ignored."""
+
+    def __init__(self, names: list[str], tkey):
+        self.bn = {tkey(n) for n in names if is_bangla(n)} - {None}
+        self.lat = {_latin_sq(n) for n in names if not is_bangla(n) and re.search(r"[A-Za-z]", n)} - {""}
+        self.phon = {k for n in names if is_bangla(n) or re.search(r"[A-Za-z]", n)
+                     for k in name_keys(n) if len(k) >= 6}
+
+    def match(self, name: str, tkey) -> bool:
+        if is_bangla(name):
+            if tkey(name) in self.bn:
+                return True
+        elif _latin_sq(name) in self.lat:
+            return True
+        return bool(self.phon & {k for k in name_keys(name) if len(k) >= 6})
+
+
+def _latin_sq(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s or "").lower()
+    return re.sub(r"[^a-z]", "", s)
+
+
+def wd_original(d: dict, title: str | None) -> tuple[str | None, str | None] | None:
+    """(orig_title, orig_lang) from a Wikidata work record: the language of the work (P407 /
+    P364, one value) or, without it, the language of its P1476 title (one value); the title is
+    P1476 in that language, else the label in that language (else the Bangla display title for a
+    Bangla work). None when Wikidata does not say (or says several languages)."""
+    langs = list(dict.fromkeys(d.get("langs") or []))
+    tlangs = list(dict.fromkeys(t.get("lang") for t in d.get("title") or [] if t.get("lang")))
+    if len(langs) == 1:
+        lang = langs[0]
+    elif not langs and len(tlangs) == 1:
+        lang = tlangs[0]
+    else:
+        return None
+    t = next((x["text"] for x in d.get("title") or [] if x.get("lang") == lang and x.get("text")), None)
+    t = t or (d.get("labels") or {}).get(lang) or (title if lang == "bn" else None)
+    return clean(t), lang
+
+
+def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_list: list, wd: dict,
+                   norm, tkey, ol_wd: dict, fixed_q: dict | None = None) -> tuple[dict, list]:
+    """Step 3c: people credited on editions of a matched Wikidata work (high confidence) whose
+    name spells one of the item's P50 authors (WdNames) are that author: all such spellings join
+    (Ernest Hemingway / আর্নেস্ট / অর্নেস্ট হেমিংওয়ে). Never by label alone: only names credited on
+    those editions. A name matching two authors, or a cluster already tied to another QID (here or
+    by Open Library), is skipped and logged. fixed_q (node → QID, person_wikidata decisions) ties
+    those clusters first, over Open Library's id. Returns (name node → QID, links made)."""
+    gi_of = {str(e): gi for gi, e in enumerate(eid_list)}
+    pnames = {q: wd_names(d) for q, d in wd["persons"].items()}
+    tkey.prime([n for ns in pnames.values() for n in ns if is_bangla(n)])
+    idx = {q: WdNames(ns, tkey) for q, ns in pnames.items()}
+    found: dict[str, set] = defaultdict(set)   # node → author QIDs it spells
+    display: dict[str, str] = {}
+    for qid, d in wd["works"].items():
+        authors = [a for a in d.get("authors") or [] if a in idx]
+        if not authors:
+            continue
+        for ref in d.get("works") or []:
+            if ref.get("confidence") != "high":
+                continue
+            for e in ref.get("edition_ids") or []:
+                gi = gi_of.get(e)
+                if gi is None:
+                    continue
+                for i in ed_groups[gi]:
+                    c = cands[i]
+                    for name in c.authors + c.translators + c.editors:
+                        k = norm(person_key_text(name))
+                        if not k:
+                            continue
+                        for a in authors:
+                            if idx[a].match(person_key_text(name), tkey):
+                                found["n:" + k].add(a)
+                                display.setdefault("n:" + k, name)
+    root_q: dict = {}
+    fixed_q = {n: q for n, q in (fixed_q or {}).items() if n in pdsu.p}
+    for node, q in fixed_q.items():  # people's decisions first
+        root_q[pdsu.find(node)] = q
+    for node, q in ol_wd.items():   # Open Library's own wikidata ids
+        if q:
+            root_q.setdefault(pdsu.find(node), q)
+    by_q: dict[str, list] = defaultdict(list)
+    for node, qs in found.items():
+        if len(qs) > 1:
+            review.append(("person_wikidata", f"person_wikidata:{node}", {
+                "name": display[node], "qids": sorted(qs), "rule": "name spells several authors of one work"}))
+            continue
+        by_q[next(iter(qs))].append(node)
+    node_q, links = dict(fixed_q), []
+    for q, nodes in by_q.items():
+        nodes = sorted(nodes)
+        ok = []
+        for n in nodes:
+            r = pdsu.find(n)
+            if root_q.get(r, q) != q:
+                review.append(("person_wikidata", f"person_wikidata:{n}|{q}", {
+                    "name": display[n], "qid": q, "other_qid": root_q[r],
+                    "rule": "already tied to another Wikidata person"}))
+                continue
+            ok.append(n)
+        for n in ok:
+            node_q[n] = q
+        for n in ok[1:]:
+            ra, rb = pdsu.find(ok[0]), pdsu.find(n)
+            if ra != rb:
+                r = pdsu.union(ra, rb)
+                if r is None:   # a not_same_person decision forbids it
+                    continue
+                links.append((display[ok[0]], display[n], q))
+                root_q[r] = q
+        if ok:
+            root_q[pdsu.find(ok[0])] = q
+    return node_q, links
+
+
+def _wd_label_keys(d: dict, tkey) -> set:
+    """title_keys of a work item's titles: labels + aliases (bn, en, original language), P1476."""
+    langs = {"bn", "en", *(d.get("langs") or [])}
+    names = [v for k, v in (d.get("labels") or {}).items() if k in langs]
+    names += [a for k, vs in (d.get("aliases") or {}).items() if k in langs for a in vs]
+    names += [t["text"] for t in d.get("title") or [] if t.get("text")]
+    return {k for k in (tkey(_SUFFIX_RE.sub("", n)) for n in names if n) if k}
+
+
+_SUFFIX_RE = re.compile(r"\s*\([^()]*\)\s*$")
+
+
+def _wiki_label(d: dict) -> str | None:
+    """The Bangla Wikipedia article title of a raw 'wikipedia' record, minus a disambiguator
+    ("দ্য প্রফেট (বই)" → "দ্য প্রফেট"); None for English articles."""
+    if d.get("lang") != "bn" or not d.get("title"):
+        return None
+    return clean(re.sub(r"\s*\([^()]*\)\s*$", "", d["title"]))
+
+
+def _original(metas: list, title: str, translated_author: set) -> tuple[str | None, str | None]:
+    """(orig_title, orig_lang) of a work where the editions show it; (None, None) otherwise.
+      * some editions credit a translator and untranslated editions exist in another language:
+        that language and its most common title (দ্য আলকেমিস্ট + The Alchemist → en / The Alchemist;
+        the English edition may itself be a translation we hold no credit for);
+      * nobody credits a translator and all editions share one language: that language (for
+        Bangla only when the main author is not a translated author, i.e. under 30% of their
+        Bangla editions credit a translator).
+    ed_meta fields: 7 title, 11 author pids, 13 lang, 14 translator pids, 15 adaptation."""
+    tr_langs = {m[13] for m in metas if m[14]}
+    plain = [m for m in metas if not m[14] and m[13]]
+    if tr_langs:
+        other = Counter(m[13] for m in plain if m[13] not in tr_langs)
+        if not other:
+            return None, None
+        lang = other.most_common(1)[0][0]
+        titles = Counter(strip_title_tags(m[7]) for m in plain if m[13] == lang)
+        return min(titles, key=lambda t: (-titles[t], len(t))), lang
+    langs = {m[13] for m in plain}
+    if len(langs) != 1 or len(plain) * 2 < len(metas):
+        return None, None
+    lang = langs.pop()
+    if lang == "bn":
+        first = Counter(m[11][0] for m in metas if m[11]).most_common(1)
+        if not first or first[0][0] in translated_author:
+            return None, None
+    return title, lang
+
+
+def _translated_authors(ed_meta: list) -> set:
+    """Authors whose Bangla editions mostly credit a translator (≥ 30%): translated authors."""
+    au_bn, au_tr = Counter(), Counter()
+    for m in ed_meta:
+        if m[13] == "bn":
+            for pid in m[11]:
+                au_bn[pid] += 1
+                if m[14]:
+                    au_tr[pid] += 1
+    return {p for p, n in au_bn.items() if au_tr[p] * 10 >= n * 3}
+
+
+def _work_title(metas: list) -> str:
+    """Display title: the most common Bangla edition title, else the most common title."""
+    titles = Counter(m[7] for m in metas if m[7])
+    bn_titles = Counter({t: n for t, n in titles.items() if is_bangla(t)})
+    return (bn_titles or titles).most_common(1)[0][0]
+
+
+def _work_original(metas: list, g: list, title: str, translated_author: set, ed_wd: dict, wd: dict,
+                   wd_stats: Counter | None = None) -> tuple[str | None, str | None, str | None]:
+    """(orig_title, orig_lang, Wikidata QID) of a work: from its editions (_original), overridden
+    by its Wikidata item when exactly one is matched and it says."""
+    orig_title, orig_lang = _original(metas, title, translated_author)
+    qs = {ed_wd[i] for i in g if i in ed_wd}
+    wq = next(iter(qs)) if len(qs) == 1 else None
+    if wd_stats is not None and len(qs) > 1:
+        wd_stats["several items"] += 1
+    if wq:
+        o = wd_original(wd["works"][wq], title)
+        if o and o[1]:
+            if wd_stats is not None:
+                wd_stats["orig from wikidata"] += 1
+                if (o[1], o[0]) != (orig_lang, orig_title):
+                    wd_stats["orig changed"] += 1
+            orig_title, orig_lang = o[0] or (orig_title if orig_lang == o[1] else None), o[1]
+    return orig_title, orig_lang, wq
+
+
+def _translator_as_author(ed_meta: list, groups: list, review: list, is_generic, translated_author: set,
+                          ed_wd: dict, wd: dict, pid_names: dict, translator_pids: set):
+    """Step 5c: a translator credited as the author (stores often put the translator in the
+    Author field: ভেজিটেরিয়ান / Rizwanul Alam). A small work S (≤ 3 editions, all Bangla, no
+    translator credited, not known to be a Bangla original of a translated author's) joins a
+    translated work T when:
+      * a title of S equals a title of T (title_key, 4+ letters, not a generic title) or a Bangla
+        title of S sounds like a Latin title of T (phonetic key);
+      * T is a translation: its original language is known and not Bangla, or most of its
+        editions credit a translator; exactly one such T matches;
+      * nobody credited as author on S is credited as author on T, or spells one of T's authors;
+      * every author of S sounds like (name key equal, or one edit apart) a translator credited
+        on T: the same translator, credited as author by one store (Rizwanul Alam on ভেজিটেরিয়ান,
+        রিজওয়ান-উল-আলম as translator of দ্য ভেজিটেরিয়ান).
+    Then S's author credits become translator credits. A credited author who translates other
+    books but not T is not enough (generic titles like আদর্শ সন্তান, স্টিফেন হকিং joined the
+    wrong book in a test build): review, like matches of several works.
+    Returns [(S group, T group, recredited (eid, pid))]."""
+    orig = {}
+    for gi, g in enumerate(groups):
+        metas = [ed_meta[i] for i in g]
+        orig[gi] = _work_original(metas, g, _work_title(metas), translated_author, ed_wd, wd)[1]
+
+    def keyset(pids):
+        return {k for p in pids for k in pid_names.get(p, ())}
+
+    def sounds_like(ks, others):
+        return any(keys_close(a, b) for a in ks for b in others)
+
+    t_info, by_key = {}, defaultdict(set)
+    for gi, g in enumerate(groups):
+        metas = [ed_meta[i] for i in g]
+        translated = sum(1 for m in metas if m[14]) * 2 >= len(metas)
+        if not (orig[gi] not in (None, "bn") or (orig[gi] is None and translated)):
+            continue
+        authors = {p for m in metas for p in m[11]}
+        trs = {p for m in metas for p in m[14] if p != "?"}
+        t_info[gi] = (authors, trs)
+        for m in metas:
+            if m[15]:
+                continue
+            if m[1] and len(m[1]) >= 4 and not is_generic(m[1]):
+                by_key[m[1]].add(gi)
+            if not is_bangla(m[7]):
+                for k in title_phon_keys(m[7]):
+                    by_key["~" + k].add(gi)
+    out = []
+    for gi, g in enumerate(groups):
+        if gi in t_info or len(g) > 3:
+            continue
+        metas = [ed_meta[i] for i in g]
+        if any(m[13] != "bn" or m[14] or m[15] or not m[11] for m in metas):
+            continue
+        keys = {m[1] for m in metas if m[1] and len(m[1]) >= 4 and not is_generic(m[1])}
+        keys |= {"~" + k for m in metas for k in title_phon_keys(m[7])}
+        cands = {t for k in keys for t in by_key.get(k, ())} - {gi}
+        if not cands:
+            continue
+        s_auth = {p for m in metas for p in m[11]}
+        s_title = metas[0][7]
+        if len(cands) > 1:
+            review.append(("translator_author", f"translator_author:{metas[0][0]}", {
+                "edition": str(metas[0][0]), "title": s_title, "works": len(cands),
+                "rule": "translator credited as author? title matches several translated works"}))
+            continue
+        t = next(iter(cands))
+        t_auth, t_tr = t_info[t]
+        if s_auth & t_auth or sounds_like(keyset(s_auth), keyset(t_auth)):
+            continue   # the work's own author (perhaps an unlinked spelling): not a translator
+        tr_keys = keyset(t_tr)
+        weak = [p for p in s_auth if not sounds_like(pid_names.get(p, ()), tr_keys)]
+        if weak:
+            review.append(("translator_author", f"translator_author:{metas[0][0]}", {
+                "edition": str(metas[0][0]), "title": s_title, "work_title": ed_meta[groups[t][0]][7],
+                "rule": "credited author may be the translator: "
+                        + ("translates other books" if all(p in translator_pids for p in weak)
+                           else "no translator credits")}))
+            continue
+        out.append((gi, t, [(m[0], p) for m in metas for p in m[11]]))
+    return out
+
+
+def _adaptation_links(ed_meta: list, editions: list, review: list, tkey) -> list[tuple]:
+    """Adaptation works → the work they adapt (catalog.work_relation, kind 'adaptation_of',
+    detail = graphic_novel | comic | abridged | young_readers | dramatization). The target must
+    hold a non-adaptation edition whose title_key is the adaptation's base title (marker removed)
+    and share an author; more than one candidate work goes to review instead."""
+    by_key: dict[tuple, set] = defaultdict(set)
+    for m, e in zip(ed_meta, editions):
+        if not m[15] and m[1]:
+            for pid in m[11]:
+                by_key[(m[1], pid)].add(e[1])
+    found: dict[tuple, set] = defaultdict(set)   # (adaptation work, kind) → target works
+    for m, e in zip(ed_meta, editions):
+        if m[15]:
+            base = tkey(m[15][1])
+            for pid in m[11]:
+                found[(e[1], m[15][0])] |= by_key.get((base, pid), set()) - {e[1]}
+    rows = []
+    for (wid, kind), targets in found.items():
+        if len(targets) == 1:
+            rows.append((wid, next(iter(targets)), "adaptation_of", kind))
+        elif targets:
+            review.append(("work_relation", f"work_relation:{wid}", {
+                "work": str(wid), "kind": kind, "candidates": sorted(map(str, targets))[:5],
+                "rule": "adaptation base title matches several works by the same author"}))
+    return rows
+
+
+def build(conn, refresh: bool = True) -> dict:
+    t0 = time.monotonic()
+    cands, ol = extract(conn)
+    dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
+    wiki_work, wiki_ed = _wikipedia(conn)
+    wd = _wikidata(conn, set(dec.work_wikidata.values()))
+    print(f"extract: {len(cands)} candidates  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
+    print(f"decisions: {dec.counts()}" + (f", unusable {dict(dec.skipped)}" if dec.skipped else ""))
+    dstats: Counter = Counter()   # what the decisions did (build stats)
+    norm = Normalizer(conn)
+    norm.prime(
+        [c.title for c in cands] + [c.title_rom for c in cands] + [c.publisher for c in cands]
+        + [person_key_text(n) for c in cands for n in c.authors + c.translators + c.editors]
+        + [n for a in ol["authors"].values() for n in [a["name"], *a["alt"]] if n]
+    )
+    tkey = Normalizer(conn, "catalog.title_key")
+    tkey.prime([c.title for c in cands])
+    review: list = []
+
+    # ── 2. editions ──
+    dsu = DSU()
+    for i, c in enumerate(cands):
+        node = ("c", i)
+        dsu.find(node)
+        for isbn in c.isbns:
+            dsu.union(("i", isbn), node)
+    groups = [[n[1] for n in g if n[0] == "c"] for g in dsu.groups().values()]
+    groups = [g for g in groups if g]
+
+    # ISBN reuse / wrong ISBNs: inside an ISBN group, records whose titles disagree with the
+    # highest-priority record are split off. NANL (the registry) keeps the ISBN; the others
+    # lose it (kept as identifier 'isbn_claimed') and may re-attach by title+publisher below.
+    split_groups, n_split = [], 0
+    for g in groups:
+        if len(g) == 1:
+            split_groups.append(g)
+            continue
+        # isbn_same_edition decisions: that record stays with the edition keeping the ISBN
+        subs = decisions.split_isbn_group(g, cands, lambda a, b: titles_agree(a, b, norm), dec.isbn_same)
+        split_groups.append(subs[0])
+        if len(subs) > 1 and cands[subs[0][0]].source != "nanl":
+            # No registry record to arbitrate: nobody owns the ISBN; all keep it as claimed,
+            # and an ISBN scan offers every candidate.
+            for i in subs[0]:
+                cands[i].claimed_isbns, cands[i].isbns = cands[i].isbns, []
+        for sub in subs[1:]:
+            n_split += 1
+            keeper, other = cands[subs[0][0]], cands[sub[0]]
+            isbn = next(iter(set(keeper.isbns) & set(other.isbns)), (keeper.isbns or ["?"])[0])
+            review.append(("isbn_conflict", f"isbn:{isbn}:{other.source}:{other.source_id}", {
+                "isbn": isbn, "kept": {keeper.source: keeper.title}, "split": {other.source: other.title}}))
+            for i in sub:
+                cands[i].claimed_isbns, cands[i].isbns = cands[i].isbns, []
+            split_groups.append(sub)
+    groups = split_groups
+
+    with_isbn = [g for g in groups if any(cands[i].isbns for i in g)]
+    without = [g for g in groups if not any(cands[i].isbns for i in g)]
+    by_tp = defaultdict(list)
+    for gi, g in enumerate(with_isbn):
+        for i in g:
+            c = cands[i]
+            by_tp[(norm(c.title), norm(c.publisher))].append(gi)
+    attached = 0
+    for g in without:
+        c = cands[g[0]]
+        hits = set(by_tp.get((norm(c.title), norm(c.publisher)), []))
+        if len(hits) == 1 and c.publisher:
+            with_isbn[hits.pop()].extend(g)
+            attached += 1
+        else:
+            with_isbn.append(g)
+    ed_groups = with_isbn
+    print(f"editions: {len(ed_groups)} ({n_split} split off for ISBN/title conflicts, "
+          f"{attached} ISBN-less records attached by title+publisher, {_mem()} MB)")
+    del dsu, groups, split_groups, without, by_tp
+    # stable edition ids now (they depend on the edition groups only): step 3c needs them
+    e_ids = Resolver(conn, "edition")
+    ed_keys = []
+    for g in ed_groups:
+        keys = {f"isbn:{x}" for i in g for x in cands[i].isbns}
+        keys |= {f"src:{cands[i].source}:{cands[i].source_id}" for i in g}
+        ed_keys.append(sorted(keys))
+    eid_list = e_ids.resolve(ed_keys)
+
+    # ── 3. people ──
+    pdsu = DSU()
+    p_bn: dict[str, bool] = {}
+    p_display: dict[str, str] = {}
+    p_counts: dict[str, Counter] = defaultdict(Counter)
+    edges: Counter = Counter()
+
+    def pnode(name: str) -> str | None:
+        k = norm(person_key_text(name))
+        if not k:
+            return None
+        node = "n:" + k
+        pdsu.find(node)
+        p_bn[node] = p_bn.get(node, False) or is_bangla(name)
+        p_display.setdefault(node, name)
+        p_counts[node][name] += 1
+        return node
+
+    for g in ed_groups:
+        sole = {}
+        for i in g:
+            c = cands[i]
+            nodes = [pnode(n) for n in c.authors]
+            for n in c.translators + c.editors:
+                pnode(n)
+            nodes = [n for n in nodes if n]
+            if len(nodes) == 1:
+                sole.setdefault(c.source, nodes[0])
+        vals = list(sole.values())
+        for a in vals:
+            for b in vals:
+                if a < b:
+                    edges[(a, b)] += 1
+    ol_person = {}  # node → ol author key
+    for key, a in ol["authors"].items():
+        nodes = [pnode(n) for n in [a["name"], *a["alt"]] if n]
+        nodes = [n for n in nodes if n]
+        for n in nodes:
+            ol_person.setdefault(n, key)
+        for n in nodes[1:]:
+            edges[tuple(sorted((nodes[0], n)))] += 3  # Open Library says these are one person
+    weak_dropped = Counter()
+
+    def names_ok(a: str, b: str) -> bool:
+        ok = names_compatible(person_key_text(p_counts[a].most_common(1)[0][0]),
+                              person_key_text(p_counts[b].most_common(1)[0][0]))
+        if not ok:
+            weak_dropped["romanized-Bangla" if p_bn.get(a) != p_bn.get(b) else "romanized-romanized"] += 1
+        return ok
+    # same_person / not_same_person decisions: vetoes hold for every rule below (names, sound, Wikidata)
+    print(f"people: decisions {decisions.link_decisions(pdsu, dec.not_same['person'], dec.same['person'])}")
+    _link_names(pdsu, review, p_bn, edges, "person_link", p_display, names_ok)
+    print(f"people: single-ISBN links held back for unlike names (to review): {dict(weak_dropped)}")
+    del edges
+    n_review = len(review)
+    n_script = len(_link_scripts(pdsu, review, ed_groups, cands, norm, tkey, p_bn, p_counts, p_display))
+    print(f"people: {n_script} romanized names joined to Bangla names by sound + shared title, "
+          f"{len(review) - n_review} near misses to review ({_mem()} MB)")
+    n_review = len(review)
+    ol_wd = {n: ol["authors"].get(k, {}).get("wikidata") for n, k in ol_person.items()}
+    # work_wikidata decisions count as high-confidence matches here too (their editions' names)
+    gi_cur = {str(e): gi for gi, e in enumerate(eid_list)}
+    for w, q in dec.work_wikidata.items():
+        eds = [e for e in (e_ids.current(x) for x in dec.work_eds.get(w, ())) if e in gi_cur]
+        if q in wd["works"] and eds:
+            wd["works"][q].setdefault("works", []).append({"work_id": w, "confidence": "high", "edition_ids": eds})
+    del gi_cur
+    fixed_q = {k: q for ks, q in dec.person_wikidata for k in ks}   # person_wikidata decisions
+    node_wd, wd_links = _link_wikidata(pdsu, review, ed_groups, cands, eid_list, wd, norm, tkey, ol_wd, fixed_q)
+    if pdsu.vetoed:
+        print(f"people: {len(pdsu.vetoed)} links refused by not_same_person decisions")
+        dstats["person links vetoed"] = len(pdsu.vetoed)
+    print(f"people: {len(wd_links)} spellings joined through Wikidata authors of matched works, "
+          f"{len(node_wd)} names tied to a Wikidata person, {len(review) - n_review} conflicts to review")
+    if os.environ.get("BOIO_VERBOSE"):
+        for a, b, q in wd_links:
+            print(f"  wd-link {q}: {a} + {b}")
+    gc.collect()
+    p_clusters = list(pdsu.groups().values())
+    p_ids = Resolver(conn, "person")
+    pid_list = p_ids.resolve(p_clusters)
+    node_pid = {n: pid for cl, pid in zip(p_clusters, pid_list) for n in cl}
+    pid_wd = {node_pid[n]: q for n, q in node_wd.items() if n in node_pid}
+    pid_obj = {str(p): p for p in pid_list}
+
+    def pids_now(p: str) -> set:
+        """A decision's person id (str) → this build's person ids (str): through its key_map keys,
+        else through this build's redirects."""
+        out = {str(node_pid[k]) for k in dec.person_keys.get(p, ()) if k in node_pid}
+        return out or ({p_ids.current(p)} & pid_obj.keys())
+    print(f"people: {len(p_clusters)} from {len(p_display)} name spellings ({_mem()} MB)")
+    del pdsu, p_bn
+
+    # ── 4. publishers ──
+    bdsu = DSU()
+    b_bn: dict[str, bool] = {}
+    b_display: dict[str, str] = {}
+    b_counts: dict[str, Counter] = defaultdict(Counter)
+    bedges: Counter = Counter()
+
+    def bnode(name: str | None) -> str | None:
+        k = norm(name)
+        if not k:
+            return None
+        node = "n:" + k
+        bdsu.find(node)
+        b_bn[node] = b_bn.get(node, False) or is_bangla(name)
+        b_display.setdefault(node, name)
+        b_counts[node][name] += 1
+        return node
+
+    for g in ed_groups:
+        per_src = {}
+        for i in g:
+            n = bnode(cands[i].publisher)
+            if n:
+                per_src.setdefault(cands[i].source, n)
+        vals = list(per_src.values())
+        for a in vals:
+            for b in vals:
+                if a < b:
+                    bedges[(a, b)] += 1
+    print(f"publishers: decisions {decisions.link_decisions(bdsu, dec.not_same['publisher'], dec.same['publisher'])}")
+    _link_names(bdsu, review, b_bn, bedges, "publisher_link", b_display)
+    dstats["publisher links vetoed"] = len(bdsu.vetoed)
+    b_clusters = list(bdsu.groups().values())
+    b_ids = Resolver(conn, "publisher")
+    bid_list = b_ids.resolve(b_clusters)
+    node_bid = {n: bid for cl, bid in zip(b_clusters, bid_list) for n in cl}
+    print(f"publishers: {len(b_clusters)} from {len(b_display)} spellings ({_mem()} MB)")
+    del bdsu, bedges, b_bn
+
+    # ── 2b. edition records ──
+    rokomari_seen = _rokomari_seen_at(conn)
+    editions, idents, covers, aliases, offers = [], [], [], [], []
+    contribs, fsrc = Spool(), Spool()  # the two biggest row sets live on disk until COPY
+    # (eid, title_key, first_author_pid, publisher_id, ol_work, year, subjects, title, title_rom, subtitle,
+    #  [(source, subject)], [author pids in order], [(rokomari description, product url)],
+    #  lang, (translator pids), adaptation (kind, base title) or None,
+    #  source bits: 1 NANL, 2 Open Library, 4 Rokomari, 8 a Bangladeshi (978-984) ISBN)
+    ed_meta = []
+    used_isbn: set[str] = set()
+    for g, eid in zip(ed_groups, eid_list):
+        cs = [cands[i] for i in g]
+        row = {}
+        for attr, bn in (("title", True), ("title_rom", False), ("subtitle", False), ("year", False),
+                         ("pages", False), ("lang", False), ("edition_stmt", False),
+                         ("format", False), ("price", False), ("publisher", True)):
+            v, src = _pick(cs, attr, bn)
+            row[attr] = v
+            if v is not None and src:
+                fsrc.append(("edition", eid, attr, src.source, src.source_id))
+        if row["price"] is not None:
+            row["price_date"] = _pick([c for c in cs if c.price is not None], "price_date")[0]
+        reg = next((c.date for c in cs if c.source == "nanl" and c.date), None)
+        isbn_all = list(dict.fromkeys(x for c in sorted(cs, key=lambda c: c.prio) for x in c.isbns))
+        primary = next((x for x in isbn_all if x not in used_isbn), None)
+        if primary:
+            used_isbn.add(primary)
+        for x in isbn_all:
+            if x != primary:
+                idents.append(("edition", eid, "isbn13_alt", x))
+        for c in cs:
+            scheme = {"nanl": "nanl", "rokomari": "rokomari_id", "ol_edition": "ol_edition"}[c.source]
+            idents.append(("edition", eid, scheme, c.source_id))
+            for x in c.claimed_isbns:
+                idents.append(("edition", eid, "isbn_claimed", x))
+            for a in c.aliases:
+                aliases.append(("edition", eid, a, "romanized"))
+            if c.cover:
+                covers.append((eid, "openlibrary", c.cover, "open"))
+        rk = sorted((c for c in cs if c.source == "rokomari" and c.offer_url),
+                    key=lambda c: (c.offer_price is None, int(c.source_id) if c.source_id.isdigit() else 1 << 60))
+        if rk:
+            offers.append((eid, "rokomari", rk[0].offer_url, rk[0].offer_price, rokomari_seen))
+        pub_node = "n:" + (norm(row["publisher"]) or "") if row["publisher"] else None
+        pub_id = node_bid.get(pub_node) if pub_node else None
+
+        # contributors from the best source that has authors; other spellings already linked via people
+        best = sorted([c for c in cs if c.authors], key=lambda c: (not any(is_bangla(a) for a in c.authors), c.prio))
+        roles = []
+        if best:
+            roles += [("author", n) for n in best[0].authors]
+        tsrc = sorted([c for c in cs if c.translators], key=lambda c: c.prio)
+        if tsrc:
+            roles += [("translator", n) for n in tsrc[0].translators]
+        esrc = sorted([c for c in cs if c.editors], key=lambda c: c.prio)
+        if esrc:
+            roles += [("editor", n) for n in esrc[0].editors]
+        first_author = None
+        author_pids: list = []
+        translator_pids: list = []
+        self_translated = False
+        seen_pr = set()
+        for pos, (role, name) in enumerate(roles):
+            k = norm(person_key_text(name))
+            pid = node_pid.get("n:" + k) if k else None
+            if role == "translator" and pid in author_pids:
+                # the author credited as translator (THE OLD MAN AND THE SEA / Ernest Hemingway):
+                # no translator credit, but still a translation with an unknown translator
+                self_translated = True
+                continue
+            if pid and (pid, role) not in seen_pr:
+                seen_pr.add((pid, role))
+                contribs.append((eid, pid, role, pos))
+                if role == "author":
+                    author_pids.append(pid)
+                    if first_author is None:
+                        first_author = pid
+                elif role == "translator":
+                    translator_pids.append(pid)
+        ol_work = next((c.ol_work for c in cs if c.ol_work), None)
+        subjects = list(dict.fromkeys(s for c in cs for s in c.subjects))
+        extra = json.dumps({"isbn_registered": reg} if reg else {})
+        editions.append([eid, None, primary, row["title"], row["title_rom"], row["subtitle"], pub_id,
+                         row["year"], None, row["edition_stmt"], row["pages"], row["lang"],
+                         row["format"], row["price"], row.get("price_date"), extra])
+        ed_meta.append((eid, tkey(row["title"]), first_author, pub_id, ol_work, row["year"], subjects,
+                        row["title"], row["title_rom"], row["subtitle"],
+                        [(c.source, s) for c in cs for s in c.subjects], author_pids,
+                        [(c.description, c.offer_url) for c in cs
+                         if c.source == "rokomari" and c.description and c.offer_url],
+                        row["lang"] or ("bn" if is_bangla(row["title"]) else None),
+                        tuple(sorted(translator_pids)) or (("?",) if self_translated else ()),
+                        adaptation(row["title"]),
+                        sum({"nanl": 1, "ol_edition": 2, "rokomari": 4}[s] for s in {c.source for c in cs})
+                        | (8 if any(x.startswith("978984") for x in isbn_all) else 0)))
+
+    n_cands = len(cands)
+    del cands, ed_groups, ed_keys, eid_list, used_isbn
+    tkey.prime([t for d, t in [*wiki_work.values(), *wiki_ed.values()]]
+               + [t for hs in wd["by_ed"].values() for _, _, t in hs]
+               + [_SUFFIX_RE.sub("", n) for d in wd["works"].values() for n in wd_names(d)]
+               + [m[15][1] for m in ed_meta if m[15]] + [_wiki_label(d) for d, _ in wiki_work.values()])
+    gc.collect()
+    print(f"edition rows: {len(editions)} ({_mem()} MB)")
+    idx_of = {str(m[0]): i for i, m in enumerate(ed_meta)}
+
+    def work_idxs(w: str) -> list[int]:
+        """A decision's work → its editions in this build (key_map 'ed:' keys, edition merges followed)."""
+        return sorted({idx_of[e] for e in (e_ids.current(x) for x in dec.work_eds.get(w, ())) if e in idx_of})
+
+    # drop_credit decisions, before grouping (a wrong author must not merge works either); the
+    # contributions of every edition of the resulting work are filtered at write time.
+    drop_rows = []   # (edition indexes, person ids, role)
+    for w, p, role in dec.drop_credit:
+        idxs, pids = work_idxs(w), pids_now(p)
+        if idxs and pids:
+            dstats["drop_credit editions"] += decisions.drop_credits(ed_meta, idxs, pids, role)
+            drop_rows.append((idxs, pids, role))
+        else:
+            dstats["drop_credit not found"] += 1
+
+    # ── 5. works ──
+    # Same title_key + ANY shared author → same work (an editor listed first, e.g. আনিসুজ্জামান
+    # before বিভূতিভূষণ, no longer splits পথের পাঁচালী). Generic titles: first author only.
+    first_authors: dict[str, Counter] = defaultdict(Counter)
+    for m in ed_meta:
+        if m[1] and m[2]:
+            first_authors[m[1]][m[2]] += 1
+
+    def is_generic(tk: str) -> bool:
+        # 3+ different first authors and none of them on most editions. A title one author
+        # dominates (পথের পাঁচালী: বিভূতিভূষণ first on 77 of 81, plus unlinked English spellings
+        # and an editor) is not generic, so editions crediting him second still join.
+        fa = first_authors[tk]
+        return len(fa) >= GENERIC_TITLE_AUTHORS and fa.most_common(1)[0][1] * 2 <= sum(fa.values())
+    wdsu = DSU()
+    for idx in range(len(ed_meta)):
+        wdsu.find(idx)
+    # not_same_work decisions: the two works' editions never end up in one work
+    for n, (a, b, _) in enumerate(dec.not_same_work):
+        ia, ib = set(work_idxs(a)), set(work_idxs(b))
+        if ia - ib and ib - ia:
+            wdsu.forbid(("w", n), ia - ib, ib - ia)
+        else:
+            dstats["not_same_work not found"] += 1
+    for idx, m in enumerate(ed_meta):
+        tk, fa, pub, olw, apids = m[1], m[2], m[3], m[4], m[11]
+        if tk:
+            if fa:
+                generic = is_generic(tk)
+                for pid in apids[:1] if generic else apids:
+                    wdsu.union(("ta", tk, pid), idx)
+            else:
+                wdsu.union(("tp", tk, pub), idx)
+        if olw and not m[15]:  # an adaptation never joins its original through Open Library
+            wdsu.union(("olw", olw), idx)
+    merged = Counter()
+
+    def join(idxs: list, why: str) -> None:
+        for x in idxs[1:]:
+            ra, rb = wdsu.find(idxs[0]), wdsu.find(x)
+            if ra != rb:
+                if wdsu.union(ra, rb) is None:
+                    merged[why + ": refused by not_same_work"] += 1
+                else:
+                    merged[why] += 1
+
+    # A title that only adds something to the book's own title is also keyed by that title, so it
+    # joins the same author's work of that title. Still title + shared author evidence:
+    #   * self-subtitle (text.self_subtitle_main): "1984 : Nineteen Eighty Four", "X - পেপারব্যাক",
+    #     "দেয়াল : Deyal" → ১৯৮৪, X, দেয়াল;
+    #   * series tag (series.series_tag_base): "গ্যাংটকে গন্ডগোল ( ফেলুদা সিরিজ ৫ )" → গ্যাংটকে গণ্ডগোল,
+    #     "মাসুদ রানা ৪৫২ : কালো কুয়াশা" → কালো কুয়াশা (configured series only).
+    mains = {}
+    for idx, m in enumerate(ed_meta):
+        if m[11] and not m[15]:
+            x = self_subtitle_main(m[7])
+            y = None if x else series_tag_base(m[7])
+            if x or y:
+                mains[idx] = (x or y, "self-subtitle (main title) + author" if x else "series tag removed + author")
+    tkey.prime([x for x, _ in mains.values()])
+    for idx, (main, why) in mains.items():
+        mk = tkey(main)
+        if not mk or mk == ed_meta[idx][1] or is_generic(mk):
+            continue
+        for pid in ed_meta[idx][11]:
+            node = ("ta", mk, pid)
+            if node in wdsu.p:   # an edition of that title by this author exists
+                join([idx, wdsu.find(node)], why)
+            else:                # the first edition keyed this way: two tagged editions still meet
+                wdsu.union(idx, node)
+    del mains
+
+    # merge_work decisions: every edition of `from` joins `into` (whose id survives: w_ids prefer)
+    for f, t, _ in dec.merge_work:
+        a, b = work_idxs(f), work_idxs(t)
+        if a and b:
+            join(b + a, "decision: merge_work")
+        else:
+            dstats["merge_work not found"] += 1
+    # translator_credit decisions: S joins T; the named people's author credits on S's editions
+    # become translator credits (as _translator_as_author does for a sure match)
+    recredit: set = set()
+    for s, t, people, _ in dec.translator_credit:
+        a, b = work_idxs(s), work_idxs(t)
+        if not (a and b):
+            dstats["translator_credit not found"] += 1
+            continue
+        pids = {x for p in people for x in pids_now(p)}
+        moved = decisions.recredit_translators(ed_meta, sorted(set(a) | set(b)), pids)
+        recredit.update(moved)
+        dstats["translator_credit recredits"] += len(moved)
+        join(b + a, "decision: translator_credit")
+
+    # Translations / romanized spellings: same author AND same phonetic title across scripts
+    # (দ্য আলকেমিস্ট = The Alchemist; Pother Panchali = Pather Panchali). A phonetic key only
+    # joins when a Latin-script title carries it: two Bangla titles never merge by sound alone.
+    # Adaptations and generic titles (কবিতা সমগ্র …) are left out.
+    ph_rows = []
+    for idx, m in enumerate(ed_meta):
+        if m[15] or not m[1] or not m[11] or is_generic(m[1]):
+            continue
+        latin = not is_bangla(m[7])
+        # a Latin title's romanized form is itself (or a truncated store slug): not evidence
+        for k in set(title_phon_keys(m[7])) | (set() if latin else set(title_phon_keys(m[8]))):
+            for pid in m[11]:
+                ph_rows.append((k, str(pid), latin, idx))
+    ph_rows.sort()
+    for _, grp in groupby(ph_rows, key=lambda r: (r[0], r[1])):
+        grp = list(grp)
+        if not any(r[2] for r in grp):
+            continue
+        # Two different English titles on one skeleton (Microeconomics / Macroeconomics, Vol. I /
+        # Vol. II spelled out) mean the key cannot tell them apart: join nothing.
+        if len({title_words(ed_meta[r[3]][7]) for r in grp if r[2] and ed_meta[r[3]][13] != "bn"}) > 1:
+            merged["phonetic: ambiguous, skipped"] += 1
+            continue
+        join([r[3] for r in grp], "phonetic title + author")
+    del ph_rows
+
+    # Short titles in Latin letters (Open Library's "Mayurakshi." = ময়ূরাক্ষী): too short for a
+    # phonetic key, so the spelling itself must agree. Same author AND the same text.title_rom
+    # (romanized, vowels kept, common variants folded; 4+ letters), and the author has exactly
+    # one Bangla title and one Latin title with that spelling. Two Bangla titles never join here.
+    rom_groups: dict[tuple, list] = defaultdict(lambda: [set(), set(), []])
+    for idx, m in enumerate(ed_meta):
+        if m[15] or not m[1] or not m[11] or is_generic(m[1]):
+            continue
+        r = title_rom(m[7])
+        if len(r) < 4:
+            continue
+        latin = not is_bangla(m[7])
+        for pid in m[11]:
+            e = rom_groups[(r, pid)]
+            e[1 if latin else 0].add(m[1])
+            e[2].append(idx)
+    for (r, _), (bn_keys, lat_keys, idxs) in rom_groups.items():
+        if len(bn_keys) == 1 and len(lat_keys) == 1:
+            join(idxs, "romanized title + author")
+    del rom_groups
+
+    # Wikidata: editions matched (high confidence, by title + author) to one Wikidata item are one
+    # work; so are same-author editions titled like the item's Bangla Wikipedia article
+    # (ম্যাকবেথ = Macbeth). Uses only the raw 'wikipedia' records already fetched.
+    by_qid: dict[str, list] = defaultdict(list)
+    rec: dict[str, dict] = {}
+    for idx, m in enumerate(ed_meta):
+        h = wiki_ed.get(str(m[0]))
+        if (h and not m[15] and m[1] and tkey(h[1]) == m[1]
+                and (h[0].get("match") or {}).get("confidence") == "high"):
+            by_qid[h[0]["qid"]].append(idx)
+            rec[h[0]["qid"]] = h[0]
+    labels = {q: tkey(_wiki_label(d)) for q, d in rec.items()}
+    label_qids: dict[str, list] = defaultdict(list)
+    for q, k in labels.items():
+        if k:
+            label_qids[k].append(q)
+    for idx, m in enumerate(ed_meta):
+        for q in label_qids.get(m[1], ()) if not m[15] else ():
+            authors = {p for i in by_qid[q] for p in ed_meta[i][11]}
+            if authors & set(m[11]):
+                by_qid[q].append(idx)
+    for q, idxs in by_qid.items():
+        join(idxs, "wikidata item")
+    del by_qid, rec, labels, label_qids
+
+    # Wikidata work items (wikidata-fetch). Seeds: editions of the matched work that carry the
+    # title it was matched on or one of the item's titles. Then, per item, editions titled like
+    # any of its labels / aliases / P1476 (bn, en, original language: হ্যারি পটার ও পরশপাথর =
+    # Harry Potter and the Philosopher's Stone) or sounding like a Latin one (title_phon_keys),
+    # when an author matches: shared with the seeds, or a person tied to the item's P50 (step
+    # 3c; required for the phonetic rule). An edition fitting two items joins neither.
+    # ed_wd: edition index → QID (also for medium matches; used for orig_title / orig_lang).
+    ed_wd: dict[int, str] = {}
+    wd_keys = {q: _wd_label_keys(d, tkey) for q, d in wd["works"].items()}
+    wd_seed: dict[str, set] = defaultdict(set)
+    for e, hits in wd["by_ed"].items():
+        i = idx_of.get(e)
+        if i is None or ed_meta[i][15] or not ed_meta[i][1]:
+            continue
+        ok = {(q, c) for q, c, t in hits if ed_meta[i][1] in wd_keys[q] | {tkey(t)}}
+        if len({q for q, _ in ok}) == 1:
+            q, c = next(iter(ok))
+            ed_wd[i] = q
+            if c == "high":
+                wd_seed[q].add(i)
+    # work_wikidata decisions: high-confidence seeds, title check skipped (a person checked it)
+    dec_q = {i: q for w, q in dec.work_wikidata.items() for i in work_idxs(w)}
+    dstats["work_wikidata editions"] = decisions.wikidata_seeds(dec_q, ed_wd, wd_seed, wd["works"].keys())
+    key_q: dict[str, set] = defaultdict(set)
+    phon_q: dict[str, set] = defaultdict(set)
+    for q, d in wd["works"].items():
+        if (d.get("match") or {}).get("confidence") != "high" and not wd_seed.get(q):
+            continue
+        for k in wd_keys[q]:
+            key_q[k].add(q)
+        langs = {"en", *(d.get("langs") or [])}
+        for lg, v in (d.get("labels") or {}).items():
+            if lg in langs and not is_bangla(v) and re.search(r"[A-Za-z]", v):
+                for k in title_phon_keys(v):
+                    phon_q[k].add(q)
+    wd_authors = {q: set(d.get("authors") or []) for q, d in wd["works"].items()}
+    seed_pids = {}   # main authors of the seed editions (as serving.work_author: not a minority credit)
+    for q, idxs in wd_seed.items():
+        cnt = Counter(p for i in idxs for p in set(ed_meta[i][11]))
+        if cnt:
+            top = cnt.most_common(1)[0][1]
+            seed_pids[q] = {p for p, n in cnt.items() if n == top or n * 2 >= len(idxs)}
+    wd_add: dict[int, set] = defaultdict(set)
+    for idx, m in enumerate(ed_meta):
+        if m[15] or not m[1] or not m[11] or idx in ed_wd or is_generic(m[1]):
+            continue
+        linked = {pid_wd[p] for p in m[11] if p in pid_wd}
+        for q in key_q.get(m[1], ()):
+            if linked & wd_authors[q] or set(m[11]) & seed_pids.get(q, set()):
+                wd_add[idx].add(q)
+        if linked:
+            for k in set(title_phon_keys(m[7])) | set(title_phon_keys(m[8])):
+                for q in phon_q.get(k, ()):
+                    if linked & wd_authors[q]:
+                        wd_add[idx].add(q)
+    n_amb = 0
+    for idx, qs in wd_add.items():
+        if len(qs) == 1:
+            q = next(iter(qs))
+            ed_wd[idx] = q
+            wd_seed[q].add(idx)
+        else:
+            n_amb += 1
+    for q, idxs in wd_seed.items():
+        join(sorted(idxs), "wikidata work (titles + author)")
+    if n_amb:
+        merged["wikidata work: edition fits several items, skipped"] += n_amb
+    del wd_keys, key_q, phon_q, wd_add, seed_pids
+
+    # Translator credited as author (_translator_as_author): re-credit and join.
+    w_groups = [[x for x in g if isinstance(x, int)] for g in wdsu.groups().values()]
+    w_groups = [g for g in w_groups if g]
+    pid_names: dict = defaultdict(set)   # person id → phonetic name keys of all their spellings
+    for cl, pid in zip(p_clusters, pid_list):
+        for n in cl:
+            for spelling in p_counts[n]:
+                pid_names[pid].update(name_keys(person_key_text(spelling)))
+    translator_pids = {p for m in ed_meta for p in m[14] if p != "?"}
+    n_review = len(review)
+    tr_moves = _translator_as_author(ed_meta, w_groups, review, is_generic, _translated_authors(ed_meta),
+                                     ed_wd, wd, pid_names, translator_pids)
+    for gi, t, pairs in tr_moves:
+        recredit.update(pairs)
+        for i in w_groups[gi]:
+            m = list(ed_meta[i])
+            m[14] = tuple(sorted(set(m[14]) | set(m[11]), key=str))
+            m[2], m[11] = None, []
+            ed_meta[i] = tuple(m)
+        join([w_groups[t][0], *w_groups[gi]], "translator credited as author")
+        if os.environ.get("BOIO_VERBOSE"):
+            print(f"  translator-as-author: {ed_meta[w_groups[gi][0]][7]} → {ed_meta[w_groups[t][0]][7]}")
+    print(f"works: {len(tr_moves)} works whose author credit is the translator joined their original, "
+          f"{len(review) - n_review} to review")
+    del pid_names, translator_pids
+    print(f"works: extra merges {dict(merged)}")
+    w_groups = [[x for x in g if isinstance(x, int)] for g in wdsu.groups().values()]
+    w_groups = [g for g in w_groups if g]
+
+    # Who is a translated author? Share of their Bangla editions that credit a translator.
+    translated_author = _translated_authors(ed_meta)
+    w_ids = Resolver(conn, "work")
+    wid_list = w_ids.resolve([sorted(f"ed:{ed_meta[i][0]}" for i in g) for g in w_groups],
+                             prefer=dec.merge_targets())   # merge_work: `into` keeps its id
+    wid_of = {i: wid for g, wid in zip(w_groups, wid_list) for i in g}
+
+    def wid_now(w: str):
+        """A decision's work → this build's work id holding most of its editions (None if gone)."""
+        c = Counter(wid_of[i] for i in work_idxs(w))
+        return c.most_common(1)[0][0] if c else None
+    works, subjects_rows, descriptions = [], [], []
+    wd_stats: Counter = Counter()
+    vis_stats: Counter = Counter()
+    for w_id, entry in wd["ambiguous"].items():
+        review.append(("wikidata_match", f"wikidata_match:{w_id}", {
+            "work": w_id, "title": entry.get("title"), "qids": entry.get("qids"),
+            "rule": "several Wikidata work items fit the title and author"}))
+    for g, wid in zip(w_groups, wid_list):
+        metas = [ed_meta[i] for i in g]
+        title = _work_title(metas)
+        roms = Counter(m[8] for m in metas if m[8])
+        years = [m[5] for m in metas if m[5]]
+        olw = next((m[4] for m in metas if m[4]), None)
+        if olw:
+            idents.append(("work", wid, "ol_work", olw))
+            oly = ol["works"].get(olw, {}).get("first_year")
+            if oly:
+                years.append(oly)
+        subtitle = next((m[9] for m in metas if m[9]), None)
+        orig_title, orig_lang, wq = _work_original(metas, g, title, translated_author, ed_wd, wd, wd_stats)
+        dq = {dec_q[i] for i in g if i in dec_q}
+        if len(dq) == 1 and wq not in dq:   # work_wikidata decision: its item, even if not fetched
+            wq = dq.pop()
+            o = wd_original(wd["works"][wq], title) if wq in wd["works"] else None
+            if o and o[1]:
+                orig_title, orig_lang = o[0] or (orig_title if orig_lang == o[1] else None), o[1]
+        if wq:
+            idents.append(("work", wid, "wikidata", wq))
+        # Descriptions: keep every source's candidate (catalog.description); display the first
+        # source in DISPLAY_DESCRIPTION_SOURCES. text, source and url always come from the same
+        # record: the app shows "Source: …" linked to the url.
+        cand_desc: dict[str, tuple] = {}   # source → (lang, text, url)
+        # A Wikipedia match only counts while the work still carries the title it was matched on.
+        keys = {m[1] for m in metas if m[1]}
+        hit = wiki_work.get(str(wid))
+        wk = hit[0] if hit and tkey(hit[1]) in keys else None
+        if wk is None:  # the matched work was merged or split since: go by its editions
+            found = {}
+            for m in metas:
+                h = wiki_ed.get(str(m[0]))
+                if h and tkey(h[1]) in keys:
+                    found[h[0]["qid"]] = h[0]
+            if len(found) == 1:
+                wk = next(iter(found.values()))
+        if wk:
+            if not wq:
+                idents.append(("work", wid, "wikidata", wk["qid"]))
+            elif wq != wk["qid"]:
+                wd_stats["wikipedia QID differs"] += 1
+            if wk.get("extract") and wk.get("url"):
+                cand_desc["wikipedia"] = (wk.get("lang"), wk["extract"], wk["url"])
+        for k in dict.fromkeys(m[4] for m in metas if m[4]):
+            t = ol["works"].get(k, {}).get("description")
+            if t:
+                cand_desc["openlibrary"] = ("bn" if is_bangla(t) else "en", t, f"https://openlibrary.org{k}")
+                break
+        rk = [x for m in metas for x in m[12]]
+        if rk:
+            t, url = max(rk, key=lambda x: (is_bangla(x[0]), len(x[0])))
+            cand_desc["rokomari"] = ("bn" if is_bangla(t) else "en", t, url)
+        for src, (lang, t, url) in cand_desc.items():
+            descriptions.append((wid, src, lang, t, url, DESCRIPTION_LICENSE.get(src)))
+        desc = next(((cand_desc[s][1], s, cand_desc[s][2]) for s in DISPLAY_DESCRIPTION_SOURCES if s in cand_desc), None)
+        # Visibility (RULES.md): where the app may list this work. Overrides win (apply_overrides).
+        subjects = {x[1] for m in metas for x in m[10]}
+        academic = is_academic(title, subjects)
+        vis = visibility(title, verified=any(m[16] & 1 for m in metas), popular=len(metas) >= 3,
+                         ol_only=all(m[16] & 7 == 2 for m in metas), has_984=any(m[16] & 8 for m in metas),
+                         has_bangla=any(m[13] == "bn" or is_bangla(m[7]) for m in metas), academic=academic)
+        vis_stats[vis] += 1
+        works.append((wid, title, roms.most_common(1)[0][0] if roms else None, subtitle,
+                      min(years) if years else None, *(desc or (None, None, None)), orig_title, orig_lang,
+                      vis, "academic" if academic else None))
+        for src, s in {x for m in metas for x in m[10]}:
+            subjects_rows.append((wid, s[:300], "openlibrary" if src == "ol_edition" else src))
+        for i in g:
+            editions[i][1] = wid
+    relations = _adaptation_links(ed_meta, editions, review, tkey)
+    # work_relation decisions (an approved adaptation link)
+    have = {(r[0], r[1], r[2]) for r in relations}
+    for a, b, kind, detail in dec.work_relation:
+        wa, wb = wid_now(a), wid_now(b)
+        if wa and wb and wa != wb and (wa, wb, kind) not in have:
+            relations.append((wa, wb, kind, detail))
+            have.add((wa, wb, kind))
+            dstats["work_relation added"] += 1
+        elif not (wa and wb and wa != wb):
+            dstats["work_relation not found"] += 1
+    # drop_credit decisions: no such credit on any edition of the resulting work
+    dropped: set = set()   # (edition id, person id, role)
+    if drop_rows:
+        members = defaultdict(list)
+        for i, wid in wid_of.items():
+            members[wid].append(i)
+        for idxs, pids, role in drop_rows:
+            for wid in {wid_of[i] for i in idxs}:
+                dropped |= {(ed_meta[i][0], pid_obj[p], role) for i in members[wid] for p in pids}
+        del members
+    dstats["drop_credit (edition, person) pairs"] = len(dropped)
+    del have, wid_of
+    shown = Counter(w[6] for w in works if w[6])
+    print(f"works: {len(works)}; description candidates {dict(Counter(d[1] for d in descriptions))}, "
+          f"displayed {dict(shown)}; original language {dict(Counter(w[9] for w in works))}; "
+          f"adaptation links {len(relations)} ({_mem()} MB)")
+    print(f"works: visibility {dict(vis_stats)}")
+    print(f"works: wikidata {dict(wd_stats)}, {sum(1 for x in idents if x[0] == 'work' and x[2] == 'wikidata')} "
+          f"wikidata ids")
+    del ed_meta, wdsu, first_authors
+    gc.collect()
+
+    # ── people / publisher rows ──
+    persons = []
+    for cl, pid in zip(p_clusters, pid_list):
+        cnt = Counter()
+        for n in cl:
+            cnt.update(p_counts[n])
+        bn = [x for x, _ in cnt.most_common() if is_bangla(x)]
+        rom = [x for x, _ in cnt.most_common() if not is_bangla(x)]
+        olk = next((ol_person[n] for n in cl if n in ol_person), None)
+        oa = ol["authors"].get(olk, {}) if olk else {}
+        persons.append((pid, bn[0] if bn else None, rom[0] if rom else None, oa.get("born"), oa.get("died"),
+                        oa.get("wikidata") or pid_wd.get(pid), olk))
+        for q in {oa.get("wikidata"), pid_wd.get(pid)} - {None}:
+            idents.append(("person", pid, "wikidata", q))
+        if olk:
+            idents.append(("person", pid, "ol_author", olk))
+        for x in cnt:
+            aliases.append(("person", pid, x, "variant"))
+    publishers = []
+    for cl, bid in zip(b_clusters, bid_list):
+        cnt = Counter()
+        for n in cl:
+            cnt.update(b_counts[n])
+        bn = [x for x, _ in cnt.most_common() if is_bangla(x)]
+        en = [x for x, _ in cnt.most_common() if not is_bangla(x)]
+        publishers.append((bid, bn[0] if bn else None, en[0] if en else None))
+        for x in cnt:
+            aliases.append(("publisher", bid, x, "variant"))
+
+    # ── 7. write ──
+    # The app keeps reading during a rebuild, so readers are never blocked:
+    #   a. every row is COPYed into unlogged staging tables (build_stage.*: no indexes, no locks on
+    #      catalog.*); overrides are applied there;
+    #   b. one transaction swaps them in with DELETE + INSERT … SELECT. Unlike TRUNCATE (an exclusive
+    #      lock: readers waited 60+ s in a test build), DELETE only takes row locks, so readers keep
+    #      seeing the old rows until COMMIT and then the new ones. FK triggers are skipped
+    #      (session_replication_role = replica) and the four foreign keys checked with anti-joins
+    #      instead; a violation rolls everything back;
+    #   c. field_source (audit only, not read by the app) is swapped with TRUNCATE on its own;
+    #   d. VACUUM ANALYZE (the deleted rows), then serving.book_search is refreshed CONCURRENTLY.
+    print(f"offers: {len(offers)} (rokomari seen_at {rokomari_seen})")
+    norm.prime([a[2] for a in aliases])
+    alias_rows = {}
+    for et, eid, text, kind in aliases:
+        n = norm(text)
+        if n:
+            alias_rows.setdefault((et, eid, n), (et, eid, text, n, kind))
+    del aliases
+    conn.commit()   # end the read transaction this build has held since extract
+    t_stage = time.monotonic()
+    tables = [   # (table, columns, rows) in FK order
+        ("person", "id, name_bn, name_rom, born, died, wikidata_qid, ol_key", persons),
+        ("publisher", "id, name_bn, name_en", publishers),
+        ("work", "id, title, title_rom, subtitle, first_year, description, description_source, description_url, "
+                 "orig_title, orig_lang, visibility, kind_hint", works),
+        ("work_relation", "work_id, related_work_id, kind, detail", relations),
+        ("edition", "id, work_id, isbn13, title, title_rom, subtitle, publisher_id, pub_year, pub_date, edition_stmt, "
+                    "pages, lang, format, price_bdt, price_date, extra", editions),
+        # translator credited as author (step 5c, translator_credit decisions): that credit becomes
+        # a translator credit; drop_credit decisions remove credits
+        ("contribution", "edition_id, person_id, role, position", _contributions(contribs, recredit, dropped)),
+        ("identifier", "entity_type, entity_id, scheme, value", list({(a, b, c, d) for a, b, c, d in idents})),
+        ("alias", "entity_type, entity_id, text, norm, kind", list(alias_rows.values())),
+        ("subject", "work_id, subject, source", list(set(subjects_rows))),
+        ("cover", "edition_id, source, url, rights", list({(e, s): (e, s, u, r) for e, s, u, r in covers}.values())),
+        ("offer", "edition_id, seller, url, price_bdt, seen_at", offers),
+        ("description", "work_id, source, lang, text, url, license", descriptions),
+        ("field_source", "entity_type, entity_id, field, source, source_id", fsrc),
+        # part B (series.py): filled from the staged tables below
+        *((t, cols, []) for t, cols in SERIES_TABLES.items()),
+    ]
+    counts = {"editions": len(editions), "works": len(works), "people": len(persons), "publishers": len(publishers),
+              "adaptation_links": len(relations), "translator_recredits": len(recredit)}
+    conn.execute("DROP SCHEMA IF EXISTS build_stage CASCADE")
+    conn.execute("CREATE SCHEMA build_stage")
+    for t, cols, rows in tables:
+        conn.execute(f"CREATE UNLOGGED TABLE build_stage.{t} (LIKE catalog.{t} INCLUDING DEFAULTS)")
+        _copy(conn, f"build_stage.{t} ({cols})", rows)
+    applied = apply_overrides(conn, "build_stage")
+    conn.commit()
+    print(f"write: staged in {time.monotonic() - t_stage:.0f}s ({_mem()} MB)")
+    # Part B: kinds, series, collection contents (series.py), from the staged rows. The big row
+    # lists are no longer needed: free them first (memory is tight).
+    tables = [(t, cols, None) for t, cols, _ in tables]
+    del persons, publishers, works, editions, contribs, fsrc, idents, alias_rows, subjects_rows, covers, offers, descriptions
+    gc.collect()
+    t_series = time.monotonic()
+    s_ids = Resolver(conn, "series")
+    sres = series_compute(conn, "build_stage", s_ids, tkey, verbose=True)
+    series_write(conn, sres, "build_stage")
+    conn.commit()
+    review += sres["review"]
+    series_stats = {k: v for k, v in sres["stats"].items() if k.startswith(("kind ", "series", "collections", "content", "part_of"))}
+    del sres
+    print(f"series: {series_stats} in {time.monotonic() - t_series:.0f}s ({_mem()} MB)")
+
+    with conn.transaction():
+        for r in (p_ids, b_ids, e_ids, w_ids, s_ids):
+            r.flush(conn)
+        # Open (undecided) items that this build no longer produces are stale; decided ones stay.
+        conn.execute("DELETE FROM catalog.review_queue WHERE status = 'open' AND NOT (dedupe_key = ANY(%s))",
+                     ([k for _, k, _ in review],))
+        for kind, key, payload in review:
+            conn.execute(
+                "INSERT INTO catalog.review_queue (kind, dedupe_key, payload) VALUES (%s, %s, %s) "
+                "ON CONFLICT (dedupe_key) DO NOTHING",
+                (kind, key, json.dumps(payload, ensure_ascii=False)),
+            )
+        t_lock = time.monotonic()
+        swap = [(t, cols) for t, cols, _ in tables if t != "field_source"]
+        conn.execute("SET LOCAL session_replication_role = replica")   # no per-row FK triggers
+        for t, _ in reversed(swap):
+            conn.execute(f"DELETE FROM catalog.{t}")
+        for t, cols in swap:
+            cols += SWAP_EXTRA.get(t, "")   # columns set after the COPY (work.kind, by series.py)
+            conn.execute(f"INSERT INTO catalog.{t} ({cols}) SELECT {cols} FROM build_stage.{t}")
+        for child, col, parent in (("edition", "work_id", "work"), ("edition", "publisher_id", "publisher"),
+                                   ("contribution", "edition_id", "edition"), ("contribution", "person_id", "person")):
+            bad = conn.execute(f"SELECT count(*) FROM catalog.{child} c WHERE c.{col} IS NOT NULL AND NOT EXISTS "
+                               f"(SELECT 1 FROM catalog.{parent} p WHERE p.id = c.{col})").fetchone()[0]
+            if bad:
+                raise RuntimeError(f"build: {bad} catalog.{child}.{col} rows point at no {parent}; nothing written")
+    swap_s = time.monotonic() - t_lock
+    print(f"write: swapped in {swap_s:.1f}s (DELETE + INSERT in one transaction; readers not blocked)")
+    with conn.transaction():
+        conn.execute("TRUNCATE catalog.field_source")
+        conn.execute("INSERT INTO catalog.field_source SELECT * FROM build_stage.field_source")
+    conn.execute("DROP SCHEMA build_stage CASCADE")
+    conn.commit()
+    t_vac = time.monotonic()
+    conn.autocommit = True
+    try:
+        conn.execute("VACUUM (ANALYZE) " + ", ".join(f"catalog.{t}" for t, _, _ in tables))
+    finally:
+        conn.autocommit = False
+    print(f"write: vacuumed in {time.monotonic() - t_vac:.0f}s")
+    if refresh:
+        t_ref = time.monotonic()
+        refresh_serving(conn)
+        print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
+    stats = {
+        "candidates": n_cands, **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
+        "review_items": len(review), "work_merges": dict(merged), "series": series_stats,
+        "visibility": dict(vis_stats), "overrides": applied, "decisions": {k: v for k, v in dstats.items() if v},
+        "swap_seconds": round(swap_s, 1),
+        "seconds": round(time.monotonic() - t0), "peak_mb": _mem(peak=True),
+    }
+    print("build:", stats)
+    return stats
+
+
+def refresh_serving(conn) -> None:
+    """REFRESH serving.book_search without blocking readers (needs its unique index on work_id,
+    002_serving.sql). A never-populated view cannot be refreshed concurrently: plain refresh then."""
+    populated = conn.execute(
+        "SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'book_search'").fetchone()
+    conn.commit()
+    conn.execute("SET max_parallel_workers_per_gather = 0")  # the container's small /dev/shm
+    conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if populated and populated[0] else "")
+                 + "serving.book_search")
+    conn.commit()
+    conn.execute("ANALYZE serving.book_search")
+    conn.commit()
+
+
+def _rokomari_seen_at(conn) -> str | None:
+    """Date the Rokomari dataset was scraped (HF lastModified, see sources.rokomari.fetch_meta)."""
+    row = conn.execute("SELECT state->>'dataset_last_modified' FROM raw.crawl_state WHERE source = 'rokomari'").fetchone()
+    return row[0][:10] if row and row[0] else None
+
+
+def _contributions(contribs, recredit: set, dropped: set):
+    """Contribution rows to write: recredited (edition, person) author credits become translator
+    credits, dropped (edition, person, role) credits go, and each (edition, person, role) once
+    (rows come edition by edition, so duplicates are checked per edition)."""
+    seen, cur = set(), None
+    for e, p, r, pos in contribs:
+        if e != cur:
+            seen, cur = set(), e
+        if r == "author" and (e, p) in recredit:
+            r = "translator"
+        if (e, p, r) in dropped or (p, r) in seen:
+            continue
+        seen.add((p, r))
+        yield e, p, r, pos
+
+
+def _copy(conn, target: str, rows) -> None:
+    with conn.cursor().copy(f"COPY {target} FROM STDIN") as cp:
+        for r in rows:
+            cp.write_row(r)
+
+
+OVERRIDABLE = {
+    # description: {"text", "source", "url"} (set after DISPLAY_DESCRIPTION_SOURCES picked the shown
+    # text; text null = the pipeline's choice); contents: a list of lines (work.extra.contents, and
+    # catalog.work_content with source 'owner' via apply_contents, after the series step)
+    "work": ("catalog.work", {"title", "title_rom", "subtitle", "orig_lang", "orig_title", "first_year", "series", "series_pos",
+                              "visibility", "kind_hint", "kind", "description", "contents"}),
+    "edition": ("catalog.edition", {"title", "title_rom", "subtitle", "pub_year", "pages", "lang", "format",
+                                    "edition_stmt", "price_bdt", "work_id", "publisher_id"}),
+    "person": ("catalog.person", {"name_bn", "name_rom", "born", "died", "wikidata_qid"}),
+    "publisher": ("catalog.publisher", {"name_bn", "name_en"}),
+}
+
+
+VISIBILITY = {"listed", "unlisted", "hidden"}
+CONTENT_LINES = 300   # same caps as the app (src/server/catalog/review.ts coerce)
+
+
+def contents_lines(value) -> list[str]:
+    """A contents override value → its lines (empty: no override, the pipeline's contents stay)."""
+    if not isinstance(value, list):
+        return []
+    return [str(x).strip()[:300] for x in value if str(x).strip()][:CONTENT_LINES]
+
+
+def description_value(value) -> tuple | None:
+    """A description override value → (text, source, url), or None to keep the pipeline's choice.
+    A bare string (hand-written override) is a librarian's text."""
+    if isinstance(value, str):
+        return (value.strip(), "librarian", None) if value.strip() else None
+    if not isinstance(value, dict) or not isinstance(value.get("text"), str) or not value["text"].strip():
+        return None
+    src = value.get("source") if value.get("source") in decisions.DESCRIPTION_SOURCES else "librarian"
+    url = value.get("url") if isinstance(value.get("url"), str) and value["url"].startswith(("https://", "http://")) else None
+    return value["text"].strip(), src, url
+
+
+def _newest_overrides(conn, where: str = ""):
+    return conn.execute(
+        f"""SELECT DISTINCT ON (o.entity_type, coalesce(r.new_id, o.entity_id), o.field)
+                  o.entity_type, coalesce(r.new_id, o.entity_id), o.field, o.value #>> '{{}}', o.value
+           FROM catalog.override o LEFT JOIN catalog.redirect r ON r.old_id = o.entity_id {where}
+           ORDER BY o.entity_type, coalesce(r.new_id, o.entity_id), o.field, o.created_at DESC"""
+    ).fetchall()
+
+
+def apply_overrides(conn, schema: str = "catalog") -> int:
+    """Human edits (catalog.override, newest per field) onto the tables in `schema` (build applies
+    them to its staging tables before the swap)."""
+    n = 0
+    for et, eid, fld, val, js in _newest_overrides(conn):
+        table, allowed = OVERRIDABLE.get(et, (None, set()))
+        if fld not in allowed or (fld == "visibility" and val not in VISIBILITY) or (fld == "kind" and val not in KINDS):
+            continue
+        table = table.replace("catalog.", schema + ".", 1)
+        if fld == "description":
+            d = description_value(js)
+            if d is None:
+                continue
+            conn.execute(f"UPDATE {table} SET description = %s, description_source = %s, description_url = %s "
+                         "WHERE id = %s", (*d, eid))
+        elif fld == "contents":
+            lines = contents_lines(js)
+            if not lines:
+                continue
+            conn.execute(f"UPDATE {table} SET extra = jsonb_set(extra, '{{contents}}', %s::jsonb) WHERE id = %s",
+                         (json.dumps(lines, ensure_ascii=False), eid))
+        else:
+            conn.execute(f"UPDATE {table} SET {fld} = %s WHERE id = %s", (val, eid))
+        conn.execute(f"DELETE FROM {schema}.field_source WHERE entity_type = %s AND entity_id = %s AND field = %s",
+                     (et, eid, fld))
+        conn.execute(f"INSERT INTO {schema}.field_source (entity_type, entity_id, field, source) "
+                     "VALUES (%s, %s, %s, 'manual')", (et, eid, fld))
+        n += 1
+    return n
+
+
+def apply_contents(conn, schema: str = "catalog") -> int:
+    """contents overrides → `schema`.work_content (source 'owner'), replacing the pipeline's list
+    for that work (and its 'contains' links, which number that list). Run after series.write
+    rebuilt work_content (series.write calls it). Lines are shown as listed, never linked."""
+    n = 0
+    for _, wid, _, _, js in _newest_overrides(conn, "WHERE o.entity_type = 'work' AND o.field = 'contents'"):
+        lines = contents_lines(js)
+        if not lines or not conn.execute(f"SELECT 1 FROM {schema}.work WHERE id = %s", (wid,)).fetchone():
+            continue
+        conn.execute(f"DELETE FROM {schema}.work_content WHERE work_id = %s", (wid,))
+        conn.execute(f"DELETE FROM {schema}.work_relation WHERE work_id = %s AND kind = 'contains'", (wid,))
+        with conn.cursor().copy(f"COPY {schema}.work_content (work_id, position, title, source) FROM STDIN") as cp:
+            for pos, t in enumerate(lines, 1):
+                cp.write_row((wid, pos, t, "owner"))
+        n += 1
+    return n

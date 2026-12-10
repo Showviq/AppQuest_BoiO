@@ -10,6 +10,7 @@ import { useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { cn } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
+import { bookHref } from "@/lib/links";
 
 const plankStyle: React.CSSProperties = {
   background:
@@ -37,7 +38,7 @@ export function ShelfStrip({ ids, label }: { ids: string[]; label: string }) {
       <ul aria-label={label} className="relative flex w-max min-w-full pt-2">
         {items.map((b) => (
           <li key={b.id} className="w-[4.75rem] shrink-0 px-1.5 first:pl-2 sm:w-24">
-            <Link href={`/book/${b.id}`} className="block rounded-md">
+            <Link href={bookHref(b.id)} className="block rounded-md">
               <BookCover book={b} size="sm" fill />
             </Link>
           </li>
@@ -67,7 +68,7 @@ export function ShelfGrid({
         if (!b) return null;
         return (
           <li key={id} className="flex min-w-0 flex-col">
-            <Link href={`/book/${id}`} className="mx-1.5 block rounded-md pt-2 sm:mx-2">
+            <Link href={bookHref(id)} className="mx-1.5 block rounded-md pt-2 sm:mx-2">
               <BookCover book={b} size="sm" fill />
             </Link>
             <Plank />

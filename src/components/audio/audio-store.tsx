@@ -4,6 +4,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type Audiobook, chapterStarts, getAudiobook, totalSecs } from "@/lib/mock/audio";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type Sleep = null | { kind: "mins"; left: number } | { kind: "chapter" };
 export type Bookmark = { at: number; label: string };
@@ -64,6 +65,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
+      migrateBookIds();
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const saved = JSON.parse(raw) as Partial<State>;

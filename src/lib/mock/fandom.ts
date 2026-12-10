@@ -1,5 +1,7 @@
 // Demo fandom data. Quotes and passages are invented for the mockup, not taken from the books.
 
+import { W } from "@/lib/mock/catalog-map";
+
 export type Character = {
   id: string;
   name: string;
@@ -42,7 +44,7 @@ export const characters: Character[] = [
     ],
     quotes: ["A road at midnight has more answers than a room at noon."],
     quotesBn: ["দুপুরের ঘরের চেয়ে মাঝরাতের রাস্তায় উত্তর বেশি।"],
-    books: ["himu"],
+    books: [W.himu],
     connections: ["Same author as Misir Ali", "Intuition vs. logic"],
     connectionsBn: ["মিসির আলির একই লেখক", "অনুভব বনাম যুক্তি"],
     tint: "#e2b33c",
@@ -61,7 +63,7 @@ export const characters: Character[] = [
     relations: [{ id: "himu", label: "Himu", bn: "হিমু" }],
     quotes: ["Some promises are kept just by remembering them."],
     quotesBn: ["কিছু প্রতিশ্রুতি শুধু মনে রাখলেই রাখা হয়।"],
-    books: ["himu"],
+    books: [W.himu],
     connections: ["Recurring across the Himu series"],
     connectionsBn: ["হিমু সিরিজে বারবার ফিরে আসে"],
     tint: "#3e6fa3",
@@ -81,7 +83,7 @@ export const characters: Character[] = [
     relations: [{ id: "himu", label: "Himu · opposite worldview", bn: "হিমু · বিপরীত দৃষ্টিভঙ্গি" }],
     quotes: ["Fear is a question that hasn't been asked properly."],
     quotesBn: ["ভয় হলো এমন এক প্রশ্ন, যা ঠিকমতো করা হয়নি।"],
-    books: ["misir-ali"],
+    books: [W["misir-ali"]],
     connections: ["Logic counterpart to Himu"],
     connectionsBn: ["হিমুর যুক্তিনির্ভর প্রতিরূপ"],
     tint: "#3b2a4a",
@@ -103,7 +105,7 @@ export const characters: Character[] = [
     ],
     quotes: ["Notice the thing nobody bothered to notice."],
     quotesBn: ["যা কেউ খেয়াল করেনি, সেটাই খেয়াল করো।"],
-    books: ["feluda"],
+    books: [W.feluda],
     connections: ["Travel mysteries across India"],
     connectionsBn: ["ভারতজুড়ে ভ্রমণ-রহস্য"],
     tint: "#c4672f",
@@ -125,7 +127,7 @@ export const characters: Character[] = [
     ],
     quotes: ["I wrote everything down. He remembered it anyway."],
     quotesBn: ["আমি সব লিখে রাখতাম। উনি তবু সব মনে রাখতেন।"],
-    books: ["feluda"],
+    books: [W.feluda],
     connections: ["Narrator of the series"],
     connectionsBn: ["সিরিজের কথক"],
     tint: "#56713f",
@@ -144,7 +146,7 @@ export const characters: Character[] = [
     relations: [{ id: "feluda", label: "Feluda · friend", bn: "ফেলুদা · বন্ধু" }],
     quotes: ["In my novels this part goes much faster."],
     quotesBn: ["আমার উপন্যাসে এই অংশটা অনেক তাড়াতাড়ি হয়।"],
-    books: ["feluda"],
+    books: [W.feluda],
     connections: ["Comic relief across the series"],
     connectionsBn: ["পুরো সিরিজের হাসির খোরাক"],
     tint: "#8c2b25",
@@ -163,7 +165,7 @@ export const characters: Character[] = [
     relations: [{ id: "durga", label: "Durga · sister", bn: "দুর্গা · দিদি" }],
     quotes: ["Past the fields there must be something more."],
     quotesBn: ["মাঠের ওপারে নিশ্চয়ই আরও কিছু আছে।"],
-    books: ["pather-panchali"],
+    books: [W["pather-panchali"]],
     connections: ["Classic coming-of-age"],
     connectionsBn: ["চিরায়ত বেড়ে ওঠার গল্প"],
     tint: "#2c5866",
@@ -182,7 +184,7 @@ export const characters: Character[] = [
     relations: [{ id: "apu", label: "Apu · brother", bn: "অপু · ভাই" }],
     quotes: ["Run faster, the rain won't wait for us."],
     quotesBn: ["জোরে দৌড়া, বৃষ্টি আমাদের জন্য বসে থাকবে না।"],
-    books: ["pather-panchali"],
+    books: [W["pather-panchali"]],
     connections: ["One of Bangla literature's most loved characters"],
     connectionsBn: ["বাংলা সাহিত্যের সবচেয়ে প্রিয় চরিত্রগুলোর একটি"],
     tint: "#b23a1e",
@@ -226,7 +228,7 @@ export const quizzes: Quiz[] = [
       { kind: "tf", q: "Gitanjali is a collection of songs and poems.", qBn: "গীতাঞ্জলি গান ও কবিতার সংকলন।", answer: true },
       { kind: "fill", q: "Feluda's cousin is called ___.", qBn: "ফেলুদার খুড়তুতো ভাইয়ের নাম ___।", answer: ["topshe", "তোপসে", "tapesh"] },
       { kind: "quote", quote: "Notice the thing nobody bothered to notice.", quoteBn: "যা কেউ খেয়াল করেনি, সেটাই খেয়াল করো।", options: ["feluda", "himu", "lalsalu"], answer: 0 },
-      { kind: "image", bookId: "agnibina", q: "Who wrote this book?", qBn: "এই বইটি কে লিখেছেন?", options: ["Kazi Nazrul Islam", "Jibanananda Das", "Tagore"], optionsBn: ["কাজী নজরুল ইসলাম", "জীবনানন্দ দাশ", "রবীন্দ্রনাথ"], answer: 0 },
+      { kind: "image", bookId: W.agnibina, q: "Who wrote this book?", qBn: "এই বইটি কে লিখেছেন?", options: ["Kazi Nazrul Islam", "Jibanananda Das", "Tagore"], optionsBn: ["কাজী নজরুল ইসলাম", "জীবনানন্দ দাশ", "রবীন্দ্রনাথ"], answer: 0 },
     ],
   },
   {
@@ -239,7 +241,7 @@ export const quizzes: Quiz[] = [
     questions: [
       { kind: "mcq", q: "Misir Ali teaches…", qBn: "মিসির আলি পড়ান…", options: ["Psychology", "Physics", "History"], optionsBn: ["মনোবিজ্ঞান", "পদার্থবিজ্ঞান", "ইতিহাস"], answer: 0 },
       { kind: "tf", q: "Jatayu is a thriller writer.", qBn: "জটায়ু একজন রহস্য-রোমাঞ্চ লেখক।", answer: true },
-      { kind: "image", bookId: "feluda", q: "Which detective stars here?", qBn: "এখানে কোন গোয়েন্দা?", options: ["Feluda", "Byomkesh", "Kiriti"], optionsBn: ["ফেলুদা", "ব্যোমকেশ", "কিরীটী"], answer: 0 },
+      { kind: "image", bookId: W.feluda, q: "Which detective stars here?", qBn: "এখানে কোন গোয়েন্দা?", options: ["Feluda", "Byomkesh", "Kiriti"], optionsBn: ["ফেলুদা", "ব্যোমকেশ", "কিরীটী"], answer: 0 },
       { kind: "fill", q: "Feluda's real first name: ___ C. Mitter", qBn: "ফেলুদার আসল নাম: ___ চন্দ্র মিত্র", answer: ["pradosh", "প্রদোষ"] },
     ],
   },
@@ -253,7 +255,7 @@ export const quizzes: Quiz[] = [
     questions: [
       { kind: "mcq", q: "Agnibina's poet is known as the…", qBn: "অগ্নিবীণার কবি পরিচিত…", options: ["Rebel poet", "Nature poet", "Court poet"], optionsBn: ["বিদ্রোহী কবি", "প্রকৃতির কবি", "রাজকবি"], answer: 0 },
       { kind: "tf", q: "Tagore won the Nobel Prize in 1913.", qBn: "রবীন্দ্রনাথ ১৯১৩ সালে নোবেল পুরস্কার পান।", answer: true },
-      { kind: "image", bookId: "gitanjali", q: "Name this collection", qBn: "এই সংকলনের নাম কী?", options: ["Gitanjali", "Sonar Tori", "Balaka"], optionsBn: ["গীতাঞ্জলি", "সোনার তরী", "বলাকা"], answer: 0 },
+      { kind: "image", bookId: W.gitanjali, q: "Name this collection", qBn: "এই সংকলনের নাম কী?", options: ["Gitanjali", "Sonar Tori", "Balaka"], optionsBn: ["গীতাঞ্জলি", "সোনার তরী", "বলাকা"], answer: 0 },
     ],
   },
   {
@@ -316,7 +318,7 @@ export const stories: Record<string, { title: string; titleBn?: string; bookId: 
   himu: {
     title: "A walk at midnight",
     titleBn: "মাঝরাতের হাঁটা",
-    bookId: "himu",
+    bookId: W.himu,
     scenes: [
       { id: "s1", scene: "night", text: "The city had gone quiet. A young man in a yellow panjabi stepped onto the empty road, barefoot, as if the asphalt were a riverbank.", textBn: "শহর চুপ হয়ে গিয়েছিল। হলুদ পাঞ্জাবি পরা এক তরুণ খালি পায়ে ফাঁকা রাস্তায় নামল, যেন পিচ নয়, নদীর পাড়।" },
       { id: "s2", scene: "rain", text: "Rain arrived without warning. He didn't hurry. A rickshaw puller under a tin roof watched him and laughed — some people are simply not in a hurry to be dry.", textBn: "হঠাৎ বৃষ্টি এল। সে তাড়াহুড়া করল না। টিনের চালার নিচে এক রিকশাওয়ালা তাকে দেখে হাসল — কিছু মানুষের শুকনো থাকার তাড়া থাকে না।" },

@@ -1,0 +1,264 @@
+"""Human decisions (catalog.decision, sql/005_review.sql) as build applies them. README "Decisions".
+
+Ids are followed through catalog.redirect when loaded. Live decisions only (revoked_at NULL).
+Entities are found again through catalog.key_map, so a decision still lands when ids move:
+  * person / publisher: the DSU name nodes ("n:<norm>"): data.a_key / data.b_key when present,
+    else every key_map key of the id;
+  * work: its editions (key_map 'ed:<edition id>' keys), then each edition's index in this build.
+Pure functions here; build.py calls them at the matching step."""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
+LINKED = ("person", "publisher")
+# description_source values an override may set (anything else is shown as a librarian's text)
+DESCRIPTION_SOURCES = {"author", "publisher", "librarian", "wikipedia", "openlibrary"}
+
+
+@dataclass
+class Decisions:
+    same: dict = field(default_factory=lambda: {t: [] for t in LINKED})       # type → [(keys a, keys b, ref)]
+    not_same: dict = field(default_factory=lambda: {t: [] for t in LINKED})   # type → [(keys a, keys b, ref)]
+    merge_work: list = field(default_factory=list)         # [(from work, into work, ref)]
+    not_same_work: list = field(default_factory=list)      # [(work a, work b, ref)]
+    translator_credit: list = field(default_factory=list)  # [(S work, T work, person ids, ref)]
+    isbn_same: set = field(default_factory=set)            # {(isbn, source, source_id)}
+    work_relation: list = field(default_factory=list)      # [(work, related work, kind, detail)]
+    work_wikidata: dict = field(default_factory=dict)      # work → QID (newest decision wins)
+    person_wikidata: list = field(default_factory=list)    # [(person keys, QID)]
+    drop_credit: list = field(default_factory=list)        # [(work, person, role)]
+    work_eds: dict = field(default_factory=dict)           # work id → [edition ids] (key_map)
+    person_keys: dict = field(default_factory=dict)        # person id → [natural keys] (key_map)
+    skipped: Counter = field(default_factory=Counter)      # unusable rows, by kind
+
+    def counts(self) -> dict:
+        n = {f"{k}_{t}": len(v[t]) for k, v in (("same", self.same), ("not_same", self.not_same)) for t in LINKED}
+        n.update(merge_work=len(self.merge_work), not_same_work=len(self.not_same_work),
+                 translator_credit=len(self.translator_credit), isbn_same_edition=len(self.isbn_same),
+                 work_relation=len(self.work_relation), work_wikidata=len(self.work_wikidata),
+                 person_wikidata=len(self.person_wikidata), drop_credit=len(self.drop_credit))
+        return {k: v for k, v in n.items() if v}
+
+    def merge_targets(self) -> set:
+        """Work ids that must survive a merge_work: the end of each from → into chain."""
+        into = {}
+        for f, t, _ in self.merge_work:
+            if f != t:
+                into[f] = t
+        out = set()
+        for t in into.values():
+            seen = set()
+            while t in into and t not in seen:
+                seen.add(t)
+                t = into[t]
+            out.add(t)
+        return out
+
+
+def follow(redirect: dict, i):
+    """Follow an id through catalog.redirect (chains and loops safe)."""
+    seen = set()
+    while i in redirect and i not in seen:
+        seen.add(i)
+        i = redirect[i]
+    return i
+
+
+def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
+    """rows: dicts with kind, subject_id, object_id, data, ref, revoked_at (ids as str);
+    redirect: old id → new id; keys: (entity type, id) → [key_map natural keys]."""
+    d = Decisions()
+    fw = lambda i: follow(redirect, str(i)) if i else None  # noqa: E731
+
+    def side(etype, i, k):
+        if k:
+            return {k}
+        return set(keys.get((etype, i), ())) if i else set()
+
+    for r in rows:
+        if r.get("revoked_at"):
+            continue
+        kind, data, ref = r["kind"], r.get("data") or {}, r.get("ref")
+        s, o = fw(r.get("subject_id")), fw(r.get("object_id"))
+        if kind in ("same_person", "not_same_person", "same_publisher", "not_same_publisher"):
+            etype = kind.rsplit("_", 1)[1]
+            ak, bk = data.get("a_key"), data.get("b_key")
+            exact = bool(ak and bk)
+            a, b = side(etype, s, ak if exact else None), side(etype, o, bk if exact else None)
+            if not exact and kind.startswith("not_"):
+                a, b = a - b, b - a   # both ids already one entity (a past merge): what differs
+            if not a or not b:
+                d.skipped[kind] += 1
+                continue
+            (d.not_same if kind.startswith("not_") else d.same)[etype].append((a, b, ref))
+        elif kind in ("merge_work", "not_same_work", "translator_credit", "work_relation") and not (s and o):
+            d.skipped[kind] += 1
+        elif kind == "merge_work":
+            d.merge_work.append((s, o, ref))
+        elif kind == "not_same_work":
+            d.not_same_work.append((s, o, ref))
+        elif kind == "translator_credit":
+            d.translator_credit.append((s, o, {fw(p) for p in data.get("person_ids") or []}, ref))
+        elif kind == "isbn_same_edition":
+            if data.get("isbn") and data.get("source") and data.get("source_id"):
+                d.isbn_same.add((data["isbn"], data["source"], str(data["source_id"])))
+            else:
+                d.skipped[kind] += 1
+        elif kind == "work_relation":
+            d.work_relation.append((s, o, data.get("kind") or "adaptation_of", data.get("detail")))
+        elif kind == "work_wikidata":
+            if s and data.get("qid"):
+                d.work_wikidata[s] = data["qid"]
+            else:
+                d.skipped[kind] += 1
+        elif kind == "person_wikidata":
+            ks = side("person", s, None) | ({data["key"]} if data.get("key") else set())
+            if ks and data.get("qid"):
+                d.person_wikidata.append((ks, data["qid"]))
+            else:
+                d.skipped[kind] += 1
+        elif kind == "drop_credit":
+            if s and o:
+                d.drop_credit.append((s, o, data.get("role") or "author"))
+            else:
+                d.skipped[kind] += 1
+        else:   # split_edition (reserved) and kinds build does not know
+            d.skipped[kind] += 1
+    works = {w for f, t, _ in d.merge_work for w in (f, t)} | {w for a, b, _ in d.not_same_work for w in (a, b)}
+    works |= {w for s, t, _, _ in d.translator_credit for w in (s, t)} | {w for a, b, _, _ in d.work_relation for w in (a, b)}
+    works |= set(d.work_wikidata) | {w for w, _, _ in d.drop_credit}
+    for w in works:
+        d.work_eds[w] = sorted(k[3:] for k in keys.get(("work", w), ()) if k.startswith("ed:"))
+    people = {p for _, _, ps, _ in d.translator_credit for p in ps} | {p for _, p, _ in d.drop_credit}
+    for p in people:
+        d.person_keys[p] = sorted(keys.get(("person", p), ()))
+    return d
+
+
+def load(conn) -> Decisions:
+    """Live decisions from catalog.decision (empty when the table does not exist yet)."""
+    exists = conn.execute("SELECT to_regclass('catalog.decision')").fetchone()[0]
+    if not exists:
+        return Decisions()
+    rows = [{"kind": k, "subject_id": s, "object_id": o, "data": dt, "ref": src, "revoked_at": None}
+            for k, s, o, dt, src in conn.execute(
+                "SELECT kind, subject_id::text, object_id::text, data, source FROM catalog.decision "
+                "WHERE revoked_at IS NULL ORDER BY created_at, id")]
+    if not rows:
+        return Decisions()
+    redirect = dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect").fetchall())
+    ids = {follow(redirect, i) for r in rows for i in (r["subject_id"], r["object_id"]) if i}
+    ids |= {follow(redirect, str(p)) for r in rows for p in (r["data"] or {}).get("person_ids") or []}
+    keys: dict = defaultdict(list)
+    for et, k, i in conn.execute("SELECT entity_type, natural_key, id::text FROM catalog.key_map WHERE id = ANY(%s::uuid[])",
+                                 (sorted(ids),)):
+        keys[(et, i)].append(k)
+    return parse(rows, redirect, keys)
+
+
+# ───────────────────────── applying them (called from build.py) ─────────────────────────
+
+
+def link_decisions(dsu, not_same: list, same: list) -> dict:
+    """Person / publisher DSU, before any rule links: not_same pairs become cannot-link pairs
+    (DSU.forbid), then same pairs are unioned (they still respect a veto). Only nodes this build
+    has are used (a key of a name no source spells any more is ignored)."""
+    st = Counter()
+    for i, (a, b, _) in enumerate(not_same):
+        a, b = [n for n in a if n in dsu.p], [n for n in b if n in dsu.p]
+        if a and b:
+            dsu.forbid(("d", i), a, b)
+            st["vetoes"] += 1
+        else:
+            st["vetoes missing a side"] += 1
+    for a, b, _ in same:
+        nodes = [n for n in sorted(a) if n in dsu.p], [n for n in sorted(b) if n in dsu.p]
+        if not (nodes[0] and nodes[1]):
+            st["same missing a side"] += 1
+            continue
+        first, ok = nodes[0][0], True
+        for n in nodes[0][1:] + nodes[1]:
+            ok = dsu.union(first, n) is not None and ok
+        st["same" if ok else "same blocked by a veto"] += 1
+    return dict(st)
+
+
+def keep_on_isbn(c, keep: set) -> bool:
+    """isbn_same_edition: this source record stays on its ISBN in the ISBN split."""
+    return any((x, c.source, c.source_id) in keep for x in c.isbns)
+
+
+def split_isbn_group(g: list, cands: list, agree, keep: set) -> list[list[int]]:
+    """Split one ISBN group by title agreement (highest priority first). A record named by an
+    isbn_same_edition decision joins the first sub-group (the one keeping the ISBN)."""
+    subs: list[list[int]] = []
+    for i in sorted(g, key=lambda i: cands[i].prio):
+        if subs and keep and keep_on_isbn(cands[i], keep):
+            subs[0].append(i)
+            continue
+        for sub in subs:
+            if agree(cands[sub[0]], cands[i]):
+                sub.append(i)
+                break
+        else:
+            subs.append([i])
+    return subs
+
+
+def drop_credits(ed_meta: list, idxs, pids: set, role: str) -> int:
+    """drop_credit before work grouping: remove `pids` (str ids) as author (m[11], m[2]) or
+    translator (m[14]) of these editions. Returns editions changed."""
+    n = 0
+    for i in idxs:
+        m = list(ed_meta[i])
+        if role == "author":
+            keep = [p for p in m[11] if str(p) not in pids]
+            if len(keep) == len(m[11]):
+                continue
+            m[11], m[2] = keep, (keep[0] if keep else None)
+        elif role == "translator":
+            keep = tuple(p for p in m[14] if str(p) not in pids)
+            if len(keep) == len(m[14]):
+                continue
+            m[14] = keep
+        else:
+            continue
+        ed_meta[i] = tuple(m)
+        n += 1
+    return n
+
+
+def recredit_translators(ed_meta: list, idxs, pids: set) -> list[tuple]:
+    """translator_credit: on editions whose every author credit is one of `pids` (str ids: S's
+    credited authors), those credits become translator credits (as _translator_as_author does).
+    T's own editions credit T's author, so they are left alone; this still finds S's editions
+    after S was merged into T and its id redirected. Returns the (edition id, person id) pairs moved."""
+    moved = []
+    for i in idxs:
+        m = list(ed_meta[i])
+        mv = list(m[11])
+        if not mv or any(str(p) not in pids for p in mv):
+            continue
+        m[11], m[2] = [], None
+        m[14] = tuple(sorted({p for p in m[14] if p != "?"} | set(mv), key=str))
+        ed_meta[i] = tuple(m)
+        moved += [(m[0], p) for p in mv]
+    return moved
+
+
+def wikidata_seeds(dec_q: dict, ed_wd: dict, wd_seed: dict, known) -> int:
+    """work_wikidata (dec_q: edition index → QID): those editions are seeds of the item (high
+    confidence), whatever their title says; an edition seeded for another item moves. Items
+    without a raw record (not fetched) are skipped here: the work still gets the identifier."""
+    n = 0
+    for i, q in dec_q.items():
+        if q not in known:
+            continue
+        old = ed_wd.get(i)
+        if old and old != q:
+            wd_seed.get(old, set()).discard(i)
+        ed_wd[i] = q
+        wd_seed.setdefault(q, set()).add(i)
+        n += 1
+    return n

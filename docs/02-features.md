@@ -1,7 +1,7 @@
 # Features
 
 Status: ⬜ not started · 🎨 UI mockup · 🟨 in progress · ✅ done (tested) · 💤 later
-Phase: **MVP** = 30 Nov submission · **S** = enhancement sprint (6–16 Dec) · **P** = post-competition
+Phase: **MVP** = submission (deadline extended) · **S** = enhancement sprint · **P** = post-competition
 
 ## Identity
 | Feature | Phase | Status |
@@ -27,7 +27,7 @@ Phase: **MVP** = 30 Nov submission · **S** = enhancement sprint (6–16 Dec) ·
 |---|---|---|
 | Shelves: Want / Reading / Read / Stopped | MVP | 🎨 |
 | Progress (pages, %) + streak | MVP | 🎨 (no streak yet) |
-| Progress via SMS `LOG <page>` | MVP | ⬜ |
+| ~~Progress via SMS `LOG <page>`~~ | — | ✂️ cut (D-022) |
 | Reading goals, analytics (Pro) | S | 💤 |
 
 ## Social
@@ -43,7 +43,7 @@ Phase: **MVP** = 30 Nov submission · **S** = enhancement sprint (6–16 Dec) ·
 ## Boi Mela
 | Feature | Phase | Status |
 |---|---|---|
-| USSD menu: trending, search, stall finder | MVP | ⬜ |
+| ~~USSD menu: trending, search, stall finder~~ | — | ✂️ not available (D-022) |
 | Publisher stall directory (seed data) | MVP | 🎨 |
 | Wishlist + budget for the fair | S | 💤 |
 
@@ -53,6 +53,7 @@ Phase: **MVP** = 30 Nov submission · **S** = enhancement sprint (6–16 Dec) ·
 | Boi-O Pro (CaaS pass or Subscription, see D-004) | MVP | 🎨 (disabled) |
 | Author tips via CaaS (৳2/5/10) | S | 🎨 (disabled) |
 | Publisher promotions (Book Boost, Boi Mela Spotlight), invoice | MVP | 🎨 (request only) |
+| Opt-in promotional SMS (৳2 each to the reader, D-022) | S | ⬜ |
 
 ## Later (from the long-term vision)
 Marketplace (buy/sell; exchange and lending cut in D-015), audiobooks, quizzes & badges, character encyclopedia, events, author/publisher dashboards, Flutter app.

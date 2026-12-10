@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { type Club, clubs as seedClubs, myClubIds } from "@/lib/mock/clubs";
 import { type Room, type Topic, myGroupIds, rooms as seedRooms } from "@/lib/mock/social";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type MemberState = "none" | "requested" | "member" | "mod" | "admin";
 
@@ -46,6 +47,7 @@ const subs = new Set<() => void>();
 function load(): State {
   if (store) return store;
   try {
+    migrateBookIds();
     const raw = localStorage.getItem(KEY);
     store = raw ? { ...seed, ...JSON.parse(raw) } : seed;
   } catch {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useNum, useT } from "@/components/i18n";
 import { BackButton, PageTitle } from "@/components/ui";
 import { publishers } from "@/lib/mock/market";
+import { mockPublisherHref } from "@/lib/links";
 
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
@@ -20,7 +21,7 @@ export default function Publishers() {
           .sort((a, b) => b.followers - a.followers)
           .map((p) => (
             <li key={p.id}>
-              <Link href={`/publisher/${p.id}`} className="stitch card-hover flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 shadow-xs">
+              <Link href={mockPublisherHref(p.id)} className="stitch card-hover flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 shadow-xs">
                 <span className="grid size-14 shrink-0 place-items-center rounded-2xl font-serif text-2xl text-white" style={{ background: p.color }} aria-hidden>
                   {[...p.name][0]}
                 </span>

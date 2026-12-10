@@ -21,6 +21,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
 import { currentSection, myClubIds } from "@/lib/mock/clubs";
 import { nameOf } from "@/lib/mock/social";
+import { bookHref } from "@/lib/links";
 
 type Tab = "schedule" | "members" | "next";
 const label = "mb-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft";
@@ -121,7 +122,7 @@ export default function ClubPage() {
 
       <div className="flex gap-4 rounded-2xl bg-forest p-4 text-on-forest shadow-sm">
         {book && (
-          <Link href={`/book/${book.id}`} aria-label={book.title} className="shrink-0 rounded-md">
+          <Link href={bookHref(book.id)} aria-label={book.title} className="shrink-0 rounded-md">
             <BookCover book={book} size="sm" />
           </Link>
         )}
@@ -336,7 +337,7 @@ export default function ClubPage() {
                   return (
                     b && (
                       <li key={bid} className="w-14 shrink-0">
-                        <Link href={`/book/${bid}`} aria-label={b.title} className="block rounded-md">
+                        <Link href={bookHref(bid)} aria-label={b.title} className="block rounded-md">
                           <BookCover book={b} size="sm" />
                         </Link>
                       </li>

@@ -34,7 +34,7 @@ export function BookActions({ book }: { book: Book }) {
   const owned = isOwned(entry);
   const inShelves = shelvesApi.shelves.filter((s) => s.bookIds.includes(book.id)).length;
   const page = entry?.page ?? 0;
-  const pct = Math.round((page / book.pages) * 100);
+  const pct = book.pages ? Math.round((page / book.pages) * 100) : 0;
 
   const toggle = (on: boolean) =>
     cn(
@@ -93,7 +93,8 @@ export function BookActions({ book }: { book: Book }) {
         </button>
       </div>
 
-      {reading && (
+      {/* Progress needs a page count; some catalog books have none. */}
+      {reading && book.pages > 0 && (
         <div className="mt-2 rounded-xl bg-surface-2 p-3 motion-safe:animate-[rise-in_260ms_ease-out]">
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">

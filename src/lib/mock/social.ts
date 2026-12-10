@@ -2,6 +2,7 @@
 // discussions. No likes anywhere (D-018). Reader profiles live in people.ts.
 
 import { getPerson, people as persons } from "./people";
+import { W } from "@/lib/mock/catalog-map";
 
 export type PostKind = "progress" | "shelved" | "review" | "quote" | "poll" | "recommend" | "community" | "thought";
 
@@ -31,13 +32,13 @@ export type Post = {
 };
 
 export const posts: Post[] = [
-  { id: "p1", user: "Nusrat", handle: "nusrat.reads", kind: "review", bookId: "pather-panchali", rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", comments: 6, ago: "2h", feeds: ["foryou", "following", "trending"] },
-  { id: "p2", user: "Tanvir", handle: "tanvir", kind: "progress", bookId: "feluda", page: 96, comments: 1, ago: "3h", feeds: ["following", "latest"] },
-  { id: "p3", user: "Ayesha", handle: "ayesha_k", kind: "review", bookId: "misir-ali", rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", spoiler: true, comments: 9, ago: "4h", feeds: ["foryou", "following"] },
+  { id: "p1", user: "Nusrat", handle: "nusrat.reads", kind: "review", bookId: W["pather-panchali"], rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", comments: 6, ago: "2h", feeds: ["foryou", "following", "trending"] },
+  { id: "p2", user: "Tanvir", handle: "tanvir", kind: "progress", bookId: W.feluda, page: 96, comments: 1, ago: "3h", feeds: ["following", "latest"] },
+  { id: "p3", user: "Ayesha", handle: "ayesha_k", kind: "review", bookId: W["misir-ali"], rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", spoiler: true, comments: 9, ago: "4h", feeds: ["foryou", "following"] },
   { id: "p4", user: "Rafi", handle: "rafi.bd", kind: "poll", poll: { q: "Best detective?", options: [{ label: "ফেলুদা", votes: 214 }, { label: "ব্যোমকেশ", votes: 168 }, { label: "মিসির আলি", votes: 190 }] }, comments: 22, ago: "5h", feeds: ["foryou", "trending", "latest"] },
-  { id: "p5", user: "Nusrat", handle: "nusrat.reads", kind: "quote", bookId: "gitanjali", text: "আমার মাথা নত করে দাও হে তোমার চরণধুলার তলে।", comments: 4, ago: "6h", feeds: ["foryou", "following", "trending"] },
-  { id: "p6", user: "Tanvir", handle: "tanvir", kind: "shelved", bookId: "1984", shelf: "Want to read", comments: 0, ago: "8h", feeds: ["following", "latest"] },
-  { id: "p7", user: "Ayesha", handle: "ayesha_k", kind: "recommend", bookId: "dipu", text: "If you liked Feluda as a kid, read this next.", comments: 3, ago: "1d", feeds: ["foryou", "latest"] },
+  { id: "p5", user: "Nusrat", handle: "nusrat.reads", kind: "quote", bookId: W.gitanjali, text: "আমার মাথা নত করে দাও হে তোমার চরণধুলার তলে।", comments: 4, ago: "6h", feeds: ["foryou", "following", "trending"] },
+  { id: "p6", user: "Tanvir", handle: "tanvir", kind: "shelved", bookId: W["1984"], shelf: "Want to read", comments: 0, ago: "8h", feeds: ["following", "latest"] },
+  { id: "p7", user: "Ayesha", handle: "ayesha_k", kind: "recommend", bookId: W.dipu, text: "If you liked Feluda as a kid, read this next.", comments: 3, ago: "1d", feeds: ["foryou", "latest"] },
   { id: "p8", user: "Rafi", handle: "rafi.bd", kind: "community", community: "Thriller & Rohossho", text: "December buddy read: দেবী। Who's in?", comments: 11, ago: "1d", feeds: ["foryou", "trending"] },
 ];
 

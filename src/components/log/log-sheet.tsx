@@ -14,7 +14,8 @@ import { useSocial } from "@/components/social/social-store";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Button, Switch, field, searchField, textareaField } from "@/components/ui";
-import { type Book, getBook, searchBooks } from "@/lib/mock-data";
+import { contentsOf } from "@/lib/collection-contents";
+import { type Book, getBook, rememberBook, searchBooks } from "@/lib/mock-data";
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
 
@@ -85,7 +86,8 @@ function BookPicker({ onPick }: { onPick: (b: Book) => void }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-serif">{b.title}</span>
                 <span className="block truncate text-sm text-ink-soft">
-                  {b.author} · {num(b.year)}
+                  {b.author}
+                  {b.year ? <> · {num(b.year)}</> : null}
                 </span>
               </span>
               <ChevronRight size={18} className="shrink-0 text-ink-soft" aria-hidden />
@@ -124,6 +126,10 @@ function LogDetails({
   const [rating, setRating] = useState(entry?.rating ?? 0);
   const [review, setReview] = useState("");
   const [spoiler, setSpoiler] = useState(false);
+  // A collection (তিন গোয়েন্দা ভলিউম ১): offer to mark the books inside as read too. Only their
+  // status changes; the rating and review stay on the collection.
+  const [inside] = useState(() => contentsOf(book.id).filter((b) => library[b.id]?.shelf !== "read"));
+  const [markInside, setMarkInside] = useState(true);
   const text = review.trim();
 
   const save = () => {
@@ -141,6 +147,12 @@ function LogDetails({
       ...(rating ? { rating } : {}),
       ...(text ? { review: text } : {}),
     });
+    if (markInside) {
+      for (const b of inside) {
+        rememberBook(b);
+        set(b.id, { shelf: "read", ...(b.pages ? { page: b.pages } : {}) });
+      }
+    }
     toast(text ? t("Reviewed", "রিভিউ হয়েছে") : t("Logged", "লগ হয়েছে"), "success");
     onDone();
   };
@@ -152,7 +164,8 @@ function LogDetails({
         <div className="min-w-0 flex-1">
           <p className="truncate font-serif text-lg leading-tight">{book.title}</p>
           <p className="truncate text-sm text-ink-soft">
-            {book.author} · {num(book.year)}
+            {book.author}
+                  {book.year ? <> · {num(book.year)}</> : null}
           </p>
         </div>
         {onChange && (
@@ -177,6 +190,16 @@ function LogDetails({
           )}
         </div>
         <Switch label={t("I've read this before", "আগেও পড়েছি")} checked={reread} onChange={setReread} />
+        {inside.length > 0 && (
+          <Switch
+            label={t(
+              `Also mark the ${inside.length === 1 ? "book" : `${num(inside.length)} books`} inside as read`,
+              `ভেতরের ${num(inside.length)}টি বইও পড়া হিসেবে চিহ্নিত করুন`,
+            )}
+            checked={markInside}
+            onChange={setMarkInside}
+          />
+        )}
       </div>
 
       <div className="mt-4 flex flex-col items-center">

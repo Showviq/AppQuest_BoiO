@@ -12,6 +12,17 @@ const widths = { sm: "w-14", md: "w-28", lg: "w-40" };
  * `fill` makes it take its container's width (for grids that must shrink on narrow screens).
  */
 export function BookCover({ book, size = "md", fill = false }: { book: Book; size?: keyof typeof sizes; fill?: boolean }) {
+  if (book.coverUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={book.coverUrl}
+        alt={`${book.title} — ${book.author}`}
+        loading="lazy"
+        className={`aspect-[2/3] shrink-0 rounded-md object-cover shadow ${fill ? "w-full" : widths[size]}`}
+      />
+    );
+  }
   return (
     <div
       role="img"

@@ -6,6 +6,7 @@
 // to the user only after an admin approves.
 
 import { useCallback, useEffect, useState } from "react";
+import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type PartnerRole = "author" | "publisher";
 export type AppStatus = "pending" | "approved" | "rejected";
@@ -33,6 +34,7 @@ const empty: State = { app: null, plans: [], posts: [] };
 
 function read(): State {
   try {
+    migrateBookIds();
     const raw = localStorage.getItem(KEY);
     return raw ? { ...empty, ...JSON.parse(raw) } : empty;
   } catch {
@@ -98,9 +100,9 @@ export const publisherPlans: { id: PlanId; name: string; price: string; perks: s
     id: "spotlight",
     name: "Boi Mela Spotlight",
     price: "৳5,000 / fair",
-    perks: ["Top of USSD Trending", "Stall pinned in Boi Mela", "Fair push SMS to opted-in readers"],
+    perks: ["Top of Boi Mela trending", "Stall pinned in Boi Mela", "Offer SMS to opted-in readers"],
     nameBn: "বইমেলা স্পটলাইট",
     priceBn: "৳৫,০০০ / মেলা",
-    perksBn: ["USSD ট্রেন্ডিংয়ের শীর্ষে", "বইমেলায় স্টল পিন করা", "সম্মতি দেওয়া পাঠকদের মেলার SMS"],
+    perksBn: ["বইমেলা ট্রেন্ডিংয়ের শীর্ষে", "বইমেলায় স্টল পিন করা", "সম্মতি দেওয়া পাঠকদের অফার SMS"],
   },
 ];

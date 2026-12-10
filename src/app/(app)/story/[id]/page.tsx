@@ -11,6 +11,7 @@ import { Sheet } from "@/components/sheet";
 import { BackButton, Button, IconButton, Progress, Switch, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { stories } from "@/lib/mock/fandom";
+import { bookHref } from "@/lib/links";
 
 const sizes = ["text-base", "text-lg", "text-xl", "text-2xl"];
 
@@ -93,7 +94,7 @@ export default function Story() {
           {n(i + 1)} / {n(story.scenes.length)}
         </span>
         {last ? (
-          <Link href={`/book/${story.bookId}`} className={buttonClass("primary", "md")}>
+          <Link href={bookHref(story.bookId)} className={buttonClass("primary", "md")}>
             {t("Read the book", "বইটি পড়ুন")}
           </Link>
         ) : (

@@ -1,0 +1,229 @@
+"use client";
+
+import { BadgeCheck, CalendarClock, Coins, MessageSquareText, Star } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { BookCover } from "@/components/book-cover";
+import { EntityView } from "@/components/catalog/entity-view";
+import { useNum, useT } from "@/components/i18n";
+import { Sheet } from "@/components/sheet";
+import { useAgo } from "@/components/social/community-format";
+import { useSocial } from "@/components/social/social-store";
+import { Stars } from "@/components/stars";
+import { useToast } from "@/components/toast";
+import { Accordion, Badge, Button, Card, EmptyState } from "@/components/ui";
+import type { CatalogFilters } from "@/lib/catalog-params";
+import { useTerm } from "@/lib/i18n-terms";
+import { bookHref } from "@/lib/links";
+import { mockAuthorFor } from "@/lib/mock/catalog-map";
+import { popularReviews } from "@/lib/mock/logs";
+import { getPerson as getReader } from "@/lib/mock/people";
+import { getBook } from "@/lib/mock-data";
+import { authorRating, getAuthorEntry } from "@/lib/search";
+import type { Person, WorkHit } from "@/server/catalog/db";
+
+const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n));
+const monthsBn: Record<string, string> = {
+  Jan: "জানুয়ারি", Feb: "ফেব্রুয়ারি", Mar: "মার্চ", Apr: "এপ্রিল", May: "মে", Jun: "জুন",
+  Jul: "জুলাই", Aug: "আগস্ট", Sep: "সেপ্টেম্বর", Oct: "অক্টোবর", Nov: "নভেম্বর", Dec: "ডিসেম্বর",
+};
+
+/**
+ * /author/<slug>: the catalog person (names, life, all works) plus the Boi-O layer: reviews of
+ * their books and, for a verified (demo) profile, follow, tip, bio, upcoming books and updates.
+ */
+export function AuthorView({
+  person,
+  filters,
+  hits,
+  hasMore,
+  verified,
+}: {
+  person: Person;
+  filters: CatalogFilters;
+  hits: WorkHit[];
+  hasMore: boolean;
+  /** Claimed and verified (catalog.owner). */
+  verified?: boolean;
+}) {
+  const t = useT();
+  const n = useNum();
+  const term = useTerm();
+  const ago = useAgo();
+  const toast = useToast();
+  const { logs } = useSocial();
+  const [following, setFollowing] = useState(false);
+  const [tip, setTip] = useState(false);
+
+  const mockId = mockAuthorFor(person.id);
+  const entry = mockId ? getAuthorEntry(mockId) : undefined;
+  const pro = entry?.profile;
+  const name = person.name_bn ?? person.name_rom ?? "";
+  const nameAlt = person.name_rom ?? name;
+  const rating = entry ? authorRating(entry) : { avg: 0, count: 0 };
+  // "1948 · Netrokona" / "Feb 2027" are demo display strings; localise their parts.
+  const born = (s: string) => s.split(" · ").map((x) => (/^\d+$/.test(x) ? n(x) : term(x))).join(" · ");
+  const when = (s: string) => t(s, n(s.replace(/^[A-Z][a-z]{2}/, (m) => monthsBn[m] ?? m)));
+
+  const workIds = new Set([...(entry?.bookIds ?? []), ...hits.map((h) => h.work_id)]);
+  const reviews = [
+    ...logs.filter((l) => l.review && workIds.has(l.bookId)).map((l) => ({ ...l, handle: "me", ago: l.date, rating: l.rating, spoiler: false })),
+    ...popularReviews.filter((r) => workIds.has(r.bookId)),
+  ];
+
+  const reviewsTab = (
+    <>
+      {reviews.length === 0 ? (
+        <EmptyState compact icon={MessageSquareText} title={t("No reviews yet", "এখনো রিভিউ নেই")} />
+      ) : (
+        <ul className="divide-y divide-line">
+          {reviews.map((r) => {
+            const b = getBook(r.bookId);
+            const who = r.handle === "me" ? { name: t("You", "আপনি") } : getReader(r.handle);
+            return (
+              <li key={r.id} className="flex gap-3 py-4">
+                {b && (
+                  <Link href={bookHref(b.id)} className="shrink-0">
+                    <BookCover book={b} size="sm" />
+                  </Link>
+                )}
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-sm">
+                    <Link href={r.handle === "me" ? "/profile" : `/u/${r.handle}`} className="font-medium hover:text-forest">
+                      {who?.name ?? r.handle}
+                    </Link>
+                    {r.rating && <Stars value={r.rating} size={12} />}
+                    {r.handle !== "me" && <span className="text-ink-soft">· {ago(r.ago)}</span>}
+                  </p>
+                  {b && <p className="font-serif text-sm text-ink-soft">{b.title}</p>}
+                  <p className={`mt-1 text-body leading-relaxed ${r.spoiler ? "blur-sm hover:blur-none" : ""}`}>{r.review}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+
+  const tabs = [
+    { id: "reviews", label: t("Reviews", "রিভিউ"), content: reviewsTab },
+    ...(pro
+      ? [
+          {
+            id: "upcoming",
+            label: t("Upcoming", "আসছে"),
+            content:
+              pro.upcoming.length === 0 ? (
+                <EmptyState compact icon={CalendarClock} title={t("Nothing announced", "কিছু ঘোষণা হয়নি")} />
+              ) : (
+                <ol className="relative ml-3 mt-2 border-l-2 border-line">
+                  {pro.upcoming.map((u) => (
+                    <li key={u.title} className="mb-6 ml-5">
+                      <span className="absolute -left-[9px] mt-1 size-4 rounded-full border-2 border-surface bg-gold" aria-hidden />
+                      <p className="flex items-center gap-1 text-sm font-semibold text-forest">
+                        <CalendarClock size={14} aria-hidden /> {when(u.date)}
+                      </p>
+                      <p className="font-medium">{u.title}</p>
+                      <p className="text-sm text-ink-soft">{term(u.note)}</p>
+                    </li>
+                  ))}
+                </ol>
+              ),
+          },
+          {
+            id: "posts",
+            label: t("Updates", "আপডেট"),
+            content:
+              pro.posts.length === 0 ? (
+                <EmptyState compact icon={MessageSquareText} title={t("No updates yet", "এখনো আপডেট নেই")} />
+              ) : (
+                <ul className="divide-y divide-line">
+                  {pro.posts.map((p) => (
+                    <li key={p.text} className="py-4">
+                      <p className="flex flex-wrap items-center gap-1 text-sm font-medium">
+                        {nameAlt} <BadgeCheck size={14} className="text-forest" aria-hidden />{" "}
+                        <span className="font-normal text-ink-soft">· {ago(p.ago)}</span>
+                      </p>
+                      <p className="mt-1 text-body leading-relaxed">{p.text}</p>
+                    </li>
+                  ))}
+                </ul>
+              ),
+          },
+        ]
+      : []),
+  ];
+
+  const extra = (
+    <>
+      {(rating.count > 0 || pro) && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
+          {rating.count > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <Star size={14} className="text-gold" fill="currentColor" strokeWidth={0} aria-hidden /> {n(rating.avg)}{" "}
+              {t("readers’ avg", "পাঠকদের গড়")}
+            </span>
+          )}
+          {pro && (
+            <span>
+              {n(fmt(pro.followers + (following ? 1 : 0)))} {t("followers", "ফলোয়ার")}
+            </span>
+          )}
+          {pro && <span>{born(pro.born)}</span>}
+        </p>
+      )}
+      {pro && (
+        <>
+          <div className="mt-4 grid grid-cols-[1fr_auto] gap-3">
+            <Button
+              variant={following ? "outline" : "primary"}
+              aria-pressed={following}
+              onClick={() => {
+                setFollowing(!following);
+                toast(following ? t("Unfollowed", "আনফলো করা হলো") : t(`Following ${nameAlt}`, `${name}-কে ফলো করছেন`), following ? "info" : "success");
+              }}
+            >
+              {following ? t("Following", "ফলো করছেন") : t("Follow", "ফলো")}
+            </Button>
+            <Button variant="outline" onClick={() => setTip(true)}>
+              <Coins size={18} aria-hidden /> {t("Tip", "টিপ")}
+            </Button>
+          </div>
+          <Card className="mt-4 px-4">
+            <Accordion title={t("Official bio", "পরিচিতি")}>
+              <p>{pro.bio}</p>
+            </Accordion>
+          </Card>
+          <Sheet open={tip} onClose={() => setTip(false)} title={t(`Tip ${nameAlt}`, `${name}-কে টিপ`)}>
+            <div className="grid grid-cols-3 gap-3">
+              {[2, 5, 10].map((v) => (
+                <button key={v} disabled className="h-14 cursor-not-allowed rounded-2xl border border-dashed border-line-strong/60 text-lg font-semibold text-ink-soft">
+                  ৳{n(v)}
+                </button>
+              ))}
+            </div>
+            <p className="mt-4 flex justify-center">
+              <Badge tone="gold">{t("Soon", "শীঘ্রই")}</Badge>
+            </p>
+          </Sheet>
+        </>
+      )}
+    </>
+  );
+
+  return (
+    <EntityView
+      kind="author"
+      person={person}
+      filters={filters}
+      hits={hits}
+      hasMore={hasMore}
+      layer={{
+        badge: (pro || verified) && <BadgeCheck size={20} className="shrink-0 text-forest" role="img" aria-label={t("Verified author", "যাচাই করা লেখক")} />,
+        extra,
+        tabs,
+      }}
+    />
+  );
+}

@@ -1,5 +1,7 @@
 // Demo data for verified author profiles and the Studio dashboard.
 
+import { W } from "@/lib/mock/catalog-map";
+
 export type AuthorProfile = {
   id: string;
   name: string;
@@ -20,7 +22,7 @@ export const authors: AuthorProfile[] = [
     bio: "Novelist, dramatist and filmmaker. Creator of Himu and Misir Ali.",
     born: "1948 · Netrokona",
     followers: 182000,
-    books: ["himu", "misir-ali"],
+    books: [W.himu, W["misir-ali"]],
     upcoming: [
       { title: "Himu collection — new edition", date: "Feb 2027", note: "Boi Mela launch" },
       { title: "Misir Ali omnibus", date: "Jun 2027", note: "Pre-order soon" },
@@ -37,7 +39,7 @@ export const authors: AuthorProfile[] = [
     bio: "Writer of science fiction and young adult novels. Educator.",
     born: "1952 · Sylhet",
     followers: 96000,
-    books: ["dipu"],
+    books: [W.dipu],
     upcoming: [
       { title: "New YA novel (untitled)", date: "Feb 2027", note: "Boi Mela" },
       { title: "Science fiction anthology", date: "Aug 2027", note: "Announced" },
@@ -54,10 +56,10 @@ export const getAuthor = (id: string) => authors.find((a) => a.id === id);
 
 export type InventoryItem = { bookId: string; stock: number; price: number };
 export const inventory: InventoryItem[] = [
-  { bookId: "himu", stock: 420, price: 250 },
-  { bookId: "misir-ali", stock: 85, price: 280 },
-  { bookId: "dipu", stock: 12, price: 300 },
-  { bookId: "hajar-bochor", stock: 0, price: 220 },
+  { bookId: W.himu, stock: 420, price: 250 },
+  { bookId: W["misir-ali"], stock: 85, price: 280 },
+  { bookId: W.dipu, stock: 12, price: 300 },
+  { bookId: W["hajar-bochor"], stock: 0, price: 220 },
 ];
 
 export type Release = { title: string; date: string; format: string };
@@ -100,7 +102,7 @@ export const ratingDist = [
 ];
 
 export const recentReviews = [
-  { user: "Nusrat", rating: 5, text: "Read it twice in one week.", bookId: "himu" },
-  { user: "Rafi", rating: 4, text: "Slow start, great ending.", bookId: "misir-ali" },
-  { user: "Ayesha", rating: 3.5, text: "Wanted more of the side characters.", bookId: "dipu" },
+  { user: "Nusrat", rating: 5, text: "Read it twice in one week.", bookId: W.himu },
+  { user: "Rafi", rating: 4, text: "Slow start, great ending.", bookId: W["misir-ali"] },
+  { user: "Ayesha", rating: 3.5, text: "Wanted more of the side characters.", bookId: W.dipu },
 ];

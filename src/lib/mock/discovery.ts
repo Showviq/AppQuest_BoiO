@@ -1,6 +1,7 @@
 // Demo data for search, browse and mood discovery.
 
 import { matchScore } from "@/lib/search";
+import { W } from "@/lib/mock/catalog-map";
 
 export type GenreNode = { id: string; label: string; subs: { id: string; label: string }[] };
 
@@ -56,12 +57,12 @@ export const moodCards: MoodCard[] = [
 export type Character = { id: string; label: string; alt: string; bookId: string; aliases: string[] };
 
 export const characters: Character[] = [
-  { id: "himu", label: "হিমু", alt: "Himu", bookId: "himu", aliases: ["himu", "himuu", "হিমু"] },
-  { id: "misir-ali", label: "মিসির আলি", alt: "Misir Ali", bookId: "misir-ali", aliases: ["misir ali", "misir", "মিসির আলি"] },
-  { id: "feluda", label: "ফেলুদা", alt: "Feluda", bookId: "feluda", aliases: ["feluda", "felu", "ফেলুদা", "prodosh mitter"] },
-  { id: "apu", label: "অপু", alt: "Apu", bookId: "pather-panchali", aliases: ["apu", "opu", "অপু"] },
-  { id: "big-brother", label: "Big Brother", alt: "বিগ ব্রাদার", bookId: "1984", aliases: ["big brother", "winston"] },
-  { id: "santiago", label: "Santiago", alt: "সান্তিয়াগো", bookId: "alchemist", aliases: ["santiago"] },
+  { id: "himu", label: "হিমু", alt: "Himu", bookId: W.himu, aliases: ["himu", "himuu", "হিমু"] },
+  { id: "misir-ali", label: "মিসির আলি", alt: "Misir Ali", bookId: W["misir-ali"], aliases: ["misir ali", "misir", "মিসির আলি"] },
+  { id: "feluda", label: "ফেলুদা", alt: "Feluda", bookId: W.feluda, aliases: ["feluda", "felu", "ফেলুদা", "prodosh mitter"] },
+  { id: "apu", label: "অপু", alt: "Apu", bookId: W["pather-panchali"], aliases: ["apu", "opu", "অপু"] },
+  { id: "big-brother", label: "Big Brother", alt: "বিগ ব্রাদার", bookId: W["1984"], aliases: ["big brother", "winston"] },
+  { id: "santiago", label: "Santiago", alt: "সান্তিয়াগো", bookId: W.alchemist, aliases: ["santiago"] },
 ];
 
 /** Characters whose name (any script / spelling) matches the query. */

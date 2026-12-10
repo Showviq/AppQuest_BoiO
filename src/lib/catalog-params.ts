@@ -1,0 +1,44 @@
+// URL ⇄ list filters for the catalog, shared by pages, the API and the client list.
+
+export type CatalogSort = "relevance" | "popular" | "newest";
+export type CatalogFilters = {
+  q?: string;
+  lang?: string;
+  sort?: CatalogSort;
+  subject?: string;
+  era?: "classic";
+  author?: string;
+  publisher?: string;
+};
+
+/** Works per page in lists. */
+export const PAGE = 20;
+
+const SORTS: CatalogSort[] = ["relevance", "popular", "newest"];
+type Raw = Record<string, string | string[] | undefined> | URLSearchParams;
+
+export function parseFilters(raw: Raw): CatalogFilters {
+  const get = (k: string) => {
+    const v = raw instanceof URLSearchParams ? raw.get(k) : raw[k];
+    const s = (Array.isArray(v) ? v[0] : v ?? "").trim();
+    return s || undefined;
+  };
+  const q = get("q")?.slice(0, 120);
+  const sort = get("sort") as CatalogSort | undefined;
+  return {
+    q,
+    lang: get("lang"),
+    sort: sort && SORTS.includes(sort) && (sort !== "relevance" || q) ? sort : undefined,
+    subject: get("subject")?.slice(0, 200),
+    era: get("era") === "classic" ? "classic" : undefined,
+    author: get("author"),
+    publisher: get("publisher"),
+  };
+}
+
+/** Query string for filters (drops empty values). */
+export function filterQuery(f: CatalogFilters, extra: Record<string, string | number> = {}) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...f, ...extra })) if (v !== undefined && v !== "") sp.set(k, String(v));
+  return sp.toString();
+}

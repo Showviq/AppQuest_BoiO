@@ -11,6 +11,7 @@ import { BackButton, buttonClass, EmptyState, PageTitle } from "@/components/ui"
 import { type MoodCard, type MoodIcon, moodCards } from "@/lib/mock/discovery";
 import { books } from "@/lib/mock-data";
 import { useTerm } from "@/lib/i18n-terms";
+import { bookHref } from "@/lib/links";
 
 const moodIcons: Record<MoodIcon, typeof Coffee> = {
   droplets: Droplets, coffee: Coffee, zap: Zap, telescope: Telescope, moon: Moon, flame: Flame, handshake: Handshake,
@@ -83,7 +84,7 @@ export default function Moods() {
             <ul className="divide-y divide-line">
               {booksFor(open).map((b) => (
                 <li key={b.id}>
-                  <Link href={`/book/${b.id}`} className="-mx-2 flex gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
+                  <Link href={bookHref(b.id)} className="-mx-2 flex gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
                     <BookCover book={b} size="sm" />
                     <div className="min-w-0">
                       <p className="font-serif text-lg leading-snug">{b.title}</p>

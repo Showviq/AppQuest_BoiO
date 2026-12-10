@@ -13,6 +13,7 @@ import { SpoilerText, useAgo } from "@/components/log/review-card";
 import { Stars } from "@/components/stars";
 import { Avatar } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
+import { bookHref } from "@/lib/links";
 
 export type LogLike = {
   id: string;
@@ -78,7 +79,7 @@ export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ag
             </Link>
           ))}
       </div>
-      <Link href={`/book/${book.id}`} className="h-fit shrink-0 rounded-md" tabIndex={-1} aria-hidden>
+      <Link href={bookHref(book.id)} className="h-fit shrink-0 rounded-md" tabIndex={-1} aria-hidden>
         <BookCover book={book} size="sm" />
       </Link>
     </article>
@@ -107,7 +108,7 @@ export function LogRow({
   if (!book) return null;
   const you = t("You", "আপনি");
   const title = (
-    <Link href={href ?? `/book/${book.id}`} className="font-serif underline-offset-4 hover:text-forest hover:underline">
+    <Link href={href ?? bookHref(book.id)} className="font-serif underline-offset-4 hover:text-forest hover:underline">
       {book.title}
     </Link>
   );

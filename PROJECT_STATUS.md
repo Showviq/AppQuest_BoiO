@@ -1,17 +1,19 @@
 # Project Status
 
-_Updated: 2026-11-26_
+_Updated: 2026-11-30_
 
 | Area | Status |
 |---|---|
 | Docs & decisions | ✅ |
 | App skeleton (Next.js 15, design system, light/dark) | ✅ |
-| **Applink OTP sign-up** | ✅ against local mock · ⬜ real Applink |
+| **Applink OTP sign-up** | ✅ local mock and real Applink |
 | Login / logout / session | ✅ |
 | Home, Discover, Library, Community, Profile, Book, Boi Mela | 🎨 UI mockups (demo data, localStorage) |
-| SMS · USSD · Subscription · CaaS | ⬜ |
+| Subscription: notifications, status lookup | ✅ real Applink |
+| SMS (opt-in offers), CaaS | ⬜ receive URLs set in portal, no code |
+| ~~USSD~~ | Not available (D-022) |
 | Database (PostgreSQL) | ⬜ (JSON file for now) |
-| Deploy | ⬜ |
+| Deploy | ✅ minimal, AWS fixed IP (D-014) |
 
 ## Tests run (manual, 2026-11-26)
 `npm run build` and `tsc` pass. API checks against the mock:
@@ -26,11 +28,11 @@ _Updated: 2026-11-26_
 No automated test suite yet.
 
 ## Known limitations
-- Users stored in `.data/users.json`; OTP flows in memory (single process; not deploy-ready).
+- Users stored in `.data/users.json`; OTP flows in memory (single process only).
 - Library, ratings, likes, communities are per-browser (localStorage).
 - Pro and tips are visible but disabled ("Coming soon").
 - Boi Mela stall numbers are illustrative demo data.
 
 ## Dependencies
-- Applink credentials (app approval) + server with a whitelisted static IP.
+- Applink, through the fixed-IP server.
 - Decision on the Applink app's subscription charge (D-004 / D-009).

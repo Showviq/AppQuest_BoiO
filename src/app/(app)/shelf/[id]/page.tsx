@@ -15,6 +15,7 @@ import { Avatar, BackButton, Button, IconButton, Rail, SkeletonCovers } from "@/
 import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson } from "@/lib/mock/people";
 import { getPublicShelf, publicShelves } from "@/lib/mock/public-shelves";
+import { bookHref } from "@/lib/links";
 
 // Saved shelves are a bookmark, not a like (D-018): per browser until the backend exists.
 const SAVED = "boio-saved-shelves";
@@ -115,7 +116,7 @@ function PublicShelfView({ id }: { id: string }) {
       <ol className="mt-8 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4">
         {bookList.map((b, i) => (
           <li key={b.id}>
-            <Link href={`/book/${b.id}`} className="group block rounded-lg">
+            <Link href={bookHref(b.id)} className="group block rounded-lg">
               <span className="relative block">
                 <BookCover book={b} fill />
                 <span className="absolute -left-1.5 -top-1.5 grid size-6 place-items-center rounded-full bg-lime text-2xs font-bold text-on-lime shadow-sm" aria-hidden>
