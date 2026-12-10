@@ -7,7 +7,7 @@ import { useLang, useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Badge, Button, Field, IconButton, Tabs, field } from "@/components/ui";
+import { Badge, Button, Field, IconButton, field } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { books, getBook } from "@/lib/mock-data";
 import {
@@ -15,7 +15,6 @@ import {
   inventory as seedInventory, ratingDist, recentReviews, releases as seedReleases,
 } from "@/lib/mock/pro";
 
-type Tab = "inventory" | "releases" | "campaigns" | "analytics";
 const dateFmt = (d: string, lang: "en" | "bn" = "en") =>
   new Date(d).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
 /** Grouped digits; Bangla digits when Bangla is on. */
@@ -25,29 +24,9 @@ function useBig() {
 }
 const statusTone = { Live: "solid", Scheduled: "gold", Ended: "neutral" } as const;
 
-/** Studio tools: inventory, release scheduler, campaigns, analytics (demo data). */
-export function StudioDashboard() {
-  const [tab, setTab] = useState<Tab>("inventory");
-  const t = useT();
-  const tabs = [
-    { id: "inventory", label: t("Inventory", "মজুদ") },
-    { id: "releases", label: t("Releases", "প্রকাশ") },
-    { id: "campaigns", label: t("Campaigns", "ক্যাম্পেইন") },
-    { id: "analytics", label: t("Analytics", "বিশ্লেষণ") },
-  ] as const;
-  return (
-    <section className="mt-8">
-      <Tabs tabs={tabs} value={tab} onChange={setTab} label={t("Studio tools", "স্টুডিও টুলস")} />
-      {tab === "inventory" && <Inventory />}
-      {tab === "releases" && <Releases />}
-      {tab === "campaigns" && <Campaigns />}
-      {tab === "analytics" && <Analytics />}
-      <p className="mt-6 text-center text-xs text-ink-soft">{t("Demo data", "ডেমো তথ্য")}</p>
-    </section>
-  );
-}
+/* Studio tools (demo data), shown in the Studio tabs: Inventory, Releases, Campaigns, Analytics. */
 
-function Inventory() {
+export function Inventory() {
   const [items, setItems] = useState<InventoryItem[]>(seedInventory);
   const [edit, setEdit] = useState<InventoryItem | null>(null);
   const toast = useToast();
@@ -124,7 +103,7 @@ function Inventory() {
   );
 }
 
-function Releases() {
+export function Releases() {
   const [list, setList] = useState<Release[]>(seedReleases);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Release>({ title: "", date: "", format: "Paperback" });
@@ -206,7 +185,7 @@ function Releases() {
   );
 }
 
-function Campaigns() {
+export function Campaigns() {
   const [list, setList] = useState<Campaign[]>(seedCampaigns);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -316,7 +295,7 @@ function Bars({ data, unit = "%" }: { data: { label: string; value: number }[]; 
   );
 }
 
-function Analytics() {
+export function Analytics() {
   const total = ratingDist.reduce((sum, r) => sum + r.value, 0);
   const avg = ratingDist.reduce((sum, r) => sum + r.stars * r.value, 0) / total;
   const { bn, en } = demographics.language;

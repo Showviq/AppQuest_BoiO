@@ -11,7 +11,10 @@ import {
   type EntityKind,
   FIX_FIELDS,
   type NoteKind,
+  OWNER_ADD_WORK,
   OWNER_FIELDS,
+  OWNER_REASONS,
+  OWNER_REMOVE_WORK,
   type OwnerField,
   type PageClaim,
   type QueueItem,
@@ -496,8 +499,11 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
     const people = await personRefs(rows.map((x) => x.id));
     it.choices = [...people.values()].map(choiceOf);
     it.approve = ["Remove credit / fix", "ক্রেডিট সরান / ঠিক করুন"];
-  } else if (r.reason === "not_a_book") {
+  } else if (r.reason === "not_a_book" || r.reason === OWNER_REMOVE_WORK) {
     it.approve = ["Hide", "লুকান"];
+  } else if (r.reason === OWNER_ADD_WORK) {
+    it.approve = ["Added", "যোগ হয়েছে"];
+    it.reject = ["Not added", "যোগ হবে না"];
   }
   return it;
 }
@@ -817,7 +823,7 @@ async function decideSuggestion(c: PoolClient, id: number, by: string, b: Decide
     if (tid === eid) throw new ReviewError("that is the same page");
     const kind = type === "work" ? "merge_work" : `same_${type}`;
     await decision(c, { ...common, kind, st: type, sid: eid, ot: type, oid: tid });
-  } else if (r.reason === "not_a_book" && type === "work" && !b.field) {
+  } else if ((r.reason === "not_a_book" || r.reason === OWNER_REMOVE_WORK) && type === "work" && !b.field) {
     await setField(c, { et: "work", id: eid, field: "visibility", value: "hidden", editor: by, source: ref, note });
   } else if (r.reason === "wrong_author" && type === "work" && b.choice) {
     if (!isUuid(b.choice)) throw new ReviewError("bad person");
@@ -918,7 +924,7 @@ export async function createSuggestion(s: {
   isStaff?: boolean;
 }) {
   const staffNote = s.reason === STAFF_NOTE;
-  if (staffNote ? !s.isStaff : s.type === "series" || !REPORT_REASONS.some((x) => x.id === s.reason && x.types.includes(s.type as EntityKind)))
+  if (staffNote ? !s.isStaff : s.type === "series" || !REPORT_REASONS.some((x) => !x.ownerOnly && x.id === s.reason && x.types.includes(s.type as EntityKind)))
     throw new ReviewError("bad reason");
   if (!isUuid(s.id) || (s.target && !isUuid(s.target))) throw new ReviewError("bad id");
   const table = s.type === "series" ? "catalog.series" : TABLE[s.type];
@@ -1052,4 +1058,71 @@ export function errorJson(e: unknown) {
     return Response.json({ error: "The catalog is being updated. Try again in a minute." }, { status: 503 });
   console.error("[catalog review]", e);
   return Response.json({ error: "Something went wrong." }, { status: 500 });
+}
+
+// ───────────────────────── Studio → Works (owner requests) ─────────────────────────
+
+export type OwnedEntity = { type: "person" | "publisher"; id: string; name: string; slug: string | null };
+export type OwnerRequest = { id: number; reason: string; workId: string | null; title: string | null; note: string | null; status: string; created: string; decisionNote: string | null };
+
+/** The person/publisher pages this user owns (catalog.owner). */
+export async function ownedEntities(userId: string): Promise<OwnedEntity[]> {
+  const { rows } = await pool.query<OwnedEntity>(
+    `SELECT o.entity_type AS type, o.entity_id::text AS id,
+            coalesce(p.name_bn, p.name_rom, pb.name_bn, pb.name_en) AS name,
+            (SELECT slug FROM catalog.slug s WHERE s.entity_type = o.entity_type AND s.entity_id = o.entity_id AND s.is_primary) AS slug
+     FROM catalog.owner o
+     LEFT JOIN catalog.person p ON o.entity_type = 'person' AND p.id = o.entity_id
+     LEFT JOIN catalog.publisher pb ON o.entity_type = 'publisher' AND pb.id = o.entity_id
+     WHERE o.user_id = $1 ORDER BY o.entity_type = 'person' DESC`,
+    [userId],
+  );
+  return rows;
+}
+
+/** An owner's add/remove requests, newest first. */
+export async function ownerRequests(reporter: string): Promise<OwnerRequest[]> {
+  const { rows } = await pool.query<OwnerRequest>(
+    `SELECT s.id, s.reason, CASE WHEN s.entity_type = 'work' THEN s.entity_id::text END AS "workId",
+            w.title, s.note, s.status, s.created_at::text AS created, s.decision_note AS "decisionNote"
+     FROM catalog.suggestion s LEFT JOIN catalog.work w ON s.entity_type = 'work' AND w.id = s.entity_id
+     WHERE s.reporter_id = $1 AND s.reason = ANY($2) ORDER BY s.created_at DESC LIMIT 50`,
+    [reporter, OWNER_REASONS],
+  );
+  return rows;
+}
+
+/**
+ * "Request to add a work" / "Request removal" from Studio. The owner must own the page; a
+ * removal must be one of their works (ownerOf). One open request per work or title.
+ */
+export async function createOwnerRequest(r: {
+  userId: string;
+  /** Recorded as reporter_id (the real user; a demo owner's requests are marked in the note). */
+  reporter: string;
+  kind: "add" | "remove";
+  entity: { type: "person" | "publisher"; id: string };
+  workId?: string;
+  note: string;
+}) {
+  const note = r.note.trim();
+  if (note.length < 4 || note.length > 500) throw new ReviewError(r.kind === "add" ? "describe the book (4–500 characters)" : "give a reason (4–500 characters)");
+  if (!isUuid(r.entity.id)) throw new ReviewError("bad id");
+  const owns = await pool.query(`SELECT 1 FROM catalog.owner WHERE user_id = $1 AND entity_type = $2 AND entity_id = $3`, [r.userId, r.entity.type, r.entity.id]);
+  if (!owns.rowCount) throw new ReviewError("not your page", 403);
+  if (r.kind === "remove") {
+    if (!r.workId || !isUuid(r.workId)) throw new ReviewError("bad work");
+    if (!(await ownerOf(pool, r.userId, r.workId))) throw new ReviewError("not your book", 403);
+  }
+  const [type, id, reason] = r.kind === "add" ? [r.entity.type, r.entity.id, OWNER_ADD_WORK] : ["work", r.workId!, OWNER_REMOVE_WORK];
+  const open = await pool.query(
+    `SELECT 1 FROM catalog.suggestion WHERE reporter_id = $1 AND entity_id = $2 AND reason = $3 AND status IN ('open', 'skipped')
+       AND (reason <> $4 OR note = $5)`,
+    [r.reporter, id, reason, OWNER_ADD_WORK, note],
+  );
+  if (open.rowCount) throw new ReviewError("already sent", 409);
+  await pool.query(
+    `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, note, reporter_id, is_staff) VALUES ($1, $2, $3, $4, $5, false)`,
+    [type, id, reason, note, r.reporter],
+  );
 }

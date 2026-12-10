@@ -71,7 +71,16 @@ export const KIND_LABEL: Record<string, Bi> = {
   person_wikidata: ["Wikidata (people)", "উইকিডেটা (ব্যক্তি)"],
 };
 
-export const REPORT_REASONS: { id: string; label: Bi; types: EntityKind[] }[] = [
+/**
+ * Requests a verified owner sends from Studio → Works (D-027). They travel as catalog.suggestion
+ * rows like reports, are reviewed in the same queue, and never show in the public report form.
+ * Add: on the owner's person/publisher page, note = the book's details. Remove: on the work.
+ */
+export const OWNER_ADD_WORK = "owner_add_work";
+export const OWNER_REMOVE_WORK = "owner_remove_work";
+export const OWNER_REASONS = [OWNER_ADD_WORK, OWNER_REMOVE_WORK];
+
+export const REPORT_REASONS: { id: string; label: Bi; types: EntityKind[]; ownerOnly?: boolean }[] = [
   { id: "wrong_author", label: ["Wrong author", "ভুল লেখক"], types: ["work"] },
   { id: "duplicate", label: ["Duplicate of…", "অন্যটির নকল…"], types: ["work", "person", "publisher"] },
   { id: "wrong_title", label: ["Wrong title or name", "ভুল নাম/শিরোনাম"], types: ["work", "person", "publisher"] },
@@ -79,6 +88,8 @@ export const REPORT_REASONS: { id: string; label: Bi; types: EntityKind[] }[] = 
   { id: "wrong_cover", label: ["Wrong cover", "ভুল প্রচ্ছদ"], types: ["work"] },
   { id: "not_a_book", label: ["Not a book / spam", "বই নয় / স্প্যাম"], types: ["work"] },
   { id: "other", label: ["Something else", "অন্য কিছু"], types: ["work", "person", "publisher"] },
+  { id: OWNER_ADD_WORK, label: ["Owner: add a work", "মালিক: বই যোগ"], types: ["person", "publisher"], ownerOnly: true },
+  { id: OWNER_REMOVE_WORK, label: ["Owner: remove a work", "মালিক: বই সরান"], types: ["work"], ownerOnly: true },
 ];
 
 /** Fields a librarian may set when approving a report (catalog.override; README "Decisions"). */

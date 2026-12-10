@@ -108,7 +108,7 @@ function ReportForm({ type, id, staff, onDone }: { type: NoteKind; id: string; s
   const [busy, setBusy] = useState(false);
   const reasons = [
     ...(staff ? [{ id: STAFF_NOTE, label: ["Note for the curator", "কিউরেটরের জন্য নোট"] as [string, string] }] : []),
-    ...(type === "series" ? [] : REPORT_REASONS.filter((r) => r.types.includes(type))),
+    ...(type === "series" ? [] : REPORT_REASONS.filter((r) => !r.ownerOnly && r.types.includes(type))),
   ];
   const staffNote = reason === STAFF_NOTE;
   const ok = reason && (!(reason === "other" || staffNote) || note.trim()) && (reason !== "duplicate" || target || note.trim());
