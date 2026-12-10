@@ -187,11 +187,15 @@ CREATE TABLE library.log (
   updated_at  timestamptz NOT NULL DEFAULT now(),
   deleted_at  timestamptz,
   hidden_at   timestamptz,                                -- auto-hidden after 3 reports, pending review (D-026)
+  heart_count int NOT NULL DEFAULT 0,                     -- popularity; trigger on library.log_heart
   CONSTRAINT spoiler_needs_text CHECK (NOT has_spoiler OR review IS NOT NULL)
 );
 CREATE INDEX log_user_recent ON library.log (user_id, created_at DESC, id DESC) WHERE deleted_at IS NULL;
 CREATE INDEX log_work_reviews ON library.log (work_id, created_at DESC, id DESC)
   WHERE review IS NOT NULL AND deleted_at IS NULL;
+-- Book page, reviews "Most popular": keyset on (heart_count, id).
+CREATE INDEX log_work_reviews_popular ON library.log (work_id, heart_count DESC, id DESC)
+  WHERE review IS NOT NULL AND deleted_at IS NULL AND hidden_at IS NULL;
 CREATE INDEX log_user_finished ON library.log (user_id, finished_on) WHERE deleted_at IS NULL;
 
 -- Highlights: a short quote or passage from a book (D-027). Short by design (D-026):
@@ -210,6 +214,7 @@ CREATE TABLE library.highlight (
   -- public: on the profile, the book's page, Browse and Activity (still subject to account privacy
   -- and blocks via social.can_view). private: only the owner sees it; no activity row is written.
   visibility  text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
+  heart_count int NOT NULL DEFAULT 0,                     -- popularity; trigger on library.highlight_heart
   created_at  timestamptz NOT NULL DEFAULT now(),
   deleted_at  timestamptz,
   hidden_at   timestamptz
@@ -220,6 +225,25 @@ CREATE INDEX highlight_work_recent ON library.highlight (work_id, created_at DES
   WHERE deleted_at IS NULL AND hidden_at IS NULL AND visibility = 'public';
 CREATE INDEX highlight_public_recent ON library.highlight (created_at DESC, id DESC)
   WHERE deleted_at IS NULL AND hidden_at IS NULL AND visibility = 'public';
+CREATE INDEX highlight_work_popular ON library.highlight (work_id, heart_count DESC, id DESC)
+  WHERE deleted_at IS NULL AND hidden_at IS NULL AND visibility = 'public';
+
+-- Hearts (D-027): one per reader per review or highlight; the counts are the popularity metric.
+-- Two small tables with real FKs rather than one polymorphic table. Not on your own items (app check).
+CREATE TABLE library.log_heart (
+  user_id    uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
+  log_id     uuid NOT NULL REFERENCES library.log ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (log_id, user_id)
+);
+CREATE INDEX log_heart_user ON library.log_heart (user_id, created_at DESC);
+CREATE TABLE library.highlight_heart (
+  user_id      uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
+  highlight_id uuid NOT NULL REFERENCES library.highlight ON DELETE CASCADE,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (highlight_id, user_id)
+);
+CREATE INDEX highlight_heart_user ON library.highlight_heart (user_id, created_at DESC);
 
 CREATE TABLE library.reading_session (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1239,6 +1263,30 @@ BEGIN
 END $$;
 CREATE TRIGGER highlight_counters AFTER INSERT OR UPDATE OR DELETE ON library.highlight
   FOR EACH ROW EXECUTE FUNCTION library.highlight_counters();
+
+-- Heart counts on reviews and highlights.
+CREATE FUNCTION library.log_heart_count() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    UPDATE library.log SET heart_count = heart_count + 1 WHERE id = NEW.log_id;
+  ELSE
+    UPDATE library.log SET heart_count = heart_count - 1 WHERE id = OLD.log_id;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER log_heart_count AFTER INSERT OR DELETE ON library.log_heart
+  FOR EACH ROW EXECUTE FUNCTION library.log_heart_count();
+CREATE FUNCTION library.highlight_heart_count() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    UPDATE library.highlight SET heart_count = heart_count + 1 WHERE id = NEW.highlight_id;
+  ELSE
+    UPDATE library.highlight SET heart_count = heart_count - 1 WHERE id = OLD.highlight_id;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER highlight_heart_count AFTER INSERT OR DELETE ON library.highlight_heart
+  FOR EACH ROW EXECUTE FUNCTION library.highlight_heart_count();
 
 -- Likes and dislikes on author posts (a reader can switch between them).
 CREATE FUNCTION partner.reaction_counters() RETURNS trigger LANGUAGE plpgsql AS $$
