@@ -7,6 +7,7 @@ import { allSessions, useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { BackButton, Badge, Button, Card, Field, IconButton, PageTitle, Progress, field } from "@/components/ui";
+import { dayKey, daysBetween, groupNum } from "@/lib/dates";
 
 type Goals = { yearBooks: number; monthBooks: number; yearPages: number; dailyMinutes: number };
 const KEY = "boio-goals";
@@ -58,13 +59,12 @@ export default function GoalsPage() {
   const booksYear = DEMO_BOOKS_THIS_YEAR + read;
   const booksMonth = DEMO_BOOKS_THIS_MONTH + read;
   const pagesYear = DEMO_PAGES_THIS_YEAR + Object.values(library).reduce((sum, e) => sum + e.page, 0);
-  const DAY = 86_400_000;
   const todayMin = allSessions(library)
-    .filter((s) => Math.floor(s.date / DAY) === Math.floor(Date.now() / DAY))
+    .filter((s) => dayKey(s.date) === dayKey())
     .reduce((sum, s) => sum + s.minutes, 0);
 
-  const now = new Date();
-  const dayOfYear = Math.floor((+now - +new Date(now.getFullYear(), 0, 1)) / DAY) + 1;
+  const today = dayKey();
+  const dayOfYear = daysBetween(`${today.slice(0, 4)}-01-01`, today) + 1;
   const expected = Math.round((goals.yearBooks * dayOfYear) / 365);
   const diff = booksYear - expected;
 
@@ -103,7 +103,7 @@ export default function GoalsPage() {
             </div>
           </div>
         </div>
-        <p className="mt-3 font-medium">{t(`${now.getFullYear()} reading challenge`, `${n(now.getFullYear())} পড়ার চ্যালেঞ্জ`)}</p>
+        <p className="mt-3 font-medium">{t(`${today.slice(0, 4)} reading challenge`, `${n(today.slice(0, 4))} পড়ার চ্যালেঞ্জ`)}</p>
         <Badge tone={diff >= 0 ? "forest" : "danger"} className="mt-2">
           {diff >= 0 ? <TrendingUp size={14} aria-hidden /> : <TrendingDown size={14} aria-hidden />}
           {diff >= 0 ? t(`${diff} ahead of schedule`, `সময়ের চেয়ে ${n(diff)}টি এগিয়ে`) : t(`${-diff} behind schedule`, `সময়ের চেয়ে ${n(-diff)}টি পিছিয়ে`)}
@@ -117,7 +117,7 @@ export default function GoalsPage() {
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="font-medium">{r.label}</span>
                 <span className="text-sm tabular-nums text-ink-soft">
-                  <b className="text-ink">{n(r.value.toLocaleString("en"))}</b> / {n(r.goal.toLocaleString("en"))} {r.unit}
+                  <b className="text-ink">{n(groupNum(r.value))}</b> / {n(groupNum(r.goal))} {r.unit}
                 </span>
               </div>
               <Progress value={(r.value / r.goal) * 100} />

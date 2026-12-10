@@ -135,7 +135,7 @@ export const getClub = (id: string) => clubs.find((c) => c.id === id);
 
 /** Index of the section due next (the one the club is on now). */
 export function currentSection(c: Club, now = Date.now()) {
-  const i = c.sections.findIndex((s) => new Date(`${s.due}T23:59:59`).getTime() >= now);
+  const i = c.sections.findIndex((s) => Date.parse(`${s.due}T23:59:59+06:00`) >= now);
   return i === -1 ? c.sections.length - 1 : i;
 }
 

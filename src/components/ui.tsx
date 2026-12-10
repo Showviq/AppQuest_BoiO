@@ -21,6 +21,7 @@ import { buttonClass, cn, type ButtonSize, type ButtonVariant } from "@/componen
 import { crumbsFor } from "@/components/routes";
 import { useNum, useT } from "@/components/i18n";
 import { countChars, countWords } from "@/lib/limits";
+import { groupNum } from "@/lib/dates";
 
 export function Accordion({
   title,
@@ -752,7 +753,7 @@ export function CountUp({ value }: { value: number }) {
 
   return (
     <span ref={ref} className="tabular-nums">
-      {n(shown.toLocaleString("en-US"))}
+      {n(groupNum(shown))}
     </span>
   );
 }

@@ -12,6 +12,7 @@ import { Stars } from "@/components/stars";
 import { Avatar, Badge } from "@/components/ui";
 import { friendLogs, popularReviews } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
+import { fmtDate } from "@/lib/dates";
 
 /** A log or review from anyone. My own logs use handle "me". */
 export type AnyLog = {
@@ -37,18 +38,10 @@ export function useFindLog(id: string): { log?: AnyLog; ready: boolean } {
   return { log: mine ? { ...mine, handle: "me" } : undefined, ready };
 }
 
-/** "29 Nov 2026" / "২৯ নভে, ২০২৬". Stable across server/client (UTC). */
+/** "29 Nov 2026" / "২৯ নভে ২০২৬". Same on server and browser (src/lib/dates.ts). */
 export function useFormatDate() {
   const { lang } = useLang();
-  return (iso: string) =>
-    iso
-      ? new Date(iso).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          timeZone: "UTC",
-        })
-      : "";
+  return (iso: string) => (iso ? fmtDate(iso, lang) : "");
 }
 
 const agoUnits: Record<string, [string, string]> = { m: ["m", "মিনিট"], h: ["h", "ঘণ্টা"], d: ["d", "দিন"], w: ["w", "সপ্তাহ"], mo: ["mo", "মাস"], y: ["y", "বছর"] };

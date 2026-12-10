@@ -4,7 +4,9 @@
 // dates. Mock data stores times as short codes ("2h", "1d", "now") or ISO dates.
 
 import { useCallback } from "react";
+import { useNow } from "@/components/clock";
 import { useLang, useNum } from "@/components/i18n";
+import { fmtDateTime, fmtDay } from "@/lib/dates";
 
 /** 18200 → "18.2k" / "১৮.২ হাজার". */
 export function useCount() {
@@ -31,9 +33,12 @@ const units = {
 export function useAgo() {
   const { lang } = useLang();
   const num = useNum();
+  // Timestamps need the clock: show the date until mounted, so server and browser agree.
+  const now = useNow(60_000);
   return useCallback(
     (ago: string | number) => {
-      let code = typeof ago === "number" ? fromMs(ago) : ago;
+      if (typeof ago === "number" && now === null) return fmtDay(ago, lang);
+      let code = typeof ago === "number" ? fromMs(ago, now ?? ago) : ago;
       if (code === "now") return lang === "bn" ? "এইমাত্র" : "now";
       const m = /^(\d+)([mhdw])$/.exec(code);
       if (!m) return code;
@@ -41,12 +46,12 @@ export function useAgo() {
       const [en, bn] = units[code as keyof typeof units];
       return lang === "bn" ? `${num(m[1])} ${bn}` : `${m[1]}${en}`;
     },
-    [lang, num]
+    [lang, num, now]
   );
 }
 
-function fromMs(at: number) {
-  const s = Math.max(0, (Date.now() - at) / 1000);
+function fromMs(at: number, now: number) {
+  const s = Math.max(0, (now - at) / 1000);
   if (s < 60) return "now";
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
@@ -58,13 +63,7 @@ function fromMs(at: number) {
 export function useDate() {
   const { lang } = useLang();
   return useCallback(
-    (iso: string, withTime = false) =>
-      new Date(iso).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", {
-        timeZone: "Asia/Dhaka", // same on server and client (no hydration drift)
-        day: "numeric",
-        month: "short",
-        ...(withTime ? { weekday: "short", hour: "numeric", minute: "2-digit", hour12: lang !== "bn" } : {}),
-      }),
+    (iso: string, withTime = false) => (withTime ? fmtDateTime(iso, lang) : fmtDay(iso, lang)),
     [lang]
   );
 }

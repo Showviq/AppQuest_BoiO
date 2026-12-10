@@ -7,6 +7,8 @@
  * to today so the demo always has something on.
  */
 
+import { addDays, dateParts, dayKey } from "@/lib/dates";
+
 export const eventTypes = ["Fair", "Book launch", "Meetup", "Workshop", "Signing", "Book club"] as const;
 export type EventType = (typeof eventTypes)[number];
 
@@ -49,14 +51,14 @@ export type LitEvent = {
 };
 
 const DAY = 86_400_000;
-/** Local YYYY-MM-DD, `n` days from today. */
-export const dayFromToday = (n: number) => new Date(Date.now() + n * DAY).toLocaleDateString("en-CA");
+/** YYYY-MM-DD (Bangladesh time), `n` days from today. */
+export const dayFromToday = (n: number) => addDays(dayKey(), n);
 export const todayIso = () => dayFromToday(0);
 
 /** Ekushey Boi Mela: all of February (this year's if not over yet, else next year's). */
 function ekushey(): Pick<Fair, "startsOn" | "endsOn"> {
-  const now = new Date();
-  const y = now.getMonth() >= 2 ? now.getFullYear() + 1 : now.getFullYear();
+  const p = dateParts(Date.now());
+  const y = p.m >= 2 ? p.y + 1 : p.y;
   return { startsOn: `${y}-02-01`, endsOn: `${y}-02-28` };
 }
 

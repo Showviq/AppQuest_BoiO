@@ -10,6 +10,8 @@ import { useNum, useT } from "@/components/i18n";
 import { type Listing, getListing, sellers } from "@/lib/mock/market";
 import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
+import { groupNum } from "@/lib/dates";
+import { useNow } from "@/components/clock";
 
 export const ME = "me";
 
@@ -229,22 +231,26 @@ export function useMyListings() {
 
 /* ── Formatting ──────────────────────────────────────────────────────── */
 
-export const taka = (n: number) => `৳${n.toLocaleString("en-IN")}`;
+export const taka = (n: number) => `৳${groupNum(n, "en", "indian")}`;
 
 /** ৳280 / ৳২৮০ */
 export function useTaka() {
   const num = useNum();
-  return useCallback((n: number) => `৳${num(n.toLocaleString("en-IN"))}`, [num]);
+  return useCallback((n: number) => `৳${num(groupNum(n, "en", "indian"))}`, [num]);
 }
 
 /** "2h" / "২ ঘণ্টা" from a timestamp or a seed string like "2h", "3d", "now". */
 export function useAgo() {
   const t = useT();
   const num = useNum();
+  const clock = useNow(60_000);
   return useCallback(
     (v: number | string) => {
       let mins: number;
-      if (typeof v === "number") mins = Math.max(0, (Date.now() - v) / 60000);
+      if (typeof v === "number") {
+        if (clock === null) return "";
+        mins = Math.max(0, (clock - v) / 60000);
+      }
       else {
         const m = /^(\d+)([mhd])$/.exec(v);
         if (!m) return t("now", "এইমাত্র");
@@ -255,7 +261,7 @@ export function useAgo() {
       if (mins < 1440) return `${num(Math.floor(mins / 60))}${t("h", " ঘণ্টা")}`;
       return `${num(Math.floor(mins / 1440))}${t("d", " দিন")}`;
     },
-    [t, num]
+    [t, num, clock]
   );
 }
 

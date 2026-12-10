@@ -11,6 +11,7 @@ import { useNum, useT } from "@/components/i18n";
 import { Avatar, BackButton, Button, EmptyState, PageTitle, Spinner } from "@/components/ui";
 import { authorHref, publisherHref } from "@/lib/links";
 import type { EntityHit } from "@/server/catalog/entities";
+import { groupNum } from "@/lib/dates";
 
 type Kind = "person" | "publisher";
 
@@ -40,7 +41,7 @@ export function EntityRow({ kind, h }: { kind: Kind; h: EntityHit }) {
           )}
         </span>
         <span className="block truncate text-sm text-ink-soft">
-          {[h.alt, years, `${num(h.works.toLocaleString("en-US"))} ${t("books", "বই")}`].filter(Boolean).join(" · ")}
+          {[h.alt, years, `${num(groupNum(h.works))} ${t("books", "বই")}`].filter(Boolean).join(" · ")}
         </span>
       </span>
     </Link>

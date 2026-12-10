@@ -1,6 +1,7 @@
 // Home editorial seed (D-027, docs/10 §5): the Line of the day pool and the one Season slot.
 // Lines are from public-domain classics (Tagore's গীতাঞ্জলি). Seasons have date windows.
 
+import { dayKey } from "@/lib/dates";
 import { W } from "@/lib/mock/catalog-map";
 
 export type Line = { text: string; bookId: string; page?: number };
@@ -40,8 +41,8 @@ export const seasons: Season[] = [
 ];
 
 /** The first season whose window contains today (or none). */
-export function seasonNow(d = new Date()): Season | undefined {
-  const iso = d.toLocaleDateString("en-CA");
+export function seasonNow(d: number = Date.now()): Season | undefined {
+  const iso = dayKey(d);
   const md = iso.slice(5);
   return seasons.find((s) => {
     if (s.from.length === 10) return s.from <= iso && iso <= s.to;

@@ -5,7 +5,8 @@
 // No central dictionary, so features can add strings without touching this file.
 // Book titles and user content are never translated; only interface labels.
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import * as D from "@/lib/dates";
 
 export type Lang = "en" | "bn";
 export const LANG_KEY = "boio-lang";
@@ -48,6 +49,31 @@ export function useNum() {
   return useCallback(
     (n: number | string) => (lang === "bn" ? String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]) : String(n)),
     [lang]
+  );
+}
+
+/**
+ * Dates and numbers in the UI language, identical on server and browser (src/lib/dates.ts).
+ *   const f = useFmt();  f.date(iso) → "8 Dec 2026" / "৮ ডিসে ২০২৬"
+ */
+export function useFmt() {
+  const { lang } = useLang();
+  return useMemo(
+    () => ({
+      lang,
+      num: (n: number) => D.groupNum(n, lang),
+      lakh: (n: number) => D.groupNum(n, lang, "indian"),
+      day: (d: D.DateInput) => D.fmtDay(d, lang),
+      date: (d: D.DateInput) => D.fmtDate(d, lang),
+      weekdayDay: (d: D.DateInput) => D.fmtWeekdayDay(d, lang),
+      monthYear: (d: D.DateInput) => D.fmtMonthYear(d, lang),
+      month: (d: D.DateInput, width?: "short" | "long") => D.monthName(d, lang, width),
+      weekday: (d: D.DateInput, width?: "short" | "long" | "narrow") => D.weekdayName(d, lang, width),
+      time: (d: D.DateInput) => D.fmtTime(d, lang),
+      dateTime: (d: D.DateInput) => D.fmtDateTime(d, lang),
+      ago: (d: D.DateInput, now: number) => D.fmtAgo(d, now, lang),
+    }),
+    [lang],
   );
 }
 

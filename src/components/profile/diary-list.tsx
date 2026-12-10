@@ -8,6 +8,7 @@ import { BookCover } from "@/components/book-cover";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { getBook } from "@/lib/mock-data";
+import { fmtMonthYear } from "@/lib/dates";
 
 export type DiaryItem = { id: string; bookId: string; date: string; rating?: number; review?: boolean; reread?: boolean; href: string };
 
@@ -15,7 +16,6 @@ export function DiaryList({ items }: { items: DiaryItem[] }) {
   const t = useT();
   const num = useNum();
   const { lang } = useLang();
-  const locale = lang === "bn" ? "bn-BD" : "en-GB";
   const dated = items.filter((i) => i.date).sort((a, b) => b.date.localeCompare(a.date));
   const months = new Map<string, DiaryItem[]>();
   for (const i of dated) {
@@ -27,7 +27,7 @@ export function DiaryList({ items }: { items: DiaryItem[] }) {
       {[...months].map(([month, list]) => (
         <section key={month} aria-label={month}>
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
-            {new Date(`${month}-01T00:00`).toLocaleDateString(locale, { month: "long", year: "numeric" })}
+            {fmtMonthYear(month, lang)}
           </h3>
           <ul className="divide-y divide-line">
             {list.map((i) => {

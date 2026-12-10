@@ -16,6 +16,7 @@ import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson } from "@/lib/mock/people";
 import { getPublicShelf, publicShelves } from "@/lib/mock/public-shelves";
 import { bookHref } from "@/lib/links";
+import { groupNum } from "@/lib/dates";
 
 // Saved shelves are a bookmark, not a like (D-018): per browser until the backend exists.
 const SAVED = "boio-saved-shelves";
@@ -84,7 +85,7 @@ function PublicShelfView({ id }: { id: string }) {
         </Link>
         {shelf.description && <p className="mt-2 text-body leading-relaxed text-ink-soft">{shelf.description}</p>}
         <p className="mt-3 text-sm tabular-nums text-ink-soft">
-          {n(shelf.bookIds.length)} {t("books", "বই")} · {n((shelf.saves + (isSaved ? 1 : 0)).toLocaleString("en"))} {t("saves", "সেভ")}
+          {n(shelf.bookIds.length)} {t("books", "বই")} · {n(groupNum(shelf.saves + (isSaved ? 1 : 0)))} {t("saves", "সেভ")}
         </p>
         <div className="mt-4 flex gap-2">
           <Button

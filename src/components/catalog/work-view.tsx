@@ -31,6 +31,7 @@ import { characters } from "@/lib/mock/fandom";
 import { friendLogs, reviewsFor } from "@/lib/mock/logs";
 import { rememberBook } from "@/lib/mock-data";
 import type { Edition, Offer, RelatedWork, Translation, Work } from "@/server/catalog/db";
+import { groupNum } from "@/lib/dates";
 
 const FORMAT: Record<string, [string, string]> = {
   hardcover: ["Hardcover", "হার্ডকভার"],
@@ -333,7 +334,7 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
           {readingNow > 0 && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink">
               <span className="size-2 rounded-full bg-lime ring-2 ring-forest/30" aria-hidden />
-              {t(`${num(readingNow.toLocaleString("en-US"))} reading now`, `${num(readingNow)} জন এখন পড়ছেন`)}
+              {t(`${num(groupNum(readingNow))} reading now`, `${num(readingNow)} জন এখন পড়ছেন`)}
             </p>
           )}
         </div>

@@ -9,7 +9,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useHighlights } from "@/components/highlights/highlights-store";
-import { useLang, useNum, useT } from "@/components/i18n";
+import { useFmt, useNum, useT } from "@/components/i18n";
+import { addDays, dateParts, dayKey, dayNumber } from "@/lib/dates";
 import { ClassicCard, classics } from "@/components/play/classics";
 import { useCommunity } from "@/components/social/community-store";
 import { useSocial } from "@/components/social/social-store";
@@ -26,7 +27,7 @@ import { articles } from "@/lib/mock/magazine";
 import { getPerson } from "@/lib/mock/people";
 import { topics } from "@/lib/mock/social";
 
-const day = () => Math.floor(Date.now() / 86_400_000);
+const day = () => dayNumber();
 
 /** Friends' newest actions as avatars + verbs, not covers. */
 export function FriendsStrip() {
@@ -144,9 +145,10 @@ export function MagazineLead() {
 export function ClubsWeek() {
   const t = useT();
   const n = useNum();
-  const { lang } = useLang();
+  const fmt = useFmt();
   const c = useCommunity();
-  const now = Date.now();
+  // Which clubs meet "this week" needs the clock: day-level is enough, so use today's start.
+  const now = Date.parse(`${dayKey()}T00:00:00+06:00`);
   const soon = c.clubs
     .filter((x: Club) => {
       const at = Date.parse(x.meeting.at);
@@ -169,7 +171,7 @@ export function ClubsWeek() {
                   <span className="block truncate font-medium">{x.name}</span>
                   <span className="flex items-center gap-1 text-xs text-ink-soft">
                     <CalendarDays size={12} aria-hidden />
-                    {new Date(x.meeting.at).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { weekday: "short", day: "numeric", month: "short" })}
+                    {fmt.weekdayDay(x.meeting.at)}
                     <span>·</span>
                     <UsersRound size={12} aria-hidden /> {n(x.meeting.going)}
                   </span>
@@ -199,10 +201,10 @@ export function ClubsWeek() {
 export function useFairOrWeekend(district?: string) {
   const fair = fairsNow(14, district)[0];
   const today = todayIso();
-  const dow = new Date().getDay(); // Bangladesh weekend: Friday + Saturday
+  const dow = dateParts(today).wd; // Bangladesh weekend: Friday + Saturday
   const toFri = (5 - dow + 7) % 7;
-  const fri = new Date(Date.now() + toFri * 86_400_000).toLocaleDateString("en-CA");
-  const sat = new Date(Date.now() + (toFri + 1) * 86_400_000).toLocaleDateString("en-CA");
+  const fri = addDays(today, toFri);
+  const sat = addDays(today, toFri + 1);
   const weekend = events.filter((e) => e.date >= today && (e.date === fri || e.date === sat) && e.type !== "Fair");
   return { fair, weekend };
 }

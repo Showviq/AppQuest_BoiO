@@ -17,6 +17,7 @@ import { getBook } from "@/lib/mock-data";
 import { type AuthorPost, type AuthorPostKind, authorPosts } from "@/lib/mock/author-posts";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { getAuthor } from "@/lib/mock/pro";
+import { useNow } from "@/components/clock";
 
 const KEY = "boio-author-posts-v1";
 type State = {
@@ -84,8 +85,9 @@ export const kindLabel: Record<AuthorPostKind, [string, string]> = {
   update: ["Update", "আপডেট"],
 };
 
-function since(ts: number, t: (en: string, bn: string) => string, n: (x: number) => string) {
-  const h = Math.floor((Date.now() - ts) / 3_600_000);
+function since(ts: number, now: number | null, t: (en: string, bn: string) => string, n: (x: number) => string) {
+  if (now === null) return "";
+  const h = Math.floor((now - ts) / 3_600_000);
   if (h < 1) return t("now", "এখন");
   if (h < 24) return t(`${h}h`, `${n(h)} ঘণ্টা`);
   return t(`${Math.floor(h / 24)}d`, `${n(Math.floor(h / 24))} দিন`);
@@ -96,6 +98,7 @@ export function AuthorPostCard({ post, asAuthor = false, showAuthor = true }: { 
   const t = useT();
   const n = useNum();
   const { reactions, react } = useAuthorPosts();
+  const clock = useNow(60_000);
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const a = getAuthor(post.author);
@@ -116,7 +119,7 @@ export function AuthorPostCard({ post, asAuthor = false, showAuthor = true }: { 
           </Link>
         )}
         <Badge className="h-5 px-2 text-2xs">{t(...kindLabel[post.kind])}</Badge>
-        <span className="text-ink-soft">· {since(post.created, t, (x) => n(x))}</span>
+        <span className="text-ink-soft">· {since(post.created, clock, t, (x) => n(x))}</span>
       </header>
       {post.title && <h3 className="mt-2 font-serif text-lg leading-snug">{post.title}</h3>}
       <p className={cn("mt-1 whitespace-pre-line break-words leading-relaxed", post.kind === "excerpt" && "font-serif", long && !more && "line-clamp-6")}>{post.body}</p>

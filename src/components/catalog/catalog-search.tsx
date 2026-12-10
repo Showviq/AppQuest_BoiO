@@ -14,6 +14,7 @@ import { subjectTitle } from "@/lib/catalog-subjects";
 import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 import type { EntityHit } from "@/server/catalog/entities";
 import Link from "next/link";
+import { groupNum } from "@/lib/dates";
 
 const LANGS: { id: string | undefined; label: [string, string] }[] = [
   { id: undefined, label: ["Any language", "সব ভাষা"] },
@@ -50,7 +51,7 @@ export function CatalogSearch({
   const num = useNum();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const fmt = (n: number) => num(n.toLocaleString("en-US"));
+  const fmt = (n: number) => num(groupNum(n));
   const sort: CatalogSort = filters.sort ?? (filters.q ? "relevance" : "popular");
 
   const nav = (next: CatalogFilters) => {

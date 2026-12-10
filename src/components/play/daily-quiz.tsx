@@ -6,14 +6,13 @@
 
 import { useEffect, useState } from "react";
 import { useNum, useT } from "@/components/i18n";
+import { DAY_MS, addDays, dayKey, dayNumber } from "@/lib/dates";
 import { type Quiz, quizzes } from "@/lib/mock/fandom";
 
 const KEY = "boio-quiz-v1";
 type Attempt = { score: number; total: number; at: number };
-type Store = Record<string, Attempt>; // local date YYYY-MM-DD → attempt
+type Store = Record<string, Attempt>; // Bangladesh date YYYY-MM-DD → attempt
 
-const dayKey = (d = new Date()) => d.toLocaleDateString("en-CA");
-const dayNumber = (key: string) => Math.floor(Date.parse(`${key}T00:00:00Z`) / 86_400_000);
 
 /** Today's quiz: the demo pool rotates one set per day. */
 export function quizFor(key: string): Quiz {
@@ -25,11 +24,10 @@ export function quizFor(key: string): Quiz {
 /** Consecutive days with an attempt, ending today (or yesterday if today isn't played yet). */
 function streakOf(store: Store, today: string) {
   let n = 0;
-  const d = new Date(`${today}T12:00:00`);
-  if (!store[today]) d.setDate(d.getDate() - 1);
-  while (store[dayKey(d)]) {
+  let d = store[today] ? today : addDays(today, -1);
+  while (store[d]) {
     n++;
-    d.setDate(d.getDate() - 1);
+    d = addDays(d, -1);
   }
   return n;
 }
@@ -46,11 +44,7 @@ export function useDailyQuiz() {
       // Demo: a 3-day streak before today on first visit.
       else {
         const seed: Store = {};
-        for (let i = 1; i <= 3; i++) {
-          const d = new Date();
-          d.setDate(d.getDate() - i);
-          seed[dayKey(d)] = { score: 4, total: 5, at: d.getTime() };
-        }
+        for (let i = 1; i <= 3; i++) seed[addDays(dayKey(), -i)] = { score: 4, total: 5, at: Date.now() - i * DAY_MS };
         localStorage.setItem(KEY, JSON.stringify(seed));
         setStore(seed);
       }
@@ -60,9 +54,9 @@ export function useDailyQuiz() {
     return () => clearInterval(id);
   }, []);
 
-  const today = dayKey(new Date(now));
-  const midnight = new Date(now);
-  midnight.setHours(24, 0, 0, 0);
+  const today = dayKey(now);
+  // Next midnight in Bangladesh time (UTC+6).
+  const midnight = Date.parse(`${addDays(today, 1)}T00:00:00+06:00`);
 
   const record = (score: number, total: number) => {
     setStore((cur) => {
@@ -80,7 +74,7 @@ export function useDailyQuiz() {
     quiz: quizFor(today),
     attempt: store[today] as Attempt | undefined,
     streak: streakOf(store, today),
-    msToNext: midnight.getTime() - now,
+    msToNext: midnight - now,
     record,
   };
 }
@@ -91,7 +85,7 @@ export function splitMs(ms: number) {
   return { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
 }
 
-/** hh:mm:ss to the next quiz (local midnight). */
+/** hh:mm:ss to the next quiz (midnight, Bangladesh time). */
 export function Countdown({ ms }: { ms: number }) {
   const t = useT();
   const n = useNum();

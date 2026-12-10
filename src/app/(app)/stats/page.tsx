@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useLang, useNum, useT } from "@/components/i18n";
+import { useFmt, useNum, useT } from "@/components/i18n";
+import { dateParts } from "@/lib/dates";
 import { useLibrary } from "@/components/library-store";
 import { useTerm } from "@/lib/i18n-terms";
 import { Accordion, BackButton, Card, Chip, PageTitle, Stat } from "@/components/ui";
@@ -21,16 +22,15 @@ export default function Stats() {
   const t = useT();
   const n = useNum();
   const term = useTerm();
-  const ui = useLang().lang;
-  const loc = ui === "bn" ? "bn-BD" : "en-GB";
+  const fmt = useFmt();
 
   const readIds = Object.entries(library).filter(([, e]) => e.shelf === "read").map(([id]) => id);
   const readBooks = readIds.map(getBook).filter((b) => b !== undefined);
 
   // Months (labels) ending with the current one; current month gets this library's finished books.
-  const now = new Date();
+  const now = dateParts(Date.now());
   const monthly = MONTHLY_DEMO.map((v, i) => ({
-    label: new Date(now.getFullYear(), now.getMonth() - 11 + i, 1).toLocaleDateString(loc, { month: "short" }),
+    label: fmt.month(`2000-${String((((now.m - 11 + i) % 12) + 12) % 12 + 1).padStart(2, "0")}-01`),
     value: v + (i === 11 ? readBooks.length : 0),
   })).slice(range === "6m" ? 6 : 0);
   const max = Math.max(...monthly.map((m) => m.value), 1);

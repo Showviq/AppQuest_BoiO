@@ -15,6 +15,8 @@ import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
 import type { AuthorPost } from "@/lib/mock/author-posts";
 import { getPerson } from "@/lib/mock/people";
+import { useNow, useStableNow } from "@/components/clock";
+import { dayKey, daysBetween } from "@/lib/dates";
 
 type Tab = "friends" | "you" | "incoming";
 
@@ -29,7 +31,7 @@ function hoursOf(ago: string) {
 }
 
 
-const daysAgo = (iso: string) => Math.max(0, Math.round((Date.parse(new Date().toISOString().slice(0, 10)) - Date.parse(iso)) / 86_400_000));
+const daysAgo = (iso: string) => Math.max(0, daysBetween(iso, dayKey()));
 
 type Item =
   | { kind: "log"; key: string; day: number; hours: number; log: (typeof friendLogs)[number] }
@@ -45,8 +47,11 @@ export default function Activity() {
   const authors = useAuthorPosts();
   const [tab, setTab] = useState<Tab>("friends");
   const following = (h: string) => social.follows[h] === "following";
+  const clock = useNow(60_000);
+  const now = useStableNow(60_000);
   const since = (ts: number) => {
-    const m = Math.floor((Date.now() - ts) / 60000);
+    if (clock === null) return "";
+    const m = Math.floor((clock - ts) / 60000);
     if (m < 1) return t("now", "এখন");
     if (m < 60) return t(`${m}m`, `${num(m)} মিনিট`);
     const h = Math.floor(m / 60);
@@ -69,14 +74,14 @@ export default function Activity() {
     ...friendHighlights
       .filter((h) => following(h.handle))
       .map((h) => {
-        const hours = Math.round((Date.now() - h.created) / 3_600_000);
+        const hours = Math.round((now - h.created) / 3_600_000);
         return { kind: "highlight" as const, key: h.id, day: Math.floor(hours / 24), hours, h };
       }),
     // Posts from authors I follow (D-027).
     ...authors.all
       .filter((p) => authors.following.includes(p.author) && !p.id.startsWith("mine-"))
       .map((post) => {
-        const hours = Math.round((Date.now() - post.created) / 3_600_000);
+        const hours = Math.round((now - post.created) / 3_600_000);
         return { kind: "post" as const, key: post.id, day: Math.floor(hours / 24), hours, post };
       }),
   ].sort((a, b) => a.hours - b.hours);

@@ -12,6 +12,7 @@ import { useToast } from "@/components/toast";
 import { Accordion, Badge, Button, Card, EmptyState, PageTitle, Progress, buttonClass, cn, field } from "@/components/ui";
 import { ACTION_LABEL, type CurationAction, type CurationRun, KIND_LABEL, type Ref, type StaffNote } from "@/lib/catalog-review";
 import type { Dashboard, LogFilter, NoteStatus } from "@/server/catalog/curation";
+import { groupNum } from "@/lib/dates";
 
 const NAV = [
   { href: "/admin/catalog", label: ["Dashboard", "ড্যাশবোর্ড"], icon: LayoutDashboard },
@@ -27,7 +28,7 @@ const chip = (on: boolean) =>
   );
 
 const day = (s: string | null) => (s ? s.slice(0, 16).replace("T", " ") : "—");
-const fmt = (n: number) => n.toLocaleString("en-US");
+const fmt = (n: number) => groupNum(n);
 
 /** Dashboard / Review queue / Notes / Log. */
 export function AdminNav() {

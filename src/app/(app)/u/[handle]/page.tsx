@@ -23,6 +23,7 @@ import { getPerson } from "@/lib/mock/people";
 import { friendHighlights } from "@/lib/mock/highlights";
 import { shelvesBy } from "@/lib/mock/public-shelves";
 import { bookHref } from "@/lib/links";
+import { groupNum } from "@/lib/dates";
 
 type Tab = "diary" | "reviews" | "highlights" | "shelves";
 const head = "mb-3 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft";
@@ -66,7 +67,7 @@ export default function PublicProfile() {
   const count = (n: number, label: string, which?: "followers" | "following") => {
     const inner = (
       <>
-        <span className="block text-xl font-semibold tabular-nums">{num(n.toLocaleString("en-US"))}</span>
+        <span className="block text-xl font-semibold tabular-nums">{num(groupNum(n))}</span>
         <span className="block text-2xs text-ink-soft">{label}</span>
       </>
     );

@@ -14,13 +14,13 @@ import {
   type Campaign, type InventoryItem, type Release, campaigns as seedCampaigns, demographics,
   inventory as seedInventory, ratingDist, recentReviews, releases as seedReleases,
 } from "@/lib/mock/pro";
+import { fmtDate, groupNum } from "@/lib/dates";
 
-const dateFmt = (d: string, lang: "en" | "bn" = "en") =>
-  new Date(d).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+const dateFmt = (d: string, lang: "en" | "bn" = "en") => fmtDate(d, lang);
 /** Grouped digits; Bangla digits when Bangla is on. */
 function useBig() {
   const n = useNum();
-  return (v: number) => n(v.toLocaleString("en-IN"));
+  return (v: number) => n(groupNum(v, "en", "indian"));
 }
 const statusTone = { Live: "solid", Scheduled: "gold", Ended: "neutral" } as const;
 

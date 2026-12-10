@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useLang, useNum, useT } from "@/components/i18n";
+import { type Lang, useFmt, useLang, useNum, useT } from "@/components/i18n";
+import { bnDigits, dateParts } from "@/lib/dates";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import {
@@ -33,6 +34,7 @@ import {
   type EventType,
   type Fair,
   type LitEvent,
+  dayFromToday,
   daysUntil,
   districtsWithEvents,
   eventTypes,
@@ -42,63 +44,9 @@ import {
   getFair,
 } from "@/lib/mock/events";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const days = Array.from({ length: 14 }, (_, i) => {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + i);
-  return d;
-});
-// Fixed name tables, not toLocaleDateString: Node and the browser ship different locale
-// data ("Tue 8 Dec" vs "Tue, 8 Dec"), which breaks hydration.
-type Loc = "en-GB" | "bn-BD";
-const WEEKDAY: Record<Loc, string[]> = {
-  "en-GB": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-  "bn-BD": ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"],
-};
-const MONTH: Record<Loc, string[]> = {
-  "en-GB": [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ],
-  "bn-BD": [
-    "জানু",
-    "ফেব্রু",
-    "মার্চ",
-    "এপ্রি",
-    "মে",
-    "জুন",
-    "জুলা",
-    "আগ",
-    "সেপ্টে",
-    "অক্টো",
-    "নভে",
-    "ডিসে",
-  ],
-};
-const bnNum = (x: number | string) =>
-  String(x).replace(/\d/g, (c) => "০১২৩৪৫৬৭৮৯"[Number(c)]);
-const dayNum = (d: Date, loc: Loc) =>
-  loc === "bn-BD" ? bnNum(d.getDate()) : String(d.getDate());
-const weekday = (d: Date, loc: Loc) => WEEKDAY[loc][d.getDay()];
-const month = (d: Date, loc: Loc) => MONTH[loc][d.getMonth()];
-const shortDay = (d: Date, loc: Loc = "en-GB") =>
-  `${weekday(d, loc)} ${dayNum(d, loc)} ${month(d, loc)}`;
-// "2026-12-08" → local noon, so the day never shifts with the time zone.
-const dayLabel = (s: string, loc: Loc = "en-GB") =>
-  shortDay(new Date(`${s.slice(0, 10)}T12:00:00`), loc);
+// The next 14 days as "YYYY-MM-DD" (Bangladesh time, same on server and browser).
+const days = Array.from({ length: 14 }, (_, i) => dayFromToday(i));
+const dayNum = (d: string, lang: Lang) => (lang === "bn" ? bnDigits(dateParts(d).d) : String(dateParts(d).d));
 const typeTint: Record<EventType, string> = {
   Fair: "#b4235a",
   Signing: "#0f766e",
@@ -114,7 +62,7 @@ export default function Events() {
   const n = useNum();
   const term = useTerm();
   const { lang } = useLang();
-  const loc: Loc = lang === "bn" ? "bn-BD" : "en-GB";
+  const fmt = useFmt();
   const [view, setView] = useState<"list" | "map">("list");
   const [type, setType] = useState<EventType | null>(null);
   const [date, setDate] = useState<string | null>(null);
@@ -134,7 +82,7 @@ export default function Events() {
   const [open, setOpen] = useState<LitEvent | null>(null);
   const [going, setGoing] = useState<Set<string>>(new Set(["e2"]));
 
-  const today = iso(days[0]);
+  const today = days[0];
   const list = events
     .filter(
       (e) =>
@@ -238,14 +186,14 @@ export default function Events() {
 
       <Rail className="gap-2 pb-1" label={t("Dates", "তারিখ")}>
         {days.map((d) => {
-          const k = iso(d);
+          const k = d;
           const on = date === k;
           return (
             <li key={k}>
               <button
                 onClick={() => setDate(on ? null : k)}
                 aria-pressed={on}
-                aria-label={`${shortDay(d, loc)}${hasEvent.has(k) ? t(", has events", ", ইভেন্ট আছে") : ""}`}
+                aria-label={`${fmt.weekdayDay(d)}${hasEvent.has(k) ? t(", has events", ", ইভেন্ট আছে") : ""}`}
                 className={`flex h-16 w-12 flex-col items-center justify-center rounded-2xl border text-xs transition-colors ${
                   on
                     ? "border-forest bg-forest text-on-forest shadow-sm"
@@ -253,10 +201,10 @@ export default function Events() {
                 }`}
               >
                 <span className={on ? "" : "text-ink-soft"}>
-                  {weekday(d, loc)}
+                  {fmt.weekday(d)}
                 </span>
                 <span className="text-lg font-semibold leading-tight">
-                  {dayNum(d, loc)}
+                  {dayNum(d, lang)}
                 </span>
                 <span
                   aria-hidden
@@ -359,7 +307,7 @@ export default function Events() {
                   className="shrink-0 text-forest"
                   aria-hidden
                 />{" "}
-                {dayLabel(fair.startsOn, loc)} – {dayLabel(fair.endsOn, loc)}
+                {fmt.weekdayDay(fair.startsOn)} – {fmt.weekdayDay(fair.endsOn)}
               </li>
               <li className="flex items-center gap-3">
                 <MapPin
@@ -433,7 +381,7 @@ export default function Events() {
                   className="shrink-0 text-forest"
                   aria-hidden
                 />{" "}
-                {dayLabel(open.date, loc)}
+                {fmt.weekdayDay(open.date)}
               </li>
               <li className="flex items-center gap-3">
                 <Clock size={18} className="shrink-0 text-forest" aria-hidden />{" "}
@@ -530,12 +478,12 @@ function EventCard({
   going: boolean;
   onOpen: () => void;
 }) {
-  const d = new Date(e.date);
+  const d = e.date;
   const t = useT();
   const n = useNum();
   const term = useTerm();
   const { lang } = useLang();
-  const loc: Loc = lang === "bn" ? "bn-BD" : "en-GB";
+  const fmt = useFmt();
   return (
     <button
       onClick={onOpen}
@@ -546,9 +494,9 @@ function EventCard({
         className="flex w-14 shrink-0 flex-col items-center justify-center rounded-xl py-1 text-white"
         style={{ background: typeTint[e.type] }}
       >
-        <span className="text-xs font-semibold uppercase">{month(d, loc)}</span>
+        <span className="text-xs font-semibold uppercase">{fmt.month(d)}</span>
         <span className="text-2xl font-semibold leading-tight">
-          {dayNum(d, loc)}
+          {dayNum(d, lang)}
         </span>
       </span>
       <span className="min-w-0 flex-1">
@@ -559,7 +507,7 @@ function EventCard({
             style={{ background: typeTint[e.type] }}
           />
           {term(e.type)}
-          <span className="sr-only">, {shortDay(d, loc)}</span>
+          <span className="sr-only">, {fmt.weekdayDay(d)}</span>
         </span>
         <span className="block truncate font-serif text-lg">{e.title}</span>
         <span className="flex flex-wrap items-center gap-x-1 text-xs text-ink-soft">
@@ -589,8 +537,7 @@ function FairCard({
   const t = useT();
   const n = useNum();
   const term = useTerm();
-  const { lang } = useLang();
-  const loc: Loc = lang === "bn" ? "bn-BD" : "en-GB";
+  const fmt = useFmt();
   const on = fairIsOn(f);
   const inDays = daysUntil(f.startsOn);
   return (
@@ -614,7 +561,7 @@ function FairCard({
         {t(f.name, f.nameBn)}
       </span>
       <span className={`mt-1 text-sm ${big ? "" : "text-ink-soft"}`}>
-        {dayLabel(f.startsOn, loc)} – {dayLabel(f.endsOn, loc)}
+        {fmt.weekdayDay(f.startsOn)} – {fmt.weekdayDay(f.endsOn)}
       </span>
       <Badge tone={on ? "forest" : "gold"} className="mt-2">
         {on

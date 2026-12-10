@@ -10,6 +10,7 @@ import { Kalka } from "@/components/kantha/motifs";
 import { Avatar, BackButton, Card, Chip, EmptyState, Rail, Stat, Tabs } from "@/components/ui";
 import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
 import type { Person, Publisher, WorkHit } from "@/server/catalog/db";
+import { groupNum } from "@/lib/dates";
 
 const ROLE: Record<string, [string, string]> = {
   author: ["Books", "বই"],
@@ -97,7 +98,7 @@ export function EntityView(
         <Card className="mt-5 flex divide-x divide-line py-4">
           {stats.slice(0, 3).map((s) => (
             <div key={s.label} className="flex-1">
-              <Stat value={num(s.value.toLocaleString("en-US"))} label={s.label} />
+              <Stat value={num(groupNum(s.value))} label={s.label} />
             </div>
           ))}
         </Card>

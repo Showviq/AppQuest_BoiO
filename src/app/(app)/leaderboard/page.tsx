@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Avatar, BackButton, PageTitle, Tabs } from "@/components/ui";
 import { leaderboards, myRank } from "@/lib/mock/play";
+import { groupNum } from "@/lib/dates";
 
 type Board = keyof typeof leaderboards;
 
@@ -14,7 +15,7 @@ export default function Leaderboard() {
   const t = useT();
   const n = useNum();
   const { lang } = useLang();
-  const xp = (v: number) => n(v.toLocaleString(lang === "bn" ? "en-IN" : undefined));
+  const xp = (v: number) => n(groupNum(v, "en", lang === "bn" ? "indian" : "intl"));
   const tabs = [
     { id: "global", label: t("Global", "সবাই") },
     { id: "friends", label: t("Friends", "বন্ধুরা") },

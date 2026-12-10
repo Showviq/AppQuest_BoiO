@@ -9,7 +9,8 @@ import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField, Counter } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
-import { useLang, useNum, useT } from "@/components/i18n";
+import { useFmt, useLang, useNum, useT } from "@/components/i18n";
+import { dayNumber } from "@/lib/dates";
 import { LibraryNav } from "@/components/library/library-nav";
 import { W } from "@/lib/mock/catalog-map";
 import { bookHref } from "@/lib/links";
@@ -23,12 +24,12 @@ export default function Diary() {
   const t = useT();
   const n = useNum();
   const { lang } = useLang();
-  const loc = lang === "bn" ? "bn-BD" : "en-GB";
+  const fmt = useFmt();
   const dayLabel = (ts: number) => {
-    const d = Math.floor(Date.now() / DAY) - Math.floor(ts / DAY);
+    const d = dayNumber() - dayNumber(ts);
     if (d === 0) return t("Today", "আজ");
     if (d === 1) return t("Yesterday", "গতকাল");
-    return new Date(ts).toLocaleDateString(loc, { day: "numeric", month: "short" });
+    return fmt.day(ts);
   };
   const [tab, setTab] = useState<"log" | "notes">("log");
   const [sheet, setSheet] = useState<"session" | "note" | null>(null);
@@ -48,8 +49,8 @@ export default function Diary() {
     .sort((a, b) => b.date - a.date);
 
   // last 7 days dots
-  const today = Math.floor(Date.now() / DAY);
-  const days = new Set(sessions.map((s) => Math.floor(s.date / DAY)));
+  const today = dayNumber();
+  const days = new Set(sessions.map((s) => dayNumber(s.date)));
   const dots = Array.from({ length: 7 }, (_, i) => today - 6 + i);
 
   return (
@@ -83,9 +84,9 @@ export default function Diary() {
               >
                 {days.has(d) && <Flame size={14} />}
               </span>
-              <span aria-hidden>{new Date(d * DAY).toLocaleDateString(loc, { weekday: lang === "bn" ? "short" : "narrow" })}</span>
+              <span aria-hidden>{fmt.weekday(d * DAY, lang === "bn" ? "short" : "narrow")}</span>
               <span className="sr-only">
-                {new Date(d * DAY).toLocaleDateString(loc, { weekday: "long" })}: {days.has(d) ? t("read", "পড়েছেন") : t("no reading", "পড়া হয়নি")}
+                {fmt.weekday(d * DAY, "long")}: {days.has(d) ? t("read", "পড়েছেন") : t("no reading", "পড়া হয়নি")}
               </span>
             </li>
           ))}

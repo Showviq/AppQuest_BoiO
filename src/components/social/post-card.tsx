@@ -12,6 +12,7 @@ import { getBook } from "@/lib/mock-data";
 import { useMyPosts } from "@/components/social/my-posts";
 import { type Audience, type Post } from "@/lib/mock/social";
 import { bookHref } from "@/lib/links";
+import { useNow } from "@/components/clock";
 
 const audienceIcon: Record<Audience, { Icon: typeof Globe; label: string }> = {
   public: { Icon: Globe, label: "Everyone" },
@@ -19,8 +20,9 @@ const audienceIcon: Record<Audience, { Icon: typeof Globe; label: string }> = {
   community: { Icon: UsersRound, label: "Community" },
 };
 
-function since(ts: number) {
-  const m = Math.floor((Date.now() - ts) / 60000);
+function since(ts: number, now: number | null) {
+  if (now === null) return "";
+  const m = Math.floor((now - ts) / 60000);
   if (m < 1) return "now";
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
@@ -42,6 +44,7 @@ const verb: Record<Post["kind"], string> = {
 
 export function PostCard({ post, detail = false }: { post: Post; detail?: boolean }) {
   const book = post.bookId ? getBook(post.bookId) : undefined;
+  const clock = useNow(60_000);
   const [saved, setSaved] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [share, setShare] = useState(false);
@@ -76,7 +79,7 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
               {book.title}
             </Link>
           )}
-          <span className="text-ink-soft"> · {post.ts ? since(post.ts) : post.ago}</span>
+          <span className="text-ink-soft"> · {post.ts ? since(post.ts, clock) : post.ago}</span>
           {aud && (
             <span className="ml-1 inline-flex translate-y-0.5 text-ink-soft" title={aud.label}>
               <aud.Icon size={13} aria-hidden />

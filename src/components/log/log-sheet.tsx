@@ -17,8 +17,9 @@ import { Button, Switch, field, searchField, textareaField, Counter } from "@/co
 import { contentsOf } from "@/lib/collection-contents";
 import { type Book, getBook, rememberBook, searchBooks } from "@/lib/mock-data";
 import { REVIEW_MAX } from "@/lib/limits";
+import { dayKey } from "@/lib/dates";
 
-const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
+const today = () => dayKey(); // YYYY-MM-DD, Bangladesh time
 
 export function LogSheet({ open, onClose, bookId }: { open: boolean; onClose: () => void; bookId?: string }) {
   const t = useT();

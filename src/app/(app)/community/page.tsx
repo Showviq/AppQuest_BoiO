@@ -24,6 +24,7 @@ import { getBook } from "@/lib/mock-data";
 import { type Club, currentSection, myClubIds } from "@/lib/mock/clubs";
 import { getPerson } from "@/lib/mock/people";
 import { type Room, myGroupIds, nameOf, readerFilters, rooms as seedRooms, topics } from "@/lib/mock/social";
+import { groupNum } from "@/lib/dates";
 
 type Tab = "readers" | "groups" | "clubs";
 type Filter = keyof typeof readerFilters;
@@ -143,7 +144,7 @@ function Readers() {
                   )}
                 </p>
                 <p className="truncate text-sm tabular-nums text-ink-soft">
-                  {num(p.stats.books.toLocaleString("en-US"))} {t("read", "পড়া")} · {num(p.stats.reviews)} {t("reviews", "রিভিউ")}
+                  {num(groupNum(p.stats.books))} {t("read", "পড়া")} · {num(p.stats.reviews)} {t("reviews", "রিভিউ")}
                 </p>
               </div>
             </Link>

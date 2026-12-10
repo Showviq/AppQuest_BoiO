@@ -9,6 +9,7 @@ import { useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { Accordion, Badge, Button, Card, EmptyState, PageTitle, buttonClass, cn, field } from "@/components/ui";
 import { type Choice, type DecideBody, FIELD_LABEL, KIND_LABEL, type QueueItem, type QueueStatus, type Ref } from "@/lib/catalog-review";
+import { groupNum } from "@/lib/dates";
 
 const STATUS: { id: QueueStatus; label: [string, string] }[] = [
   { id: "open", label: ["Open", "খোলা"] },
@@ -65,11 +66,11 @@ export function ReviewQueue({
       </nav>
       <nav aria-label={t("Kind", "ধরন")} className="no-scrollbar -mx-4 mt-1 flex gap-2 overflow-x-auto px-4 pb-2">
         <Link href={qs({ status })} className={chip(!kind)} aria-current={!kind ? "page" : undefined}>
-          {t("All", "সব")} <span className="opacity-70">{n(total.toLocaleString("en-US"))}</span>
+          {t("All", "সব")} <span className="opacity-70">{n(groupNum(total))}</span>
         </Link>
         {counts.map((c) => (
           <Link key={c.kind} href={qs({ status, kind: c.kind })} className={chip(kind === c.kind)} aria-current={kind === c.kind ? "page" : undefined}>
-            {kl(c.kind)} <span className="opacity-70">{n(c.n.toLocaleString("en-US"))}</span>
+            {kl(c.kind)} <span className="opacity-70">{n(groupNum(c.n))}</span>
           </Link>
         ))}
       </nav>
