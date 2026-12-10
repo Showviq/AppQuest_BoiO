@@ -64,6 +64,8 @@ export const TERMS: Record<string, string> = {
   // Events / magazine
   "Book club": "বুক ক্লাব",
   "Book launch": "বই প্রকাশ",
+  Fair: "মেলা",
+  Signing: "স্বাক্ষর",
   Meetup: "আড্ডা",
   Workshop: "কর্মশালা",
   Essays: "প্রবন্ধ",

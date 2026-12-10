@@ -1,18 +1,19 @@
 "use client";
 
-import { CalendarDays, CalendarX, Check, Clock, List, Map as MapIcon, MapPin, UsersRound, Video } from "lucide-react";
+import { CalendarDays, CalendarX, Check, Clock, List, Map as MapIcon, MapPin, Store, UsersRound, Video } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { BackButton, Badge, Button, Chip, EmptyState, PageTitle, Progress, Rail } from "@/components/ui";
+import { BackButton, Badge, Button, Chip, EmptyState, PageTitle, Progress, Rail, field } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
-import { type EventType, type LitEvent, eventTypes, events } from "@/lib/mock/events";
+import { type EventType, type Fair, type LitEvent, daysUntil, districtsWithEvents, eventTypes, events, fairIsOn, fairsNow } from "@/lib/mock/events";
 
-const TODAY = new Date("2026-11-27");
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const days = Array.from({ length: 14 }, (_, i) => {
-  const d = new Date(TODAY);
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
   d.setDate(d.getDate() + i);
   return d;
 });
@@ -24,6 +25,8 @@ const shortDay = (d: Date, loc: Loc = "en-GB") =>
   `${d.toLocaleDateString(loc, { weekday: "short" })} ${dayNum(d, loc)} ${d.toLocaleDateString(loc, { month: "short" })}`;
 const dayLabel = (s: string, loc: Loc = "en-GB") => new Date(s).toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
 const typeTint: Record<EventType, string> = {
+  Fair: "#b4235a",
+  Signing: "#0f766e",
   "Book launch": "#b08d3c",
   Meetup: "#2c5866",
   Workshop: "#8c2b25",
@@ -40,10 +43,19 @@ export default function Events() {
   const [view, setView] = useState<"list" | "map">("list");
   const [type, setType] = useState<EventType | null>(null);
   const [date, setDate] = useState<string | null>(null);
+  const [district, setDistrict] = useState<string>("");
+  const [fair, setFair] = useState<Fair | null>(null);
   const [open, setOpen] = useState<LitEvent | null>(null);
   const [going, setGoing] = useState<Set<string>>(new Set(["e2"]));
 
-  const list = events.filter((e) => (!type || e.type === type) && (!date || e.date === date));
+  const today = iso(days[0]);
+  const list = events
+    .filter((e) => e.date >= today && (!type || e.type === type) && (!date || e.date === date) && (!district || e.district === district))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  // Fairs: running or coming up; Ekushey is featured while it runs (D-027).
+  const allFairs = fairsNow(365, district || undefined).filter((f) => !district || f.district === district);
+  const featured = allFairs.find((f) => f.featured && fairIsOn(f));
+  const otherFairs = allFairs.filter((f) => f !== featured);
   const hasEvent = new Set(events.map((e) => e.date));
 
   const register = (e: LitEvent) => {
@@ -84,6 +96,22 @@ export default function Events() {
         {t("Events", "ইভেন্ট")}
       </PageTitle>
 
+      {featured && <FairCard f={featured} big onOpen={() => setFair(featured)} />}
+      {otherFairs.length > 0 && (
+        <section aria-labelledby="fairs" className="mb-6 mt-2">
+          <h2 id="fairs" className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+            {t("Book fairs", "বইমেলা")}
+          </h2>
+          <Rail className="gap-3 pb-1" label={t("Book fairs", "বইমেলা")}>
+            {otherFairs.map((f) => (
+              <li key={f.id} className="w-64 shrink-0">
+                <FairCard f={f} onOpen={() => setFair(f)} />
+              </li>
+            ))}
+          </Rail>
+        </section>
+      )}
+
       <Rail className="gap-2 pb-1" label={t("Dates", "তারিখ")}>
         {days.map((d) => {
           const k = iso(d);
@@ -107,13 +135,26 @@ export default function Events() {
         })}
       </Rail>
 
-      <Rail as="div" className="mt-3 gap-2" role="group" label={t("Event type", "ইভেন্টের ধরন")}>
-        {eventTypes.map((et) => (
-          <Chip key={et} active={type === et} onClick={() => setType(type === et ? null : et)}>
-            {term(et)}
-          </Chip>
-        ))}
-      </Rail>
+      <div className="mt-3 flex items-center gap-2">
+        <Rail as="div" className="min-w-0 flex-1 gap-2" role="group" label={t("Event type", "ইভেন্টের ধরন")}>
+          {eventTypes.map((et) => (
+            <Chip key={et} active={type === et} onClick={() => setType(type === et ? null : et)}>
+              {term(et)}
+            </Chip>
+          ))}
+        </Rail>
+        <label className="shrink-0">
+          <span className="sr-only">{t("District", "জেলা")}</span>
+          <select value={district} onChange={(e) => setDistrict(e.target.value)} className={`${field} h-10 w-auto py-0 pr-8 text-sm`}>
+            <option value="">{t("All districts", "সব জেলা")}</option>
+            {districtsWithEvents.map((d) => (
+              <option key={d} value={d}>
+                {term(d)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {view === "map" ? (
         <DhakaMap events={list} onOpen={setOpen} />
@@ -125,7 +166,7 @@ export default function Events() {
             icon={CalendarX}
             title={t("No events", "কোনো ইভেন্ট নেই")}
             action={
-              <Button size="sm" variant="outline" onClick={() => { setType(null); setDate(null); }}>
+              <Button size="sm" variant="outline" onClick={() => { setType(null); setDate(null); setDistrict(""); }}>
                 {t("Clear filters", "ফিল্টার মুছুন")}
               </Button>
             }
@@ -142,6 +183,53 @@ export default function Events() {
             ))}
         </ul>
       )}
+
+      <Sheet open={!!fair} onClose={() => setFair(null)} title={t("Book fair", "বইমেলা")}>
+        {fair && (
+          <>
+            <p className="font-serif text-2xl leading-snug">{t(fair.name, fair.nameBn)}</p>
+            <ul className="mt-3 flex flex-col gap-2 text-body">
+              <li className="flex items-center gap-3">
+                <CalendarDays size={18} className="shrink-0 text-forest" aria-hidden /> {dayLabel(fair.startsOn, loc)} – {dayLabel(fair.endsOn, loc)}
+              </li>
+              <li className="flex items-center gap-3">
+                <MapPin size={18} className="shrink-0 text-forest" aria-hidden /> {fair.venue}, {term(fair.district)}
+              </li>
+              {fair.stalls ? (
+                <li className="flex items-center gap-3">
+                  <Store size={18} className="shrink-0 text-forest" aria-hidden /> {n(fair.stalls)} {t("stalls", "স্টল")}
+                </li>
+              ) : null}
+            </ul>
+            {fair.href && (
+              <Link href={fair.href} className="mt-4 inline-flex h-11 items-center rounded-full bg-forest px-5 font-semibold text-on-forest">
+                {t("Open fair guide", "মেলার গাইড")}
+              </Link>
+            )}
+            {events.some((e) => e.fairId === fair.id) && (
+              <>
+                <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t("At the fair", "মেলায়")}</h3>
+                <ul className="flex flex-col gap-2">
+                  {events
+                    .filter((e) => e.fairId === fair.id)
+                    .map((e) => (
+                      <li key={e.id}>
+                        <EventCard
+                          e={e}
+                          going={going.has(e.id)}
+                          onOpen={() => {
+                            setFair(null);
+                            setOpen(e);
+                          }}
+                        />
+                      </li>
+                    ))}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+      </Sheet>
 
       <Sheet open={!!open} onClose={() => setOpen(null)} title={open ? term(open.type) : ""}>
         {open && (
@@ -162,8 +250,7 @@ export default function Events() {
                   <Video size={18} className="shrink-0 text-forest" aria-hidden />
                 )}
                 <span className="min-w-0">
-                  {open.pin ? open.venue : term(open.venue)}
-                  {open.pin && `, ${term(open.area)}`}
+                  {open.district === "Online" ? term(open.venue) : `${open.venue}, ${term(open.area)}`}
                 </span>
               </li>
               <li className="flex items-center gap-3">
@@ -225,7 +312,7 @@ function EventCard({ e, going, onOpen }: { e: LitEvent; going: boolean; onOpen: 
         </span>
         <span className="block truncate font-serif text-lg">{e.title}</span>
         <span className="flex flex-wrap items-center gap-x-1 text-xs text-ink-soft">
-          {n(e.time)} · {e.pin ? term(e.area) : term("Online")}
+          {n(e.time)} · {term(e.area)}
           {e.price ? ` · ৳${n(e.price)}` : t(" · Free", " · বিনামূল্যে")}
         </span>
       </span>
@@ -234,6 +321,37 @@ function EventCard({ e, going, onOpen }: { e: LitEvent; going: boolean; onOpen: 
           <Check size={12} aria-hidden /> {t("Going", "যাচ্ছি")}
         </Badge>
       )}
+    </button>
+  );
+}
+
+/** A fair: dates, district, "On now" or "in N days". `big` = the featured Ekushey card. */
+function FairCard({ f, big = false, onOpen }: { f: Fair; big?: boolean; onOpen: () => void }) {
+  const t = useT();
+  const n = useNum();
+  const term = useTerm();
+  const { lang } = useLang();
+  const loc: Loc = lang === "bn" ? "bn-BD" : "en-GB";
+  const on = fairIsOn(f);
+  const inDays = daysUntil(f.startsOn);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`card-hover flex w-full flex-col items-start rounded-2xl text-left shadow-xs ${
+        big ? "stitch mb-6 bg-forest p-5 text-on-forest" : "h-full border border-line bg-surface p-4"
+      }`}
+    >
+      <span className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wide ${big ? "" : "text-ink-soft"}`}>
+        <Store size={14} aria-hidden /> {term(f.district)}
+      </span>
+      <span className={`mt-1 font-serif leading-snug ${big ? "text-2xl" : "text-lg"}`}>{t(f.name, f.nameBn)}</span>
+      <span className={`mt-1 text-sm ${big ? "" : "text-ink-soft"}`}>
+        {dayLabel(f.startsOn, loc)} – {dayLabel(f.endsOn, loc)}
+      </span>
+      <Badge tone={on ? "forest" : "gold"} className="mt-2">
+        {on ? t("On now", "চলছে") : t(`In ${inDays} days`, `${n(inDays)} দিন পর`)}
+      </Badge>
     </button>
   );
 }
