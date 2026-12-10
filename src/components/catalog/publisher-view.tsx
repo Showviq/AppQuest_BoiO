@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { EntityView } from "@/components/catalog/entity-view";
+import { type PickHit, StaffPicks } from "@/components/catalog/staff-picks";
 import { RailHead } from "@/components/home/parts";
 import { useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
@@ -23,7 +24,7 @@ const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 /**
  * /publisher/<slug>: the catalog publisher (names, counts, all books) plus, for a publisher that
  * has claimed its page on Boi-O (demo: lib/mock/market), the storefront: follow, Boi Mela stall,
- * offers and curated shelves.
+ * offers and curated shelves. Staff picks (D-027) come first.
  */
 export function PublisherView({
   publisher,
@@ -31,6 +32,7 @@ export function PublisherView({
   hits,
   hasMore,
   verified,
+  picks = [],
 }: {
   publisher: Publisher;
   filters: CatalogFilters;
@@ -38,6 +40,8 @@ export function PublisherView({
   hasMore: boolean;
   /** Claimed and verified (catalog.owner; the demo storefronts are owners 'demo:<id>'). */
   verified?: boolean;
+  /** The publisher's Staff picks (seed; Studio edits on this device replace them). */
+  picks?: PickHit[];
 }) {
   const t = useT();
   const n = useNum();
@@ -51,8 +55,18 @@ export function PublisherView({
   const stall = (s: string) => t(s, n(s.replace(/^Pavilion/, "প্যাভিলিয়ন").replace(/^Stall/, "স্টল")));
 
   const badge = <BadgeCheck size={22} className="shrink-0 text-forest" role="img" aria-label={t("Verified publisher", "যাচাই করা প্রকাশক")} />;
+  const pickSection = <StaffPicks publisherId={publisher.id} seed={picks} />;
   if (!p)
-    return <EntityView kind="publisher" publisher={publisher} filters={filters} hits={hits} hasMore={hasMore} layer={verified ? { badge } : undefined} />;
+    return (
+      <EntityView
+        kind="publisher"
+        publisher={publisher}
+        filters={filters}
+        hits={hits}
+        hasMore={hasMore}
+        layer={verified ? { badge, extra: pickSection } : undefined}
+      />
+    );
 
   const extra = (
     <>
@@ -80,6 +94,7 @@ export function PublisherView({
         </IconButton>
       </div>
 
+      {pickSection}
 
       <Link
         href="/boimela"

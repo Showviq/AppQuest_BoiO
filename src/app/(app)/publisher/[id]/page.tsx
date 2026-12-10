@@ -4,7 +4,8 @@ import { PublisherView } from "@/components/catalog/publisher-view";
 import { PAGE, parseFilters } from "@/lib/catalog-params";
 import { MOCK_PUBLISHERS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { getPublisher, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
+import { getPublisher, getWorkHits, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
+import { picksFor } from "@/lib/mock/staff-picks";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -28,13 +29,16 @@ export default async function PublisherPage({
     if (!publisher) notFound();
     const filters = { publisher: publisher.id, sort: sort === "newest" ? sort : undefined };
     const uid = await getSessionUserId();
-    const [{ hits, hasMore }, claim] = await Promise.all([
+    const seed = picksFor(publisher.id);
+    const [{ hits, hasMore }, claim, pickHits] = await Promise.all([
       listWorks({ ...filters, limit: PAGE }),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
+      getWorkHits(seed.map((x) => x.workId)).catch(() => []),
     ]);
+    const picks = pickHits.map((h) => ({ ...h, note: seed.find((x) => x.workId === h.work_id)?.note }));
     return (
       <>
-        <PublisherView publisher={publisher} filters={filters} hits={hits} hasMore={hasMore} verified={claim?.claimed} />
+        <PublisherView publisher={publisher} filters={filters} hits={hits} hasMore={hasMore} verified={claim?.claimed} picks={picks} />
         <CatalogPageActions staff={!!(await getStaff())} type="publisher" id={publisher.id} claim={claim} />
       </>
     );

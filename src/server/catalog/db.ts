@@ -473,6 +473,22 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
   return { hits: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
+/** Works by id, in the order given (merged ids followed; hidden works dropped). Staff picks, Studio. */
+export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {
+  const ok = [...new Set(ids.filter(isUuid))];
+  if (!ok.length) return [];
+  const cols = await servingCols();
+  const { rows } = await pool.query<WorkHit & { asked: string }>(
+    `SELECT x.asked::text AS asked, ${HIT_COLS(cols)}
+     FROM unnest($1::uuid[]) AS x(asked)
+     JOIN serving.book_search b ON b.work_id = coalesce((SELECT new_id FROM catalog.redirect WHERE old_id = x.asked), x.asked)
+     WHERE ${NOT_HIDDEN(cols)}`,
+    [ok],
+  );
+  const by = new Map(rows.map(({ asked, ...h }) => [asked, h as WorkHit]));
+  return ids.flatMap((id) => (by.get(id) ? [by.get(id)!] : []));
+}
+
 /** Typeahead: a handful of best matches. */
 export async function suggestWorks(q: string) {
   return (await listWorks({ q, limit: 6 })).hits;
