@@ -12,7 +12,7 @@ _Updated: 2026-11-30_
 | Subscription: notifications, status lookup | ✅ real Applink |
 | SMS (opt-in offers), CaaS | ⬜ receive URLs set in portal, no code |
 | ~~USSD~~ | Not available (D-022) |
-| Database (PostgreSQL) | ⬜ (JSON file for now) |
+| Database (PostgreSQL) | 🟨 catalog live; app schema designed ([plan](docs/08-data-architecture.md), D-024), users still in a JSON file |
 | Deploy | ✅ minimal, AWS fixed IP (D-014) |
 
 ## Tests run (manual, 2026-11-26)

@@ -1,0 +1,255 @@
+# Data architecture
+
+_Draft, 2026-12-10. Decision: [D-024](01-decisions.md) (proposed). Schema: [`db/schema/app-v0-draft.sql`](../db/schema/app-v0-draft.sql) (applies cleanly on PostgreSQL 17; trigger, privacy, deal and merge checks pass)._
+
+How Boi-O stores everything readers, clubs and partners write: what it must do, how fast it must be, the schema, and the path from the live demo to production.
+
+## 1. Where we are
+
+| Data | Today | Problem |
+|---|---|---|
+| Book catalog (works, editions, people, publishers, series) | PostgreSQL 17, rebuilt from sources, swapped in as monthly snapshots ([deploy-catalog](deploy-catalog.md)) | ✅ Real. Read-only to the app. |
+| Catalog reports, claims, curation | PostgreSQL (`catalog.suggestion`, `claim`, `owner` …) | ✅ Real |
+| Users, passwords, membership | `.data/users.json` (D-010) | One process, whole file rewritten per change |
+| OTP flows, rate limits | Process memory | Lost on restart; breaks with two app servers |
+| Library, logs, reviews, shelves, follows | Browser `localStorage` | Not shared between readers or devices; no real ratings |
+| Groups, clubs, marketplace, partner applications | `localStorage` + seed data | Same |
+| Comments, event sign-ups, blocks, quiz XP, follows of authors | Component state | Lost on reload |
+| Magazine, audio, quizzes, characters, events, Boi Mela | TypeScript seed files | Editorial data with no editor |
+
+Inventory: 15 `localStorage` stores, 11 kinds of component-only state, and around 20 seed datasets. Books are already referenced everywhere by **catalog work id**, which the schema keeps.
+
+## 2. Goals and priorities
+
+### Functional goals
+
+| # | Goal | Priority | Phase |
+|---|---|---|---|
+| F1 | One account across devices: profile, handle, private account, settings | P0 | Demo |
+| F2 | Library per reader × book: Reading / Read / Reading list, progress, Owned, Favourite 10 | P0 | Demo |
+| F3 | Logs and reviews (Letterboxd model), ratings in half stars, spoilers, re-reads | P0 | Demo |
+| F4 | Real book aggregates: average, count, histogram, "reading now", review list | P0 | Demo |
+| F5 | Follow (instant or request), followers/following, block | P0 | Demo |
+| F6 | Activity: friends' logs and reviews, newest first, paged | P0 | Demo |
+| F7 | Shelves (ordered lists), public or private, saves, popular shelves | P0 | Demo |
+| F8 | Notifications: follow requests and accepts, deal updates, group requests | P1 | Demo |
+| F9 | Search for readers and shelves (books already searchable) | P1 | Demo |
+| F10 | Groups, threads, comments, moderation reports | P1 | Demo if time, else launch |
+| F11 | Book clubs: schedule, check-ins, meetings, RSVPs, next-book poll | P1 | Launch |
+| F12 | Marketplace: listings, buy/offer/counter, one accepted deal, ratings | P1 | Launch |
+| F13 | Partner verification, announcements, promotions, audit log | P1 | Launch |
+| F14 | Reading sessions, notes, streak, goals, stats | P1 | Demo (sessions), launch (stats) |
+| F15 | XP, badges, quizzes, leaderboards | P2 | Later |
+| F16 | Editorial content in the database (magazine, audio, events, Boi Mela, picks, moods) | P2 | Before Boi Mela 2027 |
+| F17 | Payments ledger (membership, tips, promotions) | P2 | When a paid feature ships |
+| F18 | Export my data, delete my account | P1 | Launch |
+
+### Non-functional goals
+
+Targets are measured at the database (p95 over a day) unless stated otherwise.
+
+| # | Quality | Demo target | Production target | Priority |
+|---|---|---|---|---|
+| N1 | **Fast reads.** Book page, profile, Activity, library | ≤ 30 ms DB time per page; ≤ 5 queries per page | ≤ 50 ms p95 at 50× demo load | P0 |
+| N2 | **Fast writes.** Log, rate, follow, shelve | ≤ 20 ms; one transaction | ≤ 50 ms p95 | P0 |
+| N3 | **Correctness.** Rules the database can enforce, it does (one entry per reader × book, one accepted deal per listing, ratings 0.5–5) | Constraints + tests | Same, plus nightly counter recount | P0 |
+| N4 | **Privacy.** Private accounts, blocks, phone never stored in clear | Enforced in every list query | Same, plus audit of staff access | P0 |
+| N5 | **Durability.** No lost writes | Nightly dump, 14 days (RPO 24 h) | Point-in-time recovery (RPO ≤ 5 min, RTO ≤ 1 h), tested restore | P0 |
+| N6 | **Search.** Readers and shelves | ≤ 100 ms | ≤ 150 ms p95 | P1 |
+| N7 | **Scales without redesign.** Stateless app; the schema works from 1 k to 1 M readers | — | 10× headroom over the 6-month plan (27 k readers) | P1 |
+| N8 | **Availability** | Best effort (one box) | 99.5 % at launch, 99.9 % later | P1 |
+| N9 | **Maintainability.** Typed queries, versioned migrations, one module per domain | Migrations from day one | Same, plus CI that runs them | P1 |
+| N10 | **Cost.** Fits the current t4g.micro (1 GB RAM) next to the catalog | ~৳0 extra | Grows with use; managed DB when revenue allows | P1 |
+| N11 | **Observability.** Slow-query log, `pg_stat_statements` | On | Plus dashboards and alerts | P2 |
+
+**Priority order when goals conflict:** correctness and privacy, then read speed, then write speed, then cost. Fast reads are bought with extra writes (stored counters, extra indexes), never with weaker constraints.
+
+## 3. Architecture decisions
+
+1. **One PostgreSQL, one schema per domain.** `identity`, `library`, `social`, `community`, `market`, `partner`, `content`, `play`, `billing` and `ops` sit in the same database as the catalog, so a page can join reviews to book titles in one query. Schemas are module boundaries: each has one owner module in `src/server/<domain>/`, and other modules call it rather than its tables. This is a modular monolith: a domain could move to its own database later without rewriting the others.
+2. **No foreign keys into the catalog.** The catalog's `catalog` and `serving` schemas are swapped on every snapshot load, so an FK would point at the old copy. App tables hold catalog ids as plain `uuid`s. Catalog ids never change (key map), and merges leave redirects, so after each load `ops.reconcile_catalog_ids()` moves app rows from old ids to new ones. Where a reader has rows on both ids, the newer row wins. Within the app's own schemas every reference is a real FK.
+3. **UUIDv7 ids, generated by the app.** They are time-ordered, so inserts stay at the end of indexes; ids can be created before the insert (idempotent retries, offline sync later); and they don't reveal counts. Postgres 18 adds `uuidv7()`. Public URLs use handles and slugs, not ids.
+4. **The database enforces the rules.** Constraints include CHECK, UNIQUE and partial unique indexes. Examples: one accepted deal per listing (`deal_one_accepted`), Favourite slots 1–10, one open partner application, ratings 1–10 in half stars, review ≤ 5000 characters. App validation gives friendly messages; the database guarantees the rule.
+5. **Small vocabularies are `text` + `CHECK`, not Postgres ENUM types.** Adding a value is a one-line migration, with no type rewrites.
+6. **Stored counters, kept by triggers.** Counters are kept for ratings (count, sum and histogram), reading now, review count, followers, pending requests, shelf saves and books on a shelf. A book card or profile header then reads one row, with no `COUNT(*)` over millions. Triggers run in the same transaction, so counters are never stale. A nightly job recounts and fixes drift.
+7. **Read whole, write rarely → `jsonb`.** Quiz questions, audiobook chapters, story scenes, bilingual article text and UI preferences are never filtered inside, so they are JSON. Anything queried, joined or counted gets real columns.
+8. **Append-only where history matters.** Consents, provider events, the XP ledger, the audit log, activity and charges are only ever added to. They are auditable, and totals can be recomputed from them.
+9. **Soft delete for public content, hard delete for private data.** Logs, threads, comments and shelves get `deleted_at`, which hides them without breaking feeds and lets moderators see what was removed. Account deletion purges private rows through `ON DELETE CASCADE`.
+10. **Transactional outbox for side effects.** A change and its `ops.outbox` row commit together. A worker then sends notifications, SMS and search updates and rolls up stats. Delivery is at-least-once, and handlers are idempotent. For the demo the worker is a loop in the app process; later it is its own process (Postgres-backed queue such as graphile-worker, or SQS).
+11. **Keyset pagination everywhere.** Lists page with `WHERE (created_at, id) < ($1, $2) ORDER BY created_at DESC, id DESC LIMIT n`, never `OFFSET`. Every index that serves a list is built in that order.
+12. **SQL-first tooling.** Migrations are numbered `.sql` files in `db/migrations/`, applied by a small runner or `dbmate`, as the catalog already does. [Kysely](https://kysely.dev) builds typed queries and `kysely-codegen` generates types from the live schema. This stays close to the hand-written SQL in `src/server/catalog/db.ts`, and handles partial indexes, triggers and several schemas, which ORMs like Prisma handle poorly.
+13. **Two connection pools, one database.** The catalog pool keeps its short lock timeout (D-023) so pages degrade during a snapshot load. The app pool has normal timeouts and is the only one that writes.
+
+## 4. Data model
+
+```mermaid
+erDiagram
+  APP_USER ||--|| CREDENTIAL : logs-in-with
+  APP_USER ||--o{ MEMBERSHIP : has
+  APP_USER ||--o{ ENTRY : "library (per work)"
+  APP_USER ||--o{ LOG : "logs / reviews"
+  APP_USER ||--o{ SHELF : owns
+  SHELF ||--o{ SHELF_ITEM : "ordered books"
+  APP_USER ||--o{ FOLLOW : follows
+  APP_USER ||--o{ ACTIVITY : produces
+  APP_USER ||--o{ GROUP_MEMBER : joins
+  READING_GROUP ||--o{ THREAD : has
+  THREAD ||--o{ COMMENT : has
+  CLUB ||--o{ CLUB_SECTION : schedule
+  APP_USER ||--o{ LISTING : sells
+  LISTING ||--o{ DEAL : receives
+  DEAL ||--o{ DEAL_RATING : rated-by
+  ENTRY }o--|| CATALOG_WORK : "work_id (no FK)"
+  LOG }o--|| CATALOG_WORK : "work_id (no FK)"
+  WORK_STATS ||--|| CATALOG_WORK : aggregates
+```
+
+| Schema | Tables | Notes |
+|---|---|---|
+| `identity` | `app_user`, `handle_history`, `credential`, `membership`, `provider_event`, `consent`, `user_role`, `user_settings`, `ephemeral` | Phone stored as hash + last 3 digits. Membership is per provider (provider-neutral). `ephemeral` is UNLOGGED: OTP flows and rate limits that survive a restart and work with two app servers. |
+| `library` | `entry`, `log`, `reading_session`, `note`, `goal`, `work_stats`, `user_stats` | `entry` is the reader's current state per work; `log` is the diary |
+| `social` | `follow`, `block`, `entity_follow`, `shelf`, `shelf_item`, `shelf_save`, `activity`, `can_view()` | `shelf_item.position` is fractional (move a book without renumbering) |
+| `community` | `reading_group`, `group_member`, `thread`, `club`, `club_member`, `club_section`, `club_checkin`, `club_meeting`, `meeting_rsvp`, `club_vote`, `club_read`, `comment`, `report` | Clubs have rounds (one per book), so the history is kept |
+| `market` | `area`, `listing`, `deal`, `deal_rating` | Deal states follow D-019 |
+| `partner` | `application`, `announcement`, `promotion` | Approval adds an `identity.user_role` row and a `catalog.owner` row |
+| `content` | `tag`, `work_tag`, `pick`, `article`, `saved_item`, `narrator`, `audiobook`, `audio_progress`, `character`, `character_work`, `character_relation`, `story`, `event`, `event_registration`, `fair`, `fair_stall`, `fair_signing`, `fair_crowd`, `fair_wishlist` | Bilingual text as `{"bn": …, "en": …}` |
+| `play` | `quiz`, `quiz_attempt`, `xp_event`, `badge`, `user_badge`, `leaderboard` | XP is a ledger, unique per source, so it is never paid twice |
+| `billing` | `charge` | Idempotency key per charge; provider reference unique |
+| `ops` | `notification`, `outbox`, `audit_log`, `work_ref` | `work_ref` lists every column holding a work id, for merges |
+
+### Modelling rules (answers to open questions in the mockups)
+
+| Question | Rule |
+|---|---|
+| A rating lives on the library entry *and* on each log | `entry.rating` is the reader's **current** rating and the only one counted in book averages. Each log keeps the rating it had then (diary history). Rating from a log updates the entry in the same transaction. |
+| Re-reads | A new `log` with `is_reread`; the entry stays one row |
+| Private accounts in book reviews | Ratings still count in averages (anonymous). Review **text** shows only to approved followers. Search lists private readers by name and handle only. |
+| `showActivity` / `privateHistory` settings | Merged into one `show_activity` flag: off = my logs don't enter followers' Activity (they stay on my profile) |
+| Blocking | Two-way. Removes follows both ways. Hides profiles, reviews and listings. Blocks follow requests, deal requests and comments. `social.can_view()` applies it. |
+| "Friends" | People I follow (accepted), not mutuals |
+| Author posts with likes | Become `partner.announcement` with no likes (D-018) |
+| Marketplace "party" was a name or a handle | Every party is a user id; names are joined when shown |
+| Event / meeting host as free text | `host_type` + `host_id` (publisher, person, group, club, user) |
+| Two character types | One `content.character` with `aliases` for search |
+| Moods and genres per book | `content.work_tag`, with source `editorial`, `subject_map` (from catalog subjects) or `crowd` |
+| "Popular reviews" with no likes | Rank by the reviewer's followers and the review's length and age, computed by a job; for the demo, newest first |
+| Old demo ids (`himu`, `feluda`) | Rewritten to work ids by the localStorage import and the seed script; never stored |
+
+## 5. Hot queries and how they stay fast
+
+Measured targets are N1/N2. Each row lists the index that serves the query.
+
+| Page / action | Query | Served by |
+|---|---|---|
+| Book card / page header | 1 row from `library.work_stats` | Primary key |
+| Book page reviews | Reviews for a work, newest first, `can_view` filtered, keyset paged | `log_work_reviews` (partial: only reviews) |
+| Book page "Friends who read it" | Logs on the work by people I follow | `follow` primary key + `log_user_recent` |
+| Profile header | `app_user` + `user_stats` | Primary keys |
+| Profile Read / Reading list | My entries by status, newest first | `entry_user_status` |
+| Favourite 10 | Entries with a slot | `entry_favourite_slot` |
+| Activity (friends) | Activity by followees, newest first, 30 per page | `activity_actor_recent` (see §6) |
+| Bell dot | `user_stats.pending_requests` + unread notifications | Primary key, `notification_unread` (partial) |
+| Popular shelves | Public shelves by saves | `shelf_popular` (partial) |
+| Reader / shelf / group search | Trigram match on name and handle | GIN `gin_trgm_ops` indexes |
+| Marketplace browse | Active listings, newest or by area and price | `listing_browse`, `listing_area_price` (partial: active only) |
+| Seller inbox | Deals waiting on my listings | `deal_seller_inbox` |
+| Log a book | `INSERT log` + `UPSERT entry` + `INSERT activity` + outbox, one transaction | Triggers update `work_stats` and `user_stats` |
+
+**Joining book data.** Lists hold work ids; titles, authors and covers come from `serving.book_search` in the same query (one join on its primary key). Pages never call the catalog once per book.
+
+**Caching.** Public book pages are rendered with Next.js revalidation (60 s). Per-reader data is never cached in shared caches. `work_stats` is small and hot, so Postgres keeps it in memory.
+
+## 6. Activity feed
+
+- **Now: fan-out on read.** "Newest activity from the people I follow" is one query: the follow list (usually hundreds) driving `activity_actor_recent`. Postgres merges the per-actor index ranges, which is fast while people follow up to a few thousand accounts.
+- **Later: hybrid.** If p95 for Activity passes 50 ms, the worker copies each new activity into a `feed_inbox(user_id, activity_id, created_at)` for every follower (fan-out on write). Accounts with very many followers (authors, publishers) are still merged in at read time. The page query shape doesn't change.
+- Visibility and blocks are checked at read time, so a block or a privacy change takes effect immediately, even on old items.
+
+## 7. Counters and hot rows
+
+- Triggers keep `work_stats` and `user_stats` exact within the transaction. The draft includes the triggers for entries, logs, follows and shelves; the same pattern applies to member counts, reply counts and RSVPs.
+- **Hot-row risk:** a very popular book during Boi Mela means many transactions updating the same `work_stats` row. Postgres handles hundreds of such updates per second. Beyond that, the triggers write small delta rows instead, and the worker folds them into `work_stats` every few seconds. The read side does not change.
+- `activity_7d` (Popular this week) and leaderboards are computed by jobs every 10 minutes, not live.
+
+## 8. Catalog integration
+
+- The app reads `serving.*` and `catalog.*`. It writes only the catalog's own user tables (reports, claims), as today.
+- **After every snapshot load:** `ops.reconcile_catalog_ids()` follows `catalog.redirect`, then the nightly recount rebuilds `work_stats` for merged books. Works that disappear (store bundles) keep their app rows. Pages show "no longer in the catalog" instead of failing.
+- **Backups:** the catalog can be rebuilt from snapshot files. Dumps therefore cover the app schemas plus the catalog's user tables (the cron line in `deploy-catalog.md` gains `-n identity -n library …`).
+
+## 9. Search
+
+- Books: unchanged (`serving.book_search`, trigram + phonetic keys).
+- Readers, shelves and groups: trigram GIN indexes on name and handle, only over visible rows (partial indexes).
+- **When to move to a search engine** (Meilisearch, Typesense or OpenSearch, fed from the outbox): typo-tolerant ranking across all entity types in one box, facets on the marketplace, or search p95 over 150 ms. Postgres stays the source of truth.
+
+## 10. Privacy and security
+
+- **Data minimisation.**
+  - Phone numbers are stored as a hash for login and the last 3 digits for display. The hash becomes an HMAC with a server-side key before launch, so a leaked table can't be brute-forced from the small number space.
+  - The marketplace shows a phone number only after a deal is accepted (D-019); it is fetched at that moment, never copied into the deal.
+- **Least privilege.** The app's database role has DML on app schemas, read-only access to `catalog`/`serving`, and no DDL. Migrations run as a separate role. Staff actions are written to `ops.audit_log`.
+- **Visibility in one place.** `social.can_view()` plus one TypeScript policy module; every list query goes through them. Row-level security is possible later, but app-level checks are simpler to test now.
+- **Export and delete** (F18). Export reads every table with `user_id = me` into one JSON file. Delete sets `deleted_at`, and a job purges private rows (cascade) and anonymises public content (author set to NULL).
+- **Secrets** stay in the server environment, as today. TLS is used between the app and a managed database.
+
+## 11. Phase 1: live demo
+
+Goal: the hero journey runs on real shared data, on the current server, at no extra cost. Steps in order:
+
+| Step | Work | Done when |
+|---|---|---|
+| 1 | Migration runner + `db/migrations/0001_app.sql` (from the draft: identity, library, social, ops first) | `npm run db:migrate` creates the schemas locally and on the server |
+| 2 | Kysely + generated types; `src/server/db.ts` app pool | `tsc` passes against the generated types |
+| 3 | Move users out of `.data/users.json` with a one-off import; OTP flows and rate limits into `identity.ephemeral` | Sign-up, login, password change and cancel work; JSON file retired |
+| 4 | API routes for library, logs, ratings, follows, shelves, activity, notifications | Each store keeps its interface; only its storage changes |
+| 5 | **localStorage import:** on first sign-in after the switch, the browser sends its stores once (already migrated to work ids); the server merges idempotently | A reader's existing demo library appears on any device |
+| 6 | Seed script: demo readers from `people.ts` as real users (`is_demo`), their logs, shelves and follows, so the demo is lively; `db:reset-demo` deletes `is_demo` rows | Fresh database → seeded → book pages show real averages |
+| 7 | Nightly dump of app schemas, 14 days; one restore test | Restore drill documented |
+| 8 | Measure: `pg_stat_statements` on; check N1/N2 on the demo data | Numbers recorded in PROJECT_STATUS |
+
+**Scope for the demo:**
+- **Real:** identity, library, logs/reviews, ratings, shelves, follows and blocks, Activity, notifications, and reading sessions.
+- **Real if time allows:** groups, threads and comments.
+- **Stays as seed data:** clubs, marketplace, partner, content and play.
+
+The schema for every domain is ready, so those move over one domain at a time without redesign.
+
+**Server fit:** app tables for a demo with a few hundred readers are a few MB. They share the catalog's Postgres container (600 MB limit). Running nothing new keeps the 1 GB box within budget.
+
+## 12. Phase 2 and 3: production
+
+Scale by measured triggers, not by date:
+
+| Trigger | Action |
+|---|---|
+| Public launch (before Boi Mela 2027) | Managed Postgres (Amazon RDS, Multi-AZ when affordable) with point-in-time recovery. Own domain. Images (avatars, listing photos) in S3 behind CloudFront, stored as keys. Worker as its own process. |
+| Second app server needed (CPU or availability) | App is already stateless; add a load balancer. Move `identity.ephemeral` to Redis (ElastiCache). Put a connection pooler in front of Postgres (RDS Proxy or PgBouncer). |
+| DB CPU > 60 % sustained, or reads ≫ writes | Read replica for Activity, search, profiles and stats. Writes and read-your-own-write pages stay on the primary. |
+| Activity p95 > 50 ms | Hybrid fan-out (§6) |
+| One `work_stats` row > ~200 updates/s | Delta rows + roll-up (§7) |
+| `activity`, `notification`, `reading_session` or `xp_event` > ~50 M rows | Monthly range partitions (primary key becomes `(id, created_at)`); old partitions archived to S3 |
+| Search p95 > 150 ms, or need facets and typo ranking across entities | Search engine fed from the outbox (§9) |
+| Partner analytics, recommendations | Copy to an analytics store (change data capture to ClickHouse, BigQuery or Parquet in S3); never run heavy analytics on the primary |
+| A domain needs its own release cycle or team | Split it out along its schema boundary (marketplace and billing are the likely first) |
+
+### Capacity sketch (from the 6-month plan)
+
+- **Readers:** 27 k by May 2027, ~30 % daily at the Boi Mela peak, so about 8 k daily.
+- **Traffic:** ~25 page views and 4 writes per daily reader, so ~200 k page views/day. That is ~2/s on average and ~30/s at peak, with ~3/s writes at peak.
+- **Data:** ~50 logs per reader per year → ~1.4 M logs; ~3 M entries; ~10 M activity rows in the first year. All of this is small for one Postgres instance with these indexes (well under 10 GB).
+- **Conclusion:** one primary with a replica covers the plan more than 10× over (N7). The scale steps above are insurance, not a near-term need.
+
+## 13. Testing and operations
+
+- **Migrations:** forward-only and reviewed; every migration runs in CI against a fresh database and against a copy of the previous version.
+- **Database tests:** a test file runs against a throwaway database (the smoke checks used for this draft). It covers the counters after insert, update and delete; `can_view` across privacy and blocks; one accepted deal; and the merge after a redirect.
+- **Nightly jobs:** recount counters; refresh `activity_7d` and the leaderboards; purge deleted accounts; prune `identity.ephemeral` and finished outbox rows.
+- **Monitoring:** slow-query log at 200 ms, `pg_stat_statements` top 20 weekly, disk and connection alerts.
+
+## 14. Open questions
+
+1. Should private readers' ratings count in public averages? This draft says yes, anonymously.
+2. Profile fields for partner analytics (age band, district): collect them, and with which consent wording?
+3. Which managed database budget fits the launch (RDS, or a larger EC2 with self-managed backups)?
+4. Should the comment rate limit and new-account restrictions (anti-spam) be part of the launch scope?

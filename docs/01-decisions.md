@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-024 | 2026-12-10 | Data architecture: one PostgreSQL, a schema per domain, no FKs into the swapped catalog, stored counters; demo first, scale by measured triggers | Proposed |
 | D-023 | 2026-12-09 | Own book catalog: NANL first, Open Library, Wikipedia; Rokomari secondary; one page per book, author, publisher | Proposed |
 | D-022 | 2026-11-30 | SMS is receive-only and opt-in (৳2 each); USSD not available | Accepted |
 | D-021 | 2026-11-29 | Accounts: change and reset password, temporary store hardened | Accepted |
@@ -29,6 +30,15 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-024 · Data architecture (proposed)
+- **Store:** reader data moves from the JSON file and `localStorage` into the catalog's PostgreSQL, in its own schemas: `identity`, `library`, `social`, `community`, `market`, `partner`, `content`, `play`, `billing`, `ops`. One schema = one server module (modular monolith).
+- **Catalog links:** app tables keep catalog work/person/publisher ids without foreign keys, because catalog schemas are swapped on every snapshot load. After a load, `ops.reconcile_catalog_ids()` follows the catalog's redirects.
+- **Speed:** stored counters kept by triggers (ratings, histogram, reading now, followers, saves), keyset pagination, partial indexes per list; Activity is fan-out on read first. Targets: ≤ 50 ms DB time per page, ≤ 50 ms writes (p95).
+- **Correctness:** rules enforced by constraints (one entry per reader × book, one accepted deal per listing, half-star ratings). `entry.rating` is the rating that counts; each log keeps its own for the diary.
+- **Tooling:** SQL migrations in `db/migrations/`, Kysely for typed queries, UUIDv7 ids, transactional outbox for notifications and other side effects.
+- **Phases:** demo on the current server (identity, library, logs, shelves, follows, Activity, notifications real; the rest stays seed data), then managed Postgres with point-in-time recovery for launch, then a replica, Redis, partitions and a search engine only when measured triggers are hit.
+- Details: [Data architecture](08-data-architecture.md). Draft schema: [`db/schema/app-v0-draft.sql`](../db/schema/app-v0-draft.sql). Supersedes the storage notes in D-010, D-013 and D-018 ("Later: … tables").
 
 ### D-023 · Own book catalog (proposed)
 - **Sources:** National Library ISBN registry (NANL) is the primary source and the authority for ISBNs. Open Library (open data) for work grouping, authors and covers. Wikipedia/Wikidata for descriptions (CC BY-SA, credited), original language and title. The Rokomari dataset is secondary: factual fields fill gaps, and a Rokomari price with a link to the product is shown, marked as possibly out of date. Its descriptions are stored but not shown (ask Rokomari before publishing them); its covers and ratings are never used. Data sources are never shown publicly, except a description's credit and the Rokomari price link.
