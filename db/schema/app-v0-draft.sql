@@ -207,13 +207,19 @@ CREATE TABLE library.highlight (
   note        text CHECK (length(note) <= 500),
   has_spoiler boolean NOT NULL DEFAULT false,
   source      text NOT NULL DEFAULT 'typed' CHECK (source IN ('typed', 'scan')),   -- scan = on-device text recognition
+  -- public: on the profile, the book's page, Browse and Activity (still subject to account privacy
+  -- and blocks via social.can_view). private: only the owner sees it; no activity row is written.
+  visibility  text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
   created_at  timestamptz NOT NULL DEFAULT now(),
   deleted_at  timestamptz,
   hidden_at   timestamptz
 );
 CREATE INDEX highlight_user_recent ON library.highlight (user_id, created_at DESC, id DESC) WHERE deleted_at IS NULL;
+-- Other readers' highlights of one book, and the Browse feed: public rows only.
 CREATE INDEX highlight_work_recent ON library.highlight (work_id, created_at DESC, id DESC)
-  WHERE deleted_at IS NULL AND hidden_at IS NULL;
+  WHERE deleted_at IS NULL AND hidden_at IS NULL AND visibility = 'public';
+CREATE INDEX highlight_public_recent ON library.highlight (created_at DESC, id DESC)
+  WHERE deleted_at IS NULL AND hidden_at IS NULL AND visibility = 'public';
 
 CREATE TABLE library.reading_session (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1208,20 +1214,26 @@ CREATE TRIGGER shelf_save_counters AFTER INSERT OR DELETE ON social.shelf_save
 CREATE TRIGGER shelf_item_counters AFTER INSERT OR DELETE ON social.shelf_item
   FOR EACH ROW EXECUTE FUNCTION social.shelf_counters();
 
--- Highlights count on the book and the reader while not deleted.
+-- The reader's count covers all their live highlights; the book's count only public ones,
+-- so it never reveals private highlights. Visibility changes move the book count.
 CREATE FUNCTION library.highlight_counters() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   was boolean := TG_OP <> 'INSERT' AND OLD.deleted_at IS NULL;
   now_ boolean := TG_OP <> 'DELETE' AND NEW.deleted_at IS NULL;
+  was_pub boolean := was AND OLD.visibility = 'public';
+  now_pub boolean := now_ AND NEW.visibility = 'public';
 BEGIN
   IF was AND NOT now_ THEN
-    UPDATE library.work_stats SET highlight_count = highlight_count - 1 WHERE work_id = OLD.work_id;
     UPDATE library.user_stats SET highlights = highlights - 1 WHERE user_id = OLD.user_id;
   ELSIF now_ AND NOT was THEN
-    INSERT INTO library.work_stats (work_id, highlight_count) VALUES (NEW.work_id, 1)
-    ON CONFLICT (work_id) DO UPDATE SET highlight_count = library.work_stats.highlight_count + 1;
     INSERT INTO library.user_stats (user_id, highlights) VALUES (NEW.user_id, 1)
     ON CONFLICT (user_id) DO UPDATE SET highlights = library.user_stats.highlights + 1;
+  END IF;
+  IF was_pub AND NOT now_pub THEN
+    UPDATE library.work_stats SET highlight_count = highlight_count - 1 WHERE work_id = OLD.work_id;
+  ELSIF now_pub AND NOT was_pub THEN
+    INSERT INTO library.work_stats (work_id, highlight_count) VALUES (NEW.work_id, 1)
+    ON CONFLICT (work_id) DO UPDATE SET highlight_count = library.work_stats.highlight_count + 1;
   END IF;
   RETURN NULL;
 END $$;
