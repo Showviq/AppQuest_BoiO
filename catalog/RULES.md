@@ -29,6 +29,21 @@ A catalog entry (`catalog.work`) is **one original work**: a novel, a poem colle
 6. **Raw is never edited.** Fix things in the rules or in overrides.
 7. **Sources stay private.** Pages never name the source of a fact, except a description's credit and the Rokomari price link.
 
+## Editions and ISBNs
+
+- **One ISBN, titles disagree** → split (`titles_agree`). NANL keeps the ISBN; the others keep it only as `isbn_claimed`, and each split is an `isbn_conflict` item. Year, format (hardcover/paperback), edition statement and publisher differences on one ISBN never split: a reprint keeps its ISBN, and where publishers differ NANL's wins (102 Rokomari records on 2026-12-10).
+- **Registry ISBN correction** (`build.registry_isbn_fix`, step 2 after the split, before the ISBN-less attach). A group of records with no ISBN of its own (split off a claimed ISBN, or none, or an invalid one) joins the registry (NANL) edition of its book when **every** record of the group has:
+  - the same `title_key` as the NANL record's own title (never its English title: often a translation, "Acupuncture Treatment and Cure in Bangladesh" ≠ বাংলাদেশে আকুপাংচার চিকিৎসা);
+  - an author compatible with a registry author (`names_compatible`, either script);
+  - the same publisher: names without business words equal or compatible (loose), or a **registry alias** (`publisher_aliases`: the store names that publisher on 2+ ISBNs that agree with NANL and on 80%+ of all such: ঐতিহ্য = Oitijjhya, ঝিলমিল পাবলিকেশন = Akkharbritto). Never the full-name fallback of `publisher_names_ok` ("রিয়া প্রকাশনী" ~ "Alogar Prokashona" by their business words).
+  - **Exactly one** registry edition fits; with several, the one whose ISBN is one digit or one adjacent swap away from the claimed ISBN (`isbn_close`), if only one is.
+  - Never onto a registry edition whose Rokomari record has another title (the store already lists that ISBN as another book: সাধুসঙ্গ onto "সাধুসঙ্গ - দ্বিতীয় পর্ব").
+  - A record dated 2+ years before the registry edition is an earlier edition: kept apart.
+  - With a claimed ISBN, that ISBN must be shown wrong: **registered to another book** in NANL, or in **another publisher's registrant block** (`RegistrantBlocks`: the longest 978-984 prefix, 8–11 digits, with 3+ registry ISBNs 80%+ of one publisher; leave-one-out 2026-12-10: right 4,913 of 4,913). In the record's **own** publisher's block and unregistered, it may be another printing's or format's own ISBN: kept apart. Block unknown, or no ISBN at all: the years must be within one.
+  - The claimed ISBN stays on the edition as `isbn_claimed` (an ISBN scan still offers it); the record's `isbn_conflict` item is dropped (settled). Counted in `build:` stats `registry_edition_match`.
+  - Measured 2026-12-10 (dry run over raw): 209 split-off records (206 groups; 126 claimed ISBNs registered to another book, 11 in another publisher's block, 69 same year) and 1,385 ISBN-less ones moved, 1,592 Rokomari offers with them; 182 of 6,721 `isbn_conflict` items settled. Three samples of 30 (two on the final rule) and every case where it disagreed with the title+publisher attach: 0 wrong. Kept apart: publisher differs (another house's edition, 218 + 223 cases), registry author or publisher missing, several editions (8 + 37).
+- **ISBN-less attach** (`build.isbnless_attach_ok`): what is left attaches by exact title + publisher when one ISBN edition has both, **and** a credited person (author, translator or editor) agrees; without a shared person only when the title is not generic or a selection and the years match (same year when both sides credit different people, within one when one side credits nobody). Title + publisher alone joined different writers' books of one series or genre title (Humayun Ahmed's and Nasrin Jahan's নির্বাচিত গল্প on another writer's registry edition, two দণ্ডবিধি law books). Checked 2026-12-10 over all 1,396 Rokomari records the old rule had put on registry editions: every wrong pair found (18) is now kept apart, about 8 right ones are missed, the 16 that pass on year alone are all right.
+
 ## Merging works
 
 | Evidence | Rule |

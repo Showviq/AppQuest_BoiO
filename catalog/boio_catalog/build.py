@@ -5,7 +5,9 @@ persistent key_map, so the whole thing can be rebuilt after any schema or rule c
 
 Steps
   1. extract   : each raw record → a flat Candidate (one parser per source)
-  2. editions  : group candidates by ISBN (union-find); ISBN-less ones attach by title+publisher
+  2. editions  : group candidates by ISBN (union-find); records split off an ISBN (title conflict) or
+                 without one join their registry edition on title + author + publisher
+                 (registry_isbn_fix); other ISBN-less ones attach by title+publisher
   3. people    : author names linked across sources/scripts when they are the sole author
                  of the same ISBN; weak links that would join two Bangla names, or a romanized
                  name to a name that does not sound like it (text.names_compatible), go to review
@@ -58,8 +60,8 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, bundle_marker, clean, entry_kind, is_bangla,
-                   is_generic_title, is_junk_credit, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
-                   strip_title_tags, title_phon_keys, title_rom, title_words, visibility, work_is_academic)
+                   is_generic_title, is_junk_credit, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
 # NANL (the national ISBN registry) is the primary source; a work with any NANL edition is
@@ -543,6 +545,193 @@ def titles_agree(a: Cand, b: Cand, norm) -> bool:
             if nx in ny or ny in nx or SequenceMatcher(None, nx, ny).ratio() >= 0.5:
                 return True
     return not compared
+
+
+def isbn_close(a: str, b: str) -> str | None:
+    """How two ISBN-13s look like one typed wrong: 'digit' (one digit of the first 12 differs) or
+    'swap' (two adjacent digits swapped); None otherwise. The check digit is ignored (a mistyped
+    ISBN that still validates has a different one)."""
+    x, y = a[:12], b[:12]
+    d = [k for k in range(12) if x[k] != y[k]]
+    if len(d) == 1:
+        return "digit"
+    if len(d) == 2 and d[1] == d[0] + 1 and x[d[0]] == y[d[1]] and x[d[1]] == y[d[0]]:
+        return "swap"
+    return None
+
+
+def publisher_aliases(cands: list[Cand], with_isbn: list[list[int]], norm) -> set[tuple[str, str]]:
+    """Publisher spellings the registry ties together: (norm(registry name), norm(other name))
+    when another source's records that agree with a NANL record on an ISBN (same ISBN group
+    after the split) name that publisher on 2+ ISBNs and on 80%+ of all such ISBNs: ঐতিহ্য =
+    Oitijjhya (sound keys too short to compare), an imprint the registry files under its house
+    (ঝিলমিল পাবলিকেশন: 9 of 9 under Akkharbritto). Used only by `registry_isbn_fix`."""
+    seen: dict[tuple[str, str], set] = defaultdict(set)
+    total: Counter = Counter()
+    for gi, g in enumerate(with_isbn):
+        reg = {norm(cands[i].publisher) for i in g if cands[i].source == "nanl" and cands[i].publisher} - {None}
+        if not reg:
+            continue
+        for q in {norm(cands[i].publisher) for i in g if cands[i].source != "nanl" and cands[i].publisher} - {None}:
+            total[q] += 1
+            for r in reg - {q}:
+                seen[(r, q)].add(gi)
+    return {(r, q) for (r, q), v in seen.items() if len(v) >= 2 and len(v) >= 0.8 * total[q]}
+
+
+class RegistrantBlocks:
+    """Which publisher an ISBN's registrant block belongs to, learned from the registry: the
+    longest prefix (8–11 of the first 12 digits, 978-984 only) holding 3+ registry ISBNs of
+    which 80%+ name one publisher. Bangladeshi registrant blocks vary in length, so the longest
+    such prefix is used; a mixed block has no owner. Measured 2026-12-10 leaving each registry
+    ISBN out: the owner was its own publisher 4,913 of 4,913 times (87 of 5,000 in mixed blocks)."""
+
+    MIN_ISBNS, SHARE = 3, 0.8
+
+    def __init__(self, cands: list[Cand], norm):
+        self.pre: dict[str, Counter] = defaultdict(Counter)
+        self.name: dict[str, str] = {}
+        for c in cands:
+            if c.source == "nanl" and c.publisher and norm(c.publisher):
+                k = norm(c.publisher)
+                self.name.setdefault(k, c.publisher)
+                for x in c.isbns:
+                    if x.startswith("978984"):
+                        for n in range(8, 12):
+                            self.pre[x[:n]][k] += 1
+
+    def owner(self, isbn: str) -> str | None:
+        """The registering publisher's name (as the registry spells it), else None."""
+        for n in range(11, 7, -1):
+            cnt = self.pre.get(isbn[:n])
+            if cnt and sum(cnt.values()) >= self.MIN_ISBNS:
+                k, m = cnt.most_common(1)[0]
+                return self.name[k] if m / sum(cnt.values()) >= self.SHARE else None
+        return None
+
+
+def isbnless_attach_ok(rs: list[Cand], ts: list[Cand], norm) -> str:
+    """May ISBN-less records rs (one title + publisher hit) join the edition of records ts?
+    Same title at the same publisher is not enough: a publisher reuses series and genre titles
+    (নির্বাচিত গল্প, শ্রেষ্ঠ গল্প, দণ্ডবিধি) for different authors' books, and reprints a title
+    years later as a new edition. So:
+      - a credited person (author, translator or editor) agrees → join;
+      - nobody credited on one side → years within one, title not generic / a selection;
+      - people differ (often only the script or a translator-for-author credit) → the same
+        year, title not generic / a selection.
+    Returns 'ok: …' or why it is kept apart."""
+    def people(cs):
+        return [n for c in cs for n in c.authors + c.translators + c.editors if n]
+    rp, tp = people(rs), people(ts)
+    if rp and tp and any((norm(x) and norm(x) == norm(y)) or names_compatible(x, y, loose=True)
+                         or title_rom_close(x, y) for x in rp for y in tp):
+        return "ok: same person"
+    title = next((c.title for c in ts + rs if c.title), None)
+    if is_generic_title(title) or is_selection_title(title):
+        return "kept apart: generic or selection title, no shared person"
+    ry = {c.year for c in rs if c.year}
+    ty = {c.year for c in ts if c.year}
+    gap = 1 if not (rp and tp) else 0
+    if ry and ty and any(abs(a - b) <= gap for a in ry for b in ty):
+        return "ok: same year" + ("" if gap else ", people spelled or credited differently")
+    return "kept apart: no shared person, years differ or unknown"
+
+
+def registry_isbn_fix(cands: list[Cand], with_isbn: list[list[int]], without: list[list[int]],
+                      norm, tkey, stats: Counter) -> dict[int, int]:
+    """Registry edition match (RULES.md "Editions", "Registry ISBN correction"). A group of records
+    with no ISBN of its own (split off its ISBN, keeping it only as 'isbn_claimed'; or none, or an
+    invalid one) joins the registry (NANL) edition of its book, so its seller offer, pages and
+    format land there. Evidence, for every record of the group: the same title_key as the NANL
+    record's own title (its English title is often a translation), an author compatible with a
+    registry author (`names_compatible`), and the same publisher (names without business words
+    equal or compatible, or tied by `publisher_aliases`); and never onto a registry edition whose
+    store record has another title (store and registry already disagree on that ISBN).
+    Exactly one registry edition must match; with several, the one whose ISBN is one typo away
+    from the claimed one (`isbn_close`) wins when it is the only such.
+    A record dated 2+ years before the registry edition is an earlier edition: kept apart.
+    With a claimed ISBN it must be shown wrong: the registry gives it to another book, or it lies
+    in another publisher's registrant block (`RegistrantBlocks`: a copied ISBN). If it lies in the
+    record's own publisher's block it may be another printing's or format's own ISBN: kept apart.
+    Otherwise (block unknown, or no ISBN at all) the record's year must be within one of the
+    registry edition's. Returns {index in without: index in with_isbn}."""
+    reg: dict[str, list[int]] = defaultdict(list)   # title_key → NANL cand indexes
+    owner: dict[int, int] = {}
+    for gi, g in enumerate(with_isbn):
+        for i in g:
+            c = cands[i]
+            if c.source == "nanl" and c.isbns and c.authors and c.publisher and tkey(c.title):
+                owner[i] = gi
+                reg[tkey(c.title)].append(i)
+    registered = {x for c in cands if c.source == "nanl" for x in c.isbns}
+    aliases = publisher_aliases(cands, with_isbn, norm)
+    blocks = RegistrantBlocks(cands, norm)
+
+    def pub_same(a: str | None, b: str | None) -> bool:   # a: the record's, b: the registry's
+        if not a or not b:
+            return False
+        if norm(a) == norm(b) or (norm(b), norm(a)) in aliases:
+            return True
+        ca, cb = publisher_core(a), publisher_core(b)
+        return bool(ca and cb and (ca == cb or names_compatible(ca, cb, loose=True) or title_rom_close(ca, cb)))
+
+    def fits(rs: list[Cand], n: Cand) -> bool:
+        if not any(r.authors for r in rs) or not any(r.publisher for r in rs):
+            return False
+        return all(tkey(r.title) == tkey(n.title)
+                   and (not r.authors or any((norm(x) and norm(x) == norm(y)) or names_compatible(x, y)
+                                             for x in r.authors for y in n.authors))
+                   and (not r.publisher or pub_same(r.publisher, n.publisher))
+                   for r in rs)
+
+    moves: dict[int, int] = {}
+    for wi, g in enumerate(without):
+        rs = [cands[i] for i in g]
+        claimed = sorted({x for r in rs for x in r.claimed_isbns})
+        tag = "claimed ISBN" if claimed else "no ISBN"
+        stats[f"{tag}: groups"] += 1
+        targets: dict[int, int] = {}   # with_isbn index → a NANL cand there
+        for n in {i for r in rs for i in reg.get(tkey(r.title) or "", ())}:
+            if fits(rs, cands[n]) and not any(cands[i].source == "rokomari" and tkey(cands[i].title) != tkey(cands[n].title)
+                                             for i in with_isbn[owner[n]]):
+                targets.setdefault(owner[n], n)
+        if not targets:
+            continue
+        if len(targets) == 1:
+            gi, n = next(iter(targets.items()))
+        else:
+            close = [gi for gi, n in targets.items()
+                     if any(isbn_close(x, y) for x in claimed for y in cands[n].isbns)]
+            if len(close) != 1:
+                stats[f"{tag}: several registry editions"] += 1
+                continue
+            gi, n = close[0], targets[close[0]]
+            stats[f"{tag}: several registry editions, one a typo away"] += 1
+        pub = next(r.publisher for r in rs if r.publisher)
+        years = [r.year for r in rs if r.year]
+        ny = cands[n].year
+        if ny and years and max(years) < ny - 1:
+            stats[f"{tag}: record older than the registry edition, kept apart"] += 1
+            continue
+        if claimed and set(claimed) & registered:
+            stats["claimed ISBN: moved (registered to another book)"] += 1
+        elif claimed and any((o := blocks.owner(x)) and not pub_same(pub, o) for x in claimed):
+            stats["claimed ISBN: moved (in another publisher's block)"] += 1
+        elif claimed and any(blocks.owner(x) for x in claimed):
+            stats["claimed ISBN: in its own publisher's block, unregistered, kept apart"] += 1
+            continue
+        elif not (ny and any(abs(y - ny) <= 1 for y in years)):
+            stats[f"{tag}: years differ, kept apart"] += 1
+            continue
+        else:
+            stats[f"{tag}: moved (same year)"] += 1
+        moves[wi] = gi
+        if claimed:
+            how = next((h for x in claimed for y in cands[n].isbns if (h := isbn_close(x, y))), None)
+            stats[f"claimed ISBN: one {how} off the registry's" if how else "claimed ISBN: unlike the registry's"] += 1
+        stats[f"{tag}: records moved"] += len(rs)
+        stats[f"{tag}: offers moved"] += sum(1 for r in rs if r.offer_url)
+    return moves
 
 
 def _link_names(dsu: DSU, review: list, nodes_bn: dict, edges: Counter, kind: str, display: dict,
@@ -1208,20 +1397,44 @@ def build(conn, refresh: bool = True) -> dict:
 
     with_isbn = [g for g in groups if any(cands[i].isbns for i in g)]
     without = [g for g in groups if not any(cands[i].isbns for i in g)]
+
+    # Registry edition match (RULES.md "Registry ISBN correction"): a split-off record (wrong or
+    # copied ISBN) or an ISBN-less one whose book the registry has under another ISBN joins that
+    # registry edition (title + author + publisher; its claimed ISBN stays 'isbn_claimed').
+    norm.prime([n for c in cands for n in c.authors])
+    reg_stats: Counter = Counter()
+    reg_moves = registry_isbn_fix(cands, with_isbn, without, norm, tkey, reg_stats)
+    corrected = set()
+    for wi, gi in reg_moves.items():
+        with_isbn[gi].extend(without[wi])
+        corrected |= {f"{cands[i].source}:{cands[i].source_id}" for i in without[wi]}
+    without = [g for wi, g in enumerate(without) if wi not in reg_moves]
+    # the conflict is settled for a split-off record now on its registry edition: no queue item
+    n_rev = len(review)
+    review[:] = [r for r in review if not (r[0] == "isbn_conflict" and r[1].split(":", 2)[2] in corrected)]
+    reg_stats["isbn_conflict items settled"] = n_rev - len(review)
+    print(f"editions: registry match {sum(reg_stats[k] for k in reg_stats if k.endswith('records moved'))} records "
+          f"onto registry editions {dict(reg_stats)}")
     by_tp = defaultdict(list)
     for gi, g in enumerate(with_isbn):
         for i in g:
             c = cands[i]
             by_tp[(norm(c.title), norm(c.publisher))].append(gi)
     attached = 0
+    attach_stats: Counter = Counter()
     for g in without:
         c = cands[g[0]]
         hits = set(by_tp.get((norm(c.title), norm(c.publisher)), []))
         if len(hits) == 1 and c.publisher:
-            with_isbn[hits.pop()].extend(g)
-            attached += 1
-        else:
-            with_isbn.append(g)
+            gi = next(iter(hits))
+            why = isbnless_attach_ok([cands[i] for i in g], [cands[i] for i in with_isbn[gi]], norm)
+            attach_stats[why] += 1
+            if why.startswith("ok"):
+                with_isbn[gi].extend(g)
+                attached += 1
+                continue
+        with_isbn.append(g)
+    print(f"editions: ISBN-less title+publisher attach {dict(attach_stats)}")
     ed_groups = with_isbn
     print(f"editions: {len(ed_groups)} ({n_split} split off for ISBN/title conflicts, "
           f"{attached} ISBN-less records attached by title+publisher, {_mem()} MB)")
@@ -2150,7 +2363,7 @@ def build(conn, refresh: bool = True) -> dict:
         print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
     stats = {
         "candidates": n_cands, "excluded": dict(ol["excluded"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
-        "review_items": len(review), "work_merges": dict(merged), "series": series_stats,
+        "review_items": len(review), "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
         "visibility": dict(vis_stats), "entries": dict(entry_stats), "overrides": applied, "decisions": {k: v for k, v in dstats.items() if v},
         "swap_seconds": round(swap_s, 1),
         "seconds": round(time.monotonic() - t0), "peak_mb": _mem(peak=True),
