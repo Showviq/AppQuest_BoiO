@@ -35,7 +35,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 ---
 
 ### D-027 · Product adjustments (2026-12-11)
-- **Library is the hub:** the profile links only to the Library. Shelves, Goals, Stats and the diary live under the Library, and their back links go to the Library: Profile → Library → Shelves / Goals / Stats.
+- **Library and profile:** the Library holds what I read: Reading, Read, Reading list, Not finished, Owned, plus Diary and Shelves, with clear navigation between them. **Goals and Stats belong to the profile**: the profile links to them, and their back links return to the profile. (Corrected 2026-12-11.)
 - **Moods removed** everywhere: page, rails, filters, search, data.
 - **Publisher page:** opens with **Staff picks** (titles the publisher chooses). More customisation later.
 - **Authors and publishers** list pages read the real catalog and have their own search. Discover search returns books, authors and publishers, as its placeholder says.

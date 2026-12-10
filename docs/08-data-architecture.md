@@ -107,15 +107,15 @@ erDiagram
 | Schema | Tables | Notes |
 |---|---|---|
 | `identity` | `app_user`, `handle_history`, `credential`, `membership`, `provider_event`, `consent`, `user_role`, `user_settings`, `ephemeral` | Phone stored as hash + last 3 digits. Membership is per provider (provider-neutral). `ephemeral` is UNLOGGED: OTP flows and rate limits that survive a restart and work with two app servers. |
-| `library` | `entry`, `log`, `reading_session`, `note`, `goal`, `work_stats`, `user_stats` | `entry` is the reader's current state per work; `log` is the diary |
+| `library` | `entry`, `log`, `highlight`, `reading_session`, `note`, `goal`, `work_stats`, `user_stats` | `entry` is the reader's current state per title (status includes Not finished); `log` is the diary; `highlight` holds short quotes |
 | `social` | `follow`, `block`, `entity_follow`, `shelf`, `shelf_item`, `shelf_save`, `activity`, `can_view()` | `shelf_item.position` is fractional (move a book without renumbering) |
 | `community` | `reading_group`, `group_member`, `thread`, `club`, `club_member`, `club_section`, `club_checkin`, `club_meeting`, `meeting_rsvp`, `club_vote`, `club_read`, `comment`, `report` | Clubs have rounds (one per book), so the history is kept |
 | `market` | `area`, `listing`, `deal`, `deal_rating` | Deal states follow D-019 |
-| `partner` | `application`, `announcement`, `promotion` | Approval adds an `identity.user_role` row and a `catalog.owner` row |
-| `content` | `tag`, `work_tag`, `pick`, `article`, `saved_item`, `narrator`, `audiobook`, `audio_progress`, `character`, `character_work`, `character_relation`, `story`, `event`, `event_registration`, `fair`, `fair_stall`, `fair_signing`, `fair_crowd`, `fair_wishlist` | Bilingual text as `{"bn": …, "en": …}` |
+| `partner` | `application`, `post`, `post_reaction`, `staff_pick`, `promotion`, `work_audience` | Approval adds an `identity.user_role` row and a `catalog.owner` row. Studio add/remove-work requests go to `catalog.suggestion` |
+| `content` | `tag`, `work_tag`, `pick`, `journal_article`, `saved_item`, `narrator`, `audiobook`, `audiobook_narrator`, `audio_chapter`, `audio_progress`, `character`, `character_work`, `character_relation`, `illustrated_classic`, `fair`, `event`, `event_registration`, `fair_stall`, `fair_signing`, `fair_crowd`, `fair_wishlist` | Bilingual text as `{"bn": …, "en": …}`. Audiobooks: §4a |
 | `play` | `quiz`, `quiz_attempt`, `xp_event`, `badge`, `user_badge`, `leaderboard` | XP is a ledger, unique per source, so it is never paid twice |
 | `billing` | `charge` | Idempotency key per charge; provider reference unique |
-| `ops` | `notification`, `outbox`, `audit_log`, `work_ref` | `work_ref` lists every column holding a work id, for merges |
+| `ops` | `notification`, `outbox`, `audit_log`, `sanction`, `appeal`, `work_ref` | `work_ref` lists every column holding a work id, for merges. Sanctions follow D-026 |
 
 ### Modelling rules (answers to open questions in the mockups)
 
@@ -127,13 +127,27 @@ erDiagram
 | `showActivity` / `privateHistory` settings | Merged into one `show_activity` flag: off = my logs don't enter followers' Activity (they stay on my profile) |
 | Blocking | Two-way. Removes follows both ways. Hides profiles, reviews and listings. Blocks follow requests, deal requests and comments. `social.can_view()` applies it. |
 | "Friends" | People I follow (accepted), not mutuals |
-| Author posts with likes | Become `partner.announcement` with no likes (D-018) |
+| Author posts with likes | `partner.post` + `partner.post_reaction` (+1 / −1). Likes are public; dislikes are counted but shown only to the author (D-027) |
 | Marketplace "party" was a name or a handle | Every party is a user id; names are joined when shown |
 | Event / meeting host as free text | `host_type` + `host_id` (publisher, person, group, club, user) |
 | Two character types | One `content.character` with `aliases` for search |
-| Moods and genres per book | `content.work_tag`, with source `editorial`, `subject_map` (from catalog subjects) or `crowd` |
+| Genres per book (moods removed, D-027) | `content.work_tag`, with source `editorial`, `subject_map` (from catalog subjects) or `crowd` |
+| Not finished (D-027) | Status `not_finished`. A nightly job moves `reading` rows whose `last_progress_at` is older than 30 days and sends a notification with undo. Not counted in `reading_now` |
+| Highlights (D-027) | `library.highlight`: ≤ 400 characters and ≤ 60 words (database CHECK); ≤ 50 per reader per book (app + nightly audit); source `typed` or `scan` (on-device text recognition, image never uploaded) |
+| Daily quiz (D-027) | `play.quiz.daily_on` picks the day's quiz; `quiz_attempt` is unique per reader and quiz; past quizzes are a Pro check in the app |
+| Partner insights (D-025) | `partner.work_audience`, rebuilt nightly; buckets under 10 readers stored as NULL |
+| Hidden content (D-026) | `hidden_at` on logs, highlights, posts, threads, comments, shelves and listings; set after 3 reports, cleared or replaced by `deleted_at` on review |
 | "Popular reviews" with no likes | Rank by the reviewer's followers and the review's length and age, computed by a job; for the demo, newest first |
 | Old demo ids (`himu`, `feluda`) | Rewritten to work ids by the localStorage import and the seed script; never stored |
+
+### 4a. Audiobooks
+
+- An audiobook recording is **its own ratable title** (`content.audiobook`), linked to its original work like an adaptation (`original_work_id`). A work can have several recordings (public-domain classics read by different narrators; full, abridged, dramatised).
+- Its id comes from the same UUID space as catalog works, so `library.entry`, `library.log`, `library.highlight` and `library.work_stats` take it as `work_id`. Ratings, reviews and shelves work unchanged.
+- Lists that show titles resolve ids through one lookup: `serving.book_search` for works and `content.audiobook` for recordings. It is written as a SQL function that names the catalog at call time, never a view, because the catalog schema is swapped (§8).
+- Audio files live in object storage (`audio_chapter.media_key`) and are streamed; they are never stored in the database.
+- Rights: `public_domain`, `licensed` or `own`. Only `live` recordings are listed. Demo recordings are marked `is_demo`.
+- Later: a catalog source for audiobooks could add them to the catalog itself. The app ids stay, with a redirect, as for any merge.
 
 ## 5. Hot queries and how they stay fast
 
@@ -276,11 +290,11 @@ PostgreSQL holds every record. Other stores only sit beside it, as copies that c
 | Recommendations | SQL over tags, ratings, follows | `pgvector` in the same database; no graph database needed | Embeddings needed |
 | Events between services | `ops.outbox` + worker | SQS / Redis Streams / Kafka | Several consumers or services |
 
-**Size of the draft:** 73 tables, 499 fields, 84 foreign-key fields, 41 loose ids (catalog or type + id, no FK) and 62 indexes beyond primary and unique keys. That is in addition to the catalog's own 35 tables and views.
+**Size of the draft (2026-12-11):** 81 tables, 591 fields, 96 foreign-key fields, 48 loose ids (catalog or type + id, no FK) and 75 indexes beyond primary and unique keys. That is in addition to the catalog's own 35 tables and views.
 
-## 15. Open questions
+## 15. Decided (2026-12-11, D-025)
 
-1. Should private readers' ratings count in public averages? This draft says yes, anonymously.
-2. Profile fields for partner analytics (age band, district): collect them, and with which consent wording?
-3. Which managed database budget fits the launch (RDS, or a larger EC2 with self-managed backups)?
-4. Should the comment rate limit and new-account restrictions (anti-spam) be part of the launch scope?
+1. Private readers' ratings count in public averages, anonymously.
+2. Age band and district are optional profile fields, covered by the privacy policy at sign-up. Partners see aggregates for their own works only; groups under 10 are hidden.
+3. Launch on managed PostgreSQL; §12 remains the scaling path.
+4. Anti-spam and limits start now: [Trust and safety](09-trust-and-safety.md).

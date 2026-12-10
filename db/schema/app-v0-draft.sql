@@ -44,7 +44,8 @@ CREATE TABLE identity.app_user (
   display_name  text,
   bio           text   CHECK (length(bio) <= 300),
   location      text,                                -- free text shown on the profile
-  district      text,                                -- optional, for "near you" and partner analytics
+  district      text,                                -- optional, for "near you" and partner aggregates (D-025)
+  age_band      text CHECK (age_band IN ('13-17', '18-24', '25-34', '35-44', '45-54', '55+')),   -- optional (D-025)
   avatar_key    text,                                -- object-storage key, not a URL
   banner        text,                                -- palette id
   is_private    boolean NOT NULL DEFAULT false,      -- D-018: follow needs approval, counts only
@@ -148,11 +149,14 @@ CREATE INDEX ephemeral_expiry ON identity.ephemeral (expires_at);
 
 -- One row per reader × work (Goodreads model: everything is per work, never per edition).
 -- Source of truth for the reader's CURRENT rating, which is what aggregates count.
+-- "work_id" here and in log/highlight is a ratable title: a catalog work OR an audiobook
+-- (content.audiobook.id). Both are UUIDs from one space; content.title_item tells them apart.
 CREATE TABLE library.entry (
   user_id       uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
-  work_id       uuid NOT NULL,                       -- catalog.work (no FK, see header)
-  status        text CHECK (status IN ('want', 'reading', 'read')),   -- NULL = only owned/notes/rating
+  work_id       uuid NOT NULL,                       -- catalog.work or content.audiobook (no FK, see header)
+  status        text CHECK (status IN ('want', 'reading', 'read', 'not_finished')),   -- NULL = only owned/notes/rating
   current_page  int  NOT NULL DEFAULT 0 CHECK (current_page >= 0),
+  last_progress_at timestamptz,                      -- reading with no progress for 30 days → not_finished (D-027)
   rating        smallint CHECK (rating BETWEEN 1 AND 10),
   favourite_pos smallint CHECK (favourite_pos BETWEEN 1 AND 10),      -- Favourite 10, in order
   is_owned      boolean NOT NULL DEFAULT false,
@@ -167,6 +171,7 @@ CREATE UNIQUE INDEX entry_favourite_slot ON library.entry (user_id, favourite_po
 CREATE INDEX entry_user_status ON library.entry (user_id, status, updated_at DESC);
 CREATE INDEX entry_work_reading ON library.entry (work_id) WHERE status = 'reading';
 CREATE INDEX entry_user_owned ON library.entry (user_id, updated_at DESC) WHERE is_owned;
+CREATE INDEX entry_stale_reading ON library.entry (last_progress_at) WHERE status = 'reading';   -- nightly not_finished job
 
 -- A log = "I read it" (Letterboxd diary entry). A review = a log with text. Re-reads add logs.
 CREATE TABLE library.log (
@@ -181,12 +186,34 @@ CREATE TABLE library.log (
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now(),
   deleted_at  timestamptz,
+  hidden_at   timestamptz,                                -- auto-hidden after 3 reports, pending review (D-026)
   CONSTRAINT spoiler_needs_text CHECK (NOT has_spoiler OR review IS NOT NULL)
 );
 CREATE INDEX log_user_recent ON library.log (user_id, created_at DESC, id DESC) WHERE deleted_at IS NULL;
 CREATE INDEX log_work_reviews ON library.log (work_id, created_at DESC, id DESC)
   WHERE review IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX log_user_finished ON library.log (user_id, finished_on) WHERE deleted_at IS NULL;
+
+-- Highlights: a short quote or passage from a book (D-027). Short by design (D-026):
+-- 400 characters and 60 words; at most 50 per reader per book (checked by the app + nightly audit).
+CREATE TABLE library.highlight (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
+  work_id     uuid NOT NULL,
+  edition_id  uuid,
+  page        int CHECK (page > 0),
+  body        text NOT NULL CHECK (length(body) BETWEEN 1 AND 400
+                AND cardinality(regexp_split_to_array(btrim(body), '\s+')) <= 60),
+  note        text CHECK (length(note) <= 500),
+  has_spoiler boolean NOT NULL DEFAULT false,
+  source      text NOT NULL DEFAULT 'typed' CHECK (source IN ('typed', 'scan')),   -- scan = on-device text recognition
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  deleted_at  timestamptz,
+  hidden_at   timestamptz
+);
+CREATE INDEX highlight_user_recent ON library.highlight (user_id, created_at DESC, id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX highlight_work_recent ON library.highlight (work_id, created_at DESC, id DESC)
+  WHERE deleted_at IS NULL AND hidden_at IS NULL;
 
 CREATE TABLE library.reading_session (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -230,6 +257,8 @@ CREATE TABLE library.work_stats (
   read_count    int    NOT NULL DEFAULT 0,
   want_count    int    NOT NULL DEFAULT 0,
   review_count  int    NOT NULL DEFAULT 0,
+  highlight_count int  NOT NULL DEFAULT 0,
+  not_finished_count int NOT NULL DEFAULT 0,
   activity_7d   int    NOT NULL DEFAULT 0,           -- "Popular this week"; set by a job
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -246,6 +275,9 @@ CREATE TABLE library.user_stats (
   streak_days     int NOT NULL DEFAULT 0,            -- set on session insert
   streak_last_day date,
   xp              int NOT NULL DEFAULT 0,
+  highlights      int NOT NULL DEFAULT 0,
+  quiz_streak     int NOT NULL DEFAULT 0,            -- consecutive daily quizzes
+  quiz_last_day   date,
   seller_deals    int NOT NULL DEFAULT 0,
   seller_rating_sum int NOT NULL DEFAULT 0,
   seller_rating_n   int NOT NULL DEFAULT 0
@@ -298,7 +330,8 @@ CREATE TABLE social.shelf (
   save_count    int NOT NULL DEFAULT 0,
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now(),
-  deleted_at    timestamptz
+  deleted_at    timestamptz,
+  hidden_at   timestamptz                            -- auto-hidden after 3 reports (D-026)
 );
 CREATE INDEX shelf_owner ON social.shelf (owner_id, updated_at DESC) WHERE deleted_at IS NULL;
 CREATE INDEX shelf_popular ON social.shelf (save_count DESC, id) WHERE is_public AND deleted_at IS NULL;
@@ -328,7 +361,7 @@ CREATE INDEX shelf_save_shelf ON social.shelf_save (shelf_id);
 CREATE TABLE social.activity (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id   uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
-  verb       text NOT NULL CHECK (verb IN ('logged', 'reviewed', 'want', 'started', 'shelf_created', 'joined_club')),
+  verb       text NOT NULL CHECK (verb IN ('logged', 'reviewed', 'highlighted', 'want', 'started', 'shelf_created', 'joined_club', 'author_posted')),
   work_id    uuid,
   object_id  uuid,                                   -- log id, shelf id, club id …
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -395,7 +428,8 @@ CREATE TABLE community.thread (
   reply_count  int NOT NULL DEFAULT 0,
   last_reply_at timestamptz NOT NULL DEFAULT now(),
   created_at   timestamptz NOT NULL DEFAULT now(),
-  deleted_at   timestamptz
+  deleted_at   timestamptz,
+  hidden_at   timestamptz                            -- auto-hidden after 3 reports (D-026)
 );
 CREATE INDEX thread_group_recent ON community.thread (group_id, last_reply_at DESC) WHERE deleted_at IS NULL;
 CREATE INDEX thread_hot ON community.thread (last_reply_at DESC) WHERE deleted_at IS NULL;
@@ -487,14 +521,15 @@ CREATE TABLE community.club_read (                   -- past reads
 -- Comments on a thread or on a club section; two levels (parent_id NULL = top level).
 CREATE TABLE community.comment (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  target_type text NOT NULL CHECK (target_type IN ('thread', 'club_section')),
+  target_type text NOT NULL CHECK (target_type IN ('thread', 'club_section', 'author_post')),
   target_id   uuid NOT NULL,                         -- thread id, or club id for club_section
   section_key int,                                   -- round * 1000 + idx for club_section
   parent_id   uuid REFERENCES community.comment ON DELETE CASCADE,
   author_id   uuid REFERENCES identity.app_user ON DELETE SET NULL,
   body        text NOT NULL CHECK (length(body) <= 1000),
   created_at  timestamptz NOT NULL DEFAULT now(),
-  deleted_at  timestamptz
+  deleted_at  timestamptz,
+  hidden_at   timestamptz                            -- auto-hidden after 3 reports (D-026)
 );
 CREATE INDEX comment_target ON community.comment (target_type, target_id, section_key, created_at);
 
@@ -502,7 +537,7 @@ CREATE INDEX comment_target ON community.comment (target_type, target_id, sectio
 CREATE TABLE community.report (
   id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   reporter_id uuid REFERENCES identity.app_user ON DELETE SET NULL,
-  target_type text NOT NULL CHECK (target_type IN ('log', 'thread', 'comment', 'shelf', 'user', 'listing', 'group', 'club')),
+  target_type text NOT NULL CHECK (target_type IN ('log', 'highlight', 'author_post', 'thread', 'comment', 'shelf', 'user', 'listing', 'group', 'club')),
   target_id   uuid NOT NULL,
   scope_group uuid,                                  -- group whose mods handle it; NULL = staff
   reason      text NOT NULL CHECK (reason IN ('spam', 'harassment', 'piracy', 'spoiler', 'other')),
@@ -540,6 +575,7 @@ CREATE TABLE market.listing (
   status      text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'reserved', 'sold', 'withdrawn')),
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now(),
+  hidden_at   timestamptz,                           -- auto-hidden after 3 reports (D-026)
   CHECK (pickup OR delivery)
 );
 CREATE INDEX listing_browse ON market.listing (created_at DESC, id DESC) WHERE status = 'active';
@@ -600,16 +636,61 @@ CREATE TABLE partner.application (
 );
 CREATE UNIQUE INDEX application_one_open ON partner.application (user_id, role) WHERE status = 'pending';
 
-CREATE TABLE partner.announcement (                  -- Studio posts to followers; no likes (D-018)
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  entity_type text NOT NULL CHECK (entity_type IN ('person', 'publisher')),
-  entity_id   uuid NOT NULL,
-  author_id   uuid REFERENCES identity.app_user ON DELETE SET NULL,
-  body        text NOT NULL CHECK (length(body) <= 280),
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  deleted_at  timestamptz
+-- Author and publisher posts (D-027): notes, excerpts of their own work, short updates.
+-- The one place with reactions: likes are public, dislikes are shown only to the author.
+CREATE TABLE partner.post (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  entity_type   text NOT NULL CHECK (entity_type IN ('person', 'publisher')),
+  entity_id     uuid NOT NULL,                       -- catalog person / publisher (verified owner)
+  author_id     uuid REFERENCES identity.app_user ON DELETE SET NULL,
+  kind          text NOT NULL CHECK (kind IN ('note', 'excerpt', 'update')),
+  title         text CHECK (length(title) <= 120),
+  body          text NOT NULL CHECK (length(body) <= 10000),
+  work_id       uuid,                                -- excerpt: which book (own work only)
+  comments_on   boolean NOT NULL DEFAULT true,
+  like_count    int NOT NULL DEFAULT 0,
+  dislike_count int NOT NULL DEFAULT 0,              -- never shown publicly
+  comment_count int NOT NULL DEFAULT 0,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  edited_at     timestamptz,
+  deleted_at    timestamptz,
+  hidden_at     timestamptz,
+  CONSTRAINT update_is_short CHECK (kind <> 'update' OR length(body) <= 280)
 );
-CREATE INDEX announcement_entity ON partner.announcement (entity_type, entity_id, created_at DESC);
+CREATE INDEX post_entity_recent ON partner.post (entity_type, entity_id, created_at DESC) WHERE deleted_at IS NULL;
+
+CREATE TABLE partner.post_reaction (
+  post_id uuid NOT NULL REFERENCES partner.post ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
+  value   smallint NOT NULL CHECK (value IN (-1, 1)),   -- 1 like, -1 dislike; changeable
+  at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, user_id)
+);
+
+-- Publisher page opens with Staff picks (D-027).
+CREATE TABLE partner.staff_pick (
+  publisher_id uuid NOT NULL,                        -- catalog publisher
+  work_id      uuid NOT NULL,
+  position     numeric NOT NULL,
+  note         text CHECK (length(note) <= 200),
+  added_by     uuid REFERENCES identity.app_user ON DELETE SET NULL,
+  added_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (publisher_id, work_id)
+);
+CREATE INDEX staff_pick_order ON partner.staff_pick (publisher_id, position);
+
+-- Studio Insights: audience aggregates per work, rebuilt nightly from reader profiles (D-025).
+-- Buckets with fewer than 10 readers are stored as NULL and shown as "fewer than 10".
+CREATE TABLE partner.work_audience (
+  work_id    uuid NOT NULL,
+  dimension  text NOT NULL CHECK (dimension IN ('age_band', 'district', 'month_read')),
+  bucket     text NOT NULL,
+  readers    int CHECK (readers IS NULL OR readers >= 10),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (work_id, dimension, bucket)
+);
+-- Studio "Request to add a work" / "Request removal" go to catalog.suggestion (the catalog's
+-- review queue, staff decide there); no app table needed.
 
 CREATE TABLE partner.promotion (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -632,9 +713,9 @@ CREATE INDEX promotion_live ON partner.promotion (plan, ends_at) WHERE status = 
 -- content: editorial data (CMS) and the reader state attached to it
 -- ════════════════════════════════════════════════════════════════════════════
 
-CREATE TABLE content.tag (                           -- moods and Boi-O genres
-  id       text PRIMARY KEY,                         -- 'mood:rainy', 'genre:thriller'
-  kind     text NOT NULL CHECK (kind IN ('mood', 'genre')),
+CREATE TABLE content.tag (                           -- Boi-O genres (moods removed, D-027)
+  id       text PRIMARY KEY,                         -- 'genre:thriller'
+  kind     text NOT NULL CHECK (kind IN ('genre')),
   label_en text NOT NULL,
   label_bn text NOT NULL,
   parent   text REFERENCES content.tag
@@ -661,7 +742,7 @@ CREATE TABLE content.pick (
 );
 CREATE INDEX pick_slot_live ON content.pick (slot, starts_at DESC);
 
-CREATE TABLE content.article (
+CREATE TABLE content.journal_article (               -- Journals (was Magazine, D-027)
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   slug         citext UNIQUE NOT NULL,
   section      text NOT NULL CHECK (section IN ('essays', 'interviews', 'lists', 'fair_diary')),
@@ -673,12 +754,12 @@ CREATE TABLE content.article (
   published_at timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX article_published ON content.article (section, published_at DESC) WHERE published_at IS NOT NULL;
+CREATE INDEX article_published ON content.journal_article (section, published_at DESC) WHERE published_at IS NOT NULL;
 
--- Bookmarks on editorial things: articles, publisher offers, events.
+-- Bookmarks on editorial things: Journals articles, publisher offers, events.
 CREATE TABLE content.saved_item (
   user_id   uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
-  item_type text NOT NULL CHECK (item_type IN ('article', 'offer', 'event')),
+  item_type text NOT NULL CHECK (item_type IN ('journal_article', 'offer', 'event')),
   item_id   uuid NOT NULL,
   saved_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, item_type, item_id)
@@ -690,22 +771,53 @@ CREATE TABLE content.narrator (
   bio  jsonb
 );
 
+-- An audiobook is its own ratable title (D-027), linked to the original work like an adaptation.
+-- One recording = one row; a work can have several (e.g. public-domain classics read by
+-- different narrators). Its id lives in the same id space as catalog works, so library.entry,
+-- library.log, library.highlight and library.work_stats take it as work_id unchanged.
 CREATE TABLE content.audiobook (
-  work_id        uuid PRIMARY KEY,                   -- one audiobook per work for now
-  narrator_id    uuid REFERENCES content.narrator,
-  chapters       jsonb NOT NULL,                     -- [{title, secs, media_key}]
-  total_secs     int NOT NULL,
-  listener_count int NOT NULL DEFAULT 0
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  original_work_id uuid NOT NULL,                    -- catalog work it is a recording of
+  slug             citext UNIQUE NOT NULL,           -- /audio/<slug>
+  title            text NOT NULL,                    -- as released; usually the original title
+  relation         text NOT NULL DEFAULT 'full' CHECK (relation IN ('full', 'abridged', 'dramatised')),
+  lang             text NOT NULL DEFAULT 'bn',
+  publisher_id     uuid,                             -- catalog publisher, if any
+  released_on      date,
+  total_secs       int  NOT NULL CHECK (total_secs > 0),
+  rights           text NOT NULL CHECK (rights IN ('public_domain', 'licensed', 'own')),
+  status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'live', 'withdrawn')),
+  is_demo          boolean NOT NULL DEFAULT false,   -- sample entries for the demo
+  listener_count   int  NOT NULL DEFAULT 0,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX audiobook_original ON content.audiobook (original_work_id) WHERE status = 'live';
+
+CREATE TABLE content.audiobook_narrator (
+  audiobook_id uuid NOT NULL REFERENCES content.audiobook ON DELETE CASCADE,
+  narrator_id  uuid NOT NULL REFERENCES content.narrator ON DELETE CASCADE,
+  position     int  NOT NULL DEFAULT 0,
+  PRIMARY KEY (audiobook_id, narrator_id)
+);
+CREATE INDEX audiobook_narrator_narrator ON content.audiobook_narrator (narrator_id);
+
+CREATE TABLE content.audio_chapter (
+  audiobook_id uuid NOT NULL REFERENCES content.audiobook ON DELETE CASCADE,
+  idx          int  NOT NULL,
+  title        text NOT NULL,
+  secs         int  NOT NULL CHECK (secs > 0),
+  media_key    text NOT NULL,                        -- object storage key (S3); streamed, never in the DB
+  PRIMARY KEY (audiobook_id, idx)
 );
 
 CREATE TABLE content.audio_progress (
-  user_id    uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
-  work_id    uuid NOT NULL REFERENCES content.audiobook ON DELETE CASCADE,
-  pos_secs   int  NOT NULL DEFAULT 0,
-  speed      real NOT NULL DEFAULT 1,
-  bookmarks  jsonb NOT NULL DEFAULT '[]',            -- [{at, label}], small, read whole
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, work_id)
+  user_id      uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
+  audiobook_id uuid NOT NULL REFERENCES content.audiobook ON DELETE CASCADE,
+  pos_secs     int  NOT NULL DEFAULT 0,
+  speed        real NOT NULL DEFAULT 1,
+  bookmarks    jsonb NOT NULL DEFAULT '[]',          -- [{at, label}], small, read whole
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, audiobook_id)
 );
 CREATE INDEX audio_continue ON content.audio_progress (user_id, updated_at DESC);
 
@@ -728,19 +840,43 @@ CREATE TABLE content.character_relation (
   PRIMARY KEY (from_id, to_id)
 );
 
-CREATE TABLE content.story (
-  id      text PRIMARY KEY,
-  work_id uuid,
-  title   jsonb NOT NULL,
-  scenes  jsonb NOT NULL                              -- [{id, scene, text{bn,en}}], read whole
+-- Illustrated Classics (was Stories, D-027): illustration and light animation around a classic work.
+CREATE TABLE content.illustrated_classic (
+  id           text PRIMARY KEY,                      -- slug
+  work_id      uuid NOT NULL,                         -- the classic it tells
+  title        jsonb NOT NULL,
+  scenes       jsonb NOT NULL,                        -- [{id, scene, text{bn,en}, art_key}], read whole
+  published_at timestamptz,
+  position     int NOT NULL DEFAULT 0                 -- order of the Home rail
 );
+CREATE INDEX illustrated_classic_work ON content.illustrated_classic (work_id);
+
+-- Book fairs all year (D-027): Ekushey Boi Mela, district and campus boi melas.
+CREATE TABLE content.fair (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug          citext UNIQUE NOT NULL,
+  name          jsonb NOT NULL,
+  kind          text NOT NULL CHECK (kind IN ('ekushey', 'district', 'campus', 'publisher', 'other')),
+  district      text NOT NULL,
+  venue         text,
+  organizer     text,
+  starts_on     date NOT NULL,
+  ends_on       date NOT NULL CHECK (ends_on >= starts_on),
+  has_stall_map boolean NOT NULL DEFAULT false,
+  is_featured   boolean NOT NULL DEFAULT false        -- shown on Home while it runs
+);
+CREATE INDEX fair_dates ON content.fair (ends_on, starts_on);
+CREATE INDEX fair_district ON content.fair (district, starts_on);
 
 CREATE TABLE content.event (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title       jsonb NOT NULL,
-  type        text NOT NULL CHECK (type IN ('launch', 'meetup', 'workshop', 'club')),
+  type        text NOT NULL CHECK (type IN ('fair', 'launch', 'meetup', 'workshop', 'signing', 'club')),
+  fair_id     uuid REFERENCES content.fair ON DELETE CASCADE,   -- events inside a fair
   starts_at   timestamptz NOT NULL,
+  ends_at     timestamptz,
   venue       text,
+  district    text,
   area_id     text REFERENCES market.area,
   map_x       real, map_y real,                      -- NULL = online
   host_type   text CHECK (host_type IN ('publisher', 'person', 'group', 'club', 'user')),
@@ -751,6 +887,8 @@ CREATE TABLE content.event (
   about       jsonb
 );
 CREATE INDEX event_upcoming ON content.event (starts_at);
+CREATE INDEX event_district ON content.event (district, starts_at);
+CREATE INDEX event_fair ON content.event (fair_id, starts_at);
 
 CREATE TABLE content.event_registration (
   event_id uuid NOT NULL REFERENCES content.event ON DELETE CASCADE,
@@ -760,13 +898,6 @@ CREATE TABLE content.event_registration (
   PRIMARY KEY (event_id, user_id)
 );
 
--- Boi Mela (and any later book fair).
-CREATE TABLE content.fair (
-  id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name      jsonb NOT NULL,
-  starts_on date NOT NULL,
-  ends_on   date NOT NULL
-);
 CREATE TABLE content.fair_stall (
   fair_id      uuid NOT NULL REFERENCES content.fair ON DELETE CASCADE,
   publisher_id uuid NOT NULL,                        -- catalog publisher
@@ -811,8 +942,9 @@ CREATE TABLE play.quiz (
   xp        int  NOT NULL,
   seconds   int,                                     -- per question when timed
   questions jsonb NOT NULL,                          -- read whole; answers never sent to the client
-  daily_on  date UNIQUE                              -- the daily quiz rotation
+  daily_on  date UNIQUE                              -- the day it is the daily quiz (D-027)
 );
+CREATE INDEX quiz_archive ON play.quiz (daily_on DESC) WHERE daily_on IS NOT NULL;   -- past quizzes (Pro)
 
 CREATE TABLE play.quiz_attempt (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -822,7 +954,8 @@ CREATE TABLE play.quiz_attempt (
   total      int NOT NULL,
   timed      boolean NOT NULL,
   xp         int NOT NULL,
-  at         timestamptz NOT NULL DEFAULT now()
+  at         timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, quiz_id)                          -- one attempt per quiz (D-027); Pro access to past quizzes checked by the app
 );
 CREATE INDEX quiz_attempt_user ON play.quiz_attempt (user_id, at DESC);
 
@@ -929,6 +1062,29 @@ CREATE TABLE ops.audit_log (
 );
 CREATE INDEX audit_target ON ops.audit_log (target_type, target_id, at DESC);
 
+-- Enforcement ladder (D-026): warning → mute 24 h → suspend 7 days → ban, each with a reason.
+CREATE TABLE ops.sanction (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
+  kind       text NOT NULL CHECK (kind IN ('warning', 'mute', 'suspend', 'ban')),
+  reason     text NOT NULL,
+  report_id  bigint REFERENCES community.report ON DELETE SET NULL,
+  issued_by  uuid REFERENCES identity.app_user ON DELETE SET NULL,
+  starts_at  timestamptz NOT NULL DEFAULT now(),
+  ends_at    timestamptz,                             -- NULL = permanent (ban) or not timed (warning)
+  revoked_at timestamptz
+);
+CREATE INDEX sanction_active ON ops.sanction (user_id, ends_at) WHERE revoked_at IS NULL;
+
+CREATE TABLE ops.appeal (                             -- one appeal per sanction, decided by different staff
+  sanction_id uuid PRIMARY KEY REFERENCES ops.sanction ON DELETE CASCADE,
+  body        text NOT NULL CHECK (length(body) <= 1000),
+  status      text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'upheld', 'overturned')),
+  decided_by  uuid REFERENCES identity.app_user ON DELETE SET NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  decided_at  timestamptz
+);
+
 -- Every table that stores a catalog work id, for ops.reconcile_catalog_ids().
 CREATE TABLE ops.work_ref (
   table_name  text NOT NULL,                          -- schema-qualified
@@ -936,13 +1092,14 @@ CREATE TABLE ops.work_ref (
   PRIMARY KEY (table_name, column_name)
 );
 INSERT INTO ops.work_ref VALUES
-  ('library.log', 'work_id'), ('library.reading_session', 'work_id'), ('library.note', 'work_id'),
-  ('social.activity', 'work_id'), ('social.shelf', 'cover_work_id'), ('community.club', 'work_id'),
-  ('community.club_read', 'work_id'), ('community.club_vote', 'work_id'), ('market.listing', 'work_id'),
-  ('partner.promotion', 'work_id'), ('content.pick', 'work_id'), ('content.story', 'work_id'),
-  ('content.fair_signing', 'work_id');
--- Tables keyed by work id (entry, shelf_item, work_tag, character_work, work_stats, audiobook,
--- audio_progress) need a merge, not an update, and are handled one by one in the function.
+  ('library.log', 'work_id'), ('library.highlight', 'work_id'), ('library.reading_session', 'work_id'),
+  ('library.note', 'work_id'), ('social.activity', 'work_id'), ('social.shelf', 'cover_work_id'),
+  ('community.club', 'work_id'), ('community.club_read', 'work_id'), ('community.club_vote', 'work_id'),
+  ('market.listing', 'work_id'), ('partner.promotion', 'work_id'), ('partner.post', 'work_id'),
+  ('content.pick', 'work_id'), ('content.illustrated_classic', 'work_id'),
+  ('content.audiobook', 'original_work_id'), ('content.fair_signing', 'work_id');
+-- Tables keyed by work id (entry, shelf_item, staff_pick, work_tag, character_work, work_stats,
+-- work_audience) need a merge, not an update, and are handled one by one in the function.
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- Triggers: counters kept in the same transaction
@@ -958,6 +1115,7 @@ BEGIN
     reading_now  = reading_now + CASE WHEN p_status = 'reading' THEN p_sign ELSE 0 END,
     read_count   = read_count  + CASE WHEN p_status = 'read'    THEN p_sign ELSE 0 END,
     want_count   = want_count  + CASE WHEN p_status = 'want'    THEN p_sign ELSE 0 END,
+    not_finished_count = not_finished_count + CASE WHEN p_status = 'not_finished' THEN p_sign ELSE 0 END,
     updated_at   = now()
   WHERE work_id = p_work;
   IF p_rating IS NOT NULL THEN
@@ -1050,6 +1208,42 @@ CREATE TRIGGER shelf_save_counters AFTER INSERT OR DELETE ON social.shelf_save
 CREATE TRIGGER shelf_item_counters AFTER INSERT OR DELETE ON social.shelf_item
   FOR EACH ROW EXECUTE FUNCTION social.shelf_counters();
 
+-- Highlights count on the book and the reader while not deleted.
+CREATE FUNCTION library.highlight_counters() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  was boolean := TG_OP <> 'INSERT' AND OLD.deleted_at IS NULL;
+  now_ boolean := TG_OP <> 'DELETE' AND NEW.deleted_at IS NULL;
+BEGIN
+  IF was AND NOT now_ THEN
+    UPDATE library.work_stats SET highlight_count = highlight_count - 1 WHERE work_id = OLD.work_id;
+    UPDATE library.user_stats SET highlights = highlights - 1 WHERE user_id = OLD.user_id;
+  ELSIF now_ AND NOT was THEN
+    INSERT INTO library.work_stats (work_id, highlight_count) VALUES (NEW.work_id, 1)
+    ON CONFLICT (work_id) DO UPDATE SET highlight_count = library.work_stats.highlight_count + 1;
+    INSERT INTO library.user_stats (user_id, highlights) VALUES (NEW.user_id, 1)
+    ON CONFLICT (user_id) DO UPDATE SET highlights = library.user_stats.highlights + 1;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER highlight_counters AFTER INSERT OR UPDATE OR DELETE ON library.highlight
+  FOR EACH ROW EXECUTE FUNCTION library.highlight_counters();
+
+-- Likes and dislikes on author posts (a reader can switch between them).
+CREATE FUNCTION partner.reaction_counters() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  o smallint := CASE WHEN TG_OP = 'INSERT' THEN 0 ELSE OLD.value END;
+  n smallint := CASE WHEN TG_OP = 'DELETE' THEN 0 ELSE NEW.value END;
+  pid uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.post_id ELSE NEW.post_id END;
+BEGIN
+  UPDATE partner.post SET
+    like_count    = like_count    + (n = 1)::int  - (o = 1)::int,
+    dislike_count = dislike_count + (n = -1)::int - (o = -1)::int
+  WHERE id = pid;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER reaction_counters AFTER INSERT OR UPDATE OR DELETE ON partner.post_reaction
+  FOR EACH ROW EXECUTE FUNCTION partner.reaction_counters();
+
 -- Same pattern (not written out in the draft): group/club member_count, thread reply_count,
 -- meeting going_count, event going_count, seller stats from deal_rating, user_stats.xp from xp_event.
 
@@ -1087,7 +1281,13 @@ BEGIN
    WHERE s.work_id = d.old_id AND keep.shelf_id = s.shelf_id AND keep.work_id = d.new_id;
   UPDATE social.shelf_item s SET work_id = d.new_id FROM _redir d WHERE s.work_id = d.old_id;
 
-  -- work_stats is derived: drop the old rows; the nightly recount rebuilds the merged totals.
+  -- publisher staff picks: same rule as shelf items.
+  DELETE FROM partner.staff_pick s USING _redir d, partner.staff_pick keep
+   WHERE s.work_id = d.old_id AND keep.publisher_id = s.publisher_id AND keep.work_id = d.new_id;
+  UPDATE partner.staff_pick s SET work_id = d.new_id FROM _redir d WHERE s.work_id = d.old_id;
+
+  -- Derived per-work rows: drop the old ones; nightly jobs rebuild the merged totals.
   DELETE FROM library.work_stats w USING _redir d WHERE w.work_id = d.old_id;
+  DELETE FROM partner.work_audience w USING _redir d WHERE w.work_id = d.old_id;
   RETURN n;
 END $$;
