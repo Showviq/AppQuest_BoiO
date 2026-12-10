@@ -3,7 +3,8 @@
 Ids are followed through catalog.redirect when loaded. Live decisions only (revoked_at NULL).
 Entities are found again through catalog.key_map, so a decision still lands when ids move:
   * person / publisher: the DSU name nodes ("n:<norm>"): data.a_key / data.b_key when present,
-    else every key_map key of the id;
+    else every key_map key of the id; a not_same_* with data.a_key + data.b_keys (curate: one
+    spelling wrongly merged into a cluster) is that node against the listed nodes;
   * work: its editions (key_map 'ed:<edition id>' keys), then each edition's index in this build.
 Pure functions here; build.py calls them at the matching step."""
 from __future__ import annotations
@@ -86,6 +87,10 @@ def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
             ak, bk = data.get("a_key"), data.get("b_key")
             exact = bool(ak and bk)
             a, b = side(etype, s, ak if exact else None), side(etype, o, bk if exact else None)
+            if ak and data.get("b_keys") and kind.startswith("not_"):
+                # one spelling wrongly inside a cluster (curate a_key): that node vs every other
+                # node the cluster had when decided
+                a, b = {ak}, set(data["b_keys"]) - {ak}
             if not exact and kind.startswith("not_"):
                 a, b = a - b, b - a   # both ids already one entity (a past merge): what differs
             if not a or not b:
@@ -185,8 +190,10 @@ def link_decisions(dsu, not_same: list, same: list) -> dict:
 
 
 def keep_on_isbn(c, keep: set) -> bool:
-    """isbn_same_edition: this source record stays on its ISBN in the ISBN split."""
-    return any((x, c.source, c.source_id) in keep for x in c.isbns)
+    """isbn_same_edition: this source record stays on its ISBN in the ISBN split. Matched on the
+    real ISBN; decisions taken on review items from before the fix (their dedupe_key carried '?'
+    instead of the ISBN) match on the record alone."""
+    return any((x, c.source, c.source_id) in keep for x in c.isbns) or ("?", c.source, c.source_id) in keep
 
 
 def split_isbn_group(g: list, cands: list, agree, keep: set) -> list[list[int]]:
@@ -230,17 +237,20 @@ def drop_credits(ed_meta: list, idxs, pids: set, role: str) -> int:
 
 
 def recredit_translators(ed_meta: list, idxs, pids: set) -> list[tuple]:
-    """translator_credit: on editions whose every author credit is one of `pids` (str ids: S's
-    credited authors), those credits become translator credits (as _translator_as_author does).
-    T's own editions credit T's author, so they are left alone; this still finds S's editions
-    after S was merged into T and its id redirected. Returns the (edition id, person id) pairs moved."""
+    """translator_credit: the people named in the decision (`pids`, str ids: data.person_ids) are
+    translators, not authors, on these editions (S's and T's). Only those credits move; any other
+    author credit on the edition stays (S may credit the real author and the translator; T's
+    editions credit T's author, who is never named: the app refuses S = T). Returns the
+    (edition id, person id) pairs moved."""
+    move = {str(p) for p in pids}
     moved = []
     for i in idxs:
         m = list(ed_meta[i])
-        mv = list(m[11])
-        if not mv or any(str(p) not in pids for p in mv):
+        mv = [p for p in m[11] if str(p) in move]
+        if not mv:
             continue
-        m[11], m[2] = [], None
+        m[11] = [p for p in m[11] if str(p) not in move]
+        m[2] = m[11][0] if m[11] else None
         m[14] = tuple(sorted({p for p in m[14] if p != "?"} | set(mv), key=str))
         ed_meta[i] = tuple(m)
         moved += [(m[0], p) for p in mv]

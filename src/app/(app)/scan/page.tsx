@@ -3,12 +3,14 @@
 import { Camera, CameraOff, ScanBarcode, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { BundleNotice } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
 import { type Shelf, shelfLabels, shelfLabelsBn, useLibrary } from "@/components/library-store";
 import { useReducedMotion } from "@/components/play/motion";
 import { useToast } from "@/components/toast";
 import { BackButton, Badge, Button, Card, Field, IconButton, PageTitle, field } from "@/components/ui";
 import { type Book, books } from "@/lib/mock-data";
+import type { Bundle } from "@/server/catalog/db";
 
 type Cam = "off" | "on" | "denied";
 
@@ -31,6 +33,8 @@ export default function Scan() {
   const [isbn, setIsbn] = useState("");
   const [tray, setTray] = useState<Book[]>([]);
   const [shelf, setShelf] = useState<Shelf>("want");
+  // A scanned ISBN that is a store bundle: shown instead of a book (bundles have no book page).
+  const [bundle, setBundle] = useState<Bundle | null>(null);
 
   useEffect(() => () => stream.current?.getTracks().forEach((tr) => tr.stop()), []);
 
@@ -61,17 +65,23 @@ export default function Scan() {
   };
 
   const simulate = () => {
+    setBundle(null);
     const pool = books.filter((b) => !tray.some((x) => x.id === b.id));
     add(pool[Math.floor(Math.random() * pool.length)] ?? books[0]);
   };
 
-  const lookup = (e: React.FormEvent) => {
+  const lookup = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = isbn.replace(/[\s-]/g, "");
+    setIsbn("");
+    setBundle(null);
+    const found = await fetch(`/api/catalog/works?q=${encodeURIComponent(q)}&limit=5`)
+      .then((r) => r.json() as Promise<{ bundle?: Bundle | null }>)
+      .catch(() => null);
+    if (found?.bundle) return setBundle(found.bundle);
     const i = books.findIndex((_, n) => isbnOf(n) === q);
     // Demo: any 10/13-digit code that isn't in the map still "finds" a book.
     add(i >= 0 ? books[i] : /^\d{10}(\d{3})?$/.test(q) ? books[q.length % books.length] : undefined);
-    setIsbn("");
   };
 
   return (
@@ -142,6 +152,8 @@ export default function Scan() {
           {t("Find", "খুঁজুন")}
         </Button>
       </form>
+
+      {bundle && <BundleNotice bundle={bundle} className="mt-4" />}
 
       {tray.length > 0 && (
         <Card className="mt-8 p-4">

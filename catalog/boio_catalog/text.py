@@ -166,6 +166,8 @@ _NAME_STOP = {
     "moh", "mo", "da", "dah", "daktar", "praphesar", "adhyapak", "shekh", "muphati", "haphej", "mochhah",
     # honorific suffixes: (রহঃ) (রহ.) রাহ. (রা.) (Rh.), Sir / স্যার
     "rah", "rahah", "rh", "ra", "sir", "syar",
+    # রাহিমাহুল্লাহ / rahimahullah (honorific suffix of scholars); শায়খ spelled out (shayakh)
+    "rahimahullah", "rahimahulla", "rahimahumullah", "shayakh", "shaykh", "shayekh", "sayakh",
 }
 # Bangla-spelled initials (এস এম = S. M.): a Latin spelling has single letters there, dropped too.
 _BN_INITIALS = {"e", "es", "em", "ke", "bi", "je", "di", "ti", "ar", "eich", "en", "eph", "el", "ji",
@@ -181,6 +183,33 @@ _SURNAME = {
     "bhuiyan": "bhuiya", "bhuyan": "bhuiya", "bhuian": "bhuiya", "bhuyian": "bhuiya",  # ভুঁইয়া
 }
 _VOWELS = set("aeiou")
+# The Arabic article written joined to the next word after a name (ইবনে রজব আল-হাম্বলী, Ibn Rajab
+# al-Hanbali, আব্দুল্লাহ-আল-মিজান) is often left out: dropped. Kept when nothing but honorifics
+# comes before it (মোঃ আল-আমিন: Al-Amin is the given name) and as a separate word (আল মাহমুদ).
+_HYPHEN_AL = re.compile(r"(?:^|(?<=[\s-]))[ae][lr]-(?=[a-z])")
+
+
+class _DropAl:
+    """_HYPHEN_AL.sub("", s), but only after a word that is not an honorific."""
+
+    @staticmethod
+    def sub(_repl: str, s: str) -> str:
+        out, named = [], False
+        for tok in s.split():
+            parts = tok.split("-")
+            keep = []
+            for i, p in enumerate(parts):
+                w = re.sub(r"[^a-z]", "", p)
+                if named and w in ("al", "ar", "el", "er") and i + 1 < len(parts) and parts[i + 1]:
+                    continue
+                keep.append(p)
+                if len(w) >= 2 and w not in _NAME_STOP and w not in ("al", "ar", "el", "er"):
+                    named = True
+            out.append("-".join(keep))
+        return " ".join(out)
+
+
+_HYPHEN_AL = _DropAl()  # noqa: F811
 
 
 def _fold_word(w: str, latin: bool, ch_k: bool = False) -> str:
@@ -221,6 +250,11 @@ def _ascii_lower(s: str) -> str:
 
 
 def name_keys(name: str | None) -> list[str]:
+    """See _name_keys; an "al-" that is the whole given name (আল-আমিন) is kept."""
+    return _name_keys(name, True) or _name_keys(name, False)
+
+
+def _name_keys(name: str | None, drop_al: bool) -> list[str]:
     """Phonetic keys of a person's name in either script: consonant skeleton with spelling
     variation folded (bh/v→b, sh→s, z→j, ph/f→p, aspirate h dropped, y/w dropped, doubles
     collapsed, vowels dropped except a word-initial one, written 'a'). Word breaks are ignored
@@ -235,10 +269,13 @@ def name_keys(name: str | None) -> list[str]:
     ala = not bn and bool(_ALA.search(name.lower()))
     english = not bn and not ala
     s = _ascii_lower(romanize_bn(name) if bn else name)
+    if drop_al:
+        s = _HYPHEN_AL.sub("", s)
     words = [_SURNAME.get(w, w) for w in re.findall(r"[a-z]+", s)
              if not (w in _NAME_STOP or len(w) == 1 or (bn and w in _BN_INITIALS))]  # initials: not comparable
-    if ala:  # library romanization writes the silent inherent vowel: Guha = গুহ, Buddhadeba = বুদ্ধদেব
-        words = [re.sub(r"(?<=[^aeiou])a$", "", w) for w in words]
+    if ala:  # library romanization writes the silent inherent vowel: Guha = গুহ, Buddhadeba = বুদ্ধদেব;
+        # and ব-ফলা as v (Biśvāsa = বিশ্বাস = Biswas)
+        words = [re.sub(r"(?<=[^aeiou])a$", "", re.sub(r"(?<=[^aeiouv])v", "", w)) for w in words]
     out = []
     for ch_k in ((False, True) if english and any("ch" in w for w in words) else (False,)):
         key = re.sub(r"(.)\1+", r"\1", "".join(_fold_word(w, english, ch_k) for w in words))
@@ -255,7 +292,8 @@ def _loose_words(name: str) -> list[list[str]]:
     english = not bn and not ala
     s = _ascii_lower(romanize_bn(name) if bn else name.replace(",", " "))
     raw = [w for w in re.findall(r"[a-z]+", s) if not (len(w) == 1 or (bn and w in _BN_INITIALS))]
-    variants = [raw, [_SURNAME.get(w, w) for w in raw]]  # ব্যানার্জী is spelled out, Banerjee mapped
+    no_al = [w for w in re.findall(r"[a-z]+", _HYPHEN_AL.sub("", s)) if not (len(w) == 1 or (bn and w in _BN_INITIALS))]
+    variants = [raw, [_SURNAME.get(w, w) for w in raw]] + ([no_al] if no_al and no_al != raw else [])  # ব্যানার্জী is spelled out, Banerjee mapped
     if not bn:  # a written inherent vowel (Buddhadeba Guha = বুদ্ধদেব গুহ), common in library style
         variants.append([re.sub(r"(?<=[^aeiou])a$", "", w) for w in raw])
     out = []
@@ -273,22 +311,54 @@ def name_key(name: str | None) -> str | None:
     return keys[0] if keys else None
 
 
-def names_compatible(a: str | None, b: str | None) -> bool:
+def names_compatible(a: str | None, b: str | None, loose: bool = False) -> bool:
     """Could these two spellings be one person? Phonetic keys equal or one edit apart, or one
     key is the start/end of the other (a name with or without a surname/pen-name part:
-    "Rabindranath" / "Rabindranath Tagore"). Used to vet single-ISBN cross-source links."""
+    "Rabindranath" / "Rabindranath Tagore"), or initials for the given names with the same
+    surname ("G. M. Quader" = "Ghulam Muhammed Quader"). Used to vet links, never to make them.
+    loose (a single shared ISBN with both sole authors: build `names_ok`) also accepts g = j
+    (KESHAB GIPSY = কেশব জিপসী), one edit on keys of 5+ letters (Ashalaa Sen = আশালতা সেন,
+    Anarjo = অনার্য) and ঁ written as n (Noor Ankhi = নূর আঁখি)."""
+    if loose and a and b:
+        alts = [(x, y) for x in {a, a.replace("ঁ", "ন")} for y in {b, b.replace("ঁ", "ন")}]
+        return any(_names_compatible(x, y, True) for x, y in alts)
+    return _names_compatible(a, b, False)
+
+
+def _initials_match(a: str, b: str) -> bool:
+    """'G. M. Quader' and 'Ghulam Muhammed Quader': a Latin name of initials + one surname whose
+    surname sounds like the other's last word and whose initials are the first letters of the
+    other's given names, in order (at least two)."""
+    if _BN.search(a):
+        return False
+    words = re.findall(r"[a-z]+", _ascii_lower(a))
+    if len(words) < 3 or any(len(w) > 1 for w in words[:-1]) or len(words[-1]) < 3:
+        return False
+    s = _HYPHEN_AL.sub("", _ascii_lower(romanize_bn(b) if _BN.search(b) else b))
+    other = [w for w in re.findall(r"[a-z]+", s) if len(w) > 1]
+    if len(other) != len(words):
+        return False
+    fold = lambda w: re.sub(r"(.)\1+", r"\1", _fold_word(w, True))  # noqa: E731
+    return [w[0] for w in other[:-1]] == words[:-1] and fold(other[-1]) == fold(words[-1])
+
+
+def _names_compatible(a: str | None, b: str | None, loose: bool) -> bool:
     ka, kb = name_keys(a), name_keys(b)
+    gj = (lambda k: k.replace("g", "j")) if loose else (lambda k: k)  # noqa: E731
     for x in ka:
         for y in kb:
-            if keys_close(x, y):
+            x2, y2 = gj(x), gj(y)
+            if keys_close(x2, y2) or (loose and _one_edit(x2, y2, 5)):
                 return True
-            s, l = sorted((x, y), key=len)
+            s, l = sorted((x2, y2), key=len)
             if len(s) >= 6 and (l.startswith(s) or l.endswith(s)):
                 return True
     # Short names and honorific-heavy ones (Shashi Tharoor, Muhammad Zamir = Muhammed Zamir,
     # V. I. Lenin): compare every word, in any order (Anoyara Haka Saiyada = আনোয়ারা সৈয়দ হক).
     if not a or not b:
         return False
+    if _initials_match(a, b) or _initials_match(b, a):
+        return True
     for wa in _loose_words(a):
         for wb in _loose_words(b):
             ja, jb = "".join(wa), "".join(wb)
@@ -300,6 +370,73 @@ def names_compatible(a: str | None, b: str | None) -> bool:
             if len(s) >= 5 and (l.startswith(s) or l.endswith(s)):
                 return True
     return False
+
+
+def _one_edit(a: str, b: str, min_len: int) -> bool:
+    """keys_close with a lower length floor (loose vetting only)."""
+    if a == b:
+        return True
+    if min(len(a), len(b)) < min_len or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    return a[i:] == b[i + 1:]
+    for wa in _loose_words(a):
+        for wb in _loose_words(b):
+            ja, jb = "".join(wa), "".join(wb)
+            if len(min(ja, jb, key=len)) < 3:
+                continue
+            if ja == jb or sorted(wa) == sorted(wb):
+                return True
+            s, l = sorted((ja, jb), key=len)
+            if len(s) >= 5 and (l.startswith(s) or l.endswith(s)):
+                return True
+    return False
+
+
+# Business words of publisher names in either script (and their library romanizations:
+# Prakāśana, Pābaliśārsa, Pābalikeśansa, Limiṭeḍa, Sangstha), dropped before two publisher names
+# are compared. Matched word by word on the accent-free spelling; the kept words keep theirs
+# (names_compatible reads library romanization by its diacritics).
+_PUB_BUSINESS_LATIN = re.compile(
+    r"pr[ao]k[a-z]*s[a-z]*|publi[a-z]*|pub|pa?ba?li[sc][a-z]*|limited|limiteda|ltd|pvt|private|praibheta"
+    r"|laibreri|library|house|press|presa|books?|bukasa|buksa|co|company|and|enda|ayanda|the|of|india|bharat"
+    r"|bharata|sangstha|songstha|samstha|sanstha")
+_PUB_BUSINESS_BN = re.compile(
+    r"প্রকাশ\S*|পাবলি\S*|পাব্লি\S*|লিমিটেড|লিঃ|প্রাঃ|প্রাইভেট|লাইব্রেরি|লাইব্রেরী|হাউস|হাউজ|প্রেস|বুকস|বুক|অ্যান্ড|এন্ড"
+    r"|ভারত|সংস্থা")
+
+
+def publisher_core(name: str | None) -> str:
+    """A publisher's name without business words and parentheses: 'আগামী প্রকাশনী' → 'আগামী',
+    'Ānanda Pābaliśārsa' → 'ānanda', 'DHAKA PRAKASHANI' → 'dhaka'. Empty when nothing is left."""
+    if not name:
+        return ""
+    s = re.sub(r"\([^)]*\)", " ", unicodedata.normalize("NFC", name)).lower()
+    words = re.findall(r"[\wঀ-৿]+", s)
+    keep = [w for w in words
+            if not (_PUB_BUSINESS_BN.fullmatch(w) if _BN.search(w) else _PUB_BUSINESS_LATIN.fullmatch(_ascii_lower(w)))]
+    return " ".join(keep)
+
+
+def publisher_names_ok(a: str | None, b: str | None) -> bool:
+    """Could these two publisher spellings be one house? Their names without business words
+    (`publisher_core`) are compatible spellings (`names_compatible`: same sound in either
+    script, one edit apart, one the start of the other; or `title_rom_close`: the same letters
+    in either script, for short names like Mela = মেলা), or the full names are. Vets a
+    single-ISBN link with a romanized side: one shared ISBN had put "DHAKA PRAKASHANI" inside
+    আগামী প্রকাশনী and "imusti" inside আনন্দ পাবলিশার্স."""
+    if not a or not b:
+        return False
+    ca, cb = publisher_core(a), publisher_core(b)
+    if ca and cb and (ca == cb or names_compatible(ca, cb) or title_rom_close(ca, cb)):
+        return True
+    return names_compatible(a, b)
 
 
 def keys_close(a: str, b: str) -> bool:
@@ -623,7 +760,9 @@ _ACADEMIC_SUBJECT = re.compile(
     r"|Primary Preliminary|.*: Honou?rs \d)", re.I)
 # A title marker is not enough on a book the seller files as fiction or poetry
 # (ক্লাস সেভেন ১৯৭৮ is a novel).
-_LITERARY_SUBJECT = re.compile(r"novel|story|stories|poem|poetry|rhymes|fiction|thriller|mystery|horror|fables|drama", re.I)
+# Whole words: "History" is not "story".
+_LITERARY_SUBJECT = re.compile(r"\b(?:novels?|story|stories|poems?|poetry|rhymes?|fiction|thrillers?|mystery|horror"
+                               r"|fables?|drama)\b", re.I)
 
 
 def is_academic(title: str | None, subjects=()) -> bool:
@@ -635,6 +774,24 @@ def is_academic(title: str | None, subjects=()) -> bool:
                 and not any(_LITERARY_SUBJECT.search(s) for s in subjects))
 
 
+def work_is_academic(title: str | None, editions) -> bool:
+    """Is the WORK an exam guide / textbook / test-prep book? (RULES.md "Visibility")
+
+    `editions` = [(edition title, [its subjects])]. A guide or a syllabus listing of one edition
+    never makes a literary work academic: পদ্মানদীর মাঝি (67 editions) had one Rokomari listing
+    under "HSC 1st Year: Compulsory Subject", মেঘনাদবধ কাব্য one under "Bangla Department: Honors".
+    Academic when no seller files any edition as fiction/poetry (`_LITERARY_SUBJECT`) and either
+    the work's own title has an academic marker, or at least half of its editions are academic on
+    their own (`is_academic` on the edition's title and subjects)."""
+    editions = [(t, [s for s in ss or () if s]) for t, ss in editions]
+    if any(_LITERARY_SUBJECT.search(s) for _, ss in editions for s in ss):
+        return False
+    if title and _ACADEMIC_TITLE.search(unicodedata.normalize("NFC", title)):
+        return True
+    n = sum(1 for t, ss in editions if is_academic(t, ss))
+    return bool(editions) and n * 2 >= len(editions)
+
+
 def visibility(title: str | None, *, verified: bool, popular: bool, ol_only: bool, has_984: bool,
                has_bangla: bool, academic: bool) -> str:
     """'listed' | 'unlisted' | 'hidden' (RULES.md "Visibility"); overrides are applied later."""
@@ -644,3 +801,149 @@ def visibility(title: str | None, *, verified: bool, popular: bool, ol_only: boo
     if script == "arabic" or academic or (ol_only and not has_984 and not has_bangla):
         return "unlisted"
     return "listed"
+
+
+# ───────────── what is a catalog entry (RULES.md "What is a catalog entry") ─────────────
+# A catalog entry is a work: a creative or intellectual work in one or more editions or
+# translations. A store's bundle of separate books and a non-book product are not catalog entries
+# at all (build drops their records at extract; a bundle with an ISBN is kept in catalog.bundle).
+# A magazine issue stays, as an unlisted entry of kind 'periodical'.
+
+def _nfc_re(p: str, flags: int = re.I) -> re.Pattern:
+    return re.compile(unicodedata.normalize("NFC", p), flags)
+
+
+_W, _E = r"(?<![ঀ-৿])", r"(?![ঀ-৿])"
+# The store says it made the bundle: a retail bundle whatever else the record says.
+_BUNDLE_STRONG = _nfc_re(r"রকমারি\s*(?:কালেকশন|প্যাকেজ|কম্বো)|\brokomari\s*(?:collection|package|combo)\b")
+# Retail words: a bundle only when the record has no ISBN (a publisher's "Combo Set of 4 Books" or
+# box set with its own ISBN is a published collection). Bare "প্যাকেজ" / "package" and bare
+# "কালেকশন" are left out (আমলী প্যাকেজ, ফোটন কালেকশন can be book titles).
+_BUNDLE_WEAK = _nfc_re(
+    rf"{_W}কম্বো{_E}|\bcombo\b|{_W}বান্ডেল{_E}|\bbundle\b(?!\s+of\b)"
+    r"|[০-৯0-9]+\s*(?:টি|টা|খানা)\s*বই"
+    rf"|{_W}(?:সকল|সব)\s+বই|বই\s*(?:সমূহ|সমুহ){_E}"
+    r"|বইয়ের\s*(?:সেট|কালেকশন|প্যাকেজ|কম্বো)|খ[ণন]্ডের\s*(?:সেট|কালেকশন)"
+    r"|\bset of (?:\d+|two|three|four|five|six|seven|eight|nine|ten)\b|\b\d+\s*books?\s*(?:set|combo|collection|bundle|pack)\b|\bbooks?\s+(?:set|combo|bundle|pack)\b")
+
+
+def bundle_marker(title: str | None, has_isbn: bool) -> bool:
+    """Does the title say this is a store's bundle of separate books? 'মিসির আলি অমনিবাস
+    (১ম-৩য় খণ্ড)(রকমারি কালেকশন)', 'রম্য-বিদ্রুপ কালেকশন -৪টি বই', 'অণুগল্প কম্বো' (no ISBN)."""
+    if not title:
+        return False
+    t = unicodedata.normalize("NFC", title)
+    return bool(_BUNDLE_STRONG.search(t) or (not has_isbn and _BUNDLE_WEAK.search(t)))
+
+
+def strip_bundle_marker(title: str) -> str:
+    """The title without the store's bundle words, so its volumes can be read: 'মিসির আলি অমনিবাস
+    (১ম-৩য় খণ্ড)(রকমারি কালেকশন)' → 'মিসির আলি অমনিবাস (১ম-৩য় খণ্ড)'; 'তফসীরে নূরুল কোরআন
+    (১-৩০ খণ্ডের সেট)' → 'তফসীরে নূরুল কোরআন (১-৩০ খণ্ড)'."""
+    t = _BUNDLE_STRONG.sub(" ", unicodedata.normalize("NFC", title))
+    t = _BUNDLE_SET.sub(r"\1", t)
+    t = re.sub(r"\(\s*[-–—,:]*\s*\)", " ", re.sub(r"[\s\-–—,:]+\)", ")", t))
+    return clean(t) or title
+
+
+_BUNDLE_SET = _nfc_re(r"(খ[ণন]্ড)ের\s*(?:সেট|কালেকশন)")
+
+
+def rokomari_flags(spec: dict, has_isbn: bool) -> int:
+    """What a Rokomari product record says about itself (bits, see build.Cand.flags):
+      1 = a retail bundle: a per-item price list ("No.": "Current Price", "01", "02" … prices of the
+          books it bundles) or the publisher "রকমারি কালেকশন";
+      2 = not a book: no publisher, author, translator, editor or ISBN (keyboards, body spray, pens,
+          stickers, notebooks: Rokomari sells them in the same feed)."""
+    f = 0
+    if spec.get("No.") == "Current Price" and sum(1 for k in spec if re.fullmatch(r"\d\d", k)) >= 2:
+        f |= 1
+    if _BUNDLE_STRONG.search(unicodedata.normalize("NFC", str(spec.get("Publisher") or ""))):
+        f |= 1
+    if not has_isbn and not any(spec.get(k) for k in ("Publisher", "Author", "Translator", "Editor")):
+        f |= 2
+    return f
+
+
+# Magazine issues: a Rokomari category naming a magazine ("Literature Magazine: Monthly",
+# "Deshi Magazine", "Computer & IT Magazines"). Special editions (Eid issues, anthologies such as
+# সেরা সন্দেশ, often with an ISBN) are left alone.
+_MAGAZINE_CATEGORY = re.compile(r"\bmagazines?\b(?!.*special edition)", re.I)
+
+
+def is_periodical_category(subject: str | None) -> bool:
+    return bool(subject and _MAGAZINE_CATEGORY.search(subject))
+
+
+ENTRY_KINDS = ("periodical",)   # catalog rows that are not works (work.kind_hint → work.kind)
+
+
+def entry_kind(*, has_isbn: bool, rokomari_only: bool, subjects=()) -> str | None:
+    """'periodical' (a magazine issue: Rokomari-only, no ISBN, filed under a magazine category) or
+    None (a work). Bundles and non-book products never reach a work: build drops them at extract."""
+    if rokomari_only and not has_isbn and any(is_periodical_category(s) for s in subjects or ()):
+        return "periodical"
+    return None
+
+
+# ───────────── translator credited as author: titles and credits that prove nothing ─────────────
+# (RULES.md "Merging works", translator credited as author)
+
+# A title made only of these words names a genre or a subject, not one book: Bangladesh, Spoken
+# English, Nursery Rhymes, রূপকথা, কবিতা, গল্প … (many unrelated books share it).
+_GENERIC_TITLE_WORDS = {unicodedata.normalize("NFC", w) for w in """
+bangladesh bangla english spoken grammar nursery rhymes rhyme poems poetry stories story tales fairy folk
+dictionary vehicles animals birds fruits flowers alphabet abc numbers colours colors shapes my first book
+the a an of and for kids children islam quran hadith history science math mathematics biology physics
+chemistry essays selected collected complete works
+বাংলাদেশ বাংলা ইংরেজি ইংলিশ স্পোকেন গ্রামার ব্যাকরণ নার্সারি রাইমস রাইমস্ রাইম ছড়া কবিতা গল্প গল্পের রূপকথা
+রুপকথা উপকথা লোককাহিনি লোককাহিনী গান প্রবন্ধ নাটক উপন্যাস অভিধান ডিকশনারি ইতিহাস বিজ্ঞান গণিত ইসলাম
+কুরআন কোরআন হাদিস হাদীস ও এবং আমার প্রথম বই শিশুদের ছোটদের সোনামণিদের মজার সেরা নির্বাচিত শ্রেষ্ঠ সমগ্র
+""".split()}
+
+
+def is_generic_title(title: str | None) -> bool:
+    """Every word of the title is a genre / subject word ('Spoken English', 'নার্সারি রাইমস্',
+    'বাংলাদেশ', 'রূপকথা'), or nothing is left."""
+    words = re.findall(r"[a-z]+|[ঀ-৿]+", unicodedata.normalize("NFC", (title or "").lower()).replace("\u09bc", ""))
+    norm = {unicodedata.normalize("NFC", w).replace("\u09bc", "") for w in _GENERIC_TITLE_WORDS}
+    return all(w in norm or w.isdigit() for w in words)
+
+
+# A selection or anthology: "গালিবের কবিতা", "মাহমুদ দারবিশের কবিতা", "চীনের রূপকথা", "তুরস্কের রূপকথা",
+# "Selected Poems", "Tales from …", রচনাসমগ্র. Two selections with one title are different books.
+_SELECTION = _nfc_re(
+    r"[ঀ-৿](?:এর|ের|র|য়ের)\s+(?:শ্রেষ্ঠ\s+|সেরা\s+|নির্বাচিত\s+|নির্বাচিত\s+)?"
+    r"(?:কবিতা|গল্প|ছড়া|রূপকথা|রুপকথা|উপকথা|লোককাহিনি|লোককাহিনী|লোককথা|গান|প্রবন্ধ|নাটক|কাহিনি|কাহিনী|কাব্য)"
+    r"(?:\s*(?:সংগ্রহ|সংকলন|সমগ্র|গুচ্ছ))?\s*(?:[(\[:\-–].*)?$"
+    r"|(?:^|\s)(?:[ঀ-৿]+\s+)?(?:রূপকথা|রুপকথা|উপকথা|লোককাহিনি|লোককাহিনী)\s*$"
+    r"|রচনা\s*সমগ্র|রচনাসংগ্রহ|রচনাবল[ীি]"
+    r"|\b(?:selected|collected|best|famous|great)\s+(?:poems|stories|short stories|tales|works|writings)\b"
+    r"|\b(?:poems|stories|tales|fables|folk ?tales|fairy ?tales)\s+(?:of|from|by)\b|\bfolk ?tales\b|\bfairy ?tales\b")
+
+
+def is_selection_title(title: str | None) -> bool:
+    """A selection / anthology title (above): never the target of a translator credit."""
+    return bool(title and _SELECTION.search(unicodedata.normalize("NFC", title)))
+
+
+# Credits that are not a person: "Not Applicable", "NA", "N/A", "Unknown", "অজ্ঞাত" …
+_JUNK_CREDIT = re.compile(r"^(?:n\.?\s*/?\s*a\.?|not applicable|none|no|nil|unknown|anonymous|various(?: authors?)?"
+                          r"|অজ্ঞাত|অজানা|বিভিন্ন(?: লেখক)?|প্রযোজ্য নয়|প্রযোজ্য নয়|-+|\?+)$", re.I)
+
+
+def is_junk_credit(name: str | None) -> bool:
+    return not name or bool(_JUNK_CREDIT.match(unicodedata.normalize("NFC", name).strip().strip(".").strip()))
+
+
+
+# A publisher field that names no publisher: library placeholders (s.n. = sine nomine, n.p.,
+# "publisher not identified") and "imusti", an Amazon seller that Open Library imports list among
+# the publishers. As a publisher name they joined real houses on a shared ISBN ("n:s n" inside
+# আনন্দ পাবলিশার্স); build skips them (Open Library: the next publisher listed).
+_JUNK_PUBLISHER = re.compile(r"^\W*(?:s\.?\s*n|n\.?\s*p|n\s*/\s*a|na|unknown(?: publisher)?|not available|imusti"
+                             r"|publisher not identified)\W*$", re.I)
+
+
+def is_junk_publisher(name: str | None) -> bool:
+    return bool(name and _JUNK_PUBLISHER.match(name.strip()))

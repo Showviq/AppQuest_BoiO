@@ -18,11 +18,12 @@ import type { RelatedWork, SeriesRef, Work } from "@/server/catalog/db";
 /** "#3" for a number, the text itself for "ভলিউম ১২" / "১ম পর্ব". */
 export const positionLabel = (p: string | null) => (!p ? "" : /^[\d০-৯]/.test(p) ? `#${p}` : p);
 
-/** Kind badge next to the title: Collection / Volume. Nothing for a single book. */
+/** Kind badge next to the title: Collection / Volume / Magazine. Nothing for a single book. */
 export function KindBadge({ work }: { work: Pick<Work, "kind"> }) {
   const t = useT();
   if (work.kind === "collection") return <Badge tone="forest">{t("Collection", "সংকলন")}</Badge>;
   if (work.kind === "part") return <Badge>{t("Volume", "খণ্ড")}</Badge>;
+  if (work.kind === "periodical") return <Badge>{t("Magazine", "পত্রিকা")}</Badge>;
   return null;
 }
 

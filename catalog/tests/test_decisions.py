@@ -53,6 +53,27 @@ class ParseTest(unittest.TestCase):
         d = D.parse([row("merge_work", U[10], U[11], revoked=True)], {}, self.keys)
         assert d.merge_work == [] and d.counts() == {}
 
+    def test_not_same_splits_one_spelling_out_of_a_cluster(self):
+        # curate {"action": "not_same_publisher", "a_key": "n:dhaka prakashani", "b": <আগামী>} (run 12)
+        keys = {("publisher", U[5]): ["n:আগামী প্রকাশনী", "n:agamee prakashani", "n:dhaka prakashani"]}
+        d = D.parse([row("not_same_publisher", U[5], U[5], {"a_key": "n:dhaka prakashani",
+                                                            "b_keys": ["n:agamee prakashani", "n:আগামী প্রকাশনী"]})],
+                    {}, keys)
+        assert d.not_same["publisher"] == [({"n:dhaka prakashani"}, {"n:agamee prakashani", "n:আগামী প্রকাশনী"}, "review:1")]
+        dsu = DSU()
+        for n in ("n:dhaka prakashani", "n:agamee prakashani", "n:আগামী প্রকাশনী", "n:ঢাকা প্রকাশনী"):
+            dsu.find(n)
+        D.link_decisions(dsu, d.not_same["publisher"], [])
+        edges = Counter({("n:dhaka prakashani", "n:আগামী প্রকাশনী"): 20, ("n:agamee prakashani", "n:আগামী প্রকাশনী"): 5,
+                         ("n:dhaka prakashani", "n:ঢাকা প্রকাশনী"): 1})
+        _link_names(dsu, [], {"n:আগামী প্রকাশনী": True, "n:ঢাকা প্রকাশনী": True}, edges, "publisher_link", {})
+        assert dsu.find("n:agamee prakashani") == dsu.find("n:আগামী প্রকাশনী")
+        assert dsu.find("n:dhaka prakashani") != dsu.find("n:আগামী প্রকাশনী")
+        assert dsu.find("n:dhaka prakashani") == dsu.find("n:ঢাকা প্রকাশনী")
+        # without b_keys, a not_same on one id is still unusable (nothing differs)
+        d = D.parse([row("not_same_publisher", U[5], U[5], {"a_key": "n:dhaka prakashani"})], {}, keys)
+        assert d.not_same["publisher"] == [] and d.skipped["not_same_publisher"] == 1
+
     def test_same_and_not_same_use_keys(self):
         d = D.parse([row("same_person", U[1], U[2], {"a_key": "n:ishtiaq hasan", "b_key": "n:istiak hasan"}),
                      row("not_same_publisher", U[3], U[4])], {}, self.keys)
@@ -197,9 +218,10 @@ class WorkTest(unittest.TestCase):
         ed = [meta(U[20], "vegetarian", [U[1]]), meta(U[21], "vegetarian", [U[2]], [U[1]]),
               meta(U[22], "x", [U[3], U[1]])]
         moved = D.recredit_translators(ed, [0, 1, 2], {U[1]})
-        assert moved == [(U[20], U[1])]                     # only editions credited to S's people alone
+        # only the named person's author credits move; other authors stay (U[3] on edition 2)
+        assert moved == [(U[20], U[1]), (U[22], U[1])]
         assert ed[0][11] == [] and ed[0][2] is None and ed[0][14] == (U[1],)
-        assert ed[1][11] == [U[2]] and ed[2][11] == [U[3], U[1]]
+        assert ed[1][11] == [U[2]] and ed[2][11] == [U[3]] and ed[2][2] == U[3] and ed[2][14] == (U[1],)
         rows = [(U[20], U[1], "author", 0), (U[20], U[1], "translator", 1), (U[21], U[2], "author", 0)]
         assert list(_contributions(rows, set(moved), set())) == [(U[20], U[1], "translator", 0), (U[21], U[2], "author", 0)]
 
@@ -297,6 +319,35 @@ class DbTest(unittest.TestCase):
         c.execute(ins, (w, "description", '{"text": null, "source": null, "url": null}', 2))
         apply_overrides(c, "pg_temp")
         assert c.execute("SELECT description_source FROM pg_temp.work").fetchone()[0] == "wikipedia"
+
+
+class SubmitterTest(unittest.TestCase):
+    def test_submitter_credited_as_author(self):
+        """build._submitter_credits: a registrant credited as sole author of NANL reprints of several
+        famous works loses the credit, and each edition is pointed at the real author's work."""
+        from collections import Counter
+        from boio_catalog.build import _submitter_credits
+
+        def m(tk, title, authors, bits=1):
+            x = [None] * 17
+            x[1], x[2], x[7], x[11], x[15], x[16] = tk, authors[0] if authors else None, title, list(authors), None, bits
+            return tuple(x)
+        famous = [("পদ্মানদীরমাঝি", "পদ্মানদীর মাঝি", "MANIK"), ("যোগাযোগ", "যোগাযোগ", "TAGORE"),
+                  ("রুপশিবাংলা", "রূপসী বাংলা", "JIBANANANDA")]
+        ed = [m(tk, t, [a], 4) for tk, t, a in famous for _ in range(10)]
+        first = len(ed)
+        ed += [m(tk, t, ["SOMA"]) for tk, t, _ in famous]
+        ed += [m("আমারবই", "আমার বই", ["SOMA"])]                       # her own book: untouched
+        ed += [m("পদ্মানদীরমাঝি", "পদ্মানদীর মাঝি", ["OTHER"]),          # one reprint is no pattern
+               m("শ্রেষ্ঠগল্প", "শ্রেষ্ঠ গল্প", ["X"])]
+        drops, stats = [], Counter()
+        moves = _submitter_credits(ed, drops, stats)
+        assert sorted(moves) == [(first, "MANIK"), (first + 1, "TAGORE"), (first + 2, "JIBANANANDA")], moves
+        assert all(ed[i][11] == [] for i in range(first, first + 3)) and ed[first + 3][11] == ["SOMA"]
+        assert ed[first + 4][11] == ["OTHER"] and drops == [([first, first + 1, first + 2], {"SOMA"}, "author")]
+        # a big author of their own is never a submitter (শরৎচন্দ্র credited on someone's শ্রেষ্ঠ উপন্যাস)
+        ed2 = [x for x in ed] + [m("দেবদাস", "দেবদাস", ["SOMA"], 4) for _ in range(10)]
+        assert _submitter_credits(ed2, [], Counter()) == []
 
 
 if __name__ == "__main__":

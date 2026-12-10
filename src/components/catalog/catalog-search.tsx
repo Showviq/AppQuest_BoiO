@@ -3,14 +3,14 @@
 import { DatabaseZap, SearchX, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { SkeletonWorkRows } from "@/components/catalog/parts";
+import { BundleNotice, SeriesSection, SkeletonWorkRows } from "@/components/catalog/parts";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
 import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { BackButton, Button, Chip, EmptyState, PageTitle, Rail } from "@/components/ui";
 import { type CatalogFilters, type CatalogSort, filterQuery } from "@/lib/catalog-params";
 import { subjectTitle } from "@/lib/catalog-subjects";
-import type { WorkHit } from "@/server/catalog/db";
+import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 
 const LANGS: { id: string | undefined; label: [string, string] }[] = [
   { id: undefined, label: ["Any language", "সব ভাষা"] },
@@ -24,12 +24,18 @@ export function CatalogSearch({
   hits,
   hasMore,
   stats,
+  series = [],
+  bundle = null,
   offline = false,
 }: {
   filters: CatalogFilters;
   hits: WorkHit[];
   hasMore: boolean;
   stats: { works: number; editions: number; people: number } | null;
+  /** Series matching the query: strong ones above the books, weaker ones below. */
+  series?: SeriesHit[];
+  /** The query is the ISBN of a store bundle (no book page). */
+  bundle?: Bundle | null;
   offline?: boolean;
 }) {
   const t = useT();
@@ -45,6 +51,8 @@ export function CatalogSearch({
   };
   const set = (patch: Partial<CatalogFilters>) => nav({ ...filters, ...patch });
   const narrowed = Boolean(filters.lang || filters.subject || filters.era);
+  const strongSeries = series.filter((x) => x.strong);
+  const weakSeries = series.filter((x) => !x.strong);
 
   const sorts: { id: CatalogSort; label: [string, string] }[] = [
     ...(filters.q ? [{ id: "relevance" as const, label: ["Best match", "সেরা মিল"] as [string, string] }] : []),
@@ -115,6 +123,8 @@ export function CatalogSearch({
           </Rail>
 
           <div className="mt-3" aria-busy={pending}>
+            {!pending && <SeriesSection list={strongSeries} className="mb-6" />}
+            {!pending && bundle && <BundleNotice bundle={bundle} />}
             {pending ? (
               <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
                 <SkeletonWorkRows />
@@ -126,25 +136,26 @@ export function CatalogSearch({
                 hasMore={hasMore}
                 filters={filters}
                 empty={
-                  <EmptyState
-                    icon={SearchX}
-                    title={filters.q ? t(`Nothing matches “${filters.q}”`, `“${filters.q}” মেলেনি`) : t("No books here yet", "এখানে এখনো বই নেই")}
-                    body={
-                      filters.q
-                        ? t("Try fewer words, Banglish, or the ISBN.", "কম শব্দে, বাংলিশে বা ISBN দিয়ে চেষ্টা করুন।")
-                        : undefined
-                    }
-                    action={
-                      narrowed ? (
-                        <Button size="sm" variant="outline" onClick={() => nav({ q: filters.q })}>
-                          {t("Clear filters", "ফিল্টার মুছুন")}
-                        </Button>
-                      ) : undefined
-                    }
-                  />
+                  series.length || bundle ? (
+                    <></>
+                  ) : (
+                    <EmptyState
+                      icon={SearchX}
+                      title={filters.q ? t(`Nothing matches “${filters.q}”`, `“${filters.q}” মেলেনি`) : t("No books here yet", "এখানে এখনো বই নেই")}
+                      body={filters.q ? t("Try fewer words, Banglish, or the ISBN.", "কম শব্দে, বাংলিশে বা ISBN দিয়ে চেষ্টা করুন।") : undefined}
+                      action={
+                        narrowed ? (
+                          <Button size="sm" variant="outline" onClick={() => nav({ q: filters.q })}>
+                            {t("Clear filters", "ফিল্টার মুছুন")}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  )
                 }
               />
             )}
+            {!pending && <SeriesSection list={weakSeries} className="mt-8" />}
           </div>
         </>
       )}

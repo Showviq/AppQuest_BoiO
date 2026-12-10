@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
       ref: String(b.ref ?? ""),
       action: b.action,
       note: b.note ? String(b.note) : undefined,
+      people: Array.isArray(b.people) ? b.people.map(String).slice(0, 20) : undefined,
       choice: b.choice ? String(b.choice) : undefined,
       field: b.field ? String(b.field) : undefined,
       value: b.value != null ? String(b.value) : undefined,

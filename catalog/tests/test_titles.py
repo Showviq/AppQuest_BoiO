@@ -94,6 +94,22 @@ class TitleTest(unittest.TestCase):
         assert names_compatible("Anoyara Haka Saiyada", "আনোয়ারা সৈয়দ হক")  # word order
         assert not names_compatible("Farhad Hossain Masum", "পাওলো কোয়েলহো")  # translator ≠ author
 
+    def test_names_compatible_loose(self):
+        # curation run 12: approved single-ISBN person links that the vetting held back
+        for a, b in [("Imam ibn Rajob Hambali rh.", "ইমাম ইবনে রজব আল-হাম্বলী (রাহিমাহুল্লাহ)"),
+                     ("KESHAB GIPSY", "কেশব জিপসী"), ("G. M. Quader", "Ghulam Muhammed Quader"),
+                     ("Anarjo Shanto", "অনার্য শান্ত"), ("Ashalaa Sen", "আশালতা সেন"),
+                     ("Shaikh Harun Azhari Rah", "শায়খ মুহাম্মদ হারুন আজহারি"), ("Noor Ankhi", "নূর আঁখি")]:
+            assert names_compatible(a, b, loose=True), (a, b)
+        # ... and the rejected ones stay apart
+        for a, b in [("Mawlana Imran", "সাইয়্যেদ সুলাইমান নদভি (রহ.)"), ("Rokon Raiyan", "ড. নরম্যান ভিনসেন্ট পিল"),
+                     ("Mufti muhammad jamal uddin", "হাফেজ মুফতি সাইফুল ইসলাম"), ("Kamrul Ahsan", "ওশো"),
+                     ("Enamul Haque Palash", "নাজিম হিকমত"), ("Michael Madhusudan Dutt", "মাসুম খান"),
+                     ("Rahim Shah", "হান্স ক্রিশ্চিয়ান অ্যান্ডারসন")]:
+            assert not names_compatible(a, b, loose=True), (a, b)
+        assert not names_compatible("KESHAB GIPSY", "কেশব জিপসী")      # g = j only when loose
+        assert not names_compatible("G. M. Kader", "Golam Mostofa Rahman")  # surname must match
+
 
 def meta(title, lang, authors=("A",), translators=()):
     # ed_meta layout used by build._original: 7 title, 11 author pids, 13 lang, 14 translators
@@ -163,7 +179,15 @@ class SqlTitleKeyTest(unittest.TestCase):
         ("আরণ্যক", "আরন্যক"), ("স্লোগান", "শ্লোগান"), ("পথের পাঁচালী", "পথেরপাচালি"),
         ("তিন গোয়েন্দা ভলিয়ম ১৫১", "তিন গোয়েন্দা ভলিউম ১৫১"),
     ]
+    SAME_FORMAT = [   # paper / size / edition words are no part of the title (2026-12-10)
+        ("আর রাহীকুল মাখতূম - অফসেট", "আর রাহীকুল মাখতুম"), ("আর-রাহীকুল মাখতুম (ডিমাই)", "আর রাহীকুল মাখতুম"),
+        ("আর-রাহিকুল মাখতুম - প্রিমিয়াম", "আর রাহীকুল মাখতুম"), ("মিশন ইসলাম (দাওয়াহ সংস্করণ)", "মিশন ইসলাম"),
+        ("মুসলিম দর্শন ও সংস্কৃতি ( সাদা)", "মুসলিম দর্শন ও সংস্কৃতি(নিউজ)"), ("খাবনামা/সাদা", "খাবনামা"),
+        ("মোকছুদুল মুমিনীন (১ম-৩য় খণ্ড) সাদা", "মোকছুদুল মুমিনীন (১ম-৩য় খণ্ড)"),
+        ("Chokher Bali ( Bengali Edition )", "Chokher Bali"),
+    ]
     DIFFERENT = [
+        ("কলঙ্কের রং সাদা", "কলঙ্কের রং"), ("ব্রেকিং নিউজ", "ব্রেকিং"),   # a bare word is part of the title
         ("শার্লক হোমস সমগ্র ১ম খণ্ড", "শার্লক হোমস সমগ্র ২য় খণ্ড"),
         ("দি আলকেমিস্ট (গ্রাফিক নভেল)", "দি আলকেমিস্ট"),
         ("বই (কিশোর সংস্করণ)", "বই"), ("Book (Abridged Edition)", "Book"),
@@ -177,7 +201,7 @@ class SqlTitleKeyTest(unittest.TestCase):
             print("  (database not reachable: SQL title_key cases skipped)")
             return
         k = lambda t: conn.execute("SELECT catalog.title_key(%s)", (t,)).fetchone()[0]  # noqa: E731
-        for a, b in self.SAME:
+        for a, b in self.SAME + self.SAME_FORMAT:
             assert k(a) == k(b), (a, k(a), b, k(b))
         for a, b in self.DIFFERENT:
             assert k(a) != k(b), (a, b)

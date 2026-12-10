@@ -5,6 +5,7 @@ import { MOCK_WORKS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
 import { getWork, isCatalogUnavailable } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
+import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { workEditable } from "@/server/catalog/review";
 
@@ -33,7 +34,7 @@ export default async function BookPage({
   return (
     <>
       <WorkView work={work} editionId={edition} />
-      <CatalogPageActions type="work" id={work.id} editable={editable} />
+      <CatalogPageActions staff={!!(await getStaff())} type="work" id={work.id} editable={editable} />
     </>
   );
 }

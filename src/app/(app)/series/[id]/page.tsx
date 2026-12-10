@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
+import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { SeriesView } from "@/components/catalog/series-view";
+import { getStaff } from "@/server/auth/roles";
 import { canonicalId } from "@/server/catalog/canonical";
 import { getSeries, isCatalogUnavailable } from "@/server/catalog/db";
 
@@ -17,5 +19,12 @@ export default async function SeriesPage({ params }: { params: Promise<{ id: str
     throw e;
   }
   if (!series) notFound();
-  return <SeriesView series={series} />;
+  // Readers have no series report yet; staff leave notes for the curator here too.
+  const staff = !!(await getStaff());
+  return (
+    <>
+      <SeriesView series={series} />
+      {staff && <CatalogPageActions staff type="series" id={series.id} />}
+    </>
+  );
 }

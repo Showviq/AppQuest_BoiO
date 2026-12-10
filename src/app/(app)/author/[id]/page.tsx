@@ -6,6 +6,7 @@ import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
 import { getPerson, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
+import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { pageClaim } from "@/server/catalog/review";
 
@@ -34,7 +35,7 @@ export default async function AuthorPage({
     return (
       <>
         <AuthorView person={person} filters={filters} hits={hits} hasMore={hasMore} verified={claim?.claimed} />
-        <CatalogPageActions type="person" id={person.id} claim={claim} />
+        <CatalogPageActions staff={!!(await getStaff())} type="person" id={person.id} claim={claim} />
       </>
     );
   } catch (e) {

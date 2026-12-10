@@ -9,7 +9,7 @@ import { useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Chip, Field, buttonClass, field, textareaField } from "@/components/ui";
-import { type Choice, type EntityKind, type PageClaim, REPORT_REASONS, type WorkEditable } from "@/lib/catalog-review";
+import { type Choice, type EntityKind, type NoteKind, type PageClaim, REPORT_REASONS, STAFF_NOTE, type WorkEditable } from "@/lib/catalog-review";
 
 async function post(url: string, body: unknown): Promise<string | null> {
   try {
@@ -24,17 +24,20 @@ async function post(url: string, body: unknown): Promise<string | null> {
 /**
  * Footer of a book / author / publisher page: "Suggest an edit", "Claim this page" (authors,
  * publishers) and, for a verified owner of this book, "Edit" (docs/07-catalog-plan.md D).
+ * Catalog staff also get "Note for the curator" (series pages too: staff only there).
  */
 export function CatalogPageActions({
   type,
   id,
   claim,
   editable,
+  staff = false,
 }: {
-  type: EntityKind;
+  type: NoteKind;
   id: string;
   claim?: PageClaim;
   editable?: WorkEditable | null;
+  staff?: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState<"report" | "claim" | "edit" | null>(null);
@@ -67,7 +70,7 @@ export function CatalogPageActions({
         ))}
 
       <Sheet open={open === "report"} onClose={close} title={t("Suggest an edit", "সংশোধনের প্রস্তাব")}>
-        <ReportForm type={type} id={id} onDone={close} />
+        <ReportForm type={type} id={id} staff={staff} onDone={close} />
       </Sheet>
       {claim && (
         <Sheet open={open === "claim"} onClose={close} title={t("Claim this page", "পাতাটি দাবি করুন")}>
@@ -96,15 +99,19 @@ export function CatalogPageActions({
   );
 }
 
-function ReportForm({ type, id, onDone }: { type: EntityKind; id: string; onDone: () => void }) {
+function ReportForm({ type, id, staff, onDone }: { type: NoteKind; id: string; staff: boolean; onDone: () => void }) {
   const t = useT();
   const toast = useToast();
-  const [reason, setReason] = useState<string | null>(null);
+  const [reason, setReason] = useState<string | null>(staff ? STAFF_NOTE : null);
   const [target, setTarget] = useState<Choice | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const reasons = REPORT_REASONS.filter((r) => r.types.includes(type));
-  const ok = reason && (reason !== "other" || note.trim()) && (reason !== "duplicate" || target || note.trim());
+  const reasons = [
+    ...(staff ? [{ id: STAFF_NOTE, label: ["Note for the curator", "কিউরেটরের জন্য নোট"] as [string, string] }] : []),
+    ...(type === "series" ? [] : REPORT_REASONS.filter((r) => r.types.includes(type))),
+  ];
+  const staffNote = reason === STAFF_NOTE;
+  const ok = reason && (!(reason === "other" || staffNote) || note.trim()) && (reason !== "duplicate" || target || note.trim());
 
   return (
     <form
@@ -115,33 +122,47 @@ function ReportForm({ type, id, onDone }: { type: EntityKind; id: string; onDone
         const err = await post("/api/catalog/report", { type, id, reason, target: target?.id, note });
         setBusy(false);
         if (err) return toast(err, "error");
-        toast(t("Thanks · a librarian will check it", "ধন্যবাদ · একজন লাইব্রেরিয়ান দেখবেন"), "success");
+        toast(staff ? t("Note saved", "নোট রাখা হয়েছে") : t("Thanks · a librarian will check it", "ধন্যবাদ · একজন লাইব্রেরিয়ান দেখবেন"), "success");
         onDone();
       }}
     >
-      <fieldset>
-        <legend className="sr-only">{t("What's wrong?", "কী ভুল?")}</legend>
-        <div className="flex flex-wrap gap-2">
-          {reasons.map((r) => (
-            <Chip key={r.id} active={reason === r.id} onClick={() => setReason(r.id)}>
-              {t(...r.label)}
-            </Chip>
-          ))}
-        </div>
-      </fieldset>
-      {reason === "duplicate" && (
+      {reasons.length > 1 && (
+        <fieldset>
+          <legend className="sr-only">{t("What's wrong?", "কী ভুল?")}</legend>
+          <div className="flex flex-wrap gap-2">
+            {reasons.map((r) => (
+              <Chip key={r.id} active={reason === r.id} onClick={() => setReason(r.id)}>
+                {t(r.label[0], r.label[1])}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {(reason === "duplicate" || (staffNote && type !== "series")) && (
         <div className="mt-4">
           <EntityPicker
-            type={type}
+            type={type as EntityKind}
             exclude={id}
             value={target}
             onChange={setTarget}
-            label={type === "work" ? t("Search the other book", "অন্য বইটি খুঁজুন") : t("Search the other page", "অন্য পাতাটি খুঁজুন")}
+            label={
+              staffNote
+                ? t("Related page (optional)", "সম্পর্কিত পাতা (ঐচ্ছিক)")
+                : type === "work"
+                  ? t("Search the other book", "অন্য বইটি খুঁজুন")
+                  : t("Search the other page", "অন্য পাতাটি খুঁজুন")
+            }
           />
         </div>
       )}
-      <Field className="mt-4" label={t("Note", "নোট")} hint={reason === "other" ? undefined : t("Optional", "ঐচ্ছিক")}>
-        {(a) => <textarea {...a} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} rows={3} className={textareaField} />}
+      <Field
+        className={reasons.length > 1 || staffNote ? "mt-4" : ""}
+        label={staffNote ? t("Note for the curator", "কিউরেটরের জন্য নোট") : t("Note", "নোট")}
+        hint={reason === "other" || staffNote ? undefined : t("Optional", "ঐচ্ছিক")}
+      >
+        {(a) => (
+          <textarea {...a} value={note} maxLength={staffNote ? 4000 : 1000} onChange={(e) => setNote(e.target.value)} rows={staffNote ? 5 : 3} className={textareaField} />
+        )}
       </Field>
       <Button type="submit" size="lg" className="mt-4 w-full" disabled={!ok} loading={busy}>
         {t("Send", "পাঠান")}

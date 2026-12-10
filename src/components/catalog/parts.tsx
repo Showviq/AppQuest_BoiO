@@ -2,13 +2,13 @@
 
 // Building blocks for catalog lists: rows, rail tiles, skeletons, chip links.
 
-import { Library } from "lucide-react";
+import { Library, Newspaper, Package, Search } from "lucide-react";
 import Link from "next/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
-import { Badge, Skeleton } from "@/components/ui";
+import { Badge, Card, Skeleton, buttonClass } from "@/components/ui";
 import { bookHref, seriesHref } from "@/lib/links";
-import type { SeriesHit, WorkHit } from "@/server/catalog/db";
+import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 
 /** Same look as the kit's inactive Chip, for chips that navigate. */
 export const chipLink =
@@ -38,10 +38,17 @@ export function useVolumeLabel() {
   };
 }
 
-/** Collection / Volume badges for a list hit; nothing for a single book. */
+/** Collection / Volume / Magazine badges for a list hit; nothing for a single book. */
 export function KindBadges({ h }: { h: Pick<WorkHit, "kind" | "volume"> }) {
   const t = useT();
   const vol = useVolumeLabel()(h.volume);
+  if (h.kind === "periodical") {
+    return (
+      <Badge>
+        <Newspaper size={12} aria-hidden /> {t("Magazine", "পত্রিকা")}
+      </Badge>
+    );
+  }
   if (h.kind !== "collection" && h.kind !== "part") return null;
   return (
     <>
@@ -103,6 +110,31 @@ export function SeriesCard({ s }: { s: SeriesHit }) {
         <span className="mt-0.5 block text-xs text-ink-soft">{seriesCount(t, num, s.books, s.collections)}</span>
       </span>
     </Link>
+  );
+}
+
+/**
+ * Series cards in search results (/search, /browse?q=): the strong ones (the query names the
+ * series) above the books, weaker name matches below them, as in the suggestions dropdown.
+ */
+export function SeriesSection({ list, className = "" }: { list: SeriesHit[]; className?: string }) {
+  const t = useT();
+  const num = useNum();
+  if (!list.length) return null;
+  const id = `g-series-${list[0].strong ? "top" : "more"}`;
+  return (
+    <section aria-labelledby={id} className={className}>
+      <h2 id={id} className="mb-2 font-display text-lg font-bold tracking-tight">
+        {t("Series", "সিরিজ")} <span className="text-sm font-normal text-ink-soft tabular-nums">{num(list.length)}</span>
+      </h2>
+      <ul className="flex flex-col gap-2">
+        {list.map((x) => (
+          <li key={x.id}>
+            <SeriesCard s={x} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -179,5 +211,36 @@ export function SkeletonWorkRows({ rows = 6 }: { rows?: number }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * An ISBN scan that hit a store bundle (catalog.bundle): not a book, so no book page. Shows its
+ * title and the books inside when known, else a search for the title.
+ */
+export function BundleNotice({ bundle, className = "" }: { bundle: Bundle; className?: string }) {
+  const t = useT();
+  return (
+    <Card className={`p-4 ${className}`}>
+      <section aria-labelledby="bundle-head">
+        <p className="flex items-center gap-2 text-sm font-semibold text-forest">
+          <Package size={16} aria-hidden /> {t("This is a store bundle", "এটি দোকানের একটি বান্ডেল")}
+        </p>
+        <h2 id="bundle-head" className="mt-1 break-words font-serif text-lg leading-snug">
+          {bundle.title}
+        </h2>
+        {bundle.works.length > 0 ? (
+          <ul className="mt-2 divide-y divide-line">
+            {bundle.works.map((h) => (
+              <WorkRow key={h.work_id} h={h} />
+            ))}
+          </ul>
+        ) : (
+          <Link href={`/browse?q=${encodeURIComponent(bundle.title)}`} className={buttonClass("outline", "sm", "mt-3")}>
+            <Search size={16} aria-hidden /> {t("Search the books", "বইগুলো খুঁজুন")}
+          </Link>
+        )}
+      </section>
+    </Card>
   );
 }

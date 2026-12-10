@@ -46,7 +46,7 @@ export type WorkHit = {
   slug: string | null;
   /** Only on a person's list: their role(s) on this work, e.g. "translator". */
   role?: string | null;
-  /** single | collection | part; null on builds without catalog.work.kind. */
+  /** single | collection | part | periodical; null on builds without catalog.work.kind. */
   kind?: WorkKind | null;
   /** A collection's volume label in its series ("ভলিউম ১/২"), when the series numbers volumes. */
   volume?: string | null;
@@ -112,7 +112,7 @@ export type Work = {
   translations: Translation[];
   adaptations: RelatedWork[];
   adapted_from: RelatedWork[];
-  /** Part B (catalog/sql/004_series.sql). single | collection | part; 'single' on older builds. */
+  /** Part B (catalog/sql/004_series.sql). single | collection | part | periodical; 'single' on older builds. */
   kind: WorkKind;
   /** A collection's contents in order; an item links to its work only when the catalog matched it. */
   contents: ContentItem[];
@@ -124,7 +124,8 @@ export type Work = {
   series: SeriesRef[];
 };
 
-export type WorkKind = "single" | "collection" | "part";
+/** periodical: a magazine issue (catalog/RULES.md "What is a catalog entry"), always unlisted. */
+export type WorkKind = "single" | "collection" | "part" | "periodical";
 export type ContentItem = { position: number; title: string; author: string | null; work: RelatedWork | null };
 /** A work's place in a series; prev/next are the neighbouring books (or collections, for a collection). */
 export type SeriesRef = {
@@ -142,6 +143,11 @@ export type SeriesItem = WorkHit & { position: string | null; kind: WorkKind; co
 export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; books: SeriesItem[]; collections: SeriesItem[] };
 
 export type Sort = "relevance" | "popular" | "newest";
+/**
+ * A store bundle found by ISBN (catalog.bundle, catalog/sql/007_bundle.sql): not a catalog entry and
+ * never a book page. `works` are the books inside that still exist and aren't hidden (often none).
+ */
+export type Bundle = { isbn13: string; title: string; works: WorkHit[] };
 export type ListParams = {
   q?: string;
   lang?: string;
@@ -209,8 +215,9 @@ const hasSlugs = async () => (await servingCols()).has(SLUGS);
 
 /**
  * A URL key (slug or UUID, old ones included) → the entity's current id and its primary slug.
- * Merged entities are followed through catalog.redirect. Null when the key is unknown; whether
- * the entity itself still exists is up to the caller (getWork / getPerson / getPublisher).
+ * Merged entities are followed through catalog.redirect. Null when the key is unknown or its entity
+ * no longer exists (a removed bundle / non-book keeps its slug and key_map rows: 404, no redirect).
+ * Hidden works are up to the caller (getWork).
  */
 export async function resolveKey(type: EntityType, key: string): Promise<{ id: string; slug: string | null } | null> {
   const slugs = await hasSlugs();
@@ -226,12 +233,11 @@ export async function resolveKey(type: EntityType, key: string): Promise<{ id: s
     id = rows[0]?.id;
   }
   if (!id) return null;
-  if (!slugs) return { id, slug: null };
-  const { rows } = await pool.query<{ slug: string }>(
-    `SELECT slug FROM catalog.slug WHERE entity_type = $1 AND entity_id = $2 AND is_primary`,
-    [type, id],
+  const { rows } = await pool.query<{ slug: string | null }>(
+    `SELECT ${slugSql(slugs ? type : null, "e.id")} AS slug FROM catalog.${type} e WHERE e.id = $1`,
+    [id],
   );
-  return { id, slug: rows[0]?.slug ?? null };
+  return rows[0] ? { id, slug: rows[0].slug ?? null } : null;
 }
 
 const HIT_COLS = (cols: Set<string>) =>
@@ -295,6 +301,31 @@ function toIsbnDigits(q: string) {
   return q.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[^0-9Xx]/g, "");
 }
 
+/** An ISBN that matches no edition: is it a store bundle? Null when not (or the build has no catalog.bundle). */
+async function bundleByIsbn(isbn: string, cols: Set<string>): Promise<Bundle | null> {
+  // One row per source carrying the ISBN: the title of the best-identified one, every part once, in order.
+  const { rows } = await pool
+    .query<{ title: string; ids: string[] }>(
+      `SELECT title, contains_work_ids::text[] AS ids FROM catalog.bundle WHERE isbn13 = $1
+       ORDER BY cardinality(contains_work_ids) DESC, source = 'rokomari' DESC, source_id`,
+      [isbn],
+    )
+    .catch(() => ({ rows: [] as { title: string; ids: string[] }[] })); // build without catalog.bundle
+  if (!rows.length) return null;
+  const ids = [...new Set(rows.flatMap((r) => r.ids))];
+  // Contained works that still exist and aren't hidden (a removed id drops out).
+  const works = ids.length
+    ? (
+        await pool.query<WorkHit>(
+          `SELECT ${HIT_COLS(cols)} FROM serving.book_search b WHERE b.work_id = ANY($1::uuid[]) AND ${NOT_HIDDEN(cols)}
+           ORDER BY array_position($1::uuid[], b.work_id)`,
+          [ids],
+        )
+      ).rows
+    : [];
+  return { isbn13: isbn, title: rows[0].title, works };
+}
+
 /**
  * "The query names this series" (catalog/RULES.md "Series search"), for series alias `s` and a
  * query row `q` with f = catalog.series_fold(query) and p = its Latin phonetic key (phon.ts):
@@ -316,7 +347,7 @@ const FOLD_NORMED = (expr: string) => `translate(replace(${expr}, U&'\\09BC', ''
  * The one list query behind search, browse, Discover rails, author and publisher pages.
  * Ranking with `q` matches catalog/boio_catalog/search.py. Returns one page plus `hasMore`.
  */
-export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMore: boolean }> {
+export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMore: boolean; bundle?: Bundle | null }> {
   const cols = await servingCols();
   const q = (p.q ?? "").trim();
   const limit = Math.min(Math.max(p.limit ?? 20, 1), 60);
@@ -336,7 +367,8 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
       const { rows } = await pool.query<WorkHit>(`SELECT ${HIT_COLS(cols)} FROM serving.book_search b WHERE b.isbns @> ARRAY[$1] AND ${NOT_HIDDEN(cols)}`, [
         isbn,
       ]);
-      return { hits: offset ? [] : rows, hasMore: false };
+      if (rows.length || offset) return { hits: offset ? [] : rows, hasMore: false };
+      return { hits: [], hasMore: false, bundle: await bundleByIsbn(isbn, cols) };
     }
   }
 

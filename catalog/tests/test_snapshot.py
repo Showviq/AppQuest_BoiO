@@ -1,0 +1,112 @@
+"""Snapshot tooling (boio_catalog/snapshot.py, docs/deploy-catalog.md): the 3-way merge rules and the
+DDL rewriting. No database needed; the end-to-end run is described in docs/deploy-catalog.md.
+
+    .venv/Scripts/python -m unittest tests.test_snapshot
+"""
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from boio_catalog.snapshot import (column_sql, pk_of, pull_action, push_action, retarget_function,  # noqa: E402
+                                   retarget_index, row_hash, staging)
+
+COLS = ["id", "status", "note"]
+A = {"id": 1, "status": "open", "note": None}
+B = {"id": 1, "status": "accepted", "note": "ok"}
+C = {"id": 1, "status": "rejected", "note": "no"}
+h = lambda r: row_hash(r, COLS)  # noqa: E731
+
+
+class Hash(unittest.TestCase):
+    def test_only_listed_columns_and_key_order(self):
+        self.assertEqual(row_hash({"note": None, "status": "open", "id": 1, "extra_prod_col": 5}, COLS), h(A))
+        self.assertNotEqual(h(A), h(B))
+        self.assertIsNone(row_hash(None, COLS))
+
+    def test_nested_json_is_canonical(self):
+        cols = ["id", "payload"]
+        self.assertEqual(row_hash({"id": 1, "payload": {"a": 1, "b": [1, 2]}}, cols),
+                         row_hash({"id": 1, "payload": {"b": [1, 2], "a": 1}}, cols))
+
+    def test_pk(self):
+        self.assertEqual(pk_of({"entity_type": "person", "entity_id": "x", "user_id": "u", "z": 1},
+                               ["entity_type", "entity_id", "user_id"]), '["person", "x", "u"]')
+
+
+class Pull(unittest.TestCase):
+    """pull_action(prod, local, base)."""
+
+    def test_unchanged(self):
+        self.assertEqual(pull_action(h(A), h(A), h(A)), "same")
+        self.assertEqual(pull_action(None, None, h(A)), "same")          # deleted on both sides
+
+    def test_prod_changed(self):
+        self.assertEqual(pull_action(h(B), h(A), h(A)), "take_prod")     # staff decided in prod
+        self.assertEqual(pull_action(h(B), None, None), "take_prod")     # new prod row (id ≥ PROD_ID_BASE)
+        self.assertEqual(pull_action(None, h(A), h(A)), "take_prod")     # deleted in prod (undo)
+
+    def test_local_changed(self):
+        self.assertEqual(pull_action(h(A), h(B), h(A)), "keep_local")    # AI curator decided locally
+        self.assertEqual(pull_action(None, h(B), None), "keep_local")    # new local row, not pushed yet
+        self.assertEqual(pull_action(h(A), None, h(A)), "keep_local")    # deleted locally
+
+    def test_both_changed(self):
+        self.assertEqual(pull_action(h(B), h(B), h(A)), "same")          # same change: no conflict
+        self.assertEqual(pull_action(h(B), h(C), h(A)), "conflict")      # prod wins
+        self.assertEqual(pull_action(h(B), h(C), None), "conflict")      # same new key on both sides
+
+
+class Push(unittest.TestCase):
+    """push_action(prod now, local, base) at load time."""
+
+    def test_apply_when_prod_untouched(self):
+        self.assertEqual(push_action(h(A), h(B), h(A)), "apply")
+        self.assertEqual(push_action(None, h(B), None), "apply")         # first deploy / new local row
+        self.assertEqual(push_action(h(A), None, h(A)), "apply")         # local delete
+
+    def test_idempotent(self):
+        self.assertEqual(push_action(h(B), h(B), h(A)), "same")          # loaded twice
+        self.assertEqual(push_action(None, None, h(A)), "same")
+
+    def test_prod_changed_since_pull_wins(self):
+        self.assertEqual(push_action(h(C), h(B), h(A)), "conflict")
+        self.assertEqual(push_action(h(C), h(B), None), "conflict")
+        self.assertEqual(push_action(None, h(B), h(A)), "conflict")      # deleted in prod meanwhile
+
+
+class Ddl(unittest.TestCase):
+    T = {"catalog": "catalog__snap_x", "serving": "serving__snap_x"}
+
+    def test_index(self):
+        self.assertEqual(retarget_index("CREATE INDEX series_title_trgm ON catalog.series USING gin (norm(title) gin_trgm_ops)", self.T),
+                         "CREATE INDEX series_title_trgm ON catalog__snap_x.series USING gin (norm(title) gin_trgm_ops)")
+        self.assertEqual(retarget_index("CREATE UNIQUE INDEX book_search_pk ON serving.book_search USING btree (work_id)", self.T),
+                         "CREATE UNIQUE INDEX book_search_pk ON serving__snap_x.book_search USING btree (work_id)")
+        # only the table reference moves, a predicate mentioning catalog. stays
+        self.assertIn("WHERE (x = 'catalog.y'::text)",
+                      retarget_index("CREATE INDEX i ON catalog.t USING btree (x) WHERE (x = 'catalog.y'::text)", self.T))
+
+    def test_function(self):
+        d = "CREATE OR REPLACE FUNCTION catalog.norm(t text)\n AS $f$ SELECT catalog.unaccent_imm(lower(t)) $f$"
+        self.assertEqual(retarget_function(d, "catalog__s"),
+                         "CREATE OR REPLACE FUNCTION catalog__s.norm(t text)\n AS $f$ SELECT catalog__s.unaccent_imm(lower(t)) $f$")
+        self.assertIn("public.unaccent('public.unaccent'", retarget_function("SELECT public.unaccent('public.unaccent'::regdictionary, t)", "x"))
+
+    def test_columns(self):
+        self.assertEqual(column_sql({"name": "position", "type": "integer", "notnull": True, "default": "0"}),
+                         '"position" integer DEFAULT 0 NOT NULL')
+        self.assertEqual(column_sql({"name": "id", "type": "bigint", "notnull": True,
+                                     "default": "nextval('suggestion_id_seq'::regclass)"}), '"id" bigint NOT NULL')
+
+    def test_staging_names_fit(self):
+        cs, ss = staging("snap_20261210_092040")
+        self.assertEqual((cs, ss), ("catalog__snap_20261210_092040", "serving__snap_20261210_092040"))
+        self.assertLessEqual(len(staging("x" * 41)[0]), 63)
+
+
+if __name__ == "__main__":
+    unittest.main()

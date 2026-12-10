@@ -47,6 +47,19 @@ def main(argv=None) -> None:
     sub.add_parser("stats", help="row counts per layer")
     s = sub.add_parser("review", help="list open review items")
     s.add_argument("--limit", type=int, default=20)
+    s = sub.add_parser("curate", add_help=False, help="AI curation tools, JSON in/out (curate --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("snapshot", add_help=False, help="production snapshots: export / load / rollback / pull (snapshot --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["curate"]:   # its own argument parser (curate.py)
+        from .curate import main as curate_main
+        curate_main(argv[1:])
+        return
+    if argv[:1] == ["snapshot"]:   # its own argument parser (snapshot.py, docs/deploy-catalog.md)
+        from .snapshot import main as snapshot_main
+        snapshot_main(argv[1:])
+        return
     a = p.parse_args(argv)
 
     if a.cmd == "ol-fetch":

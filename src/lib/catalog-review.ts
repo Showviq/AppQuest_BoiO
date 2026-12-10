@@ -2,8 +2,12 @@
 // docs/07-catalog-plan.md D · catalog/README.md "Decisions".
 
 export type Bi = [string, string];
-export type RefType = "work" | "edition" | "person" | "publisher";
+export type RefType = "work" | "edition" | "person" | "publisher" | "series";
 export type EntityKind = "work" | "person" | "publisher";
+/** Pages a staff note can be left on: the report types plus series. */
+export type NoteKind = EntityKind | "series";
+/** The suggestion reason of a staff note ("Note for the curator"). */
+export const STAFF_NOTE = "staff_note";
 
 /** One catalog entity shown in a queue item, with a link to its page. */
 export type Ref = { type: RefType; id: string; label: string; alt?: string | null; sub?: string | null; href?: string | null };
@@ -34,6 +38,8 @@ export type QueueItem = {
   reject: Bi;
   /** A field fix the librarian may add on approval (suggestions). */
   fix?: { type: EntityKind; fields: string[] };
+  /** Approval picks one or more of these (translator_author: who is the translator). */
+  people?: Choice[];
 };
 
 export type DecideBody = {
@@ -43,15 +49,22 @@ export type DecideBody = {
   choice?: string;
   field?: string;
   value?: string;
+  /** translator_author: the credited people who are really translators. */
+  people?: string[];
 };
 
 export const KIND_LABEL: Record<string, Bi> = {
+  staff_note: ["Staff notes", "স্টাফ নোট"],
   user_report: ["Reports", "রিপোর্ট"],
   claim: ["Claims", "দাবি"],
   owner_edit: ["Owner edits", "মালিকের সম্পাদনা"],
   isbn_conflict: ["ISBN conflicts", "আইএসবিএন দ্বন্দ্ব"],
   person_link: ["Same person?", "একই ব্যক্তি?"],
   publisher_link: ["Same publisher?", "একই প্রকাশক?"],
+  person_dup: ["Duplicate people?", "নকল ব্যক্তি?"],
+  publisher_dup: ["Duplicate publishers?", "নকল প্রকাশক?"],
+  person_split: ["Several people in one?", "একজনে একাধিক?"],
+  merge_work: ["Same book?", "একই বই?"],
   translator_author: ["Translator as author", "অনুবাদক লেখক হিসেবে"],
   work_relation: ["Adaptations", "রূপান্তর"],
   wikidata_match: ["Wikidata (books)", "উইকিডেটা (বই)"],
@@ -108,3 +121,68 @@ export type WorkEditable = {
 
 /** Claim / ownership state of an author or publisher page for the viewer. */
 export type PageClaim = { signedIn: boolean; claimed: boolean; mine: boolean; pending: boolean };
+
+// ───────────────────────── curation admin (catalog/sql/006_curation.sql) ─────────────────────────
+
+export type CurationRun = {
+  id: string;
+  started_at: string;
+  finished_at: string | null;
+  actor: string;
+  mode: string;
+  summary: Record<string, unknown>;
+  actions: number;
+  revoked: number;
+};
+
+export type CurationAction = {
+  id: string;
+  run_id: string | null;
+  at: string;
+  action: string;
+  entity: Ref | null;
+  /** entity_type / entity_id as stored, when the entity is gone from the build. */
+  entity_raw: string | null;
+  object: Ref | null;
+  confidence: string | null;
+  reason: string;
+  pattern: string | null;
+  /** The catalog.decision it wrote: kind, live or revoked. */
+  decision: { id: string; kind: string; revoked_at: string | null } | null;
+  override: { id: string; field: string; value: string } | null;
+  queue_ref: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+};
+
+export type StaffNote = {
+  id: string;
+  ref: string;
+  status: string;
+  created_at: string;
+  by: string;
+  note: string | null;
+  entity: Ref | null;
+  target: Ref | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  resolution: string | null;
+  pattern: string | null;
+};
+
+export const ACTION_LABEL: Record<string, Bi> = {
+  merge_work: ["Merged books", "বই একত্র"],
+  not_same_work: ["Different books", "ভিন্ন বই"],
+  same_person: ["Same person", "একই ব্যক্তি"],
+  not_same_person: ["Different people", "ভিন্ন ব্যক্তি"],
+  translator_credit: ["Translator credit", "অনুবাদক ক্রেডিট"],
+  drop_credit: ["Dropped credit", "ক্রেডিট বাদ"],
+  hide: ["Hidden", "লুকানো"],
+  unlist: ["Unlisted", "তালিকার বাইরে"],
+  set_kind: ["Set kind", "ধরন ঠিক"],
+  reject: ["Rejected", "বাতিল"],
+  skip: ["Skipped", "পরে দেখা"],
+  note_resolved: ["Note resolved", "নোট মীমাংসা"],
+  rule_change: ["Rule change", "নিয়ম বদল"],
+  audited_ok: ["Audited OK", "যাচাই ঠিক"],
+};

@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
-import { KindBadges, SeriesCard, SeriesStack, seriesCount, workHref } from "@/components/catalog/parts";
+import { BundleNotice, KindBadges, SeriesSection, SeriesStack, seriesCount, workHref } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
 import { useShelves } from "@/components/library/shelves-store";
 import { FollowButton } from "@/components/social/follow-button";
@@ -20,7 +20,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import {
   type SearchKind, type Suggestion, authorRating, resultCount, searchAll, searchKinds, shelfHref, suggestAll,
 } from "@/lib/search";
-import type { SeriesHit, WorkHit } from "@/server/catalog/db";
+import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 import { bookHref, mockAuthorHref, mockPublisherHref, seriesHref } from "@/lib/links";
 
 const RECENT = "boio-recent-searches";
@@ -88,6 +88,8 @@ function SearchInner() {
   const [series, setSeries] = useState<SeriesHit[]>([]);
   const [books, setBooks] = useState<WorkHit[]>([]);
   const [booksMore, setBooksMore] = useState(false);
+  // An ISBN that is a store bundle, not a book.
+  const [bundle, setBundle] = useState<Bundle | null>(null);
   const [booksFor, setBooksFor] = useState("");
   useEffect(() => {
     const term = q.trim();
@@ -123,12 +125,14 @@ function SearchInner() {
     return () => ctl.abort();
   }, [submitted]);
   useEffect(() => {
+    setBundle(null);
     if (!submitted) return setBooks([]);
     const ctl = new AbortController();
     fetch(`/api/catalog/works?q=${encodeURIComponent(submitted)}&limit=20`, { signal: ctl.signal })
       .then((r) => r.json())
-      .then((d: { hits?: WorkHit[]; hasMore?: boolean }) => {
+      .then((d: { hits?: WorkHit[]; hasMore?: boolean; bundle?: Bundle | null }) => {
         setBooks(d.hits ?? []);
+        setBundle(d.bundle ?? null);
         setBooksMore(Boolean(d.hasMore));
         setBooksFor(submitted);
       })
@@ -376,9 +380,11 @@ function SearchInner() {
 
           {strongSeries.length > 0 && shown("book") && <SeriesSection list={strongSeries} className="mb-8" />}
 
+          {bundle && !booksLoading && shown("book") && <BundleNotice bundle={bundle} className="mb-8" />}
+
           {total === 0 && booksLoading ? (
             <SkeletonList rows={3} />
-          ) : total === 0 ? (
+          ) : total === 0 && bundle ? null : total === 0 ? (
             <EmptyState
               icon={SearchX}
               title={t(`Nothing matches “${submitted}”`, `“${submitted}” মেলেনি`)}
@@ -430,7 +436,7 @@ function SearchInner() {
                             <p className="break-words text-sm text-ink-soft">
                               {[b.title_rom, b.authors].filter(Boolean).join(" · ")}
                             </p>
-                            {(b.year || b.kind === "collection" || b.kind === "part") && (
+                            {(b.year || (b.kind && b.kind !== "single")) && (
                               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
                                 {b.year ? <span>{n(b.year)}</span> : null}
                                 <KindBadges h={b} />
@@ -502,27 +508,6 @@ function SearchInner() {
         </div>
       )}
     </>
-  );
-}
-
-/** Series cards: above the books when the query names the series, below them otherwise. */
-function SeriesSection({ list, className = "" }: { list: SeriesHit[]; className?: string }) {
-  const t = useT();
-  const n = useNum();
-  const id = `g-series-${list[0]?.strong ? "top" : "more"}`;
-  return (
-    <section aria-labelledby={id} className={className}>
-      <h2 id={id} className="mb-2 font-display text-lg font-bold tracking-tight">
-        {t("Series", "সিরিজ")} <span className="text-sm font-normal text-ink-soft tabular-nums">{n(list.length)}</span>
-      </h2>
-      <ul className="flex flex-col gap-2">
-        {list.map((x) => (
-          <li key={x.id}>
-            <SeriesCard s={x} />
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

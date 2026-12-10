@@ -141,6 +141,9 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
   const [fixField, setFixField] = useState("");
   const [fixValue, setFixValue] = useState("");
   const [note, setNote] = useState(it.note ?? "");
+  // translator_author: who of the credited people is the translator (one credited → ticked).
+  const [people, setPeople] = useState<string[]>(it.people?.length === 1 ? [it.people[0].id] : []);
+  const needPeople = !!it.people?.length && people.length === 0;
   const decided = it.decided_at && it.status !== "skipped";
   const chosen = picked?.id ?? choice;
 
@@ -150,6 +153,7 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
     if (action === "approve") {
       if (chosen) body.choice = chosen;
       if (fixField) Object.assign(body, { field: fixField, value: fixValue });
+      if (it.people?.length) body.people = people;
     }
     try {
       const r = await fetch("/api/admin/catalog/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -167,7 +171,9 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
   return (
     <Card className={cn("p-4", pending && "opacity-60")}>
       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-        <Badge tone={it.kind === "user_report" || it.kind === "claim" || it.kind === "owner_edit" ? "gold" : "neutral"}>{kindLabel}</Badge>
+        <Badge tone={it.kind === "staff_note" ? "forest" : it.kind === "user_report" || it.kind === "claim" || it.kind === "owner_edit" ? "gold" : "neutral"}>
+          {kindLabel}
+        </Badge>
         <span>{it.created_at.slice(0, 10)}</span>
         <span className="ml-auto font-mono">{it.ref}</span>
       </div>
@@ -203,7 +209,14 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
 
       {decided ? (
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
-          <Badge tone={it.status === "rejected" ? "danger" : "forest"}>{it.status}</Badge>
+          <Badge tone={it.status === "rejected" ? "danger" : "forest"}>
+            {/* The verdict in the item's own words (Needs split, Same book …) where it has them. */}
+            {it.status === "rejected" && it.reject[0] !== "Reject"
+              ? t(...it.reject)
+              : (it.status === "accepted" || it.status === "approved") && it.approve[0] !== "Approve"
+                ? t(...it.approve)
+                : it.status}
+          </Badge>
           <span className="text-ink-soft">
             {it.decided_by?.slice(0, 8)} · {it.decided_at?.slice(0, 10)}
           </span>
@@ -241,6 +254,35 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
                     )}
                   </label>
                 ))}
+              </div>
+            </fieldset>
+          )}
+          {!!it.people?.length && (
+            <fieldset className="mb-3">
+              <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t("Translator", "অনুবাদক")}</legend>
+              <div className="grid gap-1">
+                {it.people.map((c) => {
+                  const on = people.includes(c.id);
+                  return (
+                    <label key={c.id} className={cn("flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2", on && "bg-forest-soft")}>
+                      <input
+                        type="checkbox"
+                        className="mt-1 accent-forest"
+                        checked={on}
+                        onChange={() => setPeople(on ? people.filter((x) => x !== c.id) : [...people, c.id])}
+                      />
+                      <span className="min-w-0 text-sm">
+                        <span className="block font-medium">{c.label}</span>
+                        {c.sub && <span className="block text-xs text-ink-soft">{c.sub}</span>}
+                      </span>
+                      {c.href && (
+                        <a href={c.href} target="_blank" rel="noopener noreferrer" className="ml-auto shrink-0 p-1 text-ink-soft hover:text-forest" aria-label={t("Open", "খুলুন")}>
+                          <ExternalLink size={14} aria-hidden />
+                        </a>
+                      )}
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
           )}
@@ -286,7 +328,7 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
             className={cn(field, "h-10 text-sm")}
           />
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => act("approve")} disabled={(it.needChoice && !chosen) || !!busy} loading={busy === "approve"}>
+            <Button size="sm" onClick={() => act("approve")} disabled={(it.needChoice && !chosen) || needPeople || !!busy} loading={busy === "approve"}>
               <Check size={16} aria-hidden /> {t(...it.approve)}
             </Button>
             <Button size="sm" variant="outline" onClick={() => act("reject")} disabled={!!busy} loading={busy === "reject"}>

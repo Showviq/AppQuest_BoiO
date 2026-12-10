@@ -31,7 +31,10 @@ CREATE OR REPLACE FUNCTION catalog.norm(t text) RETURNS text
 $$;
 
 -- Looser key for "same title?" (work grouping, space-insensitive search). On top of norm():
---   * drops trailing tags, up to two:  paper/binding/marketing (সাদা) (নিউজ) (অফসেট) (রঙিন)
+--   * drops trailing tags, up to two:  paper/size/binding/marketing (সাদা) (নিউজ) (অফসেট) (রঙিন)
+--     (ডিমাই) (প্রিমিয়াম) (নিউজপ্রিন্ট) (হোয়াইট) (পেপার ব্যাক), spaces inside the parentheses allowed,
+--     the same words after a dash or slash ("- অফসেট", "/সাদা") or right after a parenthesis
+--     ("(১-৩ খণ্ড) সাদা"), never bare ("কলঙ্কের রং সাদা"); দাওয়াহ সংস্করণ;
 --     (বোর্ড বাঁধাই) (রকমারি কালেকশন) (… পুরস্কারপ্রাপ্ত …); completeness (অখণ্ড) (সম্পূর্ণ)
 --     (সকল খণ্ড একত্রে) (শোভন); (অনুবাদ); marketing (… Copies Sold) (Bestseller)
 --     (Nobel Prize Winner's); language (বাংলা) (Bengali Edition); edition labels with a known
@@ -55,19 +58,24 @@ DECLARE
   -- nukta dropped first, so patterns spell য় ড় as য ড
   s text := replace(normalize(t, NFC), U&'\09BC', '');
   -- trailing edition / paper / marketing tags (never adaptation words: কিশোর, সংক্ষিপ্ত, abridged …)
-  bn_q constant text := $q$(?:নতুন|পরিমার্জিত|পরিবর্ধিত|সংশোধিত|সংশোধিত|ও|সর্বশেষ|অখণ্ড|অখন্ড|রঙিন|ছাত্র|বিশেষ|শোভন|সুলভ|প্রথম|দ্বিতীয|তৃতীয|চতুর্থ|পঞ্চম|ষষ্ঠ|সপ্তম|অষ্টম|নবম|দশম|[০-৯0-9]+(?:ম|য|র্থ|ষ্ঠ|তম)?|[০-৯0-9]+-[০-৯0-9]+)$q$;
+  bn_q constant text := $q$(?:নতুন|দাওযাহ|দাওয়াহ|পরিমার্জিত|পরিবর্ধিত|সংশোধিত|সংশোধিত|ও|সর্বশেষ|অখণ্ড|অখন্ড|রঙিন|ছাত্র|বিশেষ|শোভন|সুলভ|প্রথম|দ্বিতীয|তৃতীয|চতুর্থ|পঞ্চম|ষষ্ঠ|সপ্তম|অষ্টম|নবম|দশম|[০-৯0-9]+(?:ম|য|র্থ|ষ্ঠ|তম)?|[০-৯0-9]+-[০-৯0-9]+)$q$;
   en_q constant text := $q$(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|new|revised|updated|international|global|special|deluxe|south|asian?|indian|student|anniversary|bengali|bangla|english|classics?|hardbound|full-colou?r|colou?r|premium|reprint)$q$;
   tag text;
 BEGIN
-  tag := '(?:\((?:সাদা|নিউজ|অফসেট|রঙিন|বোর্ড[^)]*|রকমারি কালেকশন|[^)]*পুরস্কারপ্রাপ্ত[^)]*'
+  tag := '(?:\(\s*(?:সাদা|নিউজ|নিউজপ্রিন্ট|অফসেট|ডিমাই|প্রিমিযাম|হোযাইট|পেপার ?ব্যাক|রঙিন|বোর্ড[^)]*|রকমারি কালেকশন|[^)]*পুরস্কারপ্রাপ্ত[^)]*'
       || '|অখণ্ড|অখন্ড|সম্পূর্ণ|সম্পুর্ণ|সকল খণ্ড একত্রে|সকল খন্ড একত্রে|শোভন|hb|বাংলা|bengali|bangla|in bengali'
       || '|complete|unabridged|complete and unabridged|অনুবাদ|অনূদিত|[^)]*copies sold[^)]*|[^)]*best ?sell[^)]*|nobel prize winner.?s'
       || '|(?:' || bn_q || '\s*){1,4}সংস্কর[ণন]|(?:' || en_q || '[\s-]+){1,4}edition'
-      || ')\)'
+      || ')\s*\)'
+      -- a paper / size / binding word after a dash or slash ("আর রাহীকুল মাখতূম - অফসেট", "খাবনামা/সাদা"),
+      -- never bare ("কলঙ্কের রং সাদা", "ব্রেকিং নিউজ" are titles)
+      || '|[-–—/]\s*(?:সাদা|নিউজ|নিউজপ্রিন্ট|অফসেট|ডিমাই|প্রিমিযাম|হোযাইট|পেপার ?ব্যাক)'
       || '|(?:[-–—,:|]\s*|\s)(?:' || bn_q || '\s*){1,4}সংস্কর[ণন]'
       || '|(?:[-–—,:|]\s*|\s)(?:' || en_q || '[\s-]+){1,4}edition'
       || '|\s(?:অখণ্ড|অখন্ড|সম্পূর্ণ|সম্পুর্ণ)'
       || ')';
+  -- the same words right after a parenthesis: "মোকসুদুল মো’মিনীন (১-৩ খণ্ড) সাদা" = "… (১-৩ খণ্ড) নিউজ"
+  s := regexp_replace(s, '\)\s*(?:সাদা|নিউজ|নিউজপ্রিন্ট|অফসেট|ডিমাই|প্রিমিযাম|হোযাইট)\s*$', ')');
   FOR i IN 1..2 LOOP
     s := regexp_replace(s, '^(.*\S)\s*' || tag || '\s*$', '\1', 'i');
     s := regexp_replace(s, '(\S)[\s\-–—,:|]+$', '\1');   -- separator left behind ("X: A Novel - 2nd Edition")

@@ -66,6 +66,17 @@ class NameKeyTest(unittest.TestCase):
         assert name_key("Md. A.") is None                     # nothing comparable left
         assert name_key("Bibhuti Bhushan") == name_key("Bibhutibhushan")  # word breaks ignored
 
+    def test_honorifics_and_article(self):
+        from boio_catalog.text import name_keys
+        k = lambda n: name_keys(n)[0]  # noqa: E731
+        assert k("ইমাম ইবনে রজব আল-হাম্বলী (রাহিমাহুল্লাহ)") == k("Imam ibn Rajob Hambali rh.")
+        assert k("শায়খ মুহাম্মদ হারুন আজহারি") == k("মুহাম্মদ হারুন আজহারি")   # শায়খ = shayakh
+        assert k("al-Azhari, Md. Alauddin.") == k("Md. Alauddin al-Azhari")
+        assert k("Abdullah-AL-Mijan") == k("Abdullah Mijan")
+        assert k("ড. মোঃ আল-আমিন ভূঁইয়া").startswith("alamn")   # Al-Amin is the given name: kept
+        assert k("আল মাহমুদ") == "almhmd"                       # a separate আল is part of the name
+        assert k("Biśvāsa, Manorañjana") == k("Manorañjana Biśvāsa")
+
     def test_keys_close(self):
         assert keys_close("trsnkrbndpd", "trsnkrbndp")       # one deletion
         assert keys_close("srtcndrctpd", "srtcndrctrpd")     # one insertion

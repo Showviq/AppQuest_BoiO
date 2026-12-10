@@ -6,7 +6,9 @@ records, so it runs inside `build` (schema build_stage, before the swap) or on i
 live catalog (`python -m boio_catalog series`, schema catalog).
 
   * catalog.work.kind      single | collection | part, from the title (parse_title), overridable;
-                           a volume of a series whose list says it holds several books is a collection
+                           a volume of a series whose list says it holds several books is a collection;
+                           periodical as build decided (work.kind_hint)
+  * catalog.bundle         contains_work_ids of a store bundle with an ISBN (bundle_links)
   * catalog.series         one row per series (stable id through key_map 'series', slug 'series')
   * catalog.series_entry   (series, work, position text, sort_key, is_collection)
   * catalog.work_content   a collection's contents in order, as the source lists them; linked to a
@@ -25,11 +27,13 @@ import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from .text import Normalizer, clean, is_bangla, romanize_bn, title_phon_keys
+from .text import ENTRY_KINDS, Normalizer, clean, is_bangla, romanize_bn, strip_bundle_marker, title_phon_keys
 from .text import title_rom as rom_fold
 from .text import title_rom_close
 
-KINDS = ("single", "collection", "part")
+# single | collection | part are works; periodical (a magazine issue) is an entry that is not a work
+# (RULES.md "What is a catalog entry"): build sets it in work.kind_hint, this step copies it.
+KINDS = ("single", "collection", "part", *ENTRY_KINDS)
 NUKTA = "়"
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 _TO_BN = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
@@ -553,6 +557,67 @@ def name_fold(s: str | None) -> str | None:
     return t or None
 
 
+_PARENS = re.compile(r"\s*\([^()]*\)\s*")
+_RANGE = re.compile(r"(\d{1,3})-(\d{1,3})")
+
+
+def _bundles(conn, s: str) -> dict:
+    if not conn.execute("SELECT to_regclass(%s)", (f"{s}.bundle",)).fetchone()[0]:
+        return {}
+    return {(a, b, c): (t, list(au or ())) for a, b, c, t, au in
+            conn.execute(f"SELECT source, source_id, isbn13, title, authors FROM {s}.bundle")}
+
+
+def bundle_links(bundle_title: dict, bundle_info: dict, bundle_authors: dict, info: dict, by_title: dict,
+                 authors: dict, tkey, entry: set, stats: Counter) -> dict:
+    """A store bundle (catalog.bundle) → the works it bundles, in order: {bundle key: [work ids]}.
+    Its title, without the store's words (text.strip_bundle_marker), names them:
+      * a range of volumes ("মিসির আলি অমনিবাস (১ম-৩য় খণ্ড)", "মিসির আলি সমগ্র ১ম ও ২য় খণ্ড"): each
+        number links to the one work titled <base> + that number (any volume marker) by a shared
+        author;
+      * otherwise, or when no volume is found, the one work titled like the bundle (or its base, or
+        the title without parentheses) by a shared author.
+    A bundle whose credited authors match no person links nothing; two candidates for one slot
+    link nothing (precision first)."""
+    vol_index: dict[tuple, list] = defaultdict(list)
+    for x, i in info.items():
+        if x in entry or i.multi or not i.base or not (i.vol_key or "").isdigit():
+            continue
+        if i.marker in ("vol", "part", "trail", "lead"):
+            k = tkey(i.base)
+            if k:
+                vol_index[(k, int(i.vol_key))].append(x)
+    out = {}
+    for w, t in bundle_title.items():
+        au = bundle_authors.get(w) or set()
+        if not au:
+            stats["bundles: no author, not linked"] += 1
+            continue
+
+        def one(ws):
+            ok = [x for x in dict.fromkeys(ws) if x != w and au & set(authors.get(x, ()))]
+            return ok[0] if len(ok) == 1 else None
+        bi = bundle_info[w]
+        rows = []
+        m = _RANGE.fullmatch(bi.vol_key or "") if bi.multi and bi.base else None
+        if m and int(m.group(1)) < int(m.group(2)) <= int(m.group(1)) + 60:
+            bk = tkey(bi.base)
+            for n in range(int(m.group(1)), int(m.group(2)) + 1):
+                x = one(vol_index.get((bk, n), ()))
+                if x:
+                    rows.append(x)
+        if not rows:
+            for cand in (t, bi.base if bi.multi else None, _PARENS.sub(" ", t)):
+                x = one(by_title.get(tkey(cand) or "", ())) if cand else None
+                if x:
+                    rows.append(x)
+                    break
+        stats["bundles with linked books" if rows else "bundles: books not found"] += 1
+        stats["bundle contains links"] += len(rows)
+        out[w] = list(dict.fromkeys(rows))
+    return out
+
+
 def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | None = None,
             verbose: bool = False) -> dict:
     """Everything part B derives, as rows (nothing written). series_ids: a build.Resolver for
@@ -570,9 +635,15 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         tkey.cache.update(conn.execute("SELECT title, title_key FROM serving.book_search").fetchall())
     info = {w: parse_title(t) for w, (t, _) in works.items()}
     wtext = {w: work_text(t) for w, (t, _) in works.items()}
+    entry = {w for w, (_, k) in works.items() if k in ENTRY_KINDS}   # not works: no series, no contents
+    bundle_rows = _bundles(conn, schema)   # (source, source_id, isbn13) → (title, author names)
+    bundle_title = {b: strip_bundle_marker(t) for b, (t, _) in bundle_rows.items()}
+    bundle_info = {b: parse_title(t) for b, t in bundle_title.items()}
     parsed_lists = {k: parse_wiki_list(k, d.get("wikitext") or "") for k, d in lists.items() if k in WIKI_SERIES}
     prime = [t for t, _ in works.values()]
     prime += [x for i in info.values() for x in (i.base, i.series) if x]
+    prime += [*bundle_title.values(), *(_PARENS.sub(" ", t) for t in bundle_title.values()),
+              *(i.base for i in bundle_info.values() if i.base)]
     for k, cfg in WIKI_SERIES.items():
         prime += [cfg["name"], *cfg["aliases"]]
     for pl in parsed_lists.values():
@@ -590,7 +661,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     by_title: dict[str, list[str]] = defaultdict(list)
     for w, (t, _) in works.items():
         k = tkey(t)
-        if k:
+        if k and w not in entry:
             by_title[k].append(w)
 
     def author_keys(w: str) -> set:
@@ -611,11 +682,14 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             return True
         return not need_author and bool(pub_keys(w) & bk)
 
-    kind = {w: i.kind for w, i in info.items()}
+    kind = {w: (works[w][1] if w in entry else i.kind) for w, i in info.items()}
+    for w in entry:
+        stats[f"entries: {works[w][1]}"] += 1
     entries: dict[tuple, tuple] = {}     # (series natural key, work) → (position, sort_key, is_collection, source)
     series_meta: dict[str, tuple] = {}   # natural key → (title, title_rom, source)
     contents: dict[str, list] = {}       # collection work → [(title, author, linked work | None)]
     content_src: dict[str, str] = {}
+    content_cfg: dict[str, str] = {}     # collection work → its configured series (WIKI_SERIES key)
 
     def add_entry(nk: str, w: str, pos: str, sk, coll: bool, src: str) -> None:
         old = entries.get((nk, w))
@@ -641,6 +715,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         prefixes = sorted({work_text(x) for x in [cfg["name"], *cfg["aliases"]]}, key=len, reverse=True)
         tkey.prime([_strip(tt[len(pf):]) for tt in wtext.values() for pf in prefixes if tt.startswith(pf)])
         for w, i in info.items():
+            if w in entry:
+                continue
             cands = {tkey(works[w][0])}
             if i.base and i.series and i.marker in ("series", "lead", "trail") and tkey(i.series) in names:
                 cands.add(tkey(i.base))   # "মাসুদ রানা ৪৫২ : কালো কুয়াশা" → কালো কুয়াশা (never a volume's base)
@@ -665,7 +741,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             stats[f"{key}: members from list"] += 1
         # numbered omnibus volumes (তিন গোয়েন্দা ভলিউম N): match the title's volume number
         for w, i in info.items():
-            if i.marker != "vol" or not i.base or tkey(i.base) not in names or i.vol_key not in pl["volumes"]:
+            if i.marker != "vol" or not i.base or tkey(i.base) not in names or i.vol_key not in pl["volumes"] or w in entry:
                 continue
             if not cfg_evidence(key, w):
                 continue
@@ -676,6 +752,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 items.append((t, a, None))
             contents[w] = items
             content_src[w] = "wikipedia"
+            content_cfg[w] = key
             stats[f"{key}: volumes with contents"] += 1
         # named collections (Feluda's গ্রন্থভুক্তি, Holmes story collections): title + configured author
         for ctitle, items in pl["collections"].items():
@@ -696,6 +773,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             kind[w] = "collection"
             contents[w] = [(t, None, None) for t, _ in items]
             content_src[w] = "wikipedia"
+            content_cfg[w] = key
             stats[f"{key}: named collections with contents"] += 1
 
     # ── 2. series from titles ──
@@ -719,7 +797,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         return (k, cw) if k in name_to_cfg else None
     groups: dict[str, list[str]] = defaultdict(list)    # series name key → works
     for w, i in info.items():
-        if works[w][1] == "academic":
+        if works[w][1] == "academic" or w in entry:
             continue
         name = i.series or (i.base if i.marker in ("vol", "trail", "part") else None)
         if i.marker == "series" and not i.series:
@@ -746,7 +824,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     # "(Series -N)" with no name: the series is the common start of the author's titles
     unnamed: dict[str, list[str]] = defaultdict(list)
     for w, i in info.items():
-        if i.marker == "series" and not i.series and authors.get(w):
+        if i.marker == "series" and not i.series and authors.get(w) and w not in entry:
             head = " ".join((i.base or "").split()[:2])   # one odd title ("Family Four Pack:...") must
             unnamed[(authors[w][0], head)].append(w)      # not empty the whole author's prefix
     for _, ws in unnamed.items():
@@ -887,6 +965,15 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             review.append(("part_of", f"part_of:{w}", {"work": w, "title": works[w][0], "candidates": targets[:5],
                                                          "rule": "part title matches several whole works"}))
 
+    # ── 3b. a store's bundle → the books it bundles (RULES.md "What is a catalog entry") ──
+    p_by_name: dict[str, set] = defaultdict(set)
+    for p, ks in pkeys.items():
+        for k in ks:
+            p_by_name[k].add(p)
+    bundle_authors = {b: {p for n in names for p in p_by_name.get(name_fold(n), ())}
+                      for b, (_, names) in bundle_rows.items()}
+    bundle_contains = bundle_links(bundle_title, bundle_info, bundle_authors, info, by_title, authors, tkey, entry, stats)
+
     # ── 4. Wikidata P527 has part / P179 series (only in records that carry them) ──
     for qid, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'wikidata_work' "
                                "AND (data ? 'parts' OR data ? 'series')"):
@@ -896,6 +983,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     rows_content, n_linked = [], 0
     for cw, items in contents.items():
         cauth = author_keys(cw)
+        series_auth = cauth | (cfg_keys[content_cfg[cw]][1] if cw in content_cfg else set())
         out = []
         for pos, (t, a, _) in enumerate(items, 1):
             k = tkey(t)
@@ -904,10 +992,16 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 need = ({name_fold(a)} - {None}) if a else cauth
                 ws = [x for x in by_title.get(k, ()) if x != cw and kind.get(x) != "collection"]
                 ok = [x for x in ws if author_keys(x) & need]
+                # "same title, other author" is worth a look only when a candidate shares an author
+                # with the collection or its series (a রকিব হাসান single-story edition of a story in
+                # a তিন গোয়েন্দা volume credited to শামসুদ্দীন নওয়াব); other writers' books that
+                # happen to share a story title (51 of 57 in curation run 12) stay unlinked, as with
+                # no candidate
+                kin = [x for x in ws if author_keys(x) & series_auth]
                 if len(ok) == 1:
                     linked = ok[0]
                     n_linked += 1
-                elif len(ok) > 1 or (ws and len(k) >= 6 and not ok and len(ws) <= 3):
+                elif len(ok) > 1 or (kin and len(k) >= 6 and not ok and len(ws) <= 3):
                     review.append(("contains_link", f"contains_link:{cw}:{pos}", {
                         "collection": cw, "title": t, "candidates": (ok or ws)[:5],
                         "rule": "several works by the author" if ok else "same title, other author"}))
@@ -963,7 +1057,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         stats[f"kind {k}"] = sum(1 for v in kind.values() if v == k)
     return {"kind": {w: k for w, k in kind.items() if k != "single"}, "relations": relations, "series": series_rows,
             "entries": entry_rows, "contents": rows_content, "review": review, "stats": dict(stats),
-            "inferred_authors": [(w, p, ids[nk]) for w, p, nk in inferred],
+            "inferred_authors": [(w, p, ids[nk]) for w, p, nk in inferred], "bundle_contains": bundle_contains,
             "resolver": resolver, "info": info}
 
 
@@ -1109,6 +1203,13 @@ def write(conn, res: dict, schema: str = "catalog") -> None:
         n_inf += len(eids)
     res["stats"]["editions with an inferred author"] = n_inf
     res["stats"]["contents from overrides"] = apply_contents(conn, schema)
+    if res.get("bundle_contains"):
+        conn.execute(f"UPDATE {schema}.bundle SET contains_work_ids = '{{}}'")
+        conn.execute("CREATE TEMP TABLE _bc (source text, source_id text, isbn13 text, ids uuid[]) ON COMMIT DROP")
+        _copy(conn, "_bc", [(*k, v) for k, v in res["bundle_contains"].items() if v])
+        conn.execute(f"""UPDATE {schema}.bundle b SET contains_work_ids = c.ids FROM _bc c
+                         WHERE (b.source, b.source_id, b.isbn13) = (c.source, c.source_id, c.isbn13)""")
+        conn.execute("DROP TABLE _bc")
 
 
 def run(conn, dry: bool = False, verbose: bool = True) -> dict:

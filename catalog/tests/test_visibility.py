@@ -13,7 +13,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog.text import (is_academic, strip_subtitle_tag, title_phon_keys, title_rom,  # noqa: E402
-                               title_rom_close, title_script, title_words, visibility)
+                               title_rom_close, title_script, title_words, visibility, work_is_academic)
 
 TAGGED = [   # (title, without its novel tag)
     ("The Vegetarian - A Novel", "The Vegetarian"),
@@ -88,6 +88,28 @@ class VisibilityTest(unittest.TestCase):
         assert not is_academic("ক্লাস সেভেন", ["Novel: Children and Teens"])
         # a fiction category vetoes a title marker
         assert not is_academic("জেএসসি ১৯৭৮", ["Contemporary Novel"])
+        # "History" is not "story": an HSC history textbook with a title marker stays academic
+        assert is_academic("ইতিহাস ২য় পত্র", ["History of Bangladesh"])
+
+    def test_work_academic(self):
+        # one syllabus listing among many editions does not make a classic academic (run 12)
+        padma = [("পদ্মানদীর মাঝি", [])] * 60 + [("পদ্মা নদীর মাঝি", ["HSC 1st Year: Compulsory Subject"]),
+                                                  ("পদ্মা নদীর মাঝি", ["Classic Novel"])]
+        assert not work_is_academic("পদ্মানদীর মাঝি", padma)
+        assert not work_is_academic("মেঘনাদবধ কাব্য", [("মেঘনাদবধ কাব্য", ["Bangla Department: Honors 1st Year"]),
+                                                     ("মেঘনাদবধ কাব্য", ["Poem- Bangla"])])
+        # a guide merged into a novel's work does not make it academic
+        assert not work_is_academic("লালসালু", [("লালসালু", [])] * 3 + [("লালসালু (এইচএসসি গাইড)", [])])
+        # half or more of the editions academic on their own: academic
+        assert work_is_academic("হিসাববিজ্ঞান", [("হিসাববিজ্ঞান", ["HSC 2nd Year: Accounting Text Books"]),
+                                               ("হিসাববিজ্ঞান", [])])
+        assert not work_is_academic("উচ্চতর গণিত", [("উচ্চতর গণিত", ["HSC 2nd Year: Mathematics Text Books"]),
+                                                  ("উচ্চতর গণিত", []), ("উচ্চতর গণিত", [])])
+        # the work's own title marker is enough, unless a seller files it as fiction
+        assert work_is_academic("পদার্থবিজ্ঞান ২য় পত্র (একাদশ-দ্বাদশ শ্রেণি)", [("x", []), ("y", []), ("z", [])])
+        assert not work_is_academic("ক্লাস সেভেন ১৯৭৮", [("ক্লাস সেভেন ১৯৭৮", ["Contemporary Novel"])])
+        assert work_is_academic("ইতিহাস ২য় পত্র", [("ইতিহাস ২য় পত্র", ["HSC 2nd Year: History Text Books"])])
+        assert not work_is_academic("Romanthana", [("Romanthana", ["Academic life", "Fiction"])])
 
     def test_visibility(self):
         assert vis("পথের পাঁচালী") == "listed"
