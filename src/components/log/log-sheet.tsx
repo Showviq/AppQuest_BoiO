@@ -37,14 +37,14 @@ export function LogSheet({ open, onClose, bookId }: { open: boolean; onClose: ()
   );
 }
 
-function LogForm({ initialBookId, onDone }: { initialBookId?: string; onDone: () => void }) {
+export function LogForm({ initialBookId, onDone }: { initialBookId?: string; onDone: () => void }) {
   const t = useT();
   const [book, setBook] = useState<Book | undefined>(initialBookId ? getBook(initialBookId) : undefined);
   if (!book) return <BookPicker onPick={setBook} />;
   return <LogDetails book={book} onChange={initialBookId ? undefined : () => setBook(undefined)} onDone={onDone} t={t} />;
 }
 
-function BookPicker({ onPick }: { onPick: (b: Book) => void }) {
+export function BookPicker({ onPick, only }: { onPick: (b: Book) => void; only?: "reading" }) {
   const t = useT();
   const num = useNum();
   const { library } = useLibrary();
@@ -52,7 +52,7 @@ function BookPicker({ onPick }: { onPick: (b: Book) => void }) {
   const results = q.trim()
     ? searchBooks(q).slice(0, 8)
     : Object.entries(library)
-        .filter(([, e]) => e.shelf === "reading" || e.shelf === "want")
+        .filter(([, e]) => e.shelf === "reading" || (only !== "reading" && e.shelf === "want"))
         .sort(([, a], [, b]) => b.updated - a.updated)
         .map(([id]) => getBook(id))
         .filter((b): b is Book => Boolean(b))

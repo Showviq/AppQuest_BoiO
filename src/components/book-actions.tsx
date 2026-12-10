@@ -297,6 +297,15 @@ export function ProgressSheet({
   onClose: () => void;
   onFinish?: () => void;
 }) {
+  return (
+    <Sheet open={open} onClose={onClose} title={book.title}>
+      <ProgressForm book={book} onDone={onClose} onFinish={onFinish} />
+    </Sheet>
+  );
+}
+
+/** The progress form on its own (the + sheet uses it too). */
+export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: () => void; onFinish?: () => void }) {
   const t = useT();
   const num = useNum();
   const { library, set, logSession } = useLibrary();
@@ -315,7 +324,7 @@ export function ProgressSheet({
     );
 
   return (
-    <Sheet open={open} onClose={onClose} title={book.title}>
+    <>
       <div role="radiogroup" aria-label={t("Unit", "একক")} className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1 text-sm">
         {(["page", "pct"] as const).map((m) => (
           <button
@@ -374,11 +383,11 @@ export function ProgressSheet({
           if (page > start) logSession(book.id, { date: Date.now(), pages: page - start, minutes });
           toast(done ? t("Finished! Marked as read", "শেষ! পড়া হয়েছে") : t("Progress saved", "অগ্রগতি সংরক্ষিত"), "success");
           if (done && onFinish) onFinish();
-          else onClose();
+          else onDone();
         }}
       >
         {page >= book.pages ? t("Finish book", "বই শেষ") : t("Save", "সংরক্ষণ")}
       </Button>
-    </Sheet>
+    </>
   );
 }

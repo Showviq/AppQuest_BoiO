@@ -27,7 +27,7 @@ const sections: Record<string, Section> = {
   "/goals": { bn: "লক্ষ্য", label: "Goals", parent: "/profile" },
   "/stats": { bn: "পরিসংখ্যান", label: "Stats", parent: "/profile" },
   "/shelves": { bn: "শেলফ", label: "Shelves", parent: "/library" },
-  "/quote": { bn: "উদ্ধৃতি কার্ড", label: "Quote card", parent: "/library" },
+  "/highlights": { bn: "হাইলাইট", label: "Highlights", parent: "/library" },
 
   "/clubs": { bn: "বুক ক্লাব", label: "Book clubs", parent: "/community" },
   "/compose": { bn: "বই লগ করুন", label: "Log a book", parent: "/" },

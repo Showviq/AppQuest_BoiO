@@ -212,7 +212,7 @@ export function PostCard({ post, detail = false }: { post: Post; detail?: boolea
           {book && (
             <li>
               <Link
-                href={`/quote?book=${book.id}`}
+                href={`/highlights/card?book=${book.id}`}
                 className="flex h-12 w-full items-center gap-3 rounded-xl px-3 transition-colors hover:bg-surface-2"
               >
                 <Quote size={18} aria-hidden /> Quote card

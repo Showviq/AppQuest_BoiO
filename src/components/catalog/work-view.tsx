@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronDown, ChevronsUpDown, Drama, ExternalLink, MessageSquareText, PenLine, Quote, Search, Star, Tag, UsersRound,
+  Check, ChevronDown, ChevronsUpDown, Drama, ExternalLink, MessageSquareText, PenLine, Search, Star, Tag, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -25,6 +25,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
 import { audiobooksFor } from "@/lib/mock/audio";
 import { AudioRow } from "@/components/audio/audio-row";
+import { BookHighlights } from "@/components/highlights/highlight-ui";
 import { clubs } from "@/lib/mock/clubs";
 import { characters } from "@/lib/mock/fandom";
 import { friendLogs, reviewsFor } from "@/lib/mock/logs";
@@ -574,6 +575,8 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
         </section>
       )}
 
+      <BookHighlights bookId={work.id} />
+
       {/* Shared across editions */}
       <section aria-labelledby="w-rev" className="mt-8">
         <Heading id="w-rev" meta={reviews.length ? num(reviews.length) : undefined}>
@@ -611,7 +614,6 @@ function Extras({ book }: { book: ReturnType<typeof bookFromWork> }) {
   const cast = characters.filter((c) => c.books.includes(book.id));
   const reading = clubs.filter((c) => c.bookId === book.id);
   const links = [
-    ...(book.enriched ? [{ href: `/quote?book=${book.slug}`, label: t("Quote card", "উক্তি কার্ড"), icon: Quote }] : []),
     ...cast.map((c) => ({ href: `/characters/${c.id}`, label: t(c.nameAlt, c.name), icon: Drama })),
     ...reading.map((c) => ({ href: `/clubs/${c.id}`, label: c.name, icon: UsersRound })),
   ];

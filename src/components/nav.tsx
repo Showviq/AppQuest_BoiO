@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 import { LangToggle, useT } from "@/components/i18n";
 import { StitchLine } from "@/components/kantha/motifs";
 import { Logo } from "@/components/logo";
-import { LogSheet } from "@/components/log/log-sheet";
+import { AddSheet, openAdd } from "@/components/add-sheet";
 
 type Tab = { href: string; en: string; bn: string; icon: typeof House };
 
@@ -80,7 +80,6 @@ export function BottomNav() {
   const t = useT();
   const path = usePathname();
   const current = activeTab(path, mobileTabs, mobileOwner);
-  const [logOpen, setLogOpen] = useState(false);
 
   const item = ({ href, en, bn, icon: Icon }: Tab) => {
     const active = current === href;
@@ -114,9 +113,9 @@ export function BottomNav() {
           <li className="flex justify-center">
             <button
               type="button"
-              onClick={() => setLogOpen(true)}
-              aria-label={t("Log a book", "বই লগ করুন")}
-              title={t("Log a book", "বই লগ করুন")}
+              onClick={() => openAdd()}
+              aria-label={t("Add progress, review or highlight", "অগ্রগতি, রিভিউ বা হাইলাইট যোগ")}
+              title={t("Add", "যোগ করুন")}
               className="-mt-6 grid size-14 place-items-center rounded-full bg-lime text-on-lime shadow-lg ring-[5px] ring-bg transition hover:brightness-105 active:scale-95"
             >
               <Plus size={26} strokeWidth={2.6} aria-hidden />
@@ -125,7 +124,7 @@ export function BottomNav() {
           {mobileRight.map(item)}
         </ul>
       </nav>
-      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} />
+      <AddSheet />
     </>
   );
 }
@@ -134,7 +133,6 @@ export function SideNav() {
   const t = useT();
   const path = usePathname();
   const current = activeTab(path, sideTabs, sideOwner);
-  const [logOpen, setLogOpen] = useState(false);
   const link = (active: boolean) =>
     `flex h-11 items-center gap-3 rounded-full px-4 transition-colors ${
       active ? "bg-forest-soft font-semibold text-forest" : "text-ink-soft hover:bg-surface-2 hover:text-ink"
@@ -155,10 +153,10 @@ export function SideNav() {
       })}
       <button
         type="button"
-        onClick={() => setLogOpen(true)}
+        onClick={() => openAdd()}
         className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-lime font-semibold text-on-lime shadow-sm transition hover:brightness-105 active:scale-[.98]"
       >
-        <Plus size={18} strokeWidth={2.6} aria-hidden /> {t("Log a book", "বই লগ করুন")}
+        <Plus size={18} strokeWidth={2.6} aria-hidden /> {t("Add", "যোগ করুন")}
       </button>
       <div className="mt-auto flex flex-col gap-3">
         <Link href="/settings" aria-current={path.startsWith("/settings") ? "page" : undefined} className={link(path.startsWith("/settings"))}>
@@ -167,7 +165,6 @@ export function SideNav() {
         </Link>
         <LangToggle className="ml-4 self-start" />
       </div>
-      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} />
     </nav>
   );
 }

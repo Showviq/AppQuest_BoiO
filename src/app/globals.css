@@ -405,3 +405,22 @@ html[data-motion="reduce"] *::after {
   :root:not([data-theme="light"]) .logo-ink { display: none; }
   :root:not([data-theme="light"]) .logo-cream { display: block; }
 }
+
+/* Highlight card: a torn-out book page (D-027). Built from the theme tokens, so both
+   themes keep AA text contrast; faint ruled lines, a deckled top edge and a gutter shadow. */
+.page-paper {
+  position: relative;
+  background-color: color-mix(in srgb, var(--marigold) 6%, var(--surface));
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--ink) 9%, transparent), transparent 14px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 1.95rem, color-mix(in srgb, var(--line) 70%, transparent) 1.95rem, color-mix(in srgb, var(--line) 70%, transparent) 2rem);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 4px 14px 14px 4px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent), 0 8px 18px -12px rgb(var(--shadow-tint) / 0.45);
+}
+.page-paper::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 6px; pointer-events: none;
+  background: radial-gradient(circle at 4px -1px, transparent 3px, color-mix(in srgb, var(--marigold) 6%, var(--surface)) 3.5px) 0 0 / 8px 6px repeat-x;
+  opacity: 0.9;
+}

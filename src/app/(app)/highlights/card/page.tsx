@@ -1,11 +1,16 @@
 "use client";
 
+// "Share as card" (D-027): the quote-card image generator, opened from a highlight
+// (?h=<my highlight id>) or with ?book=&text= (someone else's highlight). Was /quote.
+
 import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { useNum, useT } from "@/components/i18n";
+import { useHighlights } from "@/components/highlights/highlights-store";
+import { useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, Chip, Field, PageTitle, Switch, field, Rail, textareaField } from "@/components/ui";
+import { BackButton, Button, Chip, Counter, Field, PageTitle, Switch, field, Rail, textareaField } from "@/components/ui";
+import { HIGHLIGHT_MAX_CHARS } from "@/lib/limits";
 import { type Book, books, getBook } from "@/lib/mock-data";
 import { W } from "@/lib/mock/catalog-map";
 
@@ -189,9 +194,17 @@ function QuoteInner() {
   const params = useSearchParams();
   const toast = useToast();
   const t = useT();
-  const n = useNum();
+  const { highlights, ready } = useHighlights();
+  const fromHighlight = highlights.find((h) => h.id === params.get("h"));
   const [bookId, setBookId] = useState(getBook(params.get("book") ?? "")?.id ?? W["pather-panchali"]);
-  const [quote, setQuote] = useState("পৃথিবীর পথে পথে কত না অজানা আনন্দ ছড়ানো রয়েছে।");
+  const [quote, setQuote] = useState(params.get("text")?.slice(0, HIGHLIGHT_MAX_CHARS) ?? "পৃথিবীর পথে পথে কত না অজানা আনন্দ ছড়ানো রয়েছে।");
+  // A saved highlight fills book and passage once the store has loaded.
+  const [filled, setFilled] = useState(false);
+  if (ready && fromHighlight && !filled) {
+    setFilled(true);
+    setBookId(fromHighlight.bookId);
+    setQuote(fromHighlight.text);
+  }
   const [designId, setDesignId] = useState("paper");
   const [typo, setTypo] = useState<"serif" | "sans">("serif");
   const [size, setSize] = useState<Size>("m");
@@ -241,7 +254,7 @@ function QuoteInner() {
           </Button>
         }
       >
-        {t("Quote card", "উদ্ধৃতি কার্ড")}
+        {t("Share as card", "কার্ড বানান")}
       </PageTitle>
 
       <div className={`mx-auto ${aspect === "square" ? "max-w-sm" : "max-w-[15rem]"}`}>
@@ -252,7 +265,7 @@ function QuoteInner() {
         <Field label={t("Book", "বই")}>
           {(a) => (
             <select {...a} value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}>
-              {books.map((b) => (
+              {(books.some((b) => b.id === book.id) ? books : [book, ...books]).map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.title} — {b.author}
                 </option>
@@ -260,12 +273,12 @@ function QuoteInner() {
             </select>
           )}
         </Field>
-        <Field label={t("Quote", "উদ্ধৃতি")} aside={<span className="text-xs tabular-nums text-ink-soft">{n(quote.length)}/{n(240)}</span>}>
+        <Field label={t("Quote", "উদ্ধৃতি")} aside={<Counter value={quote} max={HIGHLIGHT_MAX_CHARS} />}>
           {(a) => (
             <textarea
               {...a}
               value={quote}
-              onChange={(e) => setQuote(e.target.value.slice(0, 240))}
+              onChange={(e) => setQuote(e.target.value.slice(0, HIGHLIGHT_MAX_CHARS))}
               rows={3}
               placeholder={t("Quote", "উদ্ধৃতি")}
               className={`${textareaField} resize-none font-serif text-base`}

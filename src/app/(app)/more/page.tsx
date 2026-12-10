@@ -34,7 +34,7 @@ const groups: Group[] = [
       { href: "/shelves", en: "Shelves", bn: "শেলফ", icon: BookHeart },
       { href: "/goals", en: "Goals", bn: "লক্ষ্য", icon: Target },
       { href: "/stats", en: "Stats", bn: "পরিসংখ্যান", icon: ChartPie },
-      { href: "/quote", en: "Quote card", bn: "উদ্ধৃতি কার্ড", icon: Quote },
+      { href: "/highlights", en: "Highlights", bn: "হাইলাইট", icon: Quote },
       { href: "/activity", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
     ],
   },
