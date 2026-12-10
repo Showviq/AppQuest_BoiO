@@ -1,6 +1,7 @@
 import { CatalogSearch } from "@/components/catalog/catalog-search";
 import { PAGE, parseFilters } from "@/lib/catalog-params";
 import { type SeriesHit, catalogStats, listWorks, searchSeries } from "@/server/catalog/db";
+import { type EntityPage, listEntities } from "@/server/catalog/entities";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,27 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
   try {
     // A series the query names (or nearly): same cards and order as the suggestions dropdown.
     const seriesFor = filters.q && !filters.subject && !filters.era ? filters.q : null;
-    const [{ hits, hasMore, bundle }, stats, series] = await Promise.all([
+    // Discover search is grouped (D-027): matching authors and publishers above the books.
+    const none: EntityPage = { hits: [], hasMore: false };
+    const [{ hits, hasMore, bundle }, stats, series, people, publishers] = await Promise.all([
       listWorks({ ...filters, limit: PAGE }),
       catalogStats(),
       seriesFor ? searchSeries(seriesFor, 3).catch((): SeriesHit[] => []) : Promise.resolve([]),
+      seriesFor ? listEntities("person", { q: seriesFor, limit: 4 }).catch(() => none) : none,
+      seriesFor ? listEntities("publisher", { q: seriesFor, limit: 3 }).catch(() => none) : none,
     ]);
-    return <CatalogSearch filters={filters} hits={hits} hasMore={hasMore} stats={stats} series={series} bundle={bundle} />;
+    return (
+      <CatalogSearch
+        filters={filters}
+        hits={hits}
+        hasMore={hasMore}
+        stats={stats}
+        series={series}
+        bundle={bundle}
+        people={people.hits}
+        publishers={publishers.hits}
+      />
+    );
   } catch {
     return <CatalogSearch filters={filters} hits={[]} hasMore={false} stats={null} offline />;
   }

@@ -4,6 +4,7 @@ import { DatabaseZap, SearchX, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { BundleNotice, SeriesSection, SkeletonWorkRows } from "@/components/catalog/parts";
+import { EntityRow } from "@/components/catalog/entity-directory";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
 import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
@@ -11,6 +12,8 @@ import { BackButton, Button, Chip, EmptyState, PageTitle, Rail } from "@/compone
 import { type CatalogFilters, type CatalogSort, filterQuery } from "@/lib/catalog-params";
 import { subjectTitle } from "@/lib/catalog-subjects";
 import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
+import type { EntityHit } from "@/server/catalog/entities";
+import Link from "next/link";
 
 const LANGS: { id: string | undefined; label: [string, string] }[] = [
   { id: undefined, label: ["Any language", "সব ভাষা"] },
@@ -26,6 +29,8 @@ export function CatalogSearch({
   stats,
   series = [],
   bundle = null,
+  people = [],
+  publishers = [],
   offline = false,
 }: {
   filters: CatalogFilters;
@@ -36,6 +41,9 @@ export function CatalogSearch({
   series?: SeriesHit[];
   /** The query is the ISBN of a store bundle (no book page). */
   bundle?: Bundle | null;
+  /** Authors and publishers matching the query (grouped above the books). */
+  people?: EntityHit[];
+  publishers?: EntityHit[];
   offline?: boolean;
 }) {
   const t = useT();
@@ -124,6 +132,35 @@ export function CatalogSearch({
 
           <div className="mt-3" aria-busy={pending}>
             {!pending && <SeriesSection list={strongSeries} className="mb-6" />}
+            {!pending && filters.q && (people.length > 0 || publishers.length > 0) && (
+              <div className="mb-6 grid gap-4 sm:grid-cols-2">
+                {([
+                  ["person", people, t("Authors", "লেখক"), "/authors"],
+                  ["publisher", publishers, t("Publishers", "প্রকাশক"), "/publishers"],
+                ] as const).map(([kind, list, label, href]) =>
+                  list.length === 0 ? null : (
+                    <section key={kind} aria-label={label}>
+                      <h2 className="mb-1 flex items-baseline justify-between font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">
+                        {label}
+                        <Link href={`${href}?q=${encodeURIComponent(filters.q ?? "")}`} className="text-xs font-medium normal-case tracking-normal text-forest hover:underline">
+                          {t("See all", "সব দেখুন")}
+                        </Link>
+                      </h2>
+                      <ul className="divide-y divide-line">
+                        {list.map((h) => (
+                          <li key={h.id}>
+                            <EntityRow kind={kind} h={h} />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ),
+                )}
+              </div>
+            )}
+            {!pending && filters.q && hits.length > 0 && (people.length > 0 || publishers.length > 0) && (
+              <h2 className="mb-1 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">{t("Books", "বই")}</h2>
+            )}
             {!pending && bundle && <BundleNotice bundle={bundle} />}
             {pending ? (
               <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
@@ -136,7 +173,7 @@ export function CatalogSearch({
                 hasMore={hasMore}
                 filters={filters}
                 empty={
-                  series.length || bundle ? (
+                  series.length || bundle || people.length || publishers.length ? (
                     <></>
                   ) : (
                     <EmptyState
