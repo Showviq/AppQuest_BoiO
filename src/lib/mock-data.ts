@@ -1,7 +1,7 @@
 // Demo data for the UI mockup. Public metadata only (title, author, year).
 // Covers are generated from title + palette — no copyrighted cover art.
 // Each demo book is a real catalog work (lib/mock/catalog-map.ts): `id` is the work id, the
-// fields below are its demo enrichment (ratings, moods, blurb …). Catalog works a reader has
+// fields below are its demo enrichment (ratings, blurb …). Catalog works a reader has
 // shelved or logged are remembered here too (rememberBook), so lists can show them.
 
 import { MOCK_WORKS, type MockBookId, W, workIdFor } from "@/lib/mock/catalog-map";
@@ -13,7 +13,7 @@ export type Book = {
   slug: string;
   /** Old demo id (himu, pather-panchali …) for demo books. */
   mockId?: MockBookId;
-  /** True for demo books: ratings, moods, blurb etc. are demo enrichment. */
+  /** True for demo books: ratings, blurb etc. are demo enrichment. */
   enriched?: boolean;
   /** An open cover image, when the catalog has one. */
   coverUrl?: string | null;
@@ -25,7 +25,6 @@ export type Book = {
   pages: number;
   lang: "bn" | "en";
   genres: string[];
-  moods: string[];
   rating: number; // avg, 0–5
   ratings: number;
   /** Readers with it on "Reading" right now (mock, excludes me). */
@@ -46,7 +45,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 96,
     lang: "bn",
     genres: ["Fiction"],
-    moods: ["Comfort reads", "Short reads"],
     rating: 4.4,
     ratings: 12840,
     readingNow: 214,
@@ -64,7 +62,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 112,
     lang: "bn",
     genres: ["Mystery", "Psychological"],
-    moods: ["Short reads", "Emotionally intense"],
     rating: 4.3,
     ratings: 9310,
     readingNow: 138,
@@ -82,7 +79,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 128,
     lang: "bn",
     genres: ["Mystery", "Adventure"],
-    moods: ["Comfort reads"],
     rating: 4.6,
     ratings: 15220,
     readingNow: 187,
@@ -100,7 +96,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 288,
     lang: "bn",
     genres: ["Classic", "Fiction"],
-    moods: ["Books that make you cry", "Perspective"],
     rating: 4.7,
     ratings: 11400,
     readingNow: 96,
@@ -118,7 +113,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 120,
     lang: "bn",
     genres: ["Classic", "Fiction"],
-    moods: ["Perspective", "Short reads"],
     rating: 4.2,
     ratings: 7020,
     readingNow: 41,
@@ -136,7 +130,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 176,
     lang: "bn",
     genres: ["Classic", "Fiction"],
-    moods: ["Emotionally intense"],
     rating: 4.4,
     ratings: 8650,
     readingNow: 58,
@@ -154,7 +147,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 320,
     lang: "bn",
     genres: ["Classic", "Fiction"],
-    moods: ["Perspective"],
     rating: 4.3,
     ratings: 6120,
     readingNow: 33,
@@ -172,7 +164,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 160,
     lang: "bn",
     genres: ["Poetry", "Classic"],
-    moods: ["Philosophical", "Comfort reads"],
     rating: 4.8,
     ratings: 13900,
     readingNow: 72,
@@ -190,7 +181,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 64,
     lang: "bn",
     genres: ["Poetry", "Classic"],
-    moods: ["Short reads", "Emotionally intense"],
     rating: 4.6,
     ratings: 7480,
     readingNow: 27,
@@ -208,7 +198,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 272,
     lang: "bn",
     genres: ["Memoir", "History"],
-    moods: ["Books that make you cry", "Perspective"],
     rating: 4.8,
     ratings: 10230,
     readingNow: 64,
@@ -226,7 +215,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 112,
     lang: "bn",
     genres: ["Classic", "Fiction"],
-    moods: ["Short reads", "Emotionally intense"],
     rating: 4.3,
     ratings: 5910,
     readingNow: 49,
@@ -244,7 +232,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 144,
     lang: "bn",
     genres: ["Young adult", "Adventure"],
-    moods: ["Comfort reads", "Friendship"],
     rating: 4.5,
     ratings: 9870,
     readingNow: 81,
@@ -262,7 +249,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 328,
     lang: "en",
     genres: ["Classic", "Dystopia"],
-    moods: ["Perspective"],
     rating: 4.6,
     ratings: 18400,
     readingNow: 163,
@@ -280,7 +266,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
     pages: 208,
     lang: "en",
     genres: ["Fiction", "Philosophy"],
-    moods: ["Philosophical", "Short reads"],
     rating: 4.1,
     ratings: 16200,
     readingNow: 124,
@@ -290,14 +275,6 @@ const demoBooks: (Omit<Book, "id" | "slug"> & { id: MockBookId })[] = [
   },
 ];
 
-export const moods = [
-  "Comfort reads",
-  "Short reads",
-  "Books that make you cry",
-  "Perspective",
-  "Philosophical",
-  "Emotionally intense",
-];
 
 export const books: Book[] = demoBooks.map((b) => ({
   ...b,

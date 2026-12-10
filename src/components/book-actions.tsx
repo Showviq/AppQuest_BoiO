@@ -4,10 +4,10 @@
 // Reading list (mutually exclusive statuses), Shelf (user collections),
 // "I own a copy", rating (marks Read) and "Review or log".
 
-import { BookCheck, BookOpen, BookmarkCheck, BookmarkPlus, Check, Library, Lock, PackageCheck, PenLine, Plus } from "lucide-react";
+import { BookCheck, BookOpen, BookX, BookmarkCheck, BookmarkPlus, Check, Library, Lock, PackageCheck, PenLine, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
-import { inReadingList, isOwned, isRead, isReading, useLibrary } from "@/components/library-store";
+import { inReadingList, isNotFinished, isOwned, isRead, isReading, useLibrary } from "@/components/library-store";
 import { shelfColors, useShelves } from "@/components/library/shelves-store";
 import { LogSheet } from "@/components/log/log-sheet";
 import { Sheet } from "@/components/sheet";
@@ -23,7 +23,7 @@ export function BookActions({ book }: { book: Book }) {
   const t = useT();
   const num = useNum();
   const toast = useToast();
-  const { library, toggleRead, toggleReadingList, toggleReading, setOwned, rate } = useLibrary();
+  const { library, toggleRead, toggleReadingList, toggleReading, setOwned, rate, markNotFinished, resumeReading } = useLibrary();
   const shelvesApi = useShelves();
   const [sheet, setSheet] = useState<"shelves" | "log" | "progress" | null>(null);
 
@@ -31,6 +31,7 @@ export function BookActions({ book }: { book: Book }) {
   const read = isRead(entry);
   const listed = inReadingList(entry);
   const reading = isReading(entry);
+  const dnf = isNotFinished(entry);
   const owned = isOwned(entry);
   const inShelves = shelvesApi.shelves.filter((s) => s.bookIds.includes(book.id)).length;
   const page = entry?.page ?? 0;
@@ -111,6 +112,37 @@ export function BookActions({ book }: { book: Book }) {
               {t("Update", "আপডেট")}
             </Button>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              markNotFinished(book.id);
+              toast(t("Moved to Not finished", "অসমাপ্ত-তে রাখা হলো"), "info", {
+                label: t("Undo", "ফেরান"),
+                onClick: () => resumeReading(book.id),
+              });
+            }}
+            className="mt-2 inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft hover:bg-surface hover:text-ink"
+          >
+            <BookX size={14} aria-hidden /> {t("Not finished", "অসমাপ্ত")}
+          </button>
+        </div>
+      )}
+
+      {dnf && (
+        <div className="mt-2 flex items-center gap-3 rounded-xl bg-gold-soft p-3 text-sm">
+          <BookX size={18} className="shrink-0 text-gold" aria-hidden />
+          <span className="min-w-0 flex-1 font-medium">
+            {t("Not finished", "অসমাপ্ত")}
+            {page > 0 && (
+              <span className="font-normal text-ink-soft">
+                {" "}
+                · {t("p.", "পৃ.")} {num(page)}
+              </span>
+            )}
+          </span>
+          <Button size="sm" variant="secondary" onClick={() => resumeReading(book.id)}>
+            {t("Resume", "আবার পড়ুন")}
+          </Button>
         </div>
       )}
 

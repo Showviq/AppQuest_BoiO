@@ -8,7 +8,7 @@ import { useLang, useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { useTerm } from "@/lib/i18n-terms";
 import { BackButton, IconButton } from "@/components/ui";
-import { articles, getArticle } from "@/lib/mock/magazine";
+import { articles, getArticle } from "@/lib/mock/journal";
 
 const sizes = ["text-base", "text-lg", "text-xl"];
 
@@ -31,7 +31,7 @@ export default function Article() {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <BackButton href="/magazine" />
+        <BackButton href="/journal" />
         <div className="flex shrink-0 gap-1">
           <IconButton onClick={() => setSize((size + 1) % sizes.length)} label={t(`Text size ${size + 1} of ${sizes.length}`, `লেখার আকার ${n(size + 1)}/${n(sizes.length)}`)}>
             <Type size={20} aria-hidden />
@@ -87,7 +87,7 @@ export default function Article() {
         <ul className="divide-y divide-line">
           {more.map((m) => (
             <li key={m.id}>
-              <Link href={`/magazine/${m.id}`} className="group -mx-2 block rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
+              <Link href={`/journal/${m.id}`} className="group -mx-2 block rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
                 <p className="font-serif text-lg group-hover:text-forest">{t(m.title, m.titleBn ?? m.title)}</p>
                 <p className="text-sm text-ink-soft">{t(`${m.minutes} min`, `${n(m.minutes)} মিনিট`)}</p>
               </Link>

@@ -3,7 +3,7 @@
 import {
   Activity, Award, BadgeCheck, BookHeart, BookOpenText, CalendarDays, ChartPie, Compass, Drama, Gamepad2, Headphones,
   BookOpenCheck, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, Quote, ScanBarcode, Search, Settings, ShoppingBag, SlidersHorizontal,
-  Sparkles, Store, Target, Trophy, UsersRound,
+  Store, Target, Trophy, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { LangToggle, useT } from "@/components/i18n";
@@ -20,7 +20,6 @@ const groups: Group[] = [
       { href: "/discover", en: "Discover", bn: "আবিষ্কার", icon: Compass },
       { href: "/search", en: "Search", bn: "খুঁজুন", icon: Search },
       { href: "/browse", en: "Browse", bn: "ব্রাউজ", icon: SlidersHorizontal },
-      { href: "/moods", en: "Moods", bn: "মুড", icon: Sparkles },
       { href: "/scan", en: "Scan", bn: "স্ক্যান", icon: ScanBarcode },
       { href: "/authors", en: "Authors", bn: "লেখক", icon: BadgeCheck },
       { href: "/publishers", en: "Publishers", bn: "প্রকাশক", icon: Store },
@@ -71,7 +70,7 @@ const groups: Group[] = [
     items: [
       { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
       { href: "/boimela", en: "Boi Mela", bn: "বইমেলা", icon: MapPin },
-      { href: "/magazine", en: "Magazine", bn: "ম্যাগাজিন", icon: Newspaper },
+      { href: "/journal", en: "Journals", bn: "জার্নাল", icon: Newspaper },
       { href: "/settings", en: "Settings", bn: "সেটিংস", icon: Settings },
     ],
   },

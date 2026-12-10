@@ -54,7 +54,7 @@ export default function Stats() {
 
   return (
     <>
-      <BackButton href="/library" />
+      <BackButton href="/profile" />
       <PageTitle>{t("Stats", "পরিসংখ্যান")}</PageTitle>
 
       <Card className="grid grid-cols-2 gap-y-4 py-4 min-[400px]:grid-cols-4">

@@ -214,7 +214,7 @@ function PickedForYou() {
   if (!picks.length) return null;
   return (
     <section aria-labelledby="h-you">
-      <RailHead id="h-you" title={t("Picked for you", "আপনার জন্য")} href="/moods" />
+      <RailHead id="h-you" title={t("Picked for you", "আপনার জন্য")} href="/browse" />
       <Rail className="gap-3 pb-2 pt-1">
         {picks.map(({ book, because }) => (
           <li key={book.id}>

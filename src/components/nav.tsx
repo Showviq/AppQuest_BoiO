@@ -47,10 +47,10 @@ const sideTabs: Tab[] = [
   { href: "/more", en: "More", bn: "আরও", icon: LayoutGrid },
 ];
 
-// Sub-sections highlight the tab they belong to (e.g. /diary → Me on mobile, Library on desktop).
-const discovery = ["/search", "/discover", "/browse", "/moods", "/scan", "/book", "/author", "/authors", "/publisher", "/publishers", "/shelf"];
+// Sub-sections highlight the tab they belong to (e.g. /diary → Me on mobile, Library on desktop; /goals → Profile).
+const discovery = ["/search", "/discover", "/browse", "/scan", "/book", "/author", "/authors", "/publisher", "/publishers", "/shelf"];
 const social = ["/activity", "/u", "/clubs"];
-const mine = ["/library", "/diary", "/shelves", "/stats", "/goals", "/quote"];
+const mine = ["/library", "/diary", "/shelves", "/stats", "/goals", "/highlights"];
 
 const mobileOwner: Record<string, string> = Object.fromEntries([
   ...discovery.map((r) => [r, "/"]),
@@ -61,7 +61,7 @@ const sideOwner: Record<string, string> = Object.fromEntries([
   ...discovery.map((r) => [r, "/discover"]),
   ["/u", "/community"],
   ["/clubs", "/community"],
-  ...mine.map((r) => [r, "/library"]),
+  ...mine.map((r) => [r, r === "/goals" || r === "/stats" ? "/profile" : "/library"]),
 ]);
 
 function activeTab(path: string, list: { href: string }[], owner: Record<string, string>) {

@@ -168,7 +168,7 @@ export default function Scan() {
                 onChange={(e) => setShelf(e.target.value as Shelf)}
                 className="h-10 rounded-full border border-line-strong/50 bg-surface px-3 text-sm transition-colors hover:border-line-strong"
               >
-                {(Object.keys(shelfLabels) as Shelf[]).map((s) => (
+                {(["want", "reading", "read"] as Shelf[]).map((s) => (
                   <option key={s} value={s}>
                     {shelfName(s)}
                   </option>

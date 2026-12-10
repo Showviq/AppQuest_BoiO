@@ -6,7 +6,7 @@ type Section = { label: string; bn?: string; parent?: string };
 const sections: Record<string, Section> = {
   "/": { bn: "হোম", label: "Home" },
   "/discover": { bn: "আবিষ্কার", label: "Discover", parent: "/" },
-  "/library": { bn: "লাইব্রেরি", label: "Library", parent: "/" },
+  "/library": { bn: "লাইব্রেরি", label: "Library", parent: "/profile" },
   "/community": { bn: "কমিউনিটি", label: "Community", parent: "/" },
   "/profile": { bn: "প্রোফাইল", label: "Profile", parent: "/" },
   "/more": { bn: "আরও", label: "More", parent: "/" },
@@ -15,7 +15,6 @@ const sections: Record<string, Section> = {
 
   "/search": { bn: "খুঁজুন", label: "Search", parent: "/discover" },
   "/browse": { bn: "ব্রাউজ", label: "Browse", parent: "/discover" },
-  "/moods": { bn: "মুড", label: "Moods", parent: "/discover" },
   "/scan": { bn: "স্ক্যান", label: "Scan", parent: "/discover" },
   "/book": { bn: "বই", label: "Books", parent: "/discover" },
   "/author": { bn: "লেখক", label: "Authors", parent: "/authors" },
@@ -25,9 +24,9 @@ const sections: Record<string, Section> = {
   "/shelf": { bn: "শেলফ", label: "Shelves", parent: "/discover" },
 
   "/diary": { bn: "ডায়েরি", label: "Diary", parent: "/library" },
-  "/goals": { bn: "লক্ষ্য", label: "Goals", parent: "/library" },
-  "/stats": { bn: "পরিসংখ্যান", label: "Stats", parent: "/library" },
-  "/shelves": { bn: "শেলফ", label: "Shelves", parent: "/profile" },
+  "/goals": { bn: "লক্ষ্য", label: "Goals", parent: "/profile" },
+  "/stats": { bn: "পরিসংখ্যান", label: "Stats", parent: "/profile" },
+  "/shelves": { bn: "শেলফ", label: "Shelves", parent: "/library" },
   "/quote": { bn: "উদ্ধৃতি কার্ড", label: "Quote card", parent: "/library" },
 
   "/clubs": { bn: "বুক ক্লাব", label: "Book clubs", parent: "/community" },
@@ -45,7 +44,7 @@ const sections: Record<string, Section> = {
   "/leaderboard": { bn: "লিডারবোর্ড", label: "Leaderboard", parent: "/achievements" },
   "/events": { bn: "ইভেন্ট", label: "Events", parent: "/more" },
   "/boimela": { bn: "বইমেলা", label: "Boi Mela", parent: "/more" },
-  "/magazine": { bn: "ম্যাগাজিন", label: "Magazine", parent: "/more" },
+  "/journal": { bn: "জার্নাল", label: "Journals", parent: "/more" },
   "/settings": { bn: "সেটিংস", label: "Settings", parent: "/profile" },
   "/partner": { bn: "পার্টনার", label: "Partner", parent: "/more" },
   "/studio": { bn: "স্টুডিও", label: "Studio", parent: "/more" },

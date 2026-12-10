@@ -1,5 +1,5 @@
 // A catalog work as the app's Book (the shape shelves, logs and lists use). Demo books keep
-// their enrichment (ratings, moods, blurb …); any other work gets empty Boi-O data.
+// their enrichment (ratings, blurb …); any other work gets empty Boi-O data.
 
 import { clothFor } from "@/components/catalog/catalog-cover";
 import { type Book, getBook } from "@/lib/mock-data";
@@ -23,7 +23,6 @@ export function bookFromWork(w: Work): Book {
     pages,
     lang: lang === "en" ? "en" : "bn",
     genres: [],
-    moods: [],
     rating: 0,
     ratings: 0,
     readingNow: 0,
@@ -49,7 +48,6 @@ export function bookFromRelated(r: RelatedWork): Book {
     pages: 0,
     lang: "bn",
     genres: [],
-    moods: [],
     rating: 0,
     ratings: 0,
     readingNow: 0,

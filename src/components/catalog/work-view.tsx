@@ -379,9 +379,9 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
           </section>
         )
       )}
-      {book.genres.length + book.moods.length > 0 && (
+      {book.genres.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {[...book.genres, ...book.moods].map((g) => (
+          {book.genres.map((g) => (
             <Badge key={g} className="font-medium">
               {term(g)}
             </Badge>

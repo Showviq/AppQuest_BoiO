@@ -1,5 +1,6 @@
 import { AudioProvider } from "@/components/audio/audio-store";
 import { AudioSpacer, MiniPlayer } from "@/components/audio/player";
+import { NotFinishedNotice } from "@/components/library/not-finished-notice";
 import { LibraryProvider } from "@/components/library-store";
 import { SocialProvider } from "@/components/social/social-store";
 import { BottomNav, OfflineBanner, RightRail, SideNav } from "@/components/nav";
@@ -25,6 +26,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </main>
           <RightRail />
         </div>
+        <NotFinishedNotice />
         <MiniPlayer />
         <BottomNav />
       </AudioProvider>

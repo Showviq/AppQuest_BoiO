@@ -1,6 +1,6 @@
 "use client";
 
-// Bangla for data vocabulary shown as filters, chips and badges (genres, moods,
+// Bangla for data vocabulary shown as filters, chips and badges (genres,
 // conditions, areas, event types...). UI copy stays inline with t(en, bn); this
 // is only for strings that come from mock data. Unknown terms fall back to English.
 // Agents: add new terms with a small Edit inside the right block; never rewrite the file.
@@ -38,23 +38,6 @@ export const TERMS: Record<string, string> = {
   Literary: "সাহিত্যধর্মী",
   "Mystery & Adventure": "রহস্য ও অ্যাডভেঞ্চার",
   Detective: "গোয়েন্দা",
-
-  // Moods
-  "Comfort reads": "আরামের বই",
-  "Short reads": "ছোট বই",
-  "Books that make you cry": "যে বই কাঁদায়",
-  Perspective: "দৃষ্টিভঙ্গি",
-  Philosophical: "দার্শনিক",
-  "Emotionally intense": "আবেগঘন",
-  Friendship: "বন্ধুত্ব",
-  "Change your perspective": "দৃষ্টিভঙ্গি বদলান",
-  "Keep tissues close": "টিস্যু হাতের কাছে রাখুন",
-  "Warm, familiar, easy": "উষ্ণ, চেনা, সহজ",
-  "Finish in a sitting": "এক বসায় শেষ",
-  "Stay with you for days": "অনেক দিন মনে থাকে",
-  "Slow and deep": "ধীর ও গভীর",
-  "Hits hard": "গভীরভাবে নাড়া দেয়",
-  "Found family": "আপন মানুষের গল্প",
 
   // Marketplace
   "Brand New": "একদম নতুন",

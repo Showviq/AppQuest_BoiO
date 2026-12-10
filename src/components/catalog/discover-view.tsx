@@ -1,6 +1,6 @@
 "use client";
 
-import { Library, ScanBarcode, Sparkles, Store } from "lucide-react";
+import { Library, ScanBarcode, Store } from "lucide-react";
 import Link from "next/link";
 import { WorkTile } from "@/components/catalog/parts";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
@@ -59,7 +59,6 @@ export function DiscoverView({ rails }: { rails: CatalogRail[] }) {
       <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
         {[
           { href: "/browse", label: t("All books", "সব বই"), icon: Library },
-          { href: "/moods", label: t("Moods", "মুড"), icon: Sparkles },
           { href: "/publishers", label: t("Publishers", "প্রকাশক"), icon: Store },
         ].map(({ href, label, icon: Icon }) => (
           <Link

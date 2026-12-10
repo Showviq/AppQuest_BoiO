@@ -10,6 +10,7 @@ import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { useLang, useNum, useT } from "@/components/i18n";
+import { LibraryNav } from "@/components/library/library-nav";
 import { W } from "@/lib/mock/catalog-map";
 import { bookHref } from "@/lib/links";
 
@@ -62,6 +63,7 @@ export default function Diary() {
       >
         {t("Diary", "ডায়েরি")}
       </PageTitle>
+      <LibraryNav />
 
       <div className="rounded-2xl bg-forest p-4 text-on-forest shadow-sm">
         <div className="flex items-center gap-3">

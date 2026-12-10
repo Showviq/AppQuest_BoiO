@@ -6,25 +6,30 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 
-// `shelf` is the reading STATUS (Letterboxd model, D-018): exactly one of
-// Reading, Reading list ("want") or Read. "none" keeps a book that has other
-// data (owned, notes, a rating) but no status. User collections live in useShelves().
-export type Shelf = "want" | "reading" | "read";
+// `shelf` is the reading STATUS (Letterboxd model, D-018; D-027): exactly one of
+// Reading, Reading list ("want"), Read or Not finished ("dnf"). "none" keeps a book that
+// has other data (owned, notes, a rating) but no status. User collections live in useShelves().
+// A Reading book with no progress for NOT_FINISHED_AFTER_DAYS moves to Not finished on load.
+export type Shelf = "want" | "reading" | "read" | "dnf";
 export type EntryStatus = Shelf | "none";
 export const shelfLabels: Record<Shelf, string> = {
   reading: "Reading",
   want: "Reading list",
   read: "Read",
+  dnf: "Not finished",
 };
 export const shelfLabelsBn: Record<Shelf, string> = {
   reading: "পড়ছি",
   want: "পড়ার তালিকা",
   read: "পড়েছি",
+  dnf: "অসমাপ্ত",
 };
 /** Bilingual status label: statusLabel(entry.shelf, t). */
 export const statusLabel = (s: EntryStatus, t: (en: string, bn: string) => string) =>
   s === "none" ? "" : t(shelfLabels[s], shelfLabelsBn[s]);
-export const shelfOrder: Shelf[] = ["reading", "want", "read"];
+export const shelfOrder: Shelf[] = ["reading", "want", "read", "dnf"];
+/** Days without progress before a Reading book moves to Not finished (D-027). */
+export const NOT_FINISHED_AFTER_DAYS = 30;
 
 export type Ownership = "owned" | "forSale";
 export const ownershipLabels: Record<Ownership, string> = {
@@ -45,6 +50,10 @@ export type Entry = {
   forSale?: boolean;
   notes?: Note[];
   sessions?: Session[];
+  /** Last time progress moved (or reading started). Drives the Not finished rule. */
+  progressAt?: number;
+  /** Set when the app moved the book to Not finished by itself (for the notice and undo). */
+  autoNotFinishedAt?: number;
   updated: number;
 };
 type Library = Record<string, Entry>;
@@ -52,6 +61,7 @@ type Library = Record<string, Entry>;
 export const isRead = (e?: Entry) => e?.shelf === "read";
 export const inReadingList = (e?: Entry) => e?.shelf === "want";
 export const isReading = (e?: Entry) => e?.shelf === "reading";
+export const isNotFinished = (e?: Entry) => e?.shelf === "dnf";
 export const isOwned = (e?: Entry) => Boolean(e?.owned);
 
 const hasData = (e: Entry) =>
@@ -74,7 +84,15 @@ function migrate(raw: Record<string, Omit<Entry, "shelf"> & { shelf: string }>):
   for (const [id, e] of Object.entries(raw)) {
     const s = e.shelf;
     const shelf: EntryStatus =
-      s === "rereading" || s === "onhold" ? "reading" : s === "wishlist" ? "want" : s === "reading" || s === "want" || s === "read" ? s : "none";
+      s === "rereading" || s === "onhold"
+        ? "reading"
+        : s === "wishlist"
+          ? "want"
+          : s === "abandoned"
+            ? "dnf"
+            : s === "reading" || s === "want" || s === "read" || s === "dnf"
+              ? s
+              : "none";
     const next = { ...e, shelf };
     if (shelf !== "none" || hasData(next)) out[id] = next;
   }
@@ -84,6 +102,28 @@ function migrate(raw: Record<string, Omit<Entry, "shelf"> & { shelf: string }>):
 const KEY = "boio-library-v2";
 const OLD_KEY = "boio-library-v1";
 const DAY = 86_400_000;
+const isTime = (n?: number) => typeof n === "number" && n > 1e12;
+
+/** When progress last moved: progressAt, else the newest session, else the last update. */
+export function lastProgress(e: Entry): number {
+  if (isTime(e.progressAt)) return e.progressAt!;
+  const s = Math.max(0, ...(e.sessions ?? []).map((x) => x.date));
+  if (s > 0) return s;
+  return isTime(e.updated) ? e.updated : Date.now();
+}
+
+/** Reading books idle for NOT_FINISHED_AFTER_DAYS → Not finished. Returns the moved ids. */
+function autoNotFinished(lib: Library, now = Date.now()): { lib: Library; moved: string[] } {
+  const moved: string[] = [];
+  const next = { ...lib };
+  for (const [id, e] of Object.entries(lib)) {
+    if (e.shelf !== "reading") continue;
+    if (now - lastProgress(e) < NOT_FINISHED_AFTER_DAYS * DAY) continue;
+    next[id] = { ...e, shelf: "dnf", autoNotFinishedAt: now, updated: now };
+    moved.push(id);
+  }
+  return { lib: moved.length ? next : lib, moved };
+}
 // Seed timestamps are relative to "now" at load so the demo streak looks alive.
 const ago = (d: number) => Date.now() - d * DAY;
 
@@ -118,6 +158,8 @@ function makeSeed(): Library {
     [W.alchemist]: { shelf: "want", page: 0, updated: 0 },
     [W.srikanta]: { shelf: "none", page: 0, owned: true, updated: 0 },
     [W.lalsalu]: { shelf: "want", page: 0, owned: true, updated: 0 },
+    // Idle since last month: moves to Not finished on first load (shows the notice + undo).
+    [W["padma-nadir-majhi"]]: { shelf: "reading", page: 46, updated: 0, sessions: [{ date: ago(41), pages: 46, minutes: 70 }] },
   };
 }
 
@@ -139,17 +181,31 @@ type Ctx = {
   setOwned: (bookId: string, owned: boolean) => void;
   /** Rate 0.5–5 (0 clears). A rating marks the book Read (and so off the Reading list). */
   rate: (bookId: string, rating: number, pages?: number) => void;
+  /** Mark Not finished by hand. */
+  markNotFinished: (bookId: string) => void;
+  /** Back to Reading (the one-tap undo for an automatic move); progress clock restarts. */
+  resumeReading: (bookId: string) => void;
+  /** Books the app just moved to Not finished (this load); cleared by dismissNotices. */
+  notices: string[];
+  dismissNotices: () => void;
 };
 const LibraryCtx = createContext<Ctx | null>(null);
 
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [library, setLibrary] = useState<Library>(makeSeed);
+  const [notices, setNotices] = useState<string[]>([]);
 
   useEffect(() => {
     try {
       migrateBookIds();
       const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
-      if (raw) setLibrary(migrate(JSON.parse(raw))); // v1 entries are a subset of v2
+      const loaded = raw ? migrate(JSON.parse(raw)) : makeSeed(); // v1 entries are a subset of v2
+      const { lib, moved } = autoNotFinished(loaded);
+      setLibrary(lib);
+      if (moved.length) {
+        localStorage.setItem(KEY, JSON.stringify(lib));
+        setNotices(moved);
+      }
     } catch {}
   }, []);
 
@@ -160,10 +216,30 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     return next;
   };
 
+  const markNotFinished = useCallback((bookId: string) => {
+    setLibrary((lib) => {
+      const prev = lib[bookId] ?? { shelf: "dnf" as Shelf, page: 0, updated: 0 };
+      return persist({ ...lib, [bookId]: { ...prev, shelf: "dnf", autoNotFinishedAt: undefined, updated: Date.now() } });
+    });
+  }, []);
+
+  const resumeReading = useCallback((bookId: string) => {
+    setLibrary((lib) => {
+      const prev = lib[bookId];
+      if (!prev) return lib;
+      const now = Date.now();
+      return persist({ ...lib, [bookId]: { ...prev, shelf: "reading", progressAt: now, autoNotFinishedAt: undefined, updated: now } });
+    });
+  }, []);
+
+  const dismissNotices = useCallback(() => setNotices([]), []);
+
   const set = useCallback((bookId: string, patch: Partial<Entry>) => {
     setLibrary((lib) => {
       const prev = lib[bookId] ?? { shelf: "want" as Shelf, page: 0, updated: 0 };
-      return persist({ ...lib, [bookId]: { ...prev, ...patch, updated: Date.now() } });
+      const moved = (patch.page !== undefined && patch.page !== prev.page) || (patch.shelf === "reading" && prev.shelf !== "reading");
+      const clock = moved ? { progressAt: Date.now(), autoNotFinishedAt: undefined } : {};
+      return persist({ ...lib, [bookId]: { ...prev, ...patch, ...clock, updated: Date.now() } });
     });
   }, []);
 
@@ -180,7 +256,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       const prev = lib[bookId] ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
       return persist({
         ...lib,
-        [bookId]: { ...prev, sessions: [...(prev.sessions ?? []), s], updated: Date.now() },
+        [bookId]: { ...prev, sessions: [...(prev.sessions ?? []), s], progressAt: Date.now(), updated: Date.now() },
       });
     });
   }, []);
@@ -216,7 +292,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       if (prev?.shelf === "reading") return persist(clearStatus(lib, bookId, false));
       const base = prev ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
       const page = base.shelf === "read" ? 0 : base.page;
-      return persist({ ...lib, [bookId]: { ...base, shelf: "reading", page, updated: Date.now() } });
+      const now = Date.now();
+      return persist({ ...lib, [bookId]: { ...base, shelf: "reading", page, progressAt: now, autoNotFinishedAt: undefined, updated: now } });
     });
   }, []);
 
@@ -234,6 +311,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           page,
           shelf: page >= total ? "read" : "reading",
           sessions: [...(prev.sessions ?? []), session],
+          progressAt: Date.now(),
+          autoNotFinishedAt: undefined,
           updated: Date.now(),
         },
       });
@@ -265,7 +344,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <LibraryCtx.Provider value={{ library, set, remove, logSession, addNote, toggleRead, toggleReadingList, toggleReading, addPages, setOwned, rate }}>
+    <LibraryCtx.Provider value={{ library, set, remove, logSession, addNote, toggleRead, toggleReadingList, toggleReading, addPages, setOwned, rate, markNotFinished, resumeReading, notices, dismissNotices }}>
       {children}
     </LibraryCtx.Provider>
   );

@@ -1,4 +1,4 @@
-// Original demo articles for the literary magazine mockup.
+// Original demo articles for Journals (D-027; was Magazine).
 
 export type Article = {
   id: string;

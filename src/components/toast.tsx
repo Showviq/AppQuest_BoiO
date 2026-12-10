@@ -5,8 +5,10 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 import { useT } from "@/components/i18n";
 
 export type ToastKind = "info" | "success" | "error";
-type Toast = { id: number; text: string; kind: ToastKind; leaving?: boolean };
-type Show = (text: string, kind?: ToastKind) => void;
+/** Optional one-tap action, e.g. Undo. Keeps the toast up longer. */
+export type ToastAction = { label: string; onClick: () => void };
+type Toast = { id: number; text: string; kind: ToastKind; action?: ToastAction; leaving?: boolean };
+type Show = (text: string, kind?: ToastKind, action?: ToastAction) => void;
 
 const ToastCtx = createContext<Show>(() => {});
 
@@ -28,11 +30,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const show = useCallback<Show>(
-    (text, kind = "info") => {
+    (text, kind = "info", action) => {
       const id = ++next.current;
       // Keep at most 3 on screen; drop the oldest.
-      setToasts((t) => [...t.slice(-2), { id, text, kind }]);
-      setTimeout(() => dismiss(id), kind === "error" ? 5000 : 2800);
+      setToasts((t) => [...t.slice(-2), { id, text, kind, action }]);
+      setTimeout(() => dismiss(id), action ? 8000 : kind === "error" ? 5000 : 2800);
     },
     [dismiss]
   );
@@ -52,6 +54,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <Icon size={18} aria-hidden className={`shrink-0 ${tones[t.kind]}`} />
               <span className="min-w-0 flex-1">{t.text}</span>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    t.action?.onClick();
+                    dismiss(t.id);
+                  }}
+                  className="h-8 shrink-0 rounded-full border border-bg/40 px-3 font-semibold text-bg hover:bg-bg/10"
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}

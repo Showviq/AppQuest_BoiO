@@ -39,7 +39,7 @@ export const newReleases = () => [...books].sort((a, b) => b.year - a.year).slic
 type LibraryLike = Record<string, { shelf: string; rating?: number; favourite?: boolean }>;
 
 /**
- * "Because you liked X": books sharing genres or moods with the reader's
+ * "Because you liked X": books sharing genres with the reader's
  * best-rated (or favourite) books, not already in their library.
  */
 export function pickedFor(library: LibraryLike): { book: Book; because?: Book }[] {
@@ -56,7 +56,7 @@ export function pickedFor(library: LibraryLike): { book: Book; because?: Book }[
       .filter((b) => !taken.has(b.id) && b.id !== seed.id)
       .map((b) => ({
         b,
-        s: b.genres.filter((g) => seed.genres.includes(g)).length * 2 + b.moods.filter((m) => seed.moods.includes(m)).length,
+        s: b.genres.filter((g) => seed.genres.includes(g)).length * 2,
       }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s || b.b.rating - a.b.rating);

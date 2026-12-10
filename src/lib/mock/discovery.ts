@@ -1,4 +1,4 @@
-// Demo data for search, browse and mood discovery.
+// Demo data for search and browse.
 
 import { matchScore } from "@/lib/search";
 import { W } from "@/lib/mock/catalog-map";
@@ -36,20 +36,6 @@ export const genreTree: GenreNode[] = [
       { id: "Philosophy", label: "Philosophy" },
     ],
   },
-];
-
-export type MoodIcon = "droplets" | "coffee" | "zap" | "telescope" | "moon" | "flame" | "handshake";
-
-export type MoodCard = { id: string; label: string; bn: string; icon: MoodIcon; bg: string; fg: string; blurb: string };
-
-export const moodCards: MoodCard[] = [
-  { id: "Books that make you cry", label: "Books that make you cry", bn: "কাঁদানো বই", icon: "droplets", bg: "#2c5866", fg: "#e9f0ea", blurb: "Keep tissues close" },
-  { id: "Comfort reads", label: "Comfort reads", bn: "আরামের বই", icon: "coffee", bg: "#e2b33c", fg: "#2a1f0a", blurb: "Warm, familiar, easy" },
-  { id: "Short reads", label: "Short reads", bn: "এক বসায়", icon: "zap", bg: "#c4672f", fg: "#fff3dc", blurb: "Finish in a sitting" },
-  { id: "Perspective", label: "Change your perspective", bn: "চোখ খোলা", icon: "telescope", bg: "#56713f", fg: "#f4ecd2", blurb: "Stay with you for days" },
-  { id: "Philosophical", label: "Philosophical", bn: "ভাবনার বই", icon: "moon", bg: "#3b2a4a", fg: "#efe3c8", blurb: "Slow and deep" },
-  { id: "Emotionally intense", label: "Emotionally intense", bn: "তীব্র", icon: "flame", bg: "#8c2b25", fg: "#f6e6cf", blurb: "Hits hard" },
-  { id: "Friendship", label: "Friendship", bn: "বন্ধুত্ব", icon: "handshake", bg: "#3e6fa3", fg: "#f2f2ea", blurb: "Found family" },
 ];
 
 /* ── Characters (search jumps to their book) ─────────────────────────── */

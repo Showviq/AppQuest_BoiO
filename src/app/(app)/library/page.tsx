@@ -1,18 +1,18 @@
 "use client";
 
-// My library (D-018): what I'm reading now (quick progress), the year so far,
-// then Read (a real bookshelf), Reading list (covers to start) and Owned (my
-// copies). Status is one of Reading · Reading list · Read; shelves live in /shelves.
+// My library (D-018, D-027): the hub for my books. Segment bar Books · Diary · Shelves ·
+// Highlights; then Reading now (quick progress) and tabs Read · Reading list · Not finished ·
+// Owned. Goals and Stats belong to the Profile.
 
-import { BookHeart, BookOpen, Bookmark, ChartPie, ChevronRight, NotebookPen, PackageOpen, Play, Target } from "lucide-react";
+import { BookOpen, BookX, Bookmark, PackageOpen, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { ProgressSheet } from "@/components/book-actions";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
-import { useShelves } from "@/components/library/shelves-store";
+import { LibraryNav } from "@/components/library/library-nav";
 import { type Entry, statusLabel, useLibrary } from "@/components/library-store";
 import { LogSheet } from "@/components/log/log-sheet";
 import { ShelfGrid } from "@/components/profile/bookshelf";
@@ -23,14 +23,10 @@ import { EmptyState, PageTitle, Rail, Tabs, buttonClass, cn } from "@/components
 import { type Book, getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
-type Tab = "read" | "list" | "owned";
-const TABS: Tab[] = ["read", "list", "owned"];
+type Tab = "read" | "list" | "dnf" | "owned";
+const TABS: Tab[] = ["read", "list", "dnf", "owned"];
 const QUICK = 10;
 
-// Same demo baseline and goal storage as /goals, so the numbers agree.
-const GOALS_KEY = "boio-goals";
-const DEMO_BOOKS_THIS_YEAR = 17;
-const DEMO_PAGES_THIS_YEAR = 4120;
 
 export default function LibraryPage() {
   return (
@@ -69,21 +65,12 @@ function Library() {
   const toast = useToast();
   const router = useRouter();
   const params = useSearchParams();
-  const { library, addPages, toggleReading } = useLibrary();
-  const { shelves } = useShelves();
+  const { library, addPages, toggleReading, resumeReading } = useLibrary();
   const { logs } = useSocial();
   const fromUrl = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(fromUrl && TABS.includes(fromUrl) ? fromUrl : "read");
   const [progressFor, setProgressFor] = useState<Book | null>(null);
   const [logFor, setLogFor] = useState<string | null>(null);
-  const [goal, setGoal] = useState(24);
-
-  useEffect(() => {
-    try {
-      const g = JSON.parse(localStorage.getItem(GOALS_KEY) ?? "{}");
-      if (typeof g.yearBooks === "number" && g.yearBooks > 0) setGoal(g.yearBooks);
-    } catch {}
-  }, []);
 
   const changeTab = (next: Tab) => {
     setTab(next);
@@ -97,15 +84,13 @@ function Library() {
   const reading = all.filter((x) => x.e.shelf === "reading").sort(newest);
   const list = all.filter((x) => x.e.shelf === "want").sort(newest);
   const owned = all.filter((x) => x.e.owned).sort(newest);
+  const dnf = all.filter((x) => x.e.shelf === "dnf").sort(newest);
   const lastLog = (id: string) => logs.find((l) => l.bookId === id);
   const read = all
     .filter((x) => x.e.shelf === "read")
     .map((x) => ({ ...x, at: readAt(x.e, lastLog(x.id)), rating: x.e.rating ?? lastLog(x.id)?.rating }))
     .sort((a, b) => b.at - a.at);
 
-  const booksYear = DEMO_BOOKS_THIS_YEAR + read.length;
-  const pagesYear = DEMO_PAGES_THIS_YEAR + all.reduce((n, x) => n + x.e.page, 0);
-  const year = new Date().getFullYear();
 
   const quick = (b: Book, e: Entry) => {
     addPages(b.id, QUICK, b.pages);
@@ -115,31 +100,12 @@ function Library() {
     } else toast(`+${num(QUICK)} ${t("pages", "পৃষ্ঠা")}`, "success");
   };
 
-  const tools = [
-    { href: "/diary", label: t("Diary", "ডায়েরি"), icon: NotebookPen },
-    { href: "/goals", label: t("Goals", "লক্ষ্য"), icon: Target },
-    { href: "/stats", label: t("Stats", "পরিসংখ্যান"), icon: ChartPie },
-    { href: "/shelves", label: `${t("Shelves", "শেলফ")} ${num(shelves.length)}`, icon: BookHeart },
-  ];
 
   return (
     <>
       <PageTitle>{t("Library", "লাইব্রেরি")}</PageTitle>
 
-      <nav aria-label={t("Reading tools", "পড়ার টুল")} className="no-scrollbar -mx-4 mb-4 overflow-x-auto px-4 lg:-mx-8 lg:px-8">
-        <ul className="flex w-max gap-2">
-          {tools.map(({ href, label, icon: Icon }) => (
-            <li key={href}>
-              <Link
-                href={href}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-sm font-medium shadow-xs transition-colors hover:bg-surface-2"
-              >
-                <Icon size={15} className="text-forest" aria-hidden /> {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <LibraryNav />
 
       {/* Reading now */}
       <section aria-labelledby="lib-now" className="stitch relative isolate overflow-hidden rounded-3xl bg-forest p-4 text-on-forest shadow-sm">
@@ -224,28 +190,6 @@ function Library() {
         )}
       </section>
 
-      {/* The year so far */}
-      <Link
-        href="/goals"
-        className="card-hover mt-3 flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-xs"
-      >
-        <span className="relative grid shrink-0 place-items-center text-forest">
-          <Ring value={booksYear / goal} size={52} stroke={5} />
-          <span className="absolute text-xs font-bold tabular-nums text-ink">{num(Math.min(100, Math.round((booksYear / goal) * 100)))}%</span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium">
-            <b className="tabular-nums">{num(booksYear)}</b>
-            <span className="text-ink-soft">
-              {" "}/ {num(goal)} {t("books in", "বই,")} {num(year)}
-            </span>
-          </span>
-          <span className="block text-sm text-ink-soft">
-            {num(pagesYear.toLocaleString("en-US"))} {t("pages read", "পৃষ্ঠা পড়েছেন")}
-          </span>
-        </span>
-        <ChevronRight size={18} className="shrink-0 text-ink-soft" aria-hidden />
-      </Link>
 
       <div className="mt-8">
         <Tabs
@@ -255,6 +199,7 @@ function Library() {
           tabs={[
             { id: "read", label: <TabLabel text={t("Read", "পড়েছি")} n={num(read.length)} /> },
             { id: "list", label: <TabLabel text={t("Reading list", "পড়ার তালিকা")} n={num(list.length)} /> },
+            { id: "dnf", label: <TabLabel text={t("Not finished", "অসমাপ্ত")} n={num(dnf.length)} /> },
             { id: "owned", label: <TabLabel text={t("Owned", "নিজের কপি")} n={num(owned.length)} /> },
           ]}
         />
@@ -297,6 +242,37 @@ function Library() {
                     className="mt-1.5 inline-flex h-9 items-center justify-center gap-1 rounded-full bg-forest-soft px-2 text-xs font-semibold text-forest transition hover:brightness-95"
                   >
                     <Play size={12} fill="currentColor" aria-hidden /> {t("Start reading", "পড়া শুরু")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
+
+        {tab === "dnf" &&
+          (dnf.length === 0 ? (
+            <EmptyState compact icon={BookX} title={t("Nothing left unfinished", "অসমাপ্ত কোনো বই নেই")} />
+          ) : (
+            <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5">
+              {dnf.map(({ id, e, b }) => (
+                <li key={id} className="flex min-w-0 flex-col">
+                  <Link href={bookHref(id)} className="block rounded-md opacity-80 transition-opacity hover:opacity-100">
+                    <BookCover book={b} size="sm" fill />
+                  </Link>
+                  <p className="mt-1.5 truncate text-sm font-medium">{b.title}</p>
+                  {b.pages > 0 && e.page > 0 && (
+                    <p className="text-xs tabular-nums text-ink-soft">
+                      {t("p.", "পৃ.")} {num(e.page)} / {num(b.pages)}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resumeReading(id);
+                      toast(t("Reading now", "এখন পড়ছেন"), "success");
+                    }}
+                    className="mt-1.5 inline-flex h-9 items-center justify-center gap-1 rounded-full bg-forest-soft px-2 text-xs font-semibold text-forest transition hover:brightness-95"
+                  >
+                    <Play size={12} fill="currentColor" aria-hidden /> {t("Resume", "আবার পড়ুন")}
                   </button>
                 </li>
               ))}

@@ -4,6 +4,7 @@ import { Check, Inbox, NotebookPen, UserPlus, UsersRound, X } from "lucide-react
 import Link from "next/link";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
+import { NotFinishedList } from "@/components/library/not-finished-notice";
 import { LogRow, ReviewCard } from "@/components/social/log-items";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
@@ -133,7 +134,9 @@ export default function Activity() {
           </div>
         )
       ) : tab === "you" ? (
-        social.logs.length === 0 ? (
+        <>
+        <NotFinishedList />
+        {social.logs.length === 0 ? (
           <EmptyState
             icon={NotebookPen}
             title={t("No logs yet", "এখনো কোনো লগ নেই")}
@@ -157,7 +160,8 @@ export default function Activity() {
                 </li>
               ))}
           </ul>
-        )
+        )}
+        </>
       ) : (
         <div className="flex flex-col gap-8">
           <section>

@@ -76,7 +76,7 @@ export default function GoalsPage() {
 
   return (
     <>
-      <BackButton href="/library" />
+      <BackButton href="/profile" />
       <PageTitle
         action={
           <IconButton

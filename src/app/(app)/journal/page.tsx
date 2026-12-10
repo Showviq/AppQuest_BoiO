@@ -6,11 +6,11 @@ import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { BackButton, Button, Chip, EmptyState, PageTitle, Rail } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
-import { articles } from "@/lib/mock/magazine";
+import { articles } from "@/lib/mock/journal";
 
 const sections = ["Essays", "Interviews", "Lists", "Fair diary"] as const;
 
-export default function Magazine() {
+export default function Journals() {
   const [sec, setSec] = useState<string | null>(null);
   const t = useT();
   const n = useNum();
@@ -21,9 +21,9 @@ export default function Magazine() {
   return (
     <>
       <BackButton href="/more" />
-      <PageTitle>{t("Magazine", "ম্যাগাজিন")}</PageTitle>
+      <PageTitle>{t("Journals", "জার্নাল")}</PageTitle>
 
-      <Link href={`/magazine/${cover.id}`} className="card-hover block overflow-hidden rounded-3xl shadow-sm" style={{ background: cover.tint }}>
+      <Link href={`/journal/${cover.id}`} className="card-hover block overflow-hidden rounded-3xl shadow-sm" style={{ background: cover.tint }}>
         <div className="px-5 pb-6 pt-16 text-[#f3eedd]">
           <p className="text-xs font-medium uppercase tracking-widest">{t("Cover story", "প্রচ্ছদ")} · {term(cover.section)}</p>
           <h2 className="mt-2 break-words font-serif text-3xl leading-tight">{t(cover.title, cover.titleBn ?? cover.title)}</h2>
@@ -45,7 +45,7 @@ export default function Magazine() {
       <ul className="mt-3 divide-y divide-line">
         {list.map((a) => (
           <li key={a.id}>
-            <Link href={`/magazine/${a.id}`} className="group -mx-2 flex gap-4 rounded-xl px-2 py-4 transition-colors hover:bg-surface-2">
+            <Link href={`/journal/${a.id}`} className="group -mx-2 flex gap-4 rounded-xl px-2 py-4 transition-colors hover:bg-surface-2">
               <span className="w-1.5 shrink-0 rounded-full" style={{ background: a.tint }} aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-xs uppercase tracking-wide text-ink-soft">{term(a.section)}</p>

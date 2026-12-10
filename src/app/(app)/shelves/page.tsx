@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
+import { LibraryNav } from "@/components/library/library-nav";
 import { ShelfForm } from "@/components/library/shelf-form";
 import { ShelfTile } from "@/components/library/shelf-tile";
 import { useShelves } from "@/components/library/shelves-store";
@@ -22,7 +23,7 @@ export default function Shelves() {
 
   return (
     <>
-      <BackButton href="/profile" />
+      <BackButton href="/library" />
       <PageTitle
         action={
           <Button size="sm" className="min-h-10" onClick={() => setOpen(true)}>
@@ -32,6 +33,7 @@ export default function Shelves() {
       >
         {t("Shelves", "শেলফ")}
       </PageTitle>
+      <LibraryNav />
 
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {shelves.map((s) => (
