@@ -334,6 +334,7 @@ function Clubs() {
   const toast = useToast();
   const c = useCommunity();
   const [creating, setCreating] = useState(false);
+  const [q, setQ] = useState("");
 
   const join = (club: Club) => {
     const before = c.clubState(club);
@@ -351,7 +352,18 @@ function Clubs() {
   };
 
   const mine = c.clubs.filter((x) => isIn(c.clubState(x)));
-  const others = c.clubs.filter((x) => !isIn(c.clubState(x)));
+  // Find a club by its name, about text, or the book it is reading (title, author, aliases).
+  const needle = q.trim().toLowerCase();
+  const matches = (x: Club) => {
+    if (!needle) return true;
+    const b = getBook(x.bookId);
+    return [x.name, x.about, x.official, b?.title, b?.titleAlt, b?.author, b?.authorAlt, ...(b?.aliases ?? [])]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(needle);
+  };
+  const others = c.clubs.filter((x) => !isIn(c.clubState(x)) && matches(x));
 
   return (
     <div className="flex flex-col gap-8">
@@ -374,11 +386,27 @@ function Clubs() {
 
       <section>
         <h2 className={label}>{t("Discover", "খুঁজে দেখুন")}</h2>
-        <ul className="flex flex-col gap-3">
-          {others.map((x) => (
-            <ClubCard key={x.id} club={x} state={c.clubState(x)} onJoin={() => join(x)} />
-          ))}
-        </ul>
+        <div className="relative mb-3">
+          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t("Club or book", "ক্লাব বা বই")}
+            aria-label={t("Find a club by name or book", "নাম বা বই দিয়ে ক্লাব খুঁজুন")}
+            enterKeyHint="search"
+            className={`${field} pl-11`}
+          />
+        </div>
+        {others.length === 0 ? (
+          <EmptyState compact icon={SearchX} title={t("No clubs found", "কোনো ক্লাব পাওয়া যায়নি")} />
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {others.map((x) => (
+              <ClubCard key={x.id} club={x} state={c.clubState(x)} onJoin={() => join(x)} />
+            ))}
+          </ul>
+        )}
       </section>
 
       <StartClubSheet open={creating} onClose={() => setCreating(false)} />
