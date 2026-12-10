@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Library, Lock, MapPin, Star, UsersRound } from "lucide-react";
+import { BookOpen, Highlighter, Library, Lock, MapPin, Star, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -8,21 +8,23 @@ import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Tara } from "@/components/kantha/motifs";
 import { useAgo } from "@/components/log/review-card";
+import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { OwnedSection, ShelfGrid } from "@/components/profile/bookshelf";
+import { DiaryList } from "@/components/profile/diary-list";
 import { Sheet } from "@/components/sheet";
 import { FollowButton } from "@/components/social/follow-button";
 import { ReviewCard } from "@/components/social/log-items";
 import { useSocial } from "@/components/social/social-store";
-import { Stars } from "@/components/stars";
 import { Avatar, BackButton, Badge, EmptyState, Tabs } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
 import { friendLogs, popularReviews } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
+import { friendHighlights } from "@/lib/mock/highlights";
 import { shelvesBy } from "@/lib/mock/public-shelves";
 import { bookHref } from "@/lib/links";
 
-type Tab = "read" | "reviews" | "shelves";
+type Tab = "diary" | "reviews" | "highlights" | "shelves";
 const head = "mb-3 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft";
 
 export default function PublicProfile() {
@@ -31,7 +33,7 @@ export default function PublicProfile() {
   const t = useT();
   const num = useNum();
   const social = useSocial();
-  const [tab, setTab] = useState<Tab>("read");
+  const [tab, setTab] = useState<Tab>("diary");
   const term = useTerm();
   const agoText = useAgo();
   const [list, setList] = useState<"followers" | "following" | null>(null);
@@ -54,8 +56,8 @@ export default function PublicProfile() {
 
   // Read = their logs first (with ratings), then the rest of their public shelf.
   const logs = friendLogs.filter((l) => l.handle === p.handle);
-  const ratingOf = new Map(logs.map((l) => [l.bookId, l.rating]));
-  const readIds = [...new Set([...logs.map((l) => l.bookId), ...p.shelf])];
+  const diary = logs.map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
+  const theirHighlights = friendHighlights.filter((h) => h.handle === p.handle);
   const reviews = popularReviews.filter((r) => r.handle === p.handle);
   const extraReviews = p.reviews.filter((r) => !reviews.some((x) => x.bookId === r.bookId));
   const shelves = shelvesBy(p.handle);
@@ -157,31 +159,31 @@ export default function PublicProfile() {
               value={tab}
               onChange={setTab}
               tabs={[
-                { id: "read", label: `${t("Read", "পড়া")} ${num(readIds.length)}` },
+                { id: "diary", label: `${t("Diary", "ডায়েরি")} ${num(diary.length)}` },
                 { id: "reviews", label: `${t("Reviews", "রিভিউ")} ${num(reviewCount)}` },
+                { id: "highlights", label: `${t("Highlights", "হাইলাইট")} ${num(theirHighlights.length)}` },
                 { id: "shelves", label: `${t("Shelves", "শেলফ")} ${num(shelves.length)}` },
               ]}
             />
           </div>
 
-          {tab === "read" &&
-            (readIds.length === 0 ? (
-              <EmptyState compact icon={BookOpen} title={t("Nothing read yet", "এখনো কিছু পড়া হয়নি")} />
+          {tab === "diary" &&
+            (diary.length === 0 ? (
+              <EmptyState compact icon={BookOpen} title={t("No dated logs yet", "এখনো তারিখসহ কোনো লগ নেই")} />
             ) : (
-              <ul className="grid grid-cols-4 gap-3 sm:grid-cols-6">
-                {readIds.map((id) => {
-                  const b = getBook(id);
-                  if (!b) return null;
-                  const r = ratingOf.get(id);
-                  return (
-                    <li key={id} className="flex flex-col gap-1">
-                      <Link href={bookHref(id)} className="block rounded-md transition-transform duration-200 hover:-translate-y-0.5">
-                        <BookCover book={b} size="sm" fill />
-                      </Link>
-                      {r ? <Stars value={r} size={11} /> : null}
-                    </li>
-                  );
-                })}
+              <DiaryList items={diary} />
+            ))}
+
+          {tab === "highlights" &&
+            (theirHighlights.length === 0 ? (
+              <EmptyState compact icon={Highlighter} title={t("No highlights yet", "এখনো কোনো হাইলাইট নেই")} />
+            ) : (
+              <ul className="flex flex-col gap-4">
+                {theirHighlights.map((h) => (
+                  <li key={h.id}>
+                    <HighlightCard h={h} showWho={false} />
+                  </li>
+                ))}
               </ul>
             ))}
 

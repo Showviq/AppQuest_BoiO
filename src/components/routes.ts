@@ -40,7 +40,7 @@ const sections: Record<string, Section> = {
   "/story": { bn: "গল্প", label: "Stories", parent: "/more" },
   "/characters": { bn: "চরিত্র", label: "Characters", parent: "/more" },
   "/quiz": { bn: "কুইজ", label: "Quizzes", parent: "/more" },
-  "/achievements": { bn: "অর্জন", label: "Achievements", parent: "/more" },
+  "/achievements": { bn: "অর্জন", label: "Achievements", parent: "/profile" },
   "/leaderboard": { bn: "লিডারবোর্ড", label: "Leaderboard", parent: "/achievements" },
   "/events": { bn: "ইভেন্ট", label: "Events", parent: "/more" },
   "/boimela": { bn: "বইমেলা", label: "Boi Mela", parent: "/more" },

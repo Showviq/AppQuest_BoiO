@@ -1,18 +1,21 @@
 "use client";
 
-// My profile tabs (D-018, Letterboxd model): Read · Reading list · Reviews · Shelves.
-// Read and Reading list are reading status (library-store); Shelves are my lists.
+// My profile tabs (D-027): Diary · Reviews · Highlights · Shelves. Reading status
+// (Read, Reading list, Not finished, Owned) lives in the Library, one link away.
 
-import { BookOpen, Check, ChevronDown, NotebookPen, Plus } from "lucide-react";
+import { BookOpen, Highlighter, NotebookPen, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { HighlightCard } from "@/components/highlights/highlight-ui";
+import { useHighlights } from "@/components/highlights/highlights-store";
 import { useNum, useT } from "@/components/i18n";
 import { ShelfForm } from "@/components/library/shelf-form";
 import { ShelfRow } from "@/components/library/shelf-tile";
 import { useShelves } from "@/components/library/shelves-store";
-import { type Entry, useLibrary } from "@/components/library-store";
+import type { Entry } from "@/components/library-store";
+import { DiaryList } from "@/components/profile/diary-list";
 import { Sheet } from "@/components/sheet";
 import { useFormatDate } from "@/components/log/review-card";
 import { type MyLog, useSocial } from "@/components/social/social-store";
@@ -22,8 +25,7 @@ import { Badge, EmptyState, Tabs, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
-export type ProfileTab = "read" | "list" | "reviews" | "shelves";
-type Sort = "recent" | "rating" | "title";
+export type ProfileTab = "diary" | "reviews" | "highlights" | "shelves";
 
 /** A log's time: its "finished on" date, or when it was logged if that was left off. */
 export function logTime(l: MyLog) {
@@ -40,93 +42,28 @@ export function readAt(e: Entry, log?: MyLog) {
 export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: ProfileTab) => void }) {
   const t = useT();
   const num = useNum();
-  const { library } = useLibrary();
   const { logs } = useSocial();
+  const { highlights } = useHighlights();
   const { shelves, create } = useShelves();
   const router = useRouter();
   const toast = useToast();
-  const [sort, setSort] = useState<Record<"read" | "list", Sort>>({ read: "recent", list: "recent" });
-  const [sortOpen, setSortOpen] = useState(false);
   const [newShelf, setNewShelf] = useState(false);
 
-  const lastLog = (bookId: string) => logs.find((l) => l.bookId === bookId); // logs are newest first
-  const entries = Object.entries(library);
-  const read = entries
-    .filter(([, e]) => e.shelf === "read")
-    .map(([id, e]) => ({ id, e, at: readAt(e, lastLog(id)), rating: e.rating ?? lastLog(id)?.rating }));
-  const list = entries.filter(([, e]) => e.shelf === "want").map(([id, e]) => ({ id, e, at: e.updated, rating: e.rating }));
   const reviews = logs.filter((l) => l.review);
+  const diary = logs
+    .filter((l) => l.date)
+    .map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
+  const mine = [...highlights].sort((x, y) => y.created - x.created);
 
-  const sorted = (items: typeof read, s: Sort) =>
-    [...items].sort((a, b) =>
-      s === "rating"
-        ? (b.rating ?? 0) - (a.rating ?? 0)
-        : s === "title"
-          ? (getBook(a.id)?.title ?? "").localeCompare(getBook(b.id)?.title ?? "")
-          : b.at - a.at
-    );
-
-  const sortLabels: Record<"read" | "list", Record<Sort, string>> = {
-    read: { recent: t("Recently read", "সম্প্রতি পড়া"), rating: t("Rating", "রেটিং"), title: t("Title", "নাম") },
-    list: { recent: t("Date added", "যোগের তারিখ"), rating: t("Rating", "রেটিং"), title: t("Title", "নাম") },
-  };
   const fmt = useFormatDate();
   const date = (l: MyLog) => fmt(l.date || new Date(l.created).toISOString().slice(0, 10));
 
   const tabs: { id: ProfileTab; label: string; n: number }[] = [
-    { id: "read", label: t("Read", "পড়েছি"), n: read.length },
-    { id: "list", label: t("Reading list", "পড়ার তালিকা"), n: list.length },
+    { id: "diary", label: t("Diary", "ডায়েরি"), n: diary.length },
     { id: "reviews", label: t("Reviews", "রিভিউ"), n: reviews.length },
+    { id: "highlights", label: t("Highlights", "হাইলাইট"), n: mine.length },
     { id: "shelves", label: t("Shelves", "শেলফ"), n: shelves.length },
   ];
-
-  const grid = (kind: "read" | "list") => {
-    const items = sorted(kind === "read" ? read : list, sort[kind]);
-    if (items.length === 0)
-      return (
-        <EmptyState
-          compact
-          icon={BookOpen}
-          title={kind === "read" ? t("No books read yet", "এখনো কোনো বই পড়া হয়নি") : t("Reading list is empty", "পড়ার তালিকা খালি")}
-          action={
-            <Link href="/discover" className={buttonClass("primary", "sm")}>
-              {t("Discover books", "বই খুঁজুন")}
-            </Link>
-          }
-        />
-      );
-    return (
-      <>
-        <div className="mb-3 flex justify-end">
-          <button
-            type="button"
-            onClick={() => setSortOpen(true)}
-            aria-haspopup="dialog"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-2 px-3.5 text-sm transition hover:brightness-95"
-          >
-            <span className="sr-only">{t("Sort", "সাজান")}: </span>
-            {sortLabels[kind][sort[kind]]} <ChevronDown size={14} aria-hidden />
-          </button>
-        </div>
-        <ul className="grid grid-cols-4 gap-x-2.5 gap-y-3">
-          {items.map(({ id, rating }) => {
-            const b = getBook(id);
-            if (!b) return null;
-            return (
-              <li key={id}>
-                <Link href={bookHref(id)} className="flex flex-col gap-1 rounded-md">
-                  <BookCover book={b} size="sm" fill />
-                  {kind === "read" && (
-                    <span className="flex h-3.5 items-center">{rating ? <Stars value={rating} size={10} /> : null}</span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </>
-    );
-  };
 
   return (
     <section className="mt-8">
@@ -145,7 +82,34 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
       />
 
       <div role="tabpanel" aria-label={tabs.find((x) => x.id === tab)?.label}>
-        {(tab === "read" || tab === "list") && grid(tab)}
+        {tab === "diary" &&
+          (diary.length === 0 ? (
+            <EmptyState
+              compact
+              icon={BookOpen}
+              title={t("No dated logs yet", "এখনো তারিখসহ কোনো লগ নেই")}
+              action={
+                <Link href="/library" className={buttonClass("secondary", "sm")}>
+                  {t("Open Library", "লাইব্রেরি খুলুন")}
+                </Link>
+              }
+            />
+          ) : (
+            <DiaryList items={diary} />
+          ))}
+
+        {tab === "highlights" &&
+          (mine.length === 0 ? (
+            <EmptyState compact icon={Highlighter} title={t("No highlights yet", "এখনো কোনো হাইলাইট নেই")} />
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {mine.slice(0, 20).map((h) => (
+                <li key={h.id}>
+                  <HighlightCard h={h} />
+                </li>
+              ))}
+            </ul>
+          ))}
 
         {tab === "reviews" &&
           (reviews.length === 0 ? (
@@ -206,31 +170,6 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
           </div>
         )}
       </div>
-
-      {(tab === "read" || tab === "list") && (
-        <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title={t("Sort", "সাজান")}>
-          <ul className="flex flex-col gap-1">
-            {(Object.keys(sortLabels[tab]) as Sort[]).map((s) => (
-              <li key={s}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSort({ ...sort, [tab]: s });
-                    setSortOpen(false);
-                  }}
-                  aria-current={sort[tab] === s || undefined}
-                  className={`flex h-12 w-full items-center justify-between rounded-xl px-3 text-left transition-colors hover:bg-surface-2 ${
-                    sort[tab] === s ? "bg-forest-soft font-semibold text-forest" : ""
-                  }`}
-                >
-                  {sortLabels[tab][s]}
-                  {sort[tab] === s && <Check size={18} aria-hidden />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Sheet>
-      )}
 
       <Sheet open={newShelf} onClose={() => setNewShelf(false)} title={t("New shelf", "নতুন শেলফ")}>
         <ShelfForm

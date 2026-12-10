@@ -1,15 +1,18 @@
 "use client";
 
 // My profile, the "Me" tab (D-018, Letterboxd model): identity, stats,
-// Favourite 10, then Read · Reading list · Reviews · Shelves. No posts, no likes.
+// badges, Favourite 10, then Diary · Reviews · Highlights · Shelves. No posts, no likes.
+// Goals, Stats and the Library are one tap away (D-027).
 
-import { ChartPie, Crown, Eye, Flame, Lock, Settings, Target } from "lucide-react";
+import { ChartPie, Crown, Eye, Flame, Library, Lock, Settings, Target } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { readingStreak, useLibrary } from "@/components/library-store";
 import { usePartner } from "@/components/partner-store";
+import { BadgeRow } from "@/components/profile/badge-row";
 import { OwnedSection } from "@/components/profile/bookshelf";
 import { FavouriteTen } from "@/components/profile/favourite-ten";
 import { type ProfileTab, ProfileTabs, readAt } from "@/components/profile/profile-tabs";
@@ -29,8 +32,9 @@ const partnerTone = { pending: "gold", approved: "forest", rejected: "danger" } 
 export default function Profile() {
   const t = useT();
   const num = useNum();
+  const router = useRouter();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [tab, setTab] = useState<ProfileTab>("read");
+  const [tab, setTab] = useState<ProfileTab>("diary");
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [proOpen, setProOpen] = useState(false);
   const { library } = useLibrary();
@@ -61,8 +65,8 @@ export default function Profile() {
     .map(([id]) => id);
 
   const stats = [
-    { n: read.length, label: t("Read", "পড়েছি"), onClick: () => setTab("read") },
-    { n: thisYear, label: t("This year", "এই বছর"), onClick: () => setTab("read") },
+    { n: read.length, label: t("Read", "পড়েছি"), onClick: () => router.push("/library?tab=read") },
+    { n: thisYear, label: t("This year", "এই বছর"), onClick: () => setTab("diary") },
     { n: social.followers.length, label: t("Followers", "ফলোয়ার"), onClick: () => setPeople("followers") },
     { n: following.length, label: t("Following", "ফলো করছি"), onClick: () => setPeople("following") },
   ];
@@ -179,9 +183,11 @@ export default function Profile() {
           <ChartPie size={14} aria-hidden /> {t("Stats", "পরিসংখ্যান")}
         </Link>
         <Link href="/library" className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink">
-          {t("Library", "লাইব্রেরি")}
+          <Library size={14} aria-hidden /> {t("Library", "লাইব্রেরি")}
         </Link>
       </div>
+
+      <BadgeRow />
 
       <FavouriteTen />
 

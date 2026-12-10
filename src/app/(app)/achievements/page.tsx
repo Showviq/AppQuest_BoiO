@@ -21,7 +21,7 @@ export default function Achievements() {
 
   return (
     <>
-      <BackButton href="/more" />
+      <BackButton href="/profile" />
       <PageTitle
         action={
           <Link

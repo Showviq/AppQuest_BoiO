@@ -9,7 +9,9 @@ import { LogRow, ReviewCard } from "@/components/social/log-items";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Button, EmptyState, IconButton, PageTitle, SkeletonList, Tabs, buttonClass } from "@/components/ui";
+import { friendHighlights } from "@/lib/mock/highlights";
 import { friendListAdds, friendLogs } from "@/lib/mock/logs";
+import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { getPerson } from "@/lib/mock/people";
 
 type Tab = "friends" | "you" | "incoming";
@@ -29,7 +31,8 @@ const daysAgo = (iso: string) => Math.max(0, Math.round((Date.parse(new Date().t
 
 type Item =
   | { kind: "log"; key: string; day: number; hours: number; log: (typeof friendLogs)[number] }
-  | { kind: "list"; key: string; day: number; hours: number; handle: string; bookId: string; ago: string };
+  | { kind: "list"; key: string; day: number; hours: number; handle: string; bookId: string; ago: string }
+  | { kind: "highlight"; key: string; day: number; hours: number; h: (typeof friendHighlights)[number] };
 
 export default function Activity() {
   const t = useT();
@@ -58,6 +61,12 @@ export default function Activity() {
       .map((a) => {
         const hours = hoursOf(a.ago);
         return { kind: "list" as const, key: `add-${a.handle}-${a.bookId}`, day: Math.floor(hours / 24), hours, ...a };
+      }),
+    ...friendHighlights
+      .filter((h) => following(h.handle))
+      .map((h) => {
+        const hours = Math.round((Date.now() - h.created) / 3_600_000);
+        return { kind: "highlight" as const, key: h.id, day: Math.floor(hours / 24), hours, h };
       }),
   ].sort((a, b) => a.hours - b.hours);
   const days = [...new Set(items.map((i) => Math.min(i.day, 7)))];
@@ -123,6 +132,8 @@ export default function Activity() {
                           <ReviewCard log={i.log} who={who(i.log.handle)} ago={i.log.ago} />
                         ) : i.kind === "log" ? (
                           <LogRow who={who(i.log.handle)} bookId={i.log.bookId} rating={i.log.rating} kind={i.log.reread ? "reread" : "read"} ago={i.log.ago} />
+                        ) : i.kind === "highlight" ? (
+                          <HighlightCard h={i.h} compact />
                         ) : (
                           <LogRow who={who(i.handle)} bookId={i.bookId} kind="list" ago={i.ago} />
                         )}
