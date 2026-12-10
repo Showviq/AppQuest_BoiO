@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-027 | 2026-12-11 | Product adjustments: Highlights, + Progress/Review/Highlight, Not finished, daily quiz, Illustrated Classics, Journals, author posts, Studio works, no moods, home and navigation | Accepted |
+| D-026 | 2026-12-11 | Trust and safety: one registry of limits and anti-spam rules, enforced on client, server and database | Accepted |
+| D-025 | 2026-12-11 | Open data questions answered: private ratings count, age band + district for partner aggregates, managed DB at launch | Accepted |
 | D-024 | 2026-12-10 | Data architecture: one PostgreSQL, a schema per domain, no FKs into the swapped catalog, stored counters; demo first, scale by measured triggers | Proposed |
 | D-023 | 2026-12-09 | Own book catalog: NANL first, Open Library, Wikipedia; Rokomari secondary; one page per book, author, publisher | Proposed |
 | D-022 | 2026-11-30 | SMS is receive-only and opt-in (৳2 each); USSD not available | Accepted |
@@ -30,6 +33,37 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-027 · Product adjustments (2026-12-11)
+- **Library is the hub:** the profile links only to the Library. Shelves, Goals, Stats and the diary live under the Library, and their back links go to the Library: Profile → Library → Shelves / Goals / Stats.
+- **Moods removed** everywhere: page, rails, filters, search, data.
+- **Publisher page:** opens with **Staff picks** (titles the publisher chooses). More customisation later.
+- **Authors and publishers** list pages read the real catalog and have their own search. Discover search returns books, authors and publishers, as its placeholder says.
+- **Adaptations and audiobooks:** a book page shows linked adaptations. An **audiobook is its own work**, linked to the original like an adaptation, with its own ratings and reviews. One work can have several audiobooks (for example public-domain titles). Demo: sample audiobooks attached to a few real works.
+- **Library:** the Reading now row scrolls sideways.
+- **Magazine → Journals** (BN জার্নাল); old links redirect.
+- **Events:** book fairs all year (district and campus boi melas), not only Ekushey Boi Mela. The annual Boi Mela is one fair, featured while it runs. Filters: type, date, district.
+- **Author posts:** verified authors post notes, excerpts of their own work and updates. They appear on the author page and in followers' Activity, and readers can comment. Readers can **like or dislike**. Likes show publicly; dislikes are seen only by the author, as private feedback. This is a scoped exception to "no likes" (D-018), which still holds for reader content.
+- **Studio:** a Works tab lists the partner's works from the catalog, with **Request to add** and **Request removal**. Staff approve or reject in the catalog review panel. Studio tabs are aligned: Overview · Works · Posts · Events and stall · Promotions · Insights.
+- **Stories → Illustrated Classics** (BN চিত্রকথা): illustration and light animation around classic Bangla works. It gets a Home rail.
+- **Daily quiz:** one quiz a day, one attempt. Basic members play today's quiz only; Pro can play past quizzes (locked with a Pro badge until Pro launches).
+- **Profile:** badges row; tabs Diary (dated logs, newest first) · Reviews (newest first) · Highlights · Shelves; one link to the Library. Private reading notes stay private.
+- **Quotes → Highlights:** a short passage or quote (limits in D-026) with page, note and spoiler switch, in a page-like design. **Scan a page** with the camera or a photo; text recognition runs on the device (Bangla and English) and the reader selects the lines. Highlights appear in Activity, on the book page and on the profile; a quote card can be shared from any highlight.
+- **+ button:** a sheet with **Progress | Review | Highlight**. It opens on Progress when the reader has a book in Reading, otherwise on Review.
+- **Not finished:** a fourth status. A book in Reading with no progress for 30 days moves to Not finished automatically. The reader gets a notification with one-tap undo. Not finished books don't count in "reading now". _(Supersedes "Abandoned dropped" in D-019.)_
+- **Community search:** groups and clubs are searchable; clubs can be found by the book they read.
+- **Home:** brings in more of the app (daily quiz, Journals, Illustrated Classics, Community, events, friends' activity) in one coherent order. Navigation is reviewed as a whole, with icons where they help.
+
+### D-026 · Trust and safety rules
+- One registry of every limit (`src/lib/limits.ts`), mirrored in [Trust and safety](09-trust-and-safety.md). Limits are enforced on the server and in the database, never only in the UI.
+- It covers length limits, rate limits, new-account restrictions (7 days and 3 logs), link and duplicate rules, reports with auto-hide after 3 reports, an enforcement ladder with appeals, and marketplace safety.
+- Rules are collected now and enforced as each feature gets its backend.
+
+### D-025 · Data questions answered
+- **Private readers' ratings** count in public averages, anonymously.
+- **Age band and district** are optional profile fields, covered by the privacy policy accepted at sign-up. Authors and publishers see **aggregates for their own works only**; groups under 10 readers are hidden (D-026 §7).
+- **Launch database:** managed PostgreSQL. The scaling plan in [Data architecture](08-data-architecture.md) §12 stays the path for later.
+- **Anti-spam:** rules start now (D-026).
 
 ### D-024 · Data architecture (proposed)
 - **Store:** reader data moves from the JSON file and `localStorage` into the catalog's PostgreSQL, in its own schemas: `identity`, `library`, `social`, `community`, `market`, `partner`, `content`, `play`, `billing`, `ops`. One schema = one server module (modular monolith).
