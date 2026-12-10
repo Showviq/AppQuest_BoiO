@@ -156,7 +156,7 @@ function Sections() {
     picked: starter ? ["Popular picks", "জনপ্রিয় বই", "/browse"] : ["Picked for you", "আপনার জন্য", "/browse"],
     classics: ["Illustrated Classics", "চিত্রকথা", "/classics"],
     popular: ["Popular this week", "এই সপ্তাহে জনপ্রিয়", "/browse"],
-    highlight: ["From readers' highlights", "পাঠকদের হাইলাইট", "/highlights"],
+    highlight: ["From readers' highlights", "পাঠকদের হাইলাইট", "/highlights/browse"],
     events: fair ? ["Book fair", "বইমেলা", "/events"] : ["This weekend", "এই সপ্তাহান্তে", "/events"],
     botw: ["Book of the week", "এই সপ্তাহের বই"],
     clubs: ["Clubs this week", "এই সপ্তাহের ক্লাব", "/community?tab=clubs"],

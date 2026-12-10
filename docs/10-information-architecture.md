@@ -34,8 +34,8 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 | Section (parent) | Pages |
 |---|---|
 | **Home** `/` | Today, Continue, personalised sections (§5) |
-| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
-| **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights`, `/highlights/card` |
+| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
+| **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights` (mine), `/highlights/card` |
 | **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/achievements` → `/leaderboard`, `/settings` |
 | **Community** (Home) | `/community` (Readers · Groups · Clubs), `/community/[id]`, `/clubs/[id]`, `/u/[handle]`, `/review/[id]` |
 | **Activity** (Home) | `/activity` (Friends · You · Incoming) |
@@ -77,7 +77,7 @@ Home must be worth opening every day: varied, personal, and new on every visit. 
 | Picked for you | cover rail | always (new readers: popular titles) |
 | New from friends | avatar strip (read ★, reviewed, highlighted) | following someone |
 | Illustrated Classics | big card, scene art, motion off under reduced motion | always |
-| Readers' highlight | quote card, rotates on every visit | always |
+| Readers' highlight | quote card, rotates on every visit; "All" opens Readers' highlights | always |
 | Popular this week | numbered cover rail | always |
 | Magazine | big card: lead article (image + headline) | always |
 | Book of the week | big card | always |
@@ -106,8 +106,29 @@ Rules:
 - Personal order and Show less put the reader in control without a settings screen.
 - Seasonal and fair content is time-boxed, so Home stays honest about what is happening now.
 
-## 6. Breadcrumbs and back
+## 6. Highlights
+
+A highlight is its own item with a page, like a review. Each is **Public** (default) or **Private**
+(`library.highlight.visibility`); the + sheet and the edit sheet have a Public / Private toggle
+(Globe / Lock) that remembers the last choice on the device.
+
+| Where | Shows |
+|---|---|
+| `/highlights/[id]` | the passage (page style, spoiler blur), reader, book, page, note, date, Share as card; owner: Public / Private, Edit, Delete. Someone else's private highlight is not found. |
+| `/highlights/browse` | Readers' highlights: tabs Everyone · Following; sort Recent · By book; filter one book (`?book=`, searchable picker); Show more. Filters live in the URL. |
+| `/highlights` (Library) | all of mine: sort Recent · Oldest · By book (grouped, cover + count); book picker → that book's highlights by page; filter All · Public · Private. Private ones carry a lock. |
+| Book page | public highlights of the book (newest 3), count = public only, See all → Browse filtered to the book; "Your highlights · N" → Library filtered to the book. |
+| Profile | others see my public highlights (a private account: approved followers only); I see all with locks and **Manage in Library**. |
+| Activity, Home | public highlights of people I follow; items open the highlight page. |
+
+Private highlights never appear in Activity, Browse, the book page or others' view of a profile.
+Blocks are enforced by the server (`social.can_view`).
+
+## 7. Breadcrumbs and back
 
 - `BackButton` shows the trail from `crumbsFor(path)`; detail pages (`/x/[id]`) point to their section.
+- Exact paths can have their own parent: `/highlights/browse` → Discover, `/highlights/card` → Highlights (Library).
+- `/highlights/[id]` uses history Back (it can be opened from Activity, Home, a profile, the book page or a list);
+  with no history it falls back to Readers' highlights. In the nav it lights Discover; `/highlights` lights Library.
 - New sections in this change: `/highlights` (Library), `/classics` (More), `/magazine` (More),
   `/achievements` (Profile), `/goals` and `/stats` (Profile).

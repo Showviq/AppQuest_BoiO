@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useHighlights } from "@/components/highlights/highlights-store";
+import { useStableNow } from "@/components/clock";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { addDays, dateParts, dayKey, dayNumber } from "@/lib/dates";
 import { ClassicCard, classics } from "@/components/play/classics";
@@ -34,6 +35,7 @@ export function FriendsStrip() {
   const t = useT();
   const n = useNum();
   const { stateOf } = useSocial();
+  const now = useStableNow(60_000);
   const hours = (ago: string) => {
     const m = /^(\d+)([mhdw])/.exec(ago);
     if (!m) return 999;
@@ -44,8 +46,8 @@ export function FriendsStrip() {
       .filter((l) => stateOf(l.handle) === "following")
       .map((l) => ({ key: l.id, handle: l.handle, bookId: l.bookId, kind: l.review ? ("review" as const) : ("read" as const), rating: l.rating, h: hours(l.ago), href: l.review ? `/review/${l.id}` : "/activity" })),
     ...friendHighlights
-      .filter((h) => stateOf(h.handle) === "following")
-      .map((h) => ({ key: h.id, handle: h.handle, bookId: h.bookId, kind: "highlight" as const, rating: undefined, h: (Date.now() - h.created) / 3_600_000, href: bookHref(h.bookId) })),
+      .filter((h) => stateOf(h.handle) === "following" && h.visibility === "public")
+      .map((h) => ({ key: h.id, handle: h.handle, bookId: h.bookId, kind: "highlight" as const, rating: undefined, h: (now - h.created) / 3_600_000, href: `/highlights/${h.id}` })),
   ]
     .sort((a, b) => a.h - b.h)
     .slice(0, 10);
@@ -95,7 +97,8 @@ export function RotatingHighlight() {
   const { highlights } = useHighlights();
   const [pick, setPick] = useState<Highlight | null>(null);
   useEffect(() => {
-    const pool = [...friendHighlights.filter((h) => !h.spoiler), ...highlights.filter((h) => !h.spoiler)];
+    const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && !getPerson(h.handle)?.private;
+    const pool = [...friendHighlights.filter(ok), ...highlights.filter(ok)];
     setPick(pool[Math.floor(Math.random() * pool.length)] ?? null);
     // Once per visit (mount).
     // eslint-disable-next-line react-hooks/exhaustive-deps

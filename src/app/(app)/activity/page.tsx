@@ -72,7 +72,7 @@ export default function Activity() {
         return { kind: "list" as const, key: `add-${a.handle}-${a.bookId}`, day: Math.floor(hours / 24), hours, ...a };
       }),
     ...friendHighlights
-      .filter((h) => following(h.handle))
+      .filter((h) => following(h.handle) && h.visibility === "public")
       .map((h) => {
         const hours = Math.round((now - h.created) / 3_600_000);
         return { kind: "highlight" as const, key: h.id, day: Math.floor(hours / 24), hours, h };

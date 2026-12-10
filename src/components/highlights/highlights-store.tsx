@@ -3,8 +3,10 @@
 // My highlights (D-027), kept on this device until the backend (library.highlight). Every
 // write is checked against src/lib/limits.ts: 400 characters and 60 words, a 500-character
 // note, 50 per book, 30 an hour. The server will run the same checks.
+// Each highlight is public (default) or private; the last choice is remembered per device.
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useSocial } from "@/components/social/social-store";
 import {
   HIGHLIGHT_MAX_CHARS,
   HIGHLIGHT_MAX_WORDS,
@@ -15,16 +17,18 @@ import {
   highlightTextOk,
   rateWait,
 } from "@/lib/limits";
-import type { Highlight } from "@/lib/mock/highlights";
+import { type Highlight, type HighlightVisibility, canSeeHighlight, friendHighlights } from "@/lib/mock/highlights";
 import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 
-export type { Highlight };
-export type NewHighlight = Pick<Highlight, "bookId" | "page" | "text" | "note" | "spoiler" | "source">;
+export type { Highlight, HighlightVisibility };
+export type NewHighlight = Pick<Highlight, "bookId" | "page" | "text" | "note" | "spoiler" | "source" | "visibility">;
 /** Why a highlight was refused, in both languages. */
 export type HighlightError = [string, string];
 
 const KEY = "boio-highlights-v1";
+/** The reader's last Public / Private choice, per device. */
+const VIS_KEY = "boio-highlight-visibility";
 const DAY = 86_400_000;
 
 const seed = (): Highlight[] => [
@@ -37,6 +41,7 @@ const seed = (): Highlight[] => [
     note: "প্রথম দেখা।",
     spoiler: false,
     source: "typed",
+    visibility: "public",
     created: Date.now() - 1 * DAY,
   },
   {
@@ -47,7 +52,42 @@ const seed = (): Highlight[] => [
     text: "দুর্গা ছুটিয়া চলিল কাশবনের দিকে।",
     spoiler: false,
     source: "scan",
+    visibility: "private",
     created: Date.now() - 3 * DAY,
+  },
+  {
+    id: "my-3",
+    handle: "me",
+    bookId: W["1984"],
+    page: 82,
+    text: "Freedom is the freedom to say that two plus two make four.",
+    spoiler: false,
+    source: "typed",
+    visibility: "public",
+    created: Date.now() - 6 * DAY,
+  },
+  {
+    id: "my-4",
+    handle: "me",
+    bookId: W.himu,
+    page: 77,
+    text: "রাতের ঢাকা অন্য রকম, দিনের সঙ্গে তার কোনো মিল নেই।",
+    note: "নিজের জন্য রাখলাম।",
+    spoiler: false,
+    source: "typed",
+    visibility: "private",
+    created: Date.now() - 9 * DAY,
+  },
+  {
+    id: "my-5",
+    handle: "me",
+    bookId: W.feluda,
+    page: 15,
+    text: "মগজাস্ত্র — ফেলুদার একমাত্র অস্ত্র।",
+    spoiler: false,
+    source: "typed",
+    visibility: "public",
+    created: Date.now() - 14 * DAY,
   },
 ];
 
@@ -80,18 +120,24 @@ type Ctx = {
   add: (h: NewHighlight) => HighlightError | Highlight;
   update: (id: string, patch: Partial<NewHighlight>) => HighlightError | null;
   remove: (id: string) => void;
+  setVisibility: (id: string, v: HighlightVisibility) => void;
+  /** Default for the next new highlight: the last choice on this device, else public. */
+  lastVisibility: HighlightVisibility;
 };
 const HighlightsCtx = createContext<Ctx | null>(null);
 
 export function HighlightsProvider({ children }: { children: React.ReactNode }) {
   const [highlights, setHighlights] = useState<Highlight[]>(seed);
   const [ready, setReady] = useState(false);
+  const [lastVisibility, setLast] = useState<HighlightVisibility>("public");
 
   useEffect(() => {
     try {
       migrateBookIds();
       const raw = localStorage.getItem(KEY);
-      if (raw) setHighlights(JSON.parse(raw));
+      // Highlights saved before visibility existed are public (the database default).
+      if (raw) setHighlights((JSON.parse(raw) as Highlight[]).map((h) => ({ ...h, visibility: h.visibility ?? "public" })));
+      if (localStorage.getItem(VIS_KEY) === "private") setLast("private");
     } catch {}
     setReady(true);
   }, []);
@@ -103,6 +149,13 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
     return next;
   };
 
+  const remember = (v: HighlightVisibility) => {
+    setLast(v);
+    try {
+      localStorage.setItem(VIS_KEY, v);
+    } catch {}
+  };
+
   const add = useCallback(
     (h: NewHighlight) => {
       const clean: NewHighlight = { ...h, text: h.text.trim(), note: h.note?.trim() || undefined };
@@ -110,6 +163,7 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
       if (err) return err;
       const made: Highlight = { ...clean, id: `my-${Date.now().toString(36)}`, handle: "me", created: Date.now() };
       setHighlights((cur) => persist([made, ...cur]));
+      remember(made.visibility);
       return made;
     },
     [highlights],
@@ -119,7 +173,7 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
     (id: string, patch: Partial<NewHighlight>) => {
       const cur = highlights.find((x) => x.id === id);
       if (!cur) return null;
-      const next = { ...cur, ...patch };
+      const next = { ...cur, ...patch, text: (patch.text ?? cur.text).trim(), note: (patch.note ?? cur.note)?.trim() || undefined };
       const err = checkHighlight(next, highlights, id);
       if (err) return err;
       setHighlights((all) => persist(all.map((x) => (x.id === id ? next : x))));
@@ -129,12 +183,39 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
   );
 
   const remove = useCallback((id: string) => setHighlights((cur) => persist(cur.filter((x) => x.id !== id))), []);
+  const setVisibility = useCallback(
+    (id: string, v: HighlightVisibility) => setHighlights((cur) => persist(cur.map((x) => (x.id === id ? { ...x, visibility: v } : x)))),
+    [],
+  );
 
-  return <HighlightsCtx.Provider value={{ highlights, ready, add, update, remove }}>{children}</HighlightsCtx.Provider>;
+  return (
+    <HighlightsCtx.Provider value={{ highlights, ready, add, update, remove, setVisibility, lastVisibility }}>{children}</HighlightsCtx.Provider>
+  );
 }
 
 export function useHighlights() {
   const ctx = useContext(HighlightsCtx);
   if (!ctx) throw new Error("useHighlights outside HighlightsProvider");
   return ctx;
+}
+
+/** Shown to others: public only (Browse, the book page, Activity, a profile seen by others). */
+export const isPublic = (h: Highlight) => h.visibility === "public";
+
+/**
+ * Highlights I may see: mine (all, private included) and other readers' that pass
+ * canSeeHighlight (public; a private account's only when I follow them).
+ */
+export function useVisibleHighlights() {
+  const { highlights, ready } = useHighlights();
+  const { stateOf } = useSocial();
+  const others = friendHighlights.filter((h) => canSeeHighlight(h, stateOf));
+  return { mine: highlights, others, ready };
+}
+
+/** One highlight by id, if I may see it (undefined while my store is still loading). */
+export function useHighlight(id: string) {
+  const { mine, others, ready } = useVisibleHighlights();
+  const h = mine.find((x) => x.id === id) ?? others.find((x) => x.id === id);
+  return { h, ready };
 }

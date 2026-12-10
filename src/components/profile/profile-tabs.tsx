@@ -3,7 +3,7 @@
 // My profile tabs (D-027): Diary · Reviews · Highlights · Shelves. Reading status
 // (Read, Reading list, Not finished, Owned) lives in the Library, one link away.
 
-import { BookOpen, Highlighter, NotebookPen, Plus } from "lucide-react";
+import { BookOpen, Highlighter, NotebookPen, Plus, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -102,6 +102,14 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
           (mine.length === 0 ? (
             <EmptyState compact icon={Highlighter} title={t("No highlights yet", "এখনো কোনো হাইলাইট নেই")} />
           ) : (
+            <>
+            {/* Only I see this view: all my highlights, private ones with a lock. Others see public ones. */}
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="text-xs text-ink-soft">{t("Others see only your public highlights.", "অন্যরা শুধু আপনার পাবলিক হাইলাইট দেখেন।")}</p>
+              <Link href="/highlights" className={buttonClass("secondary", "sm", "shrink-0")}>
+                <Settings2 size={15} aria-hidden /> {t("Manage in Library", "লাইব্রেরিতে সাজান")}
+              </Link>
+            </div>
             <ul className="flex flex-col gap-4">
               {mine.slice(0, 20).map((h) => (
                 <li key={h.id}>
@@ -109,6 +117,7 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
                 </li>
               ))}
             </ul>
+            </>
           ))}
 
         {tab === "reviews" &&

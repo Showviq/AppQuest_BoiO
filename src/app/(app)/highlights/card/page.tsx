@@ -1,12 +1,12 @@
 "use client";
 
 // "Share as card" (D-027): the quote-card image generator, opened from a highlight
-// (?h=<my highlight id>) or with ?book=&text= (someone else's highlight). Was /quote.
+// (?h=<highlight id>, mine or one I may see) or with ?book=&text=. Was /quote.
 
 import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { useHighlights } from "@/components/highlights/highlights-store";
+import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { BackButton, Button, Chip, Counter, Field, PageTitle, Switch, field, Rail, textareaField } from "@/components/ui";
@@ -194,8 +194,8 @@ function QuoteInner() {
   const params = useSearchParams();
   const toast = useToast();
   const t = useT();
-  const { highlights, ready } = useHighlights();
-  const fromHighlight = highlights.find((h) => h.id === params.get("h"));
+  const { mine, others, ready } = useVisibleHighlights();
+  const fromHighlight = [...mine, ...others].find((h) => h.id === params.get("h"));
   const [bookId, setBookId] = useState(getBook(params.get("book") ?? "")?.id ?? W["pather-panchali"]);
   const [quote, setQuote] = useState(params.get("text")?.slice(0, HIGHLIGHT_MAX_CHARS) ?? "পৃথিবীর পথে পথে কত না অজানা আনন্দ ছড়ানো রয়েছে।");
   // A saved highlight fills book and passage once the store has loaded.

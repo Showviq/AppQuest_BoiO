@@ -28,6 +28,9 @@ const sections: Record<string, Section> = {
   "/stats": { bn: "পরিসংখ্যান", label: "Stats", parent: "/profile" },
   "/shelves": { bn: "শেলফ", label: "Shelves", parent: "/library" },
   "/highlights": { bn: "হাইলাইট", label: "Highlights", parent: "/library" },
+  // Full paths (checked before the first segment): Browse is discovery, the card belongs to mine.
+  "/highlights/browse": { bn: "পাঠকদের হাইলাইট", label: "Readers' highlights", parent: "/discover" },
+  "/highlights/card": { bn: "কার্ড", label: "Card", parent: "/highlights" },
 
   "/clubs": { bn: "বুক ক্লাব", label: "Book clubs", parent: "/community" },
   "/compose": { bn: "বই লগ করুন", label: "Log a book", parent: "/" },
@@ -54,6 +57,10 @@ const sections: Record<string, Section> = {
 // Sections that are only containers for /x/[id] pages (no index page of their own).
 const noIndex = new Set(["/book", "/author", "/publisher", "/post", "/review", "/u", "/admin", "/shelf"]);
 
+// Detail pages whose fallback parent is not the section index: a highlight (/highlights/[id])
+// may be anyone's, so it falls back to Browse. Back itself uses history when there is one.
+const detailParent: Record<string, string> = { "/highlights": "/highlights/browse" };
+
 export type Crumb = { href: string; label: string; bn?: string };
 
 /** Ancestor trail for a path, ending at the page's parent (the h1 names the page itself). */
@@ -62,8 +69,14 @@ export function crumbsFor(path: string): Crumb[] {
   if (segs.length === 0) return [];
   const root = `/${segs[0]}`;
   const trail: Crumb[] = [];
-  // A detail page's parent is its section (when it has an index page).
-  let at: string | undefined = segs.length > 1 && !noIndex.has(root) ? root : sections[root]?.parent;
+  // A page with its own entry starts at its parent; a detail page's parent is its section
+  // (when it has an index page), or the section's list for detail pages (detailParent).
+  const exact = segs.length > 1 ? sections[`/${segs.join("/")}`] : undefined;
+  let at: string | undefined = exact
+    ? exact.parent
+    : segs.length > 1 && !noIndex.has(root)
+      ? detailParent[root] ?? root
+      : sections[root]?.parent;
   const seen = new Set<string>();
   while (at && !seen.has(at)) {
     seen.add(at);

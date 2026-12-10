@@ -58,7 +58,8 @@ export default function PublicProfile() {
   // Read = their logs first (with ratings), then the rest of their public shelf.
   const logs = friendLogs.filter((l) => l.handle === p.handle);
   const diary = logs.map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
-  const theirHighlights = friendHighlights.filter((h) => h.handle === p.handle);
+  // Public only; a private account shows nothing until I am an approved follower (locked).
+  const theirHighlights = friendHighlights.filter((h) => h.handle === p.handle && h.visibility === "public");
   const reviews = popularReviews.filter((r) => r.handle === p.handle);
   const extraReviews = p.reviews.filter((r) => !reviews.some((x) => x.bookId === r.bookId));
   const shelves = shelvesBy(p.handle);
