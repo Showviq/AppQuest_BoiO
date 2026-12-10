@@ -133,7 +133,7 @@ erDiagram
 | Two character types | One `content.character` with `aliases` for search |
 | Genres per book (moods removed, D-027) | `content.work_tag`, with source `editorial`, `subject_map` (from catalog subjects) or `crowd` |
 | Not finished (D-027) | Status `not_finished`. The app prompts "Still reading?" at 30 days without progress; a nightly job moves `reading` rows whose `last_progress_at` is older than 60 days and sends a notification with undo. Not counted in `reading_now` |
-| Highlights (D-027) | `library.highlight`: ≤ 400 characters and ≤ 60 words (database CHECK); ≤ 50 per reader per book (app + nightly audit); source `typed` or `scan` (on-device text recognition, image never uploaded) |
+| Highlights (D-027) | `library.highlight`, with `visibility` public (default) or private: private rows never reach Activity, Browse or the book page, and `work_stats.highlight_count` counts public ones only. Limits: ≤ 400 characters and ≤ 60 words (database CHECK); ≤ 50 per reader per book (app + nightly audit); source `typed` or `scan` (on-device text recognition, image never uploaded) |
 | Daily quiz (D-027) | `play.quiz.daily_on` picks the day's quiz; `quiz_attempt` is unique per reader and quiz; past quizzes are a Pro check in the app |
 | Partner insights (D-025) | `partner.work_audience`, rebuilt nightly; buckets under 10 readers stored as NULL |
 | Hidden content (D-026) | `hidden_at` on logs, highlights, posts, threads, comments, shelves and listings; set after 3 reports, cleared or replaced by `deleted_at` on review |
