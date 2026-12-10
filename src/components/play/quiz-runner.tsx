@@ -43,7 +43,8 @@ const kindLabel: Record<Question["kind"], [string, string]> = {
   image: ["Picture", "ছবি"],
 };
 
-export function QuizRunner({ quiz }: { quiz: Quiz }) {
+/** `once`: a single attempt (the daily quiz), so no retry; `onFinish` records the score. */
+export function QuizRunner({ quiz, once, onFinish }: { quiz: Quiz; once?: boolean; onFinish?: (score: number, total: number) => void }) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [timed, setTimed] = useState(true);
   const [i, setI] = useState(0);
@@ -76,7 +77,10 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
   };
 
   const next = () => {
-    if (i === quiz.questions.length - 1) return setPhase("done");
+    if (i === quiz.questions.length - 1) {
+      onFinish?.(score, quiz.questions.length);
+      return setPhase("done");
+    }
     setI(i + 1);
     setPicked(null);
     setText("");
@@ -126,14 +130,20 @@ export function QuizRunner({ quiz }: { quiz: Quiz }) {
           {n(score)}/{n(quiz.questions.length)}
         </p>
         <p className="mt-1 text-lg font-semibold text-gold">+{n(xp)} XP</p>
-        <div className="mt-8 grid w-full grid-cols-2 gap-3">
-          <Button variant="outline" onClick={restart}>
-            <RotateCcw size={18} aria-hidden /> {t("Retry", "আবার চেষ্টা")}
-          </Button>
-          <Link href="/quiz" className={buttonClass("primary", "md")}>
-            {t("More quizzes", "আরও কুইজ")}
+        {once ? (
+          <Link href="/quiz" className={buttonClass("primary", "md", "mt-8 w-full")}>
+            {t("Done", "হয়েছে")}
           </Link>
-        </div>
+        ) : (
+          <div className="mt-8 grid w-full grid-cols-2 gap-3">
+            <Button variant="outline" onClick={restart}>
+              <RotateCcw size={18} aria-hidden /> {t("Retry", "আবার চেষ্টা")}
+            </Button>
+            <Link href="/quiz" className={buttonClass("primary", "md")}>
+              {t("More quizzes", "আরও কুইজ")}
+            </Link>
+          </div>
+        )}
       </div>
     );
   }
