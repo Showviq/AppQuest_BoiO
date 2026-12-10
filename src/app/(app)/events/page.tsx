@@ -268,28 +268,24 @@ export default function Events() {
         })}
       </Rail>
 
-      <div className="mt-3 flex items-center gap-2">
-        {/* min-w-0 on the flex child itself; otherwise the chip row runs under the select. */}
-        <div className="min-w-0 flex-1">
-          <Rail
-            as="div"
-            bleed={false}
-            className="gap-2 py-0.5"
-            role="group"
-            label={t("Event type", "ইভেন্টের ধরন")}
-          >
-            {eventTypes.map((et) => (
-              <Chip
-                key={et}
-                active={type === et}
-                onClick={() => setType(type === et ? null : et)}
-              >
-                {term(et)}
-              </Chip>
-            ))}
-          </Rail>
+      {/* Filters wrap instead of scrolling; district gets its own line. */}
+      <div className="mt-3 flex flex-col gap-2">
+        <div
+          role="group"
+          aria-label={t("Event type", "ইভেন্টের ধরন")}
+          className="flex flex-wrap gap-2"
+        >
+          {eventTypes.map((et) => (
+            <Chip
+              key={et}
+              active={type === et}
+              onClick={() => setType(type === et ? null : et)}
+            >
+              {term(et)}
+            </Chip>
+          ))}
         </div>
-        <label className="shrink-0">
+        <label className="self-start">
           <span className="sr-only">{t("District", "জেলা")}</span>
           <select
             value={district}
