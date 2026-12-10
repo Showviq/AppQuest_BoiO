@@ -247,7 +247,38 @@ Scale by measured triggers, not by date:
 - **Nightly jobs:** recount counters; refresh `activity_7d` and the leaderboards; purge deleted accounts; prune `identity.ephemeral` and finished outbox rows.
 - **Monitoring:** slow-query log at 200 ms, `pg_stat_statements` top 20 weekly, disk and connection alerts.
 
-## 14. Open questions
+## 14. SQL or NoSQL
+
+PostgreSQL holds every record. Other stores only sit beside it, as copies that can be rebuilt from it, and each is added when its trigger is hit.
+
+- **Why not a document database (MongoDB, Firestore) as the main store:**
+  - **Rules span records.** "One accepted deal per listing" and "one entry per reader per book" are unique constraints in SQL. A document store can't enforce them across documents without extra machinery.
+  - **One action writes many rows.** Logging a book writes the log, the entry, the counters, an activity row and an outbox row, all or nothing.
+  - **Joins are the product.** Book pages join reviews, privacy rules, follows and catalog data.
+  - **The catalog is already PostgreSQL**, so one engine means one backup and one skill set.
+- **NoSQL patterns already used inside PostgreSQL:**
+  - documents: `jsonb` for quiz questions, chapters, articles and preferences
+  - key-value with expiry: the UNLOGGED `identity.ephemeral`
+  - inverted index: GIN trigram search
+  - append-only logs: activity, XP, consents, audit
+  - queue: `ops.outbox`
+
+| Need | Now | Specialised store | Move when |
+|---|---|---|---|
+| Sessions, OTP, rate limits | Signed cookie + `identity.ephemeral` | Redis | A second app server |
+| Hot reads | Stored counters + Next.js cache | Redis cache | DB CPU > 60 % |
+| Leaderboards | `play.leaderboard`, every 10 min | Redis sorted sets | Live ranks become a feature |
+| Search | `pg_trgm` + phonetic keys | Meilisearch / Typesense / OpenSearch, fed from the outbox | p95 > 150 ms, or facets and typo ranking |
+| Images, audio | Keys in tables | S3 + CloudFront | From launch |
+| Flexible content | `jsonb` | None needed | — |
+| Huge streams (activity, notifications) | Monthly partitions | Wide-column (Cassandra, DynamoDB) | Only at many millions of daily readers |
+| Analytics | Nightly SQL on a replica | ClickHouse / BigQuery via change data capture | Heavy queries slow the primary |
+| Recommendations | SQL over tags, ratings, follows | `pgvector` in the same database; no graph database needed | Embeddings needed |
+| Events between services | `ops.outbox` + worker | SQS / Redis Streams / Kafka | Several consumers or services |
+
+**Size of the draft:** 73 tables, 499 fields, 84 foreign-key fields, 41 loose ids (catalog or type + id, no FK) and 62 indexes beyond primary and unique keys. That is in addition to the catalog's own 35 tables and views.
+
+## 15. Open questions
 
 1. Should private readers' ratings count in public averages? This draft says yes, anonymously.
 2. Profile fields for partner analytics (age band, district): collect them, and with which consent wording?
