@@ -1,0 +1,113 @@
+# 10 · Information architecture
+
+How Boi-O is organised: where every page lives, how people move between them, and what Home shows.
+Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design system](06-design-system.md).
+
+## 1. Principles
+
+- **Five places, one action.** Home, Community, Library (mine), Profile (me) and More, plus one
+  **+** button for the thing readers do most: record progress, a review or a highlight.
+- **Everything has a parent.** Each page has one parent section (`src/components/routes.ts`), so the
+  back link and breadcrumbs always agree, on every screen size.
+- **Mine vs me.** The **Library** is what I read (books by status, Diary, Shelves, Highlights).
+  The **Profile** is how I appear (badges, Diary, Reviews, Highlights, Shelves) plus Goals and Stats.
+- **Icons with labels** in navigation; secondary information in accordions; short tasks in sheets.
+- **Old links keep working** through permanent redirects (`next.config.ts`).
+
+## 2. Navigation
+
+| Where | Mobile (bottom bar) | Desktop (side bar) |
+|---|---|---|
+| Tabs | Home · Community · **+** · More · Me | Home · Discover · Community · Activity · Library · Profile · More, then **+ Add** |
+| Top of Home | Search, Activity (bell) | Search in the right rail |
+
+- **+** opens one sheet with **Progress | Review | Highlight**. It remembers the last tab on the device;
+  the first time it opens on Progress if a book is in Reading, otherwise on Review.
+- **Library** is reached from Me (profile links), More, and the desktop side bar. Inside it, a segment bar
+  with icons switches **Books · Diary · Shelves · Highlights**; Books has tabs Read · Reading list ·
+  Not finished · Owned, with Reading now on top.
+- Sub-pages light up the tab they belong to (for example /diary → Me on mobile, Library on desktop;
+  /goals → Profile).
+
+## 3. Sitemap
+
+| Section (parent) | Pages |
+|---|---|
+| **Home** `/` | Today, Continue, personalised sections (§5) |
+| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
+| **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights`, `/highlights/card` |
+| **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/achievements` → `/leaderboard`, `/settings` |
+| **Community** (Home) | `/community` (Readers · Groups · Clubs), `/community/[id]`, `/clubs/[id]`, `/u/[handle]`, `/review/[id]` |
+| **Activity** (Home) | `/activity` (Friends · You · Incoming) |
+| **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/quiz`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; For partners: `/partner`, `/studio`; staff: `/admin/…` |
+
+Redirects: `/moods` → `/discover`, `/journal` → `/magazine`, `/quote` → `/highlights/card`,
+`/story/:id` → `/classics/:id`, old demo ids → slugs.
+
+## 4. More page
+
+Grouped, icon tiles, most used first:
+
+1. **Find**: Discover, Search, Browse, Scan, Authors, Publishers
+2. **My reading**: Library, Diary, Shelves, Highlights, Goals, Stats
+3. **Community**: Readers, Groups, Book clubs, Activity
+4. **Listen & play**: Audiobooks, Illustrated Classics, Daily quiz, Characters, Achievements
+5. **Events & reading**: Events, Boi Mela, Magazine
+6. **Buy & sell**: Marketplace
+7. **Account**: Studio (partners), Settings
+
+## 5. Home
+
+Home must be worth opening every day: varied, personal, and new on every visit. Not a list of cover rails.
+
+### 5.1 Fixed top
+
+1. **Today** card, changes daily:
+   - greeting by time of day (morning, afternoon, evening, night; EN/BN);
+   - reading streak;
+   - today's quiz: Play, or "done ✓" with the score and a countdown to the next;
+   - **Line of the day**: one line from a classic, drawn like a highlight (page style), tapping opens the book.
+2. **Continue**: books in Reading with progress bars and the audiobook to resume. Tapping a book opens
+   the + sheet on Progress for that book. The gentle "Still reading?" prompt (30 days idle) sits here too.
+
+### 5.2 Sections (personalised, ≤ 10)
+
+| Id | Format | Shows when |
+|---|---|---|
+| Picked for you | cover rail | always (new readers: popular titles) |
+| New from friends | avatar strip (read ★, reviewed, highlighted) | following someone |
+| Illustrated Classics | big card, scene art, motion off under reduced motion | always |
+| Readers' highlight | quote card, rotates on every visit | always |
+| Popular this week | numbered cover rail | always |
+| Magazine | big card: lead article (image + headline) | always |
+| Book of the week | big card | always |
+| Clubs | clubs meeting this week + one hot discussion | always |
+| Fair / This weekend | a fair card only while a fair runs or starts within 14 days (reader's district first); otherwise a compact "This weekend" events row | when there is one |
+| Season | one editorial slot with a date window: Boi Mela (Feb), Pohela Boishakh (Apr), Eid lists, Victory Day (Dec), winter reads | inside its window |
+| Popular shelves | shelf tiles | always |
+
+Rules:
+
+- **Rhythm:** formats alternate (rail → big card → strip → quote → rail). Two cover rails never sit
+  next to each other; the layout moves the next non-rail section up when they would.
+- **Personal order:** taps inside a section are counted on the device; sections the reader uses move up.
+  Each section has an overflow menu (⋯) with **Show less**, which sends it to the end (stored per device);
+  a "Show hidden sections" link at the bottom resets this.
+- **Starter order** for a new reader (empty library): Today → Picked for you (popular) → Illustrated
+  Classics → Magazine → Clubs → Popular shelves.
+- **Something new every visit:** Line of the day (daily), a rotating highlight (per visit), newest friend
+  activity first.
+- **Boi Mela** appears as the fair card while it runs (and in the Season slot in February), never all year.
+
+### 5.3 Rationale
+
+- Today + Continue answer "what should I do now?" in one glance; quiz and streak give a daily reason to come back.
+- Varied formats keep scanning cheap and avoid the "endless cover wall".
+- Personal order and Show less put the reader in control without a settings screen.
+- Seasonal and fair content is time-boxed, so Home stays honest about what is happening now.
+
+## 6. Breadcrumbs and back
+
+- `BackButton` shows the trail from `crumbsFor(path)`; detail pages (`/x/[id]`) point to their section.
+- New sections in this change: `/highlights` (Library), `/classics` (More), `/magazine` (More),
+  `/achievements` (Profile), `/goals` and `/stats` (Profile).
