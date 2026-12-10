@@ -19,7 +19,7 @@ import { ShelfGrid } from "@/components/profile/bookshelf";
 import { readAt } from "@/components/profile/profile-tabs";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
-import { EmptyState, PageTitle, Tabs, buttonClass, cn } from "@/components/ui";
+import { EmptyState, PageTitle, Rail, Tabs, buttonClass, cn } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
@@ -170,14 +170,14 @@ function Library() {
             )}
           </div>
         ) : (
-          <ul className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
+          <Rail bleed={false} label={t("Reading now", "এখন পড়ছি")} className="gap-3 pb-1">
             {reading.map(({ id, e, b }) => {
               const pct = Math.round((e.page / b.pages) * 100);
               return (
                 <li
                   key={id}
                   className={cn(
-                    "flex shrink-0 snap-start gap-3 rounded-2xl bg-on-forest/10 p-3",
+                    "flex shrink-0 gap-3 rounded-2xl bg-on-forest/10 p-3",
                     reading.length > 1 ? "w-[86%] sm:w-[22rem]" : "w-full sm:max-w-md"
                   )}
                 >
@@ -220,7 +220,7 @@ function Library() {
                 </li>
               );
             })}
-          </ul>
+          </Rail>
         )}
       </section>
 
