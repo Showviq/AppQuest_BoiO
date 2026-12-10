@@ -15,9 +15,10 @@ import { useAgo, useCount } from "@/components/social/community-format";
 import { useCommunity } from "@/components/social/community-store";
 import { GroupIcon, JoinButton, RoleBadge, useKind } from "@/components/social/community-ui";
 import { useToast } from "@/components/toast";
-import { Avatar, BackButton, Badge, Button, EmptyState, Field, IconButton, Switch, Tabs, field, textareaField } from "@/components/ui";
+import { Avatar, BackButton, Badge, Button, EmptyState, Field, IconButton, Switch, Tabs, field, textareaField, Counter } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { type Topic, joinRequests, myGroupIds, nameOf, reports, roomMembers, topics } from "@/lib/mock/social";
+import { THREAD_BODY_MAX, THREAD_TITLE_MAX } from "@/lib/limits";
 
 type Tab = "threads" | "members" | "mod";
 const row = "-mx-2 flex items-center gap-3 rounded-xl px-2 transition-colors hover:bg-surface-2";
@@ -357,11 +358,11 @@ export default function Group() {
             toast(t("Thread posted", "আলোচনা পোস্ট হয়েছে"), "success");
           }}
         >
-          <Field label={t("Title", "শিরোনাম")}>
-            {(a) => <input {...a} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className={field} />}
+          <Field label={t("Title", "শিরোনাম")} aside={<Counter value={title} max={THREAD_TITLE_MAX} />}>
+            {(a) => <input {...a} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={THREAD_TITLE_MAX} className={field} />}
           </Field>
-          <Field label={t("Details", "বিস্তারিত")} hint={t("Optional", "ঐচ্ছিক")}>
-            {(a) => <textarea {...a} value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} rows={3} className={textareaField} />}
+          <Field label={t("Details", "বিস্তারিত")} hint={t("Optional", "ঐচ্ছিক")} aside={<Counter value={body} max={THREAD_BODY_MAX} />}>
+            {(a) => <textarea {...a} value={body} onChange={(e) => setBody(e.target.value)} maxLength={THREAD_BODY_MAX} rows={3} className={textareaField} />}
           </Field>
           <Switch checked={spoiler} onChange={setSpoiler} label={t("Contains spoilers", "স্পয়লার আছে")} />
           <Button type="submit" className="w-full" disabled={!title.trim()}>

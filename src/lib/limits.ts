@@ -1,0 +1,107 @@
+// Every limit from docs/09-trust-and-safety.md §1–2 (D-026), one named constant each.
+// Shared by client (counters, disabled submit) and server (the real check). A limit that
+// only the UI enforces is not a limit: API routes import from here too.
+// Change a number here and in docs/09 together.
+
+/* ── §1 Length limits (characters unless stated) ──────────────────────── */
+
+export const DISPLAY_NAME = { min: 2, max: 40 } as const;
+/** Handle: 3–30 of a-z 0-9 _ . */
+export const HANDLE = { min: 3, max: 30, pattern: /^[a-z0-9_.]{3,30}$/ } as const;
+export const BIO_MAX = 300;
+export const REVIEW_MAX = 5_000;
+
+/** A highlight is a short quote, never a way to copy a book. */
+export const HIGHLIGHT_MAX_CHARS = 400;
+export const HIGHLIGHT_MAX_WORDS = 60;
+export const HIGHLIGHTS_PER_BOOK = 50;
+export const HIGHLIGHT_NOTE_MAX = 500;
+
+export const DIARY_NOTE_MAX = 2_000;
+export const SHELF_NAME_MAX = 40;
+export const SHELF_DESCRIPTION_MAX = 200;
+export const GROUP_NAME_MAX = 60;
+export const GROUP_ABOUT_MAX = 160;
+export const GROUP_PINNED_MAX = 300;
+export const CLUB_NAME_MAX = 60;
+export const CLUB_ABOUT_MAX = 300;
+export const THREAD_TITLE_MAX = 120;
+export const THREAD_BODY_MAX = 1_000;
+export const COMMENT_MAX = 1_000;
+/** Author post (notes, updates, excerpts). */
+export const AUTHOR_POST_MAX = 10_000;
+/** An excerpt of the author's own book: at most this many words. */
+export const AUTHOR_EXCERPT_MAX_WORDS = 2_000;
+export const STUDIO_ANNOUNCEMENT_MAX = 280;
+export const LISTING_NOTE_MAX = 200;
+export const LISTING_PHOTOS_MAX = 4;
+export const DEAL_MESSAGE_MAX = 300;
+export const REPORT_NOTE_MAX = 500;
+export const PARTNER_PROOF = { min: 4, max: 500 } as const;
+
+/* ── §2 Rate limits (per account unless stated) ───────────────────────── */
+
+export type Rate = { max: number; windowMs: number };
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+export const RATE = {
+  signupOtpPerNumber: { max: 3, windowMs: 15 * MIN },
+  signupOtpPerIp: { max: 10, windowMs: HOUR },
+  loginPerNumber: { max: 10, windowMs: 15 * MIN },
+  loginPerIp: { max: 30, windowMs: 15 * MIN },
+  logsAndReviews: { max: 30, windowMs: HOUR },
+  highlights: { max: 30, windowMs: HOUR },
+  commentsAndReplies: { max: 20, windowMs: 10 * MIN },
+  newThreads: { max: 5, windowMs: HOUR },
+  authorPosts: { max: 10, windowMs: DAY },
+  followsPerHour: { max: 60, windowMs: HOUR },
+  followsPerDay: { max: 500, windowMs: DAY },
+  followRequestsToPrivate: { max: 30, windowMs: DAY },
+  groupsOrClubsCreated: { max: 3, windowMs: DAY },
+  reports: { max: 20, windowMs: DAY },
+  marketListings: { max: 10, windowMs: DAY },
+  shelvesCreated: { max: 20, windowMs: DAY },
+} as const satisfies Record<string, Rate>;
+
+/** Marketplace caps that are counts, not windows. */
+export const MARKET_ACTIVE_LISTINGS = 20;
+export const MARKET_OPEN_OFFERS = 10;
+export const MARKET_OPEN_OFFERS_PER_LISTING = 1;
+export const MARKET_PRICE = { min: 1, max: 10_000 } as const;
+
+/* ── Helpers (client and server) ──────────────────────────────────────── */
+
+/** Words in Bangla or English text (whitespace-separated). */
+export const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/u).length : 0);
+
+/** Characters as a reader sees them (grapheme-ish: code points), so Bangla counts fairly. */
+export const countChars = (s: string) => [...s].length;
+
+/** True when `s` fits `max` characters (and `min`, if given) after trimming. */
+export function fits(s: string, max: number, min = 0) {
+  const n = countChars(s.trim());
+  return n >= min && n <= max;
+}
+
+/** A highlight passage: 1–400 characters and at most 60 words. */
+export function highlightTextOk(s: string) {
+  return fits(s, HIGHLIGHT_MAX_CHARS, 1) && countWords(s) <= HIGHLIGHT_MAX_WORDS;
+}
+
+/** An author post body; excerpts also obey the word cap. */
+export function authorPostOk(s: string, kind: "note" | "update" | "excerpt") {
+  if (!fits(s, AUTHOR_POST_MAX, 1)) return false;
+  return kind !== "excerpt" || countWords(s) <= AUTHOR_EXCERPT_MAX_WORDS;
+}
+
+/**
+ * Sliding-window check over the times of earlier actions (newest last is fine).
+ * Returns ms to wait (0 = allowed). Used by mock stores now, by API routes later.
+ */
+export function rateWait(times: number[], rate: Rate, now = Date.now()) {
+  const recent = times.filter((x) => now - x < rate.windowMs).sort((a, b) => a - b);
+  if (recent.length < rate.max) return 0;
+  return rate.windowMs - (now - recent[recent.length - rate.max]);
+}

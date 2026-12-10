@@ -13,9 +13,10 @@ import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Button, Switch, field, searchField, textareaField } from "@/components/ui";
+import { Button, Switch, field, searchField, textareaField, Counter } from "@/components/ui";
 import { contentsOf } from "@/lib/collection-contents";
 import { type Book, getBook, rememberBook, searchBooks } from "@/lib/mock-data";
+import { REVIEW_MAX } from "@/lib/limits";
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
 
@@ -210,14 +211,17 @@ function LogDetails({
       </div>
 
       <label className="mt-4 block">
-        <span className="mb-1.5 block text-sm font-medium">
-          {t("Review", "রিভিউ")} <span className="font-normal text-ink-soft">· {t("optional", "ঐচ্ছিক")}</span>
+        <span className="mb-1.5 flex items-baseline justify-between gap-3 text-sm font-medium">
+          <span>
+            {t("Review", "রিভিউ")} <span className="font-normal text-ink-soft">· {t("optional", "ঐচ্ছিক")}</span>
+          </span>
+          {review.length > REVIEW_MAX * 0.8 && <Counter value={review} max={REVIEW_MAX} />}
         </span>
         <textarea
           value={review}
           onChange={(e) => setReview(e.target.value)}
           rows={4}
-          maxLength={5000}
+          maxLength={REVIEW_MAX}
           placeholder={t("What did you think?", "কেমন লাগল?")}
           className={`${textareaField} resize-y`}
         />

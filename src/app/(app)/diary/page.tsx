@@ -7,12 +7,13 @@ import { BookCover } from "@/components/book-cover";
 import { allSessions, readingStreak, useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField } from "@/components/ui";
+import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField, Counter } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { LibraryNav } from "@/components/library/library-nav";
 import { W } from "@/lib/mock/catalog-map";
 import { bookHref } from "@/lib/links";
+import { DIARY_NOTE_MAX } from "@/lib/limits";
 
 const DAY = 86_400_000;
 
@@ -225,11 +226,12 @@ export default function Diary() {
             </Field>
           </div>
         ) : (
-          <Field label={t("Note", "নোট")} className="mt-4">
+          <Field label={t("Note", "নোট")} className="mt-4" aside={<Counter value={note} max={DIARY_NOTE_MAX} />}>
             {(a) => (
               <textarea
                 {...a}
                 value={note}
+                maxLength={DIARY_NOTE_MAX}
                 onChange={(e) => setNote(e.target.value)}
                 rows={4}
                 placeholder={t("Thought, line, page…", "ভাবনা, লাইন, পৃষ্ঠা…")}

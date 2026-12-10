@@ -6,11 +6,12 @@ import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
-import { Button, Chip, Field, Switch, field, textareaField } from "@/components/ui";
+import { Button, Chip, Field, Switch, field, textareaField, Counter } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { books, getBook } from "@/lib/mock-data";
 import { type Area, type Condition, areas, conditions } from "@/lib/mock/market";
 import { ME, type MyListing, useTaka } from "./my-listings";
+import { LISTING_NOTE_MAX } from "@/lib/limits";
 
 /** Book ids the reader owns (library store shape is in flux; read defensively). */
 function useOwnedIds() {
@@ -136,12 +137,12 @@ export function SellSheet({ open, onClose, onSubmit }: { open: boolean; onClose:
         )}
       </div>
 
-      <Field label={t("Note (optional)", "নোট (ঐচ্ছিক)")} className="mt-6">
+      <Field label={t("Note (optional)", "নোট (ঐচ্ছিক)")} className="mt-6" aside={<Counter value={note} max={LISTING_NOTE_MAX} />}>
         {(a) => (
           <textarea
             {...a}
             rows={2}
-            maxLength={200}
+            maxLength={LISTING_NOTE_MAX}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             className={textareaField.replace("min-h-28", "min-h-20")}

@@ -15,6 +15,7 @@ import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Button, Progress, Switch, cn, field } from "@/components/ui";
 import type { Book } from "@/lib/mock-data";
+import { SHELF_NAME_MAX } from "@/lib/limits";
 
 type ShelvesApi = ReturnType<typeof useShelves>;
 
@@ -259,7 +260,7 @@ export function ShelvesSheet({
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            maxLength={60}
+            maxLength={SHELF_NAME_MAX}
             aria-label={t("Shelf name", "শেলফের নাম")}
             placeholder={t("Shelf name", "শেলফের নাম")}
             className={field}

@@ -8,6 +8,7 @@ import { usePartner, roleLabel, roleLabelBn, type PartnerRole } from "@/componen
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Button, Card, Field, PageTitle, Skeleton, buttonClass, field } from "@/components/ui";
+import { PARTNER_PROOF, fits } from "@/lib/limits";
 
 type Pair = [string, string];
 const roles: { role: PartnerRole; icon: typeof Feather; blurb: Pair; nameLabel: Pair; proofLabel: Pair }[] = [
@@ -58,7 +59,7 @@ export default function Partner() {
   const meta = form ? roles.find((r) => r.role === form)! : null;
   const nameOk = name.trim().length >= 2;
   const linkOk = /^https?:\/\/\S+\.\S+/.test(link.trim());
-  const proofOk = proof.trim().length >= 4;
+  const proofOk = fits(proof, PARTNER_PROOF.max, PARTNER_PROOF.min);
   const valid = nameOk && linkOk && proofOk;
 
   const submit = (e: React.FormEvent) => {
@@ -168,6 +169,7 @@ export default function Partner() {
                   {...a}
                   className={field}
                   value={proof}
+                  maxLength={PARTNER_PROOF.max}
                   onChange={(e) => setProof(e.target.value)}
                   autoComplete="off"
                   required

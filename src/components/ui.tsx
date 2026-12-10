@@ -20,6 +20,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass, cn, type ButtonSize, type ButtonVariant } from "@/components/button-class";
 import { crumbsFor } from "@/components/routes";
 import { useNum, useT } from "@/components/i18n";
+import { countChars, countWords } from "@/lib/limits";
 
 export function Accordion({
   title,
@@ -775,3 +776,29 @@ export const textareaField = field.replace("h-12", "min-h-28 py-3 leading-relaxe
 
 /** Pill search input; pair with an absolutely positioned icon at left-4. */
 export const searchField = field.replace("rounded-xl", "rounded-full").replace("px-4", "pl-11 pr-4");
+
+/**
+ * Character (and optional word) counter for a field, from src/lib/limits.ts. Put it in
+ * Field's `aside`. Turns red past the limit; pair it with a disabled submit.
+ */
+export function Counter({ value, max, maxWords }: { value: string; max: number; maxWords?: number }) {
+  const num = useNum();
+  const t = useT();
+  const chars = countChars(value);
+  const words = countWords(value);
+  const over = chars > max || (maxWords !== undefined && words > maxWords);
+  const near = chars > max * 0.8 || (maxWords !== undefined && words > maxWords * 0.8);
+  return (
+    <span
+      aria-live={over ? "polite" : "off"}
+      className={`shrink-0 text-xs tabular-nums ${over ? "font-semibold text-danger" : near ? "text-ink" : "text-ink-soft"}`}
+    >
+      {maxWords !== undefined && (
+        <>
+          {num(words)}/{num(maxWords)} {t("words", "শব্দ")} ·{" "}
+        </>
+      )}
+      {num(chars)}/{num(max)}
+    </span>
+  );
+}

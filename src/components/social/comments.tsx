@@ -7,6 +7,7 @@ import { useT } from "@/components/i18n";
 import { useAgo } from "@/components/social/community-format";
 import { Avatar, EmptyState } from "@/components/ui";
 import type { Comment } from "@/lib/mock/social";
+import { COMMENT_MAX } from "@/lib/limits";
 
 /** Two-level threaded comments with a sticky reply box. */
 export function Comments({ initial, sticky = true }: { initial: Comment[]; sticky?: boolean }) {
@@ -84,6 +85,7 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
             ref={input}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            maxLength={COMMENT_MAX}
             placeholder={replyTo ? t("Reply", "উত্তর") : t("Comment", "মন্তব্য")}
             aria-label={replyTo ? `${t("Reply to", "উত্তর দিন")} ${replyTo.user}` : t("Comment", "মন্তব্য")}
             enterKeyHint="send"

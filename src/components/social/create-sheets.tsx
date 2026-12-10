@@ -11,11 +11,12 @@ import { Sheet } from "@/components/sheet";
 import { useCommunity } from "@/components/social/community-store";
 import { useKind } from "@/components/social/community-ui";
 import { useToast } from "@/components/toast";
-import { Button, Chip, Field, Rail, Switch, field, textareaField } from "@/components/ui";
+import { Button, Chip, Field, Rail, Switch, field, textareaField, Counter } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { books, getBook, searchBooks } from "@/lib/mock-data";
 import type { ClubSection } from "@/lib/mock/clubs";
 import type { GroupKind } from "@/lib/mock/social";
+import { CLUB_NAME_MAX, GROUP_ABOUT_MAX, GROUP_NAME_MAX } from "@/lib/limits";
 
 const groupTypes = ["Fiction", "Non-fiction", "Poetry", "Children & YA"];
 const groupGenres = ["Bangla fiction", "Mystery", "Thriller", "Romance", "History", "Science fiction", "World literature", "Young adult", "Poetry", "University"];
@@ -60,11 +61,11 @@ export function NewGroupSheet({ open, onClose }: { open: boolean; onClose: () =>
           onClose();
         }}
       >
-        <Field label={t("Name", "নাম")}>
-          {(a) => <input {...a} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required className={field} />}
+        <Field label={t("Name", "নাম")} aside={<Counter value={name} max={GROUP_NAME_MAX} />}>
+          {(a) => <input {...a} value={name} onChange={(e) => setName(e.target.value)} maxLength={GROUP_NAME_MAX} required className={field} />}
         </Field>
-        <Field label={t("About", "পরিচিতি")} hint={t("Optional", "ঐচ্ছিক")}>
-          {(a) => <textarea {...a} value={about} onChange={(e) => setAbout(e.target.value)} maxLength={160} rows={2} className={textareaField} />}
+        <Field label={t("About", "পরিচিতি")} hint={t("Optional", "ঐচ্ছিক")} aside={<Counter value={about} max={GROUP_ABOUT_MAX} />}>
+          {(a) => <textarea {...a} value={about} onChange={(e) => setAbout(e.target.value)} maxLength={GROUP_ABOUT_MAX} rows={2} className={textareaField} />}
         </Field>
         <Choice label={t("Built around", "যা নিয়ে")}>
           {kinds.map((k) => (
@@ -162,8 +163,8 @@ export function StartClubSheet({ open, onClose }: { open: boolean; onClose: () =
           onClose();
         }}
       >
-        <Field label={t("Name", "নাম")}>
-          {(a) => <input {...a} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required className={field} />}
+        <Field label={t("Name", "নাম")} aside={<Counter value={name} max={CLUB_NAME_MAX} />}>
+          {(a) => <input {...a} value={name} onChange={(e) => setName(e.target.value)} maxLength={CLUB_NAME_MAX} required className={field} />}
         </Field>
 
         <fieldset>

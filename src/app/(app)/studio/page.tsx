@@ -8,8 +8,9 @@ import { publisherPlans, roleLabel, roleLabelBn, usePartner, type PlanId } from 
 import { Sheet } from "@/components/sheet";
 import { StudioDashboard } from "@/components/studio/dashboard";
 import { useToast } from "@/components/toast";
-import { Accordion, BackButton, Badge, Button, Card, Field, PageTitle, Skeleton, buttonClass, field, textareaField } from "@/components/ui";
+import { Accordion, BackButton, Badge, Button, Card, Field, PageTitle, Skeleton, buttonClass, field, textareaField, Counter } from "@/components/ui";
 import { books } from "@/lib/mock-data";
+import { STUDIO_ANNOUNCEMENT_MAX } from "@/lib/limits";
 
 const when = (at: number, lang: "en" | "bn" = "en") =>
   new Date(at).toLocaleDateString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short" });
@@ -106,13 +107,13 @@ export default function Studio() {
               toast(t("Posted to followers", "অনুসারীদের কাছে পোস্ট হয়েছে"), "success");
             }}
           >
-            <Field label={t("Message", "বার্তা")} aside={<span className="text-xs tabular-nums text-ink-soft">{n(post.length)}/{n(280)}</span>}>
+            <Field label={t("Message", "বার্তা")} aside={<Counter value={post} max={STUDIO_ANNOUNCEMENT_MAX} />}>
               {(a) => (
                 <textarea
                   {...a}
                   value={post}
                   onChange={(e) => setPost(e.target.value)}
-                  maxLength={280}
+                  maxLength={STUDIO_ANNOUNCEMENT_MAX}
                   rows={3}
                   placeholder={isPub ? t("New release, offer, fair news…", "নতুন বই, অফার, মেলার খবর…") : t("Writing update, new book…", "লেখার খবর, নতুন বই…")}
                   className={textareaField}

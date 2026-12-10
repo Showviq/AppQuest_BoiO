@@ -6,9 +6,10 @@ import { MapPin, Star, Truck } from "lucide-react";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
-import { Button, Chip, Field, field, textareaField } from "@/components/ui";
+import { Button, Chip, Field, field, textareaField, Counter } from "@/components/ui";
 import type { Listing } from "@/lib/mock/market";
 import { type Method, useTaka } from "./my-listings";
+import { DEAL_MESSAGE_MAX } from "@/lib/limits";
 
 const round10 = (n: number) => Math.max(10, Math.round(n / 10) * 10);
 
@@ -43,12 +44,12 @@ function MethodPick({ listing, value, onChange }: { listing: Listing; value: Met
 function MessageField({ value, onChange, label }: { value: string; onChange: (v: string) => void; label?: string }) {
   const t = useT();
   return (
-    <Field label={label ?? t("Message (optional)", "বার্তা (ঐচ্ছিক)")} className="mt-5">
+    <Field label={label ?? t("Message (optional)", "বার্তা (ঐচ্ছিক)")} className="mt-5" aside={<Counter value={value} max={DEAL_MESSAGE_MAX} />}>
       {(a) => (
         <textarea
           {...a}
           rows={2}
-          maxLength={200}
+          maxLength={DEAL_MESSAGE_MAX}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={textareaField.replace("min-h-28", "min-h-20")}

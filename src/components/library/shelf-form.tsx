@@ -2,17 +2,17 @@
 
 import { Check } from "lucide-react";
 import { useState } from "react";
-import { useNum, useT } from "@/components/i18n";
+import { useT } from "@/components/i18n";
 import { type CustomShelf, shelfColors } from "@/components/library/shelves-store";
-import { Button, Field, Switch, field, textareaField } from "@/components/ui";
+import { Button, Field, Switch, field, textareaField, Counter } from "@/components/ui";
 import { books } from "@/lib/mock-data";
+import { SHELF_DESCRIPTION_MAX, SHELF_NAME_MAX } from "@/lib/limits";
 
 type Draft = Omit<CustomShelf, "id">;
 
 /** Create / edit form for a shelf (a Letterboxd-style list), used inside a Sheet. */
 export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Draft) => void }) {
   const t = useT();
-  const n = useNum();
   const [d, setD] = useState<Draft>(
     initial ?? { name: "", description: "", isPublic: true, color: shelfColors[0], bookIds: [] }
   );
@@ -22,7 +22,7 @@ export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Dr
     <>
       <Field
         label={t("Name", "নাম")}
-        aside={<span className="text-xs tabular-nums text-ink-soft">{n(`${d.name.length}/40`)}</span>}
+        aside={<Counter value={d.name} max={SHELF_NAME_MAX} />}
       >
         {(a) => (
           <input
@@ -30,7 +30,7 @@ export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Dr
             value={d.name}
             onChange={(e) => setD({ ...d, name: e.target.value })}
             placeholder={t("Shelf name", "শেলফের নাম")}
-            maxLength={40}
+            maxLength={SHELF_NAME_MAX}
             autoComplete="off"
             className={field}
           />
@@ -40,14 +40,14 @@ export function ShelfForm({ initial, onSave }: { initial?: Draft; onSave: (d: Dr
       <Field
         className="mt-4"
         label={t("Description", "বিবরণ")}
-        aside={<span className="text-xs tabular-nums text-ink-soft">{n(`${desc.length}/200`)}</span>}
+        aside={<Counter value={desc} max={SHELF_DESCRIPTION_MAX} />}
       >
         {(a) => (
           <textarea
             {...a}
             value={desc}
             onChange={(e) => setD({ ...d, description: e.target.value })}
-            maxLength={200}
+            maxLength={SHELF_DESCRIPTION_MAX}
             rows={3}
             className={textareaField}
           />
