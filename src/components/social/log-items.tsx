@@ -3,13 +3,14 @@
 // Activity building blocks (D-018): a feed review card (with book title and
 // cover) and a one-line log row. For compact rows without the book, see
 // ReviewCard in components/log/review-card.tsx.
-// No likes. Book titles and review text are never translated.
+// Hearts on reviews (not on plain logs). Book titles and review text are never translated.
 
 import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { useT } from "@/components/i18n";
 import { SpoilerText, useAgo } from "@/components/log/review-card";
+import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { Avatar } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
@@ -78,6 +79,7 @@ export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ag
               <p className="line-clamp-3 break-words text-body leading-relaxed">{log.review}</p>
             </Link>
           ))}
+        {log.review && <HeartButton kind="log" id={log.id} own={!who} className="-ml-2 mt-1" />}
       </div>
       <Link href={bookHref(book.id)} className="h-fit shrink-0 rounded-md" tabIndex={-1} aria-hidden>
         <BookCover book={book} size="sm" />

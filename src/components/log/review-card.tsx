@@ -1,13 +1,14 @@
 "use client";
 
 // Review display pieces shared by the book page and /review/[id] (D-018).
-// No likes. Spoiler reviews stay hidden until the reader taps.
+// Hearts show popularity (never on your own). Spoiler reviews stay hidden until the reader taps.
 
 import { EyeOff, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { useSocial } from "@/components/social/social-store";
+import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { Avatar, Badge } from "@/components/ui";
 import { friendLogs, popularReviews } from "@/lib/mock/logs";
@@ -113,13 +114,16 @@ export function ReviewCard({ log }: { log: AnyLog }) {
             )}
           </div>
         )}
-        <Link
-          href={`/review/${log.id}`}
-          className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-forest underline-offset-4 hover:underline"
-        >
-          {t("Open review", "পুরো রিভিউ")}
-          {log.ago ? <span className="ml-1 font-normal text-ink-soft">· {ago(log.ago)}</span> : null}
-        </Link>
+        <div className="mt-1 flex items-center gap-2">
+          <Link
+            href={`/review/${log.id}`}
+            className="inline-flex min-h-8 items-center text-xs font-medium text-forest underline-offset-4 hover:underline"
+          >
+            {t("Open review", "পুরো রিভিউ")}
+            {log.ago ? <span className="ml-1 font-normal text-ink-soft">· {ago(log.ago)}</span> : null}
+          </Link>
+          {log.review && <HeartButton kind="log" id={log.id} own={log.handle === "me"} className="ml-auto" />}
+        </div>
       </div>
     </article>
   );

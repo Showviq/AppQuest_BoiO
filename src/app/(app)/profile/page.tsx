@@ -1,7 +1,7 @@
 "use client";
 
 // My profile, the "Me" tab (D-018, Letterboxd model): identity, stats,
-// badges, Favourite 10, then Diary · Reviews · Highlights · Shelves. No posts, no likes.
+// badges, Favourite 10, then Diary · Reviews · Highlights · Shelves. No posts.
 // Goals, Stats and the Library are one tap away (D-027).
 
 import { ChartPie, Crown, Eye, Flame, Library, Lock, Settings, Target } from "lucide-react";

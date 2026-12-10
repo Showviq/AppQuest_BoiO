@@ -1,7 +1,7 @@
 "use client";
 
 // My highlights (D-027), a Library section. Default: all of mine, sorted Recent / Oldest /
-// By book (grouped under book headers). The book picker shows one book's highlights in page
+// Most hearted / By book (grouped under book headers). The book picker shows one book's highlights in page
 // order (?book=). Filter Public / Private / All. Filters live in the URL.
 
 import { Globe, Highlighter, Lock, Plus, Users } from "lucide-react";
@@ -12,13 +12,14 @@ import { BookFilter, ByBook, useQueryState } from "@/components/highlights/highl
 import { HighlightBookPicker, HighlightCard, HighlightForm } from "@/components/highlights/highlight-ui";
 import { useHighlights } from "@/components/highlights/highlights-store";
 import { useNum, useT } from "@/components/i18n";
+import { useHearts } from "@/components/social/hearts";
 import { LibraryNav } from "@/components/library/library-nav";
 import { Sheet } from "@/components/sheet";
 import { BackButton, Button, EmptyState, PageTitle, SkeletonList, field } from "@/components/ui";
 import { bookHref } from "@/lib/links";
 import { getBook } from "@/lib/mock-data";
 
-type Sort = "recent" | "oldest" | "book";
+type Sort = "recent" | "oldest" | "hearts" | "book";
 type Vis = "all" | "public" | "private";
 
 export default function HighlightsPage() {
@@ -36,8 +37,9 @@ function MyHighlights() {
   const { highlights, ready } = useHighlights();
   const [open, setOpen] = useState(false);
   const [picker, setPicker] = useState(false);
+  const { count } = useHearts();
 
-  const sort = (["oldest", "book"].includes(q.get("sort") ?? "") ? q.get("sort") : "recent") as Sort;
+  const sort = (["oldest", "hearts", "book"].includes(q.get("sort") ?? "") ? q.get("sort") : "recent") as Sort;
   const vis = (["public", "private"].includes(q.get("vis") ?? "") ? q.get("vis") : "all") as Vis;
   const bookId = q.get("book");
   const book = bookId ? getBook(bookId) : undefined;
@@ -47,7 +49,9 @@ function MyHighlights() {
   const filtered = highlights.filter((h) => (vis === "all" || h.visibility === vis) && (!bookId || h.bookId === bookId));
   const list = bookId
     ? [...filtered].sort((a, b) => (a.page ?? 1e9) - (b.page ?? 1e9) || a.created - b.created)
-    : [...filtered].sort((a, b) => (sort === "oldest" ? a.created - b.created : b.created - a.created));
+    : [...filtered].sort((a, b) =>
+        sort === "oldest" ? a.created - b.created : sort === "hearts" ? count("highlight", b.id) - count("highlight", a.id) || b.created - a.created : b.created - a.created,
+      );
 
   return (
     <>
@@ -85,6 +89,7 @@ function MyHighlights() {
                 <select value={sort} onChange={(e) => q.set({ sort: e.target.value === "recent" ? null : e.target.value })} className={`${field} h-9 w-auto rounded-full py-0 pr-8 text-sm`}>
                   <option value="recent">{t("Recent", "সাম্প্রতিক")}</option>
                   <option value="oldest">{t("Oldest", "পুরনো আগে")}</option>
+                  <option value="hearts">{t("Most hearted", "সবচেয়ে বেশি হার্ট")}</option>
                   <option value="book">{t("By book", "বই অনুযায়ী")}</option>
                 </select>
               </label>

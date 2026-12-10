@@ -2,23 +2,22 @@
 
 // Highlights (D-027): a short passage with page, optional note, spoiler switch and Public /
 // Private, drawn as a book page. Each highlight has its own page (/highlights/[id]). The form is
-// used by the + sheet, the book page, /highlights and editing.
+// used by the + sheet, the book page (What readers say), /highlights and editing.
 
-import { Check, Ellipsis, EyeOff, Globe, Highlighter, ImageDown, Lock, Pencil, Search, Trash2 } from "lucide-react";
+import { Check, Ellipsis, EyeOff, Globe, ImageDown, Lock, Pencil, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import {
   type Highlight,
   type HighlightVisibility,
-  isPublic,
   useHighlights,
-  useVisibleHighlights,
 } from "@/components/highlights/highlights-store";
 import { ScanPage } from "@/components/highlights/scan-page";
 import { useNum, useT } from "@/components/i18n";
 import { BookPicker } from "@/components/log/log-sheet";
 import { Sheet } from "@/components/sheet";
+import { HeartButton } from "@/components/social/hearts";
 import { useToast } from "@/components/toast";
 import { Avatar, Badge, Button, Counter, Field, Switch, cn, field, searchField, textareaField } from "@/components/ui";
 import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_WORDS, HIGHLIGHT_NOTE_MAX, fits, highlightTextOk } from "@/lib/limits";
@@ -106,6 +105,7 @@ export function HighlightCard({
           </Link>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1">
+          {h.visibility === "public" && <HeartButton kind="highlight" id={h.id} own={mine} />}
           {!compact && actions && (
             <Link
               href={cardHref(h)}
@@ -255,54 +255,6 @@ export function VisibilityToggle({ value, onChange }: { value: HighlightVisibili
       </div>
       <p className="mt-1 text-xs text-ink-soft">{visibilityHint(value, t)}</p>
     </div>
-  );
-}
-
-/** Book page section: public highlights of this book (mine included), newest first. */
-export function BookHighlights({ bookId }: { bookId: string }) {
-  const t = useT();
-  const num = useNum();
-  const { mine, others } = useVisibleHighlights();
-  const [open, setOpen] = useState(false);
-  const list = [...mine, ...others].filter((h) => h.bookId === bookId && isPublic(h)).sort((a, b) => b.created - a.created);
-  const myCount = mine.filter((h) => h.bookId === bookId).length;
-  return (
-    <section aria-labelledby="w-hl" className="mt-8">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="w-hl" className="font-display text-xl font-extrabold tracking-tight">
-          {t("Highlights", "হাইলাইট")} {list.length > 0 && <span className="text-sm font-medium text-ink-soft">{num(list.length)}</span>}
-        </h2>
-        <div className="flex items-center gap-2">
-          {list.length > 0 && (
-            <Link href={`/highlights/browse?book=${encodeURIComponent(bookId)}`} className="text-sm font-medium text-forest hover:underline">
-              {t("See all", "সব দেখুন")}
-            </Link>
-          )}
-          <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-            <Highlighter size={15} aria-hidden /> {t("Add", "যোগ")}
-          </Button>
-        </div>
-      </div>
-      {list.length === 0 ? (
-        <p className="text-sm text-ink-soft">{t("No highlights yet", "এখনো কোনো হাইলাইট নেই")}</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {list.slice(0, 3).map((h) => (
-            <li key={h.id}>
-              <HighlightCard h={h} showBook={false} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {myCount > 0 && (
-        <Link href={`/highlights?book=${encodeURIComponent(bookId)}`} className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-forest hover:underline">
-          <Highlighter size={14} aria-hidden /> {t(`Your highlights · ${myCount}`, `আপনার হাইলাইট · ${num(myCount)}`)}
-        </Link>
-      )}
-      <Sheet open={open} onClose={() => setOpen(false)} title={t("New highlight", "নতুন হাইলাইট")}>
-        {open && <HighlightForm initialBookId={bookId} onDone={() => setOpen(false)} />}
-      </Sheet>
-    </section>
   );
 }
 

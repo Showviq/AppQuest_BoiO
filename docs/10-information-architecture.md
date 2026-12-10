@@ -34,7 +34,7 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 | Section (parent) | Pages |
 |---|---|
 | **Home** `/` | Today, Continue, personalised sections (§5) |
-| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
+| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/book/[slug]/reviews`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
 | **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights` (mine), `/highlights/card` |
 | **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/achievements` → `/leaderboard`, `/settings` |
 | **Community** (Home) | `/community` (Readers · Groups · Clubs), `/community/[id]`, `/clubs/[id]`, `/u/[handle]`, `/review/[id]` |
@@ -117,19 +117,33 @@ A highlight is its own item with a page, like a review. Each is **Public** (defa
 | Where | Shows |
 |---|---|
 | `/highlights/[id]` | the passage (page style, spoiler blur), reader, book, page, note, date, Share as card; owner: Public / Private, Edit, Delete. Someone else's private highlight is not found. |
-| `/highlights/browse` | Readers' highlights: tabs Everyone · Following; sort Recent · By book; filter one book (`?book=`, searchable picker); Show more. Filters live in the URL. |
-| `/highlights` (Library) | all of mine: sort Recent · Oldest · By book (grouped, cover + count); book picker → that book's highlights by page; filter All · Public · Private. Private ones carry a lock. |
-| Book page | public highlights of the book (newest 3), count = public only, See all → Browse filtered to the book; "Your highlights · N" → Library filtered to the book. |
+| `/highlights/browse` | Readers' highlights: tabs Everyone · Following; sort Popular (most hearts in the last 30 days, default for Everyone) · Recent (default for Following), `?sort=`; filter one book (`?book=`, searchable picker); Show more. Filters live in the URL. |
+| `/highlights` (Library) | all of mine: sort Recent · Oldest · Most hearted · By book (grouped, cover + count); book picker → that book's highlights by page; filter All · Public · Private. Private ones carry a lock. |
+| Book page | the Highlights side of **What readers say** (§7); count = public only; "Your highlights · N" → Library filtered to the book. |
 | Profile | others see my public highlights (a private account: approved followers only); I see all with locks and **Manage in Library**. |
 | Activity, Home | public highlights of people I follow; items open the highlight page. |
 
 Private highlights never appear in Activity, Browse, the book page or others' view of a profile.
 Blocks are enforced by the server (`social.can_view`).
 
-## 7. Breadcrumbs and back
+## 7. Hearts and "What readers say"
+
+**Hearts** are the popularity measure for reviews and highlights (`heart_count`, one per reader per item,
+never on your own item: there the count shows without a button). The heart sits on review cards, the review
+page, highlight cards, the highlight page and their Activity items; tapping toggles it at once (a small pop,
+off under reduced motion). Private highlights have no hearts.
+
+The **book page** has one area, **What readers say**: a segmented control **Reviews | Highlights** (with
+counts) and **Popular | Recent** (default Popular; the last choice is remembered on the device). It shows the
+top 5, then **Show more** adds 10 at a time (no page numbers), and **See all** opens the full list:
+`/book/[slug]/reviews` or Readers' highlights filtered to the book. Full lists keep the sort in the URL
+(`?sort=popular|recent`) and load more with Show more. Profile and Library lists keep their own sorts.
+
+## 8. Breadcrumbs and back
 
 - `BackButton` shows the trail from `crumbsFor(path)`; detail pages (`/x/[id]`) point to their section.
 - Exact paths can have their own parent: `/highlights/browse` → Discover, `/highlights/card` → Highlights (Library).
+- `/book/[slug]/reviews` goes back to the book page.
 - `/highlights/[id]` uses history Back (it can be opened from Activity, Home, a profile, the book page or a list);
   with no history it falls back to Readers' highlights. In the nav it lights Discover; `/highlights` lights Library.
 - New sections in this change: `/highlights` (Library), `/classics` (More), `/magazine` (More),

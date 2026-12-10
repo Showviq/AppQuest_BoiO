@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronDown, ChevronsUpDown, Drama, ExternalLink, MessageSquareText, PenLine, Search, Star, Tag, UsersRound,
+  Check, ChevronDown, ChevronsUpDown, Drama, ExternalLink, Search, Star, Tag, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -13,11 +13,11 @@ import { useLang, useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
 import { LogSheet } from "@/components/log/log-sheet";
-import { type AnyLog, ReviewCard, nameOf } from "@/components/log/review-card";
+import { type AnyLog, nameOf } from "@/components/log/review-card";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { Sheet } from "@/components/sheet";
-import { Accordion, Avatar, BackButton, Badge, Button, Card, EmptyState, motionOK, searchField } from "@/components/ui";
+import { Accordion, Avatar, BackButton, Badge, Button, Card, motionOK, searchField } from "@/components/ui";
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { subjectTitle } from "@/lib/catalog-subjects";
@@ -25,7 +25,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
 import { audiobooksFor } from "@/lib/mock/audio";
 import { AudioRow } from "@/components/audio/audio-row";
-import { BookHighlights } from "@/components/highlights/highlight-ui";
+import { ReadersSay } from "@/components/catalog/readers-say";
 import { clubs } from "@/lib/mock/clubs";
 import { characters } from "@/lib/mock/fandom";
 import { friendLogs, reviewsFor } from "@/lib/mock/logs";
@@ -576,33 +576,14 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
         </section>
       )}
 
-      <BookHighlights bookId={work.id} />
-
-      {/* Shared across editions */}
-      <section aria-labelledby="w-rev" className="mt-8">
-        <Heading id="w-rev" meta={reviews.length ? num(reviews.length) : undefined}>
-          {t("Reviews", "রিভিউ")}
-        </Heading>
-        {reviews.length === 0 ? (
-          <EmptyState
-            compact
-            icon={MessageSquareText}
-            title={t("Be the first to review", "প্রথম রিভিউটি লিখুন")}
-            body={many ? t("Reviews of any edition appear here.", "যেকোনো সংস্করণের রিভিউ এখানে দেখা যাবে।") : undefined}
-            action={
-              <Button size="sm" variant="secondary" onClick={() => setLogOpen(true)}>
-                <PenLine size={16} aria-hidden /> {t("Write a review", "রিভিউ লিখুন")}
-              </Button>
-            }
-          />
-        ) : (
-          <div className="divide-y divide-line">
-            {reviews.map((r) => (
-              <ReviewCard key={r.id} log={r} />
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Reviews and highlights, shared across editions */}
+      <ReadersSay
+        workId={work.id}
+        workHref={workHref}
+        reviews={reviews}
+        onWrite={() => setLogOpen(true)}
+        note={many ? t("Reviews of any edition appear here.", "যেকোনো সংস্করণের রিভিউ এখানে দেখা যাবে।") : undefined}
+      />
 
       <LogSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} />
     </>

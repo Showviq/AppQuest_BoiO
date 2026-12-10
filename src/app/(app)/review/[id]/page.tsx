@@ -1,6 +1,6 @@
 "use client";
 
-// A single log or review (D-018). No likes.
+// A single log or review (D-018). Reviews can be hearted (not by their author).
 
 import { MessageSquareText, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { SpoilerText, nameOf, useFindLog, useFormatDate } from "@/components/log/review-card";
 import { useSocial } from "@/components/social/social-store";
+import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Badge, Button, EmptyState, SkeletonList } from "@/components/ui";
@@ -113,6 +114,11 @@ export default function ReviewPage() {
         {log.review && (
           <div className="mt-4 text-lg leading-relaxed text-ink">
             <SpoilerText text={log.review} spoiler={log.spoiler} />
+          </div>
+        )}
+        {log.review && (
+          <div className="mt-4 -ml-2">
+            <HeartButton kind="log" id={log.id} own={log.handle === "me"} />
           </div>
         )}
       </article>
