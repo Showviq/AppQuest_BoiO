@@ -2,13 +2,13 @@
 
 import { CalendarDays, CalendarX, Check, Clock, List, Map as MapIcon, MapPin, Store, UsersRound, Video } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { BackButton, Badge, Button, Chip, EmptyState, PageTitle, Progress, Rail, field } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
-import { type EventType, type Fair, type LitEvent, daysUntil, districtsWithEvents, eventTypes, events, fairIsOn, fairsNow } from "@/lib/mock/events";
+import { type EventType, type Fair, type LitEvent, daysUntil, districtsWithEvents, eventTypes, events, fairIsOn, fairsNow, getFair } from "@/lib/mock/events";
 
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 const days = Array.from({ length: 14 }, (_, i) => {
@@ -45,6 +45,17 @@ export default function Events() {
   const [date, setDate] = useState<string | null>(null);
   const [district, setDistrict] = useState<string>("");
   const [fair, setFair] = useState<Fair | null>(null);
+  // Deep link to one fair (/events#fair-<id>, used by the side rail): open its sheet.
+  useEffect(() => {
+    const openFromHash = () => {
+      const id = window.location.hash.match(/^#fair-(.+)$/)?.[1];
+      const f = id ? getFair(decodeURIComponent(id)) : undefined;
+      if (f) setFair(f);
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, []);
   const [open, setOpen] = useState<LitEvent | null>(null);
   const [going, setGoing] = useState<Set<string>>(new Set(["e2"]));
 

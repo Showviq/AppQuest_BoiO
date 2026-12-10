@@ -215,11 +215,16 @@ export function RightRail() {
         </h2>
         <ul>
           {/* A fair only while one runs or starts within 14 days (D-027). */}
-          {[...(fair ? [{ href: fair.href ?? "/events", en: fair.name, bn: fair.nameBn, icon: MapPin }] : []), ...shortcuts].map(({ href, en, bn, icon: Icon }) => (
-            <li key={href}>
+          {/* A fair without its own page links to its sheet on /events; keys and highlight
+              use the item's own id, so it never clashes with the Events shortcut. */}
+          {[
+            ...(fair ? [{ id: `fair:${fair.id}`, href: fair.href ?? `/events#fair-${encodeURIComponent(fair.id)}`, en: fair.name, bn: fair.nameBn, icon: MapPin }] : []),
+            ...shortcuts.map((s) => ({ ...s, id: s.href })),
+          ].map(({ id, href, en, bn, icon: Icon }) => (
+            <li key={id}>
               <Link
                 href={href}
-                aria-current={path.startsWith(href) ? "page" : undefined}
+                aria-current={!href.includes("#") && path.startsWith(href) ? "page" : undefined}
                 className="flex h-11 items-center gap-3 rounded-xl px-3 text-sm hover:bg-surface-2 aria-[current=page]:font-semibold aria-[current=page]:text-forest"
               >
                 <span className="grid size-8 place-items-center rounded-lg bg-forest-soft text-forest">
