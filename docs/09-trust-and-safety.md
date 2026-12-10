@@ -97,7 +97,8 @@ Verified authors and publishers skip these rules once approved.
 
 ## 7. Reader data shared with authors and publishers (D-025)
 
-- Partners see **aggregates only** for their own works: rating histogram, reads over time, age band and district.
+- Partners see **totals only** for their own works: rating histogram, reads over time, age band, district.
+- **One breakdown at a time:** age band or district, never both crossed for one book, because crossed small groups can point to one reader.
 - A group with fewer than **10 readers** is shown as "fewer than 10". No list of names, handles or single readers, ever.
 - Private accounts count in aggregates and in ratings, anonymously.
 - Age band and district are optional profile fields. The privacy policy (accepted at sign-up) says how they are used.

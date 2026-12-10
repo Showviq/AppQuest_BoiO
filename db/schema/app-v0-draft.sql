@@ -156,7 +156,7 @@ CREATE TABLE library.entry (
   work_id       uuid NOT NULL,                       -- catalog.work or content.audiobook (no FK, see header)
   status        text CHECK (status IN ('want', 'reading', 'read', 'not_finished')),   -- NULL = only owned/notes/rating
   current_page  int  NOT NULL DEFAULT 0 CHECK (current_page >= 0),
-  last_progress_at timestamptz,                      -- reading with no progress for 30 days → not_finished (D-027)
+  last_progress_at timestamptz,                      -- no progress: prompt at 30 days, not_finished at 60 (D-027)
   rating        smallint CHECK (rating BETWEEN 1 AND 10),
   favourite_pos smallint CHECK (favourite_pos BETWEEN 1 AND 10),      -- Favourite 10, in order
   is_owned      boolean NOT NULL DEFAULT false,
@@ -683,7 +683,7 @@ CREATE INDEX staff_pick_order ON partner.staff_pick (publisher_id, position);
 -- Buckets with fewer than 10 readers are stored as NULL and shown as "fewer than 10".
 CREATE TABLE partner.work_audience (
   work_id    uuid NOT NULL,
-  dimension  text NOT NULL CHECK (dimension IN ('age_band', 'district', 'month_read')),
+  dimension  text NOT NULL CHECK (dimension IN ('age_band', 'district', 'month_read')),   -- one at a time, never crossed
   bucket     text NOT NULL,
   readers    int CHECK (readers IS NULL OR readers >= 10),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -742,7 +742,7 @@ CREATE TABLE content.pick (
 );
 CREATE INDEX pick_slot_live ON content.pick (slot, starts_at DESC);
 
-CREATE TABLE content.journal_article (               -- Journals (was Magazine, D-027)
+CREATE TABLE content.magazine_article (              -- Magazine (BN সাময়িকী, D-027)
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   slug         citext UNIQUE NOT NULL,
   section      text NOT NULL CHECK (section IN ('essays', 'interviews', 'lists', 'fair_diary')),
@@ -754,12 +754,12 @@ CREATE TABLE content.journal_article (               -- Journals (was Magazine, 
   published_at timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX article_published ON content.journal_article (section, published_at DESC) WHERE published_at IS NOT NULL;
+CREATE INDEX article_published ON content.magazine_article (section, published_at DESC) WHERE published_at IS NOT NULL;
 
--- Bookmarks on editorial things: Journals articles, publisher offers, events.
+-- Bookmarks on editorial things: Magazine articles, publisher offers, events.
 CREATE TABLE content.saved_item (
   user_id   uuid NOT NULL REFERENCES identity.app_user ON DELETE CASCADE,
-  item_type text NOT NULL CHECK (item_type IN ('journal_article', 'offer', 'event')),
+  item_type text NOT NULL CHECK (item_type IN ('magazine_article', 'offer', 'event')),
   item_id   uuid NOT NULL,
   saved_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, item_type, item_id)

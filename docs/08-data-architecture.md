@@ -112,7 +112,7 @@ erDiagram
 | `community` | `reading_group`, `group_member`, `thread`, `club`, `club_member`, `club_section`, `club_checkin`, `club_meeting`, `meeting_rsvp`, `club_vote`, `club_read`, `comment`, `report` | Clubs have rounds (one per book), so the history is kept |
 | `market` | `area`, `listing`, `deal`, `deal_rating` | Deal states follow D-019 |
 | `partner` | `application`, `post`, `post_reaction`, `staff_pick`, `promotion`, `work_audience` | Approval adds an `identity.user_role` row and a `catalog.owner` row. Studio add/remove-work requests go to `catalog.suggestion` |
-| `content` | `tag`, `work_tag`, `pick`, `journal_article`, `saved_item`, `narrator`, `audiobook`, `audiobook_narrator`, `audio_chapter`, `audio_progress`, `character`, `character_work`, `character_relation`, `illustrated_classic`, `fair`, `event`, `event_registration`, `fair_stall`, `fair_signing`, `fair_crowd`, `fair_wishlist` | Bilingual text as `{"bn": …, "en": …}`. Audiobooks: §4a |
+| `content` | `tag`, `work_tag`, `pick`, `magazine_article`, `saved_item`, `narrator`, `audiobook`, `audiobook_narrator`, `audio_chapter`, `audio_progress`, `character`, `character_work`, `character_relation`, `illustrated_classic`, `fair`, `event`, `event_registration`, `fair_stall`, `fair_signing`, `fair_crowd`, `fair_wishlist` | Bilingual text as `{"bn": …, "en": …}`. Audiobooks: §4a |
 | `play` | `quiz`, `quiz_attempt`, `xp_event`, `badge`, `user_badge`, `leaderboard` | XP is a ledger, unique per source, so it is never paid twice |
 | `billing` | `charge` | Idempotency key per charge; provider reference unique |
 | `ops` | `notification`, `outbox`, `audit_log`, `sanction`, `appeal`, `work_ref` | `work_ref` lists every column holding a work id, for merges. Sanctions follow D-026 |
@@ -132,7 +132,7 @@ erDiagram
 | Event / meeting host as free text | `host_type` + `host_id` (publisher, person, group, club, user) |
 | Two character types | One `content.character` with `aliases` for search |
 | Genres per book (moods removed, D-027) | `content.work_tag`, with source `editorial`, `subject_map` (from catalog subjects) or `crowd` |
-| Not finished (D-027) | Status `not_finished`. A nightly job moves `reading` rows whose `last_progress_at` is older than 30 days and sends a notification with undo. Not counted in `reading_now` |
+| Not finished (D-027) | Status `not_finished`. The app prompts "Still reading?" at 30 days without progress; a nightly job moves `reading` rows whose `last_progress_at` is older than 60 days and sends a notification with undo. Not counted in `reading_now` |
 | Highlights (D-027) | `library.highlight`: ≤ 400 characters and ≤ 60 words (database CHECK); ≤ 50 per reader per book (app + nightly audit); source `typed` or `scan` (on-device text recognition, image never uploaded) |
 | Daily quiz (D-027) | `play.quiz.daily_on` picks the day's quiz; `quiz_attempt` is unique per reader and quiz; past quizzes are a Pro check in the app |
 | Partner insights (D-025) | `partner.work_audience`, rebuilt nightly; buckets under 10 readers stored as NULL |
@@ -295,6 +295,6 @@ PostgreSQL holds every record. Other stores only sit beside it, as copies that c
 ## 15. Decided (2026-12-11, D-025)
 
 1. Private readers' ratings count in public averages, anonymously.
-2. Age band and district are optional profile fields, covered by the privacy policy at sign-up. Partners see aggregates for their own works only; groups under 10 are hidden.
+2. Age band and district are optional profile fields, covered by the privacy policy at sign-up. Partners see totals for their own works only, one breakdown at a time; groups under 10 are hidden.
 3. Launch on managed PostgreSQL; §12 remains the scaling path.
 4. Anti-spam and limits start now: [Trust and safety](09-trust-and-safety.md).
