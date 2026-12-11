@@ -23,8 +23,9 @@ from pathlib import Path
 from .alalc import is_alalc, to_bangla, to_bangla_name
 
 from .small import _norm_bn, _q, title_keys
-from .text import (_loose_words, title_rom_close, is_generic_title, is_group_credit, is_house_credit, is_junk_credit, name_keys,
-                   names_compatible, office_credits, uninvert_name)
+from .dups import middle_missing
+from .text import (_loose_words, credit_kind, title_rom_close, is_generic_title, name_keys, names_compatible,
+                   uninvert_name)
 
 _BN = re.compile(r"[ঀ-৿]")
 
@@ -33,48 +34,15 @@ def _nfc(s):
     return unicodedata.normalize("NFC", s) if s else s
 
 
-_JUNK = re.compile(r"(?i)^[\W\d০-৯_]*$|^\W*(?:et\.? al|and others|others|ed|eds|comp|trans|tr|অন্যান্য|প্রমুখ|সম্পাদিত|অনূদিত"
-                   r"|সংকলিত|সম্পাদক|সম্পাদনা|অনুবাদ|অনুবাদক|লেখক|editor|translator|compiler|author)\W*$")
-_ORG = re.compile(r"(?i)(?:kamiṭi|committee|কমিটি|saṅgha|সংঘ|samiti|সমিতি|পরিষদ|parishad|association|society|সোসাইটি"
-                  r"|council|institute|ইনস্টিটিউট|university|বিশ্ববিদ্যালয়|biśvabidyālaẏa|department|বিভাগ|bibhāga|ministry"
-                  r"|মন্ত্রণালয়|maṅtraṇālaẏa|mantraṇālaẏa|directorate|অধিদপ্তর|bureau|ব্যুরো|foundation|ফাউন্ডেশন|commission"
-                  r"|কমিশন|academy|একাডেমি|একাডেমী|ekāḍemī|ākādemi|organi[sz]ation|সংস্থা|project|প্রকল্প|government"
-                  r"|\bbank\b|ব্যাংক|unicef|unesco|undp|\bbrac\b|ব্র্যাক|\bpress\b|\bcentre\b|\bcenter\b|কেন্দ্র|trust|ট্রাস্ট"
-                  r"|club|ক্লাব|forum|ফোরাম|network|limited|ltd|board|বোর্ড|office|দপ্তর|daptara|school|college|বিদ্যালয়|মহাবিদ্যালয়"
-                  r"|madrasa|মাদ্রাসা)")
-
-
-_NOT_NAME = {"বই", "বাংলা", "ঢাকা", "গৃহ", "মান", "book", "books", "bangla", "dhaka"}
-
-
 def kind_of_name(name: str) -> str | None:
-    """junk: a placeholder, no letters, initials only (M.H., A. A., P H) or a one-word non-name; a
-    single Bangla word of 3+ letters is a nickname or pen name (অপু, ভাস) and stays."""
-    n = re.sub(r"\s*\((?:members? )?editorial boards?\)", "", _nfc(name).strip(), flags=re.I)   # a role note
-    toks = re.findall(r"(?:[^\W\d_]|[\u0981-\u0983\u09bc-\u09cd\u09d7])+", n)   # Bangla signs are marks, not letters
-    if is_junk_credit(n) or _JUNK.match(n) or not toks or n.lower() in _NOT_NAME \
-            or all(len(t) == 1 for t in toks) or (len(toks) == 1 and len(toks[0]) <= 2 and not _BN.search(n)) \
-            or (len(toks) == 1 and _BN.search(n) and len(re.sub(r"[\u09be-\u09cd\u0981-\u0983\u09bc]", "", toks[0])) <= 1):
-        return "junk"
-    if is_house_credit(n) or is_group_credit(n) or office_credits([n])[1] or _ORG.search(n):
-        return "not_person"
-    return None
+    """The build's rule (text.credit_kind): 'junk', 'not_person' (an organisation) or None."""
+    k = credit_kind(name)
+    return "not_person" if k == "organisation" else k
 
 
 def _words(name: str) -> list[str]:
     lw = _loose_words(name)
     return lw[0] if lw else []
-
-
-def middle_missing(a: str, b: str) -> bool:
-    """'Abul Ahsan Chowdhury' / 'Abul Chowdhury': the shorter name's words (2+) are the longer's
-    in order, first and last word the same."""
-    wa, wb = _words(a), _words(b)
-    s, l = sorted((wa, wb), key=len)
-    if len(s) < 2 or len(l) <= len(s) or s[0] != l[0] or s[-1] != l[-1] or min(map(len, s)) < 2:
-        return False
-    it = iter(l)
-    return all(w in it for w in s)
 
 
 def _blocks(name: str) -> set[str]:

@@ -1,5 +1,7 @@
 "use client";
 
+import { ExternalImg } from "@/components/external-media";
+
 // An author's bio and facts box (catalog/RULES.md "Author profiles and AI summaries"), used by
 // About the author (book page) and the /author page. The bio is a Boi-O summary written from
 // facts (quiet "Boi-O summary" label) or people's own text (an owner's bio: "From the author").
@@ -174,9 +176,11 @@ export function AuthorPhoto({ person, size = 80 }: { person: Person; size?: numb
   if (!ph?.url) return null;
   const name = person.name_bn ?? person.name_rom ?? "";
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- remote Commons file, sizes vary
-    <img
+    // a photo that fails to load is reported and simply not shown
+    <ExternalImg
       src={ph.url}
+      kind="photo"
+      entity={{ type: "person", id: person.id }}
       alt={t(`Photo of ${person.name_rom ?? name}`, `${name}-এর ছবি`)}
       title={ph.license ?? undefined}
       width={size}

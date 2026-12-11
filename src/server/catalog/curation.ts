@@ -132,10 +132,28 @@ export type Dashboard = {
   series: number;
   /** Audited works among the 1,000 most popular listed ones (null: no popularity column yet). */
   coverage: { audited: number; of: number } | null;
+  /** Outside links readers' browsers failed to load (catalog.link_issue, docs/11 §9): confirmed + not yet re-tested. */
+  links: { confirmed: number; reported: number };
 };
 
+export type LinkIssue = { url: string; kind: string; status: string; reports: number; http_status: number | null; last_seen: string;
+  entity_type: string | null; entity_id: string | null };
+
+/** Broken outside links, newest first (empty on a database without 012_link_issue.sql). */
+export async function linkIssues(status: "open" | "all" = "open", limit = 200): Promise<LinkIssue[]> {
+  return pool
+    .query<LinkIssue>(
+      `SELECT url, kind, status, reports, http_status, last_seen::text, entity_type, entity_id::text
+       FROM catalog.link_issue ${status === "open" ? "WHERE status IN ('confirmed', 'reported')" : ""}
+       ORDER BY (status = 'confirmed') DESC, last_seen DESC LIMIT $1`,
+      [limit],
+    )
+    .then((r) => r.rows)
+    .catch(() => []);
+}
+
 export async function dashboard(): Promise<Dashboard> {
-  const [queue, notes, runs, log, works, series, coverage] = await Promise.all([
+  const [queue, notes, runs, log, works, series, coverage, links] = await Promise.all([
     queueCounts("open"),
     staffNotes("open", 6),
     recentRuns(6),
@@ -152,6 +170,13 @@ export async function dashboard(): Promise<Dashboard> {
       )
       .then((r) => r.rows[0] ?? null)
       .catch(() => null),
+    pool
+      .query<{ confirmed: number; reported: number }>(
+        `SELECT count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed, count(*) FILTER (WHERE status = 'reported')::int AS reported
+         FROM catalog.link_issue`,
+      )
+      .then((r) => r.rows[0] ?? { confirmed: 0, reported: 0 })
+      .catch(() => ({ confirmed: 0, reported: 0 })),
   ]);
-  return { queue, notes, runs, actions: log.items, works: works.rows, series: series.rows[0]?.n ?? 0, coverage };
+  return { queue, notes, runs, actions: log.items, works: works.rows, series: series.rows[0]?.n ?? 0, coverage, links };
 }

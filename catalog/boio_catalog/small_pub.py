@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .alalc import to_bangla
-from .publishers import (CITIES, _COUNTRY_WORDS, _compact, _core, families, is_person_name, looks_personal,
+from .publishers import (CITIES, _COUNTRY_WORDS, _compact, _core, families, is_person_name, is_printer_name, looks_personal,
                          name_key, names_alike, parse_name)
 from .small import _q, title_keys
 from .text import is_junk_publisher, title_rom
@@ -33,12 +33,7 @@ def _nfc(s):
 _PLACEHOLDER = re.compile(
     r"(?i)^\W*(?:self|own|author|লেখক|লেখক নিজে|নিজস্ব(?: প্রকাশনা)?|স্বপ্রকাশিত|প্রকাশক|লেখকের নিজস্ব|nai|নাই|নেই|none|nil|null"
     r"|not (?:mentioned|given|found)|no publisher|anonymous|unknown|অজ্ঞাত|অজানা|various|others?|misc\w*|\?+|x+|-+|\.+)\W*$")
-_PRINTER = re.compile(
-    r"(?i)(?:মুদ্রণ|মুদ্রণালয়|মুদ্রাযন্ত্র|মুদ্রায়ণ|ছাপাখানা|প্রিন্টার্স|প্রিন্টিং|প্রিন্টার|\bprinters?\b|\bprinting\b"
-    r"|\bmudr[aā]ṇ|\bmudran|\bmudrāyan|\bprinṭ|\boffset\b|অফসেট)")
-# a printer that also publishes ("X Printers and Publishers", মুক্তিযুদ্ধ প্রিন্টিং এন্ড পাবলিকেশন) is a publisher;
-# so is a government press (Bāṃlādeśa Sarakārī Mudraṇālaẏa)
-_PUBLISHER_WORD = re.compile(r"(?i)(?:publi|pābali|pābli|প্রকাশ|পাবলি|prakāś|prakas|prokash|sarakārī|সরকারী|সরকারি|government|govt)")
+# printers: publishers.is_printer_name (the build's rule)
 # organisations a personal-looking name check misses (library romanization and Bangla): committee, association, centre
 _ORG_WORD = re.compile(r"(?i)(?:kamiṭi|kamiti|committee|কমিটি|saṅgha|sangha|saṃgha|সংঘ|kendra|kendoa|কেন্দ্র|samiti|সমিতি"
                        r"|saṃsthā|samsad|parishad|parishada|পরিষদ|ṭrāsṭa|trust|sosāiṭi|esosiẏeśana|phorāma|klāba|maṇḍalī|মণ্ডলী|redio|rediyo|beta[a-z]*r\b|বেতার)")
@@ -62,7 +57,7 @@ def not_publisher(name: str) -> str | None:
     if k in CITIES or k in _COUNTRY_WORDS or (k.split(",")[0].strip() in CITIES and len(k.split(",")) <= 2
                                                 and all(x.strip() in CITIES or x.strip() in _COUNTRY_WORDS for x in k.split(","))):
         return "place"
-    if _PRINTER.search(n) and not _PUBLISHER_WORD.search(n):
+    if is_printer_name(n):
         return "printer"
     if False and _SHOP.search(n):   # bookshops publish (দে বুক স্টোর, Vij Books): not a test
         return "shop"

@@ -11,7 +11,7 @@ import { useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { Accordion, Badge, Button, Card, EmptyState, PageTitle, Progress, buttonClass, cn, field } from "@/components/ui";
 import { ACTION_LABEL, type CurationAction, type CurationRun, KIND_LABEL, type Ref, type StaffNote } from "@/lib/catalog-review";
-import type { Dashboard, LogFilter, NoteStatus } from "@/server/catalog/curation";
+import type { Dashboard, LinkIssue, LogFilter, NoteStatus } from "@/server/catalog/curation";
 import { groupNum } from "@/lib/dates";
 
 const NAV = [
@@ -368,7 +368,8 @@ export function DashboardView({ d, role }: { d: Dashboard; role: string }) {
         {t("Catalog", "ক্যাটালগ")}
       </PageTitle>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <Tile href="/admin/catalog/links" value={d.links.confirmed + d.links.reported} label={t("Broken links", "ভাঙা লিংক")} tone />
         <Tile href="/admin/catalog/notes" value={count("staff_note")} label={t("Staff notes", "স্টাফ নোট")} tone />
         <Tile href="/admin/catalog/review?kind=user_report" value={count("user_report")} label={t("Reader reports", "পাঠকের রিপোর্ট")} tone />
         <Tile href="/admin/catalog/review?kind=claim" value={count("claim")} label={t("Claims", "দাবি")} tone />
@@ -563,6 +564,39 @@ export function LogView({
             <span />
           )}
         </nav>
+      )}
+    </>
+  );
+}
+
+/** Outside links that failed for readers or the checker (catalog.link_issue, docs/11 §9). */
+export function LinksView({ items }: { items: LinkIssue[] }) {
+  const t = useT();
+  const n = useNum();
+  const st = (s: string) =>
+    ({ confirmed: t("Broken", "ভাঙা"), reported: t("Reported", "রিপোর্ট হয়েছে"), ok: t("Works again", "আবার চলছে"), fixed: t("Fixed", "ঠিক করা") })[s] ?? s;
+  return (
+    <>
+      <PageTitle subtitle={t("Confirmed by the checker first. Fix in a curation session or by hand.", "চেকার নিশ্চিত করেছে এমনগুলো আগে। কিউরেশনে বা হাতে ঠিক করুন।")}>
+        {t("Broken links", "ভাঙা লিংক")}
+      </PageTitle>
+      {items.length ? (
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+          {items.map((x) => (
+            <li key={x.url} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
+              <Badge tone={x.status === "confirmed" ? "gold" : undefined}>{st(x.status)}</Badge>
+              <span className="text-ink-soft">{x.kind}</span>
+              <a href={x.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-forest underline-offset-4 hover:underline">
+                {decodeURIComponent(x.url)}
+              </a>
+              <span className="tabular-nums text-ink-soft">
+                {x.http_status ?? "—"} · ×{n(fmt(x.reports))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-ink-soft">{t("No broken links.", "কোনো ভাঙা লিংক নেই।")}</p>
       )}
     </>
   );

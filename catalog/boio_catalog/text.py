@@ -1188,6 +1188,51 @@ def is_house_credit(name: str | None) -> bool:
     return bool(_HOUSE_CREDIT.search(n) and not _EDITORIAL_BOARD.search(n))
 
 
+# A credit that is not a person (RULES.md "Linking people": not a person). Organisation words are
+# whole words in either script: সংঘমিত্রা চক্রবর্তী and Saṅghamitrā are names, সংঘ / Saṅgha are not;
+# a person's disambiguator in brackets ("মামুন রশীদ (ব্যাংকার)") is not read, "(Organization)" is.
+# Never সরকার (a surname as often as "government") and never an all-caps name on its own.
+_CREDIT_ORG = _nfc_re(
+    r"\b(?:committee|association|society|council|institute|institution|university|departments?|ministry|directorate"
+    r"|bureau|foundation|commission|academy|akademi|organi[sz]ation|project|government|bank|unicef|unesco|undp|brac"
+    r"|press|centre|center|trust|club|forum|network|limited|ltd|board|office|school|college|madrasa|parishad|samiti"
+    r"|kamiṭi|kamiti|saṅgha|saṃgha|sangha|biśvabidyālaẏa|bibhāga|maṅtraṇālaẏa|mantraṇālaẏa|ekāḍemī|ākādemi"
+    r"|sosāiṭi|esosiẏeśana|ṭrāsṭa|parishada|kamiśana|adhidaptara"
+    r"|conference|seminar|workshop|symposium|congress|sammelana|mahāsammelana|semināra|pradarśanī|karmaśibira)\b"
+    r"|(?<=\w\s)kendra\b"   # Kendra Elliot: a given name first
+    # Bangla: not the first word (প্রকল্প ভট্টাচার্য is a name; … প্রকল্প, বাংলা একাডেমি are not)
+    + r"|(?<=[ঀ-৿]\s)(?:কমিটি|সংঘ|সমিতি|পরিষদ|সোসাইটি|ইনস্টিটিউট|বিশ্ববিদ্যালয়|বিভাগ|মন্ত্রণালয়|অধিদপ্তর|অধিদফতর|ব্যুরো"
+    r"|ফাউন্ডেশন|কমিশন|একাডেমি|একাডেমী|সংস্থা|প্রকল্প|ব্যাংক|কেন্দ্র|ট্রাস্ট|ক্লাব|ফোরাম|বোর্ড|দপ্তর|বিদ্যালয়"
+    r"|মহাবিদ্যালয়|মাদ্রাসা)" + _E)
+_CREDIT_ORG_NOTE = _nfc_re(r"\(\s*(?:organi[sz]ation|organisation|project|association|seminar)\s*[):]")
+_CREDIT_JUNK = re.compile(r"(?i)^[\W\d০-৯_]*$|^\W*(?:et\.? al|and others|others|ed|eds|comp|trans|tr|অন্যান্য|প্রমুখ|সম্পাদিত"
+                          r"|অনূদিত|সংকলিত|সম্পাদক|সম্পাদনা|অনুবাদ|অনুবাদক|লেখক|editor|translator|compiler|author)\W*$")
+_NOT_A_NAME = {"বই", "বাংলা", "ঢাকা", "গৃহ", "মান", "book", "books", "bangla", "dhaka"}
+_BN_SIGNS = re.compile(r"[ঁ-ঃ়-্ৗ]")
+
+
+def credit_kind(name: str | None) -> str | None:
+    """'junk': a placeholder, no letters, initials only (M.H., A. A., T. I. M. E.), one Latin word
+    of 1–2 letters or a one-word non-name (বাংলা, ঢাকা, বই); 'organisation': an organisation word
+    (committee, সংঘ, কেন্দ্র, Bibhāga, Mantraṇālaẏa …: corporate credit, RULES.md "Corporate
+    author"); else None. A single Bangla word of 2+ letters is a nickname or pen name (অপু, ভাস) and
+    two short Latin words an East Asian name (Mo Yan), both kept."""
+    if not name:
+        return "junk"
+    n = unicodedata.normalize("NFC", name).strip()
+    n = re.sub(r"\s*\((?:members? )?editorial boards?\)", "", n, flags=re.I)   # a role note
+    toks = re.findall(r"(?:[^\W\d_]|[ঁ-ঃ়-্ৗ])+", n)   # Bangla signs are marks, not letters
+    bn = bool(_BN.search(n))
+    if is_junk_credit(n) or _CREDIT_JUNK.match(n) or not toks or n.lower().strip(" .") in _NOT_A_NAME \
+            or all(len(t) == 1 for t in toks) or (len(toks) == 1 and len(toks[0]) <= 2 and not bn) \
+            or (len(toks) == 1 and bn and len(_BN_SIGNS.sub("", toks[0])) <= 1):
+        return "junk"
+    bare = re.sub(r"\([^()]*\)", " ", n)
+    if _CREDIT_ORG.search(bare) or _CREDIT_ORG_NOTE.search(n):
+        return "organisation"
+    return None
+
+
 
 # A publisher field that names no publisher: library placeholders (s.n. = sine nomine, n.p.,
 # "publisher not identified") and "imusti", an Amazon seller that Open Library imports list among

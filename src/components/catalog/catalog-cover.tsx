@@ -1,4 +1,5 @@
 import { BookCover } from "@/components/book-cover";
+import { ExternalImg } from "@/components/external-media";
 import type { Book } from "@/lib/mock-data";
 
 /** The generated cover's cloth colour for a work: always the same one. */
@@ -38,13 +39,22 @@ export function CatalogCover({
   size?: "sm" | "md" | "lg";
   fill?: boolean;
 }) {
+  const book = { id, title, author, cover: clothFor(id) } as Book;
+  const cloth = <BookCover book={book} size={size} fill={fill} />;
   if (url) {
     const w = fill ? "w-full" : { sm: "w-14", md: "w-28", lg: "w-40" }[size];
+    // a cover that fails to load is reported and replaced by the generated cloth cover
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={url} alt={`${title} — ${author}`} loading="lazy" className={`aspect-[2/3] shrink-0 rounded-md object-cover shadow ${w}`} />
+      <ExternalImg
+        src={url}
+        kind="cover"
+        entity={{ type: "work", id }}
+        fallback={cloth}
+        alt={`${title} — ${author}`}
+        loading="lazy"
+        className={`aspect-[2/3] shrink-0 rounded-md object-cover shadow ${w}`}
+      />
     );
   }
-  const book = { id, title, author, cover: clothFor(id) } as Book;
-  return <BookCover book={book} size={size} fill={fill} />;
+  return cloth;
 }

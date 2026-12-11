@@ -1,5 +1,7 @@
 "use client";
 
+import { reportBrokenLink } from "@/lib/link-report";
+
 // Famous poems, short stories, novellas and essays (catalog.piece; catalog/RULES.md "Pieces").
 // A piece is not a book: no log, rating, review or highlight, only a heart (an experimental signal
 // of which famous pieces readers care about; hearts: components/social/hearts.tsx). Its page shows
@@ -104,7 +106,7 @@ export function PieceView({ piece, children }: { piece: Piece; children?: React.
             <div key={a.file} className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3 py-2">
               <Headphones size={18} className="shrink-0 text-marigold" aria-hidden />
               {/* preload="none": nothing is downloaded until the reader presses play */}
-              <audio controls preload="none" src={a.url} className="h-10 min-w-0 flex-1">
+              <audio controls preload="none" src={a.url} className="h-10 min-w-0 flex-1" onError={() => reportBrokenLink(a.url, "audio", { type: "piece", id: piece.id })}>
                 <a href={a.url}>{t("Listen", "শুনুন")}</a>
               </audio>
               {a.duration_s ? <span className="shrink-0 text-xs text-ink-soft tabular-nums">{num(mmss(a.duration_s))}</span> : null}

@@ -13,6 +13,7 @@ Steps
                  name to a name that does not sound like it (text.names_compatible), go to review
      3b. scripts : a romanized-only name joins a Bangla name when their phonetic keys match and
                  both are credited as author of the same title or phonetic title (see _link_scripts)
+     3d/3e. low-count near-duplicates, small variants and library (ALA-LC) spellings (dups.py)
   4. publishers: same idea
   5. works     : one work per creative work across languages. Editions grouped by
                  (title_key, any shared author), by Open Library work key, by (phonetic title, author)
@@ -58,12 +59,13 @@ from . import decisions, dups
 from .db import get_state
 from . import publishers as pubs
 from .text import uninvert_name
+from .alalc import is_alalc, to_bangla
 from .series import KINDS, SERIES_TABLES, parse_title, series_tag_base
 from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, is_bangla, is_reference, is_report,
-                   is_generic_title, is_group_credit, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -364,7 +366,10 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
     Statistics") and a publisher's editorial group ("GENESIS Expert Panel") are dropped, the
     office's organisation becoming the publisher when the record names none, and staying the
     author (corporate author, "Bangladesh Bureau of Statistics") when no person author is left; a
-    placeholder ("NA", "Not Translated", "PhD" left by a split) is dropped."""
+    placeholder ("NA", "Not Translated", "PhD" left by a split) is dropped; so is a credit that
+    names no one (text.credit_kind: initials only, বাংলা), and an organisation named as such
+    (a committee, কেন্দ্র, a conference) follows the corporate-author rule without becoming the
+    publisher."""
     if any(":" in n or "ঃ" in n for r in ("authors", "translators", "editors") for n in getattr(c, r)):
         split = {"authors": [], "translators": [], "editors": []}
         for r in split:
@@ -390,13 +395,28 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
         kept, orgs = office_credits(names)
         kept = [n for n in kept if not is_group_credit(n) and not is_junk_credit(n)]
         if len(kept) != len(names):
-            setattr(c, role, kept)
             moved[f"office or editorial group credited as {role[:-1]}"] += 1
-            if orgs:
-                if not c.publisher:
-                    c.publisher, c.flags = orgs[0], c.flags | 4
-                if role == "authors" and not kept:
-                    c.authors = [orgs[0]]
+        # not a person (text.credit_kind): initials only, a one-word non-name → dropped; an
+        # organisation (committee, সংঘ, কেন্দ্র, a ministry, a conference) → the corporate-author rule
+        # (it does not become the publisher: a conference or a department is no publishing house)
+        k2, corp = [], []
+        for n in kept:
+            ck = credit_kind(n)
+            if ck == "junk":
+                moved["not a name (initials, placeholder) dropped"] += 1
+            elif ck == "organisation":
+                corp.append(n)
+            else:
+                k2.append(n)
+        if corp and (k2 or role != "authors" or orgs or len(corp) > 1):
+            moved[f"organisation credit dropped ({role[:-1]})"] += 1   # else it stays the sole author
+        kept = k2
+        if len(kept) != len(names):
+            setattr(c, role, kept)
+            if orgs and not c.publisher:
+                c.publisher, c.flags = orgs[0], c.flags | 4
+            if role == "authors" and not kept and (orgs or corp):
+                c.authors = [(orgs or corp)[0]]
     # A credit that only repeats the record's own trade publisher ("Mayurpankhi" as author of
     # আবোল তাবোল): the house is already the publisher. Kept: institutions (corporate authors,
     # "Bangladesh Bureau of Statistics") and personal names (a self-published author).
@@ -870,7 +890,8 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
                       node_pid: dict, review: list) -> Counter:
     """Step 4b: duplicate publishers that never shared an ISBN (publishers.plan_merges, RULES.md
     "Publishers"): the registrant block + the same name, or the same name across scripts + a
-    shared book or two shared authors. Unions go through the DSU, so a not_same_publisher decision
+    shared book or two shared authors, or a small publisher (1–2 editions) alike a bigger one
+    (3+) + a shared credited person or book. Unions go through the DSU, so a not_same_publisher decision
     still vetoes them; two clusters that both have a Bangla name are joined only by the block
     rule (a chain of Latin spellings must not carry one Bangla house into another)."""
     groups = bdsu.groups()
@@ -886,6 +907,8 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
         a = norm(person_key_text(c0.authors[0])) if c0 and c0.authors else None
         apid = node_pid.get("n:" + a) if a else None
         book = (tkey(c0.title), apid) if c0 and apid and tkey(c0.title) else None
+        seen_r: set = set()
+        people = None
         for i in g:
             c = cands[i]
             k = norm(c.publisher) if c.publisher else None
@@ -893,6 +916,13 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
                 continue
             r = bdsu.find("n:" + k)
             cl = clusters[r]
+            if r not in seen_r:   # the small rule: editions and credited people (any role)
+                seen_r.add(r)
+                if people is None:
+                    people = {p for p in (node_pid.get("n:" + (norm(person_key_text(n)) or ""))
+                                          for x in g for n in cands[x].authors + cands[x].translators + cands[x].editors) if p}
+                cl.editions += 1
+                cl.people |= people
             if book:
                 cl.books.add(book)
             if apid:
@@ -1729,8 +1759,13 @@ def build(conn, refresh: bool = True) -> dict:
     for g in ed_groups:
         c = best_cand(g)
         aus = tuple(pdsu.find("n:" + k) for k in (norm(person_key_text(n)) for n in (c.authors if c else ())) if k)
+        # translators and editors as the edition records them (step 2b: the best source with any)
+        tr = min((cands[i] for i in g if cands[i].translators), key=lambda x: x.prio, default=None)
+        ed = min((cands[i] for i in g if cands[i].editors), key=lambda x: x.prio, default=None)
+        others = tuple(pdsu.find("n:" + k) for k in (norm(person_key_text(n)) for n in
+                                                     (tr.translators if tr else []) + (ed.editors if ed else [])) if k)
         dup_eds.append((frozenset(k for k in (tkey(cands[i].title) for i in g) if k),
-                        frozenset(k for k in (norm(cands[i].publisher) for i in g) if k), aus))
+                        frozenset(k for k in (norm(cands[i].publisher) for i in g) if k), aus, others))
     groups_now = pdsu.groups()
     dup_names = {r: [person_key_text(x) for x, _ in sum((p_counts.get(n, Counter()) for n in ns), Counter()).most_common(4)]
                  for r, ns in groups_now.items()}
@@ -1741,12 +1776,36 @@ def build(conn, refresh: bool = True) -> dict:
         n_dl["linked" if pdsu.union(pdsu.find(a), pdsu.find(b)) is not None else "refused by a decision"] += 1
         if os.environ.get("BOIO_VERBOSE"):
             print(f"  person-dup: {ev['a']} = {ev['b']} {ev['shared_titles']}")
-    for a, b, ev in dreviews:
-        ka, kb = min(groups_now[a]), min(groups_now[b])
-        review.append(("person_dup", f"person_dup:{min(ka, kb)}|{max(ka, kb)}", ev))
     print(f"people: near-duplicates {dict(n_dl)}, {len(dreviews)} to review ({_mem()} MB)")
     dstats["person near-duplicates linked"] = n_dl["linked"]
-    del dup_eds, groups_now, dup_names, dup_bn, dlinks, dreviews
+    # 3e. small spelling variants and library (ALA-LC) spellings (dups.person_variants, RULES.md
+    # "Linking people"): on the clusters as they are after 3d
+    groups_v = pdsu.groups()
+    v_eds = [(t, p, tuple(pdsu.find(a) for a in aus), tuple(pdsu.find(a) for a in oth)) for t, p, aus, oth in dup_eds]
+    v_names = {r: [person_key_text(x) for x, _ in sum((p_counts.get(n, Counter()) for n in ns), Counter()).most_common(8)]
+               for r, ns in groups_v.items()}
+    v_bn = {r: any(p_bn.get(n) for n in ns) for r, ns in groups_v.items()}
+    vlinks, vreviews = dups.person_variants(v_eds, v_names, v_bn)
+    n_vl = Counter()
+    for a, b, ev in vlinks:
+        ok = pdsu.union(pdsu.find(a), pdsu.find(b)) is not None
+        n_vl[f"{ev['rule']}: {ev['names']}" if ok else "refused by a decision"] += 1
+        if os.environ.get("BOIO_VERBOSE"):
+            print(f"  person-variant: {ev['a']} = {ev['b']} ({ev['rule']}, {ev['names']})")
+    for kind, a, b, ev in vreviews:
+        if pdsu.find(a) != pdsu.find(b):
+            ka, kb = min(groups_v[a]), min(groups_v[b])
+            review.append((kind, f"{kind}:{min(ka, kb)}|{max(ka, kb)}", ev))
+    print(f"people: small variants and ALA-LC spellings {dict(n_vl)}, "
+          f"to review {dict(Counter(k for k, *_ in vreviews))} ({_mem()} MB)")
+    dstats["person variants linked"] = sum(v for k, v in n_vl.items() if k != "refused by a decision")
+    # 3d's reviews whose two people are one by now are dropped
+    for a, b, ev in dreviews:
+        if pdsu.find(a) == pdsu.find(b):
+            continue
+        ka, kb = min(groups_now[a]), min(groups_now[b])
+        review.append(("person_dup", f"person_dup:{min(ka, kb)}|{max(ka, kb)}", ev))
+    del dup_eds, groups_now, dup_names, dup_bn, dlinks, dreviews, groups_v, v_eds, v_names, v_bn, vlinks, vreviews
     gc.collect()
     p_clusters = list(pdsu.groups().values())
     p_ids = Resolver(conn, "person")
@@ -2145,6 +2204,25 @@ def build(conn, refresh: bool = True) -> dict:
             join(idxs, "romanized title + author")
     del rom_groups
 
+    # Library (ALA-LC) titles converted to Bangla (alalc.to_bangla: "Bāṃlādeśera itihāsa" =
+    # বাংলাদেশের ইতিহাস): the converted title's title_key, by the same first author, meets exactly
+    # one work → one work. Never a generic or selection title (RULES.md "Merging works").
+    conv_title: dict[int, str] = {}
+    for idx, m in enumerate(ed_meta):
+        if m[7] and not m[15] and not is_bangla(m[7]) and is_alalc(m[7]):
+            b = to_bangla(strip_title_tags(m[7]) or m[7])
+            if b:
+                conv_title[idx] = b
+    tkey.prime(list(conv_title.values()))
+    for idx, b in conv_title.items():
+        m = ed_meta[idx]
+        ck = tkey(b)
+        if not ck or len(ck) < 4 or ck == m[1] or not m[2] or is_generic(ck) or is_generic_title(b) or is_selection_title(b):
+            continue
+        node = ("ta", ck, m[2])
+        if node in wdsu.p:
+            join([idx, wdsu.find(node)], "converted title + author")
+
     # Wikidata: editions matched (high confidence, by title + author) to one Wikidata item are one
     # work; so are same-author editions titled like the item's Bangla Wikipedia article
     # (ম্যাকবেথ = Macbeth). Uses only the raw 'wikipedia' records already fetched.
@@ -2333,6 +2411,7 @@ def build(conn, refresh: bool = True) -> dict:
         c = Counter(wid_of[i] for i in work_idxs(w))
         return c.most_common(1)[0][0] if c else None
     works, subjects_rows, descriptions = [], [], []
+    n_conv_alias = 0
     wd_stats: Counter = Counter()
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
@@ -2428,6 +2507,12 @@ def build(conn, refresh: bool = True) -> dict:
                       vis, btype))
         for src, s in {x for m in metas for x in m[10]}:
             subjects_rows.append((wid, s[:300], "openlibrary" if src == "ol_edition" else src))
+        # a work known only by library (ALA-LC) titles is searchable by its Bangla spelling: the
+        # converted title is a work alias (kind 'converted'), never the displayed title
+        if not is_bangla(title):
+            for b in list(dict.fromkeys(conv_title[i] for i in g if i in conv_title))[:3]:
+                aliases.append(("work", wid, b, "converted"))
+                n_conv_alias += 1
         for i in g:
             editions[i][1] = wid
     relations = _adaptation_links(ed_meta, editions, review, tkey)
@@ -2457,7 +2542,9 @@ def build(conn, refresh: bool = True) -> dict:
     print(f"works: {len(works)}; description candidates {dict(Counter(d[1] for d in descriptions))}, "
           f"displayed {dict(shown)}; original language {dict(Counter(w[9] for w in works))}; "
           f"adaptation links {len(relations)} ({_mem()} MB)")
-    print(f"works: visibility {dict(vis_stats)}; entries {dict(entry_stats)}")
+    print(f"works: visibility {dict(vis_stats)}; entries {dict(entry_stats)}; "
+          f"converted (ALA-LC) title aliases {n_conv_alias}")
+    del conv_title
     print(f"works: wikidata {dict(wd_stats)}, {sum(1 for x in idents if x[0] == 'work' and x[2] == 'wikidata')} "
           f"wikidata ids")
     # per person: works and publishers (over-merged check, dups.person_split)
@@ -2692,7 +2779,7 @@ def _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefix
         if bn and en and a["lang"] >= 3 and a["lang_en"] >= 0.8 * a["lang"] and not a["registry"]:
             bn = None   # an English-language house: its English name (the store's Bangla spelling stays an alias)
         verified = str(bid) in owned
-        if listed >= PUBLISHER_LISTED_WORKS or verified:
+        if (listed >= PUBLISHER_LISTED_WORKS and kind != "printer") or verified:   # a printer is never listed
             vis = "listed"
         elif not a["editions"] or (not listed and not a["not_ol"] and country != "BD"):
             vis = "hidden"

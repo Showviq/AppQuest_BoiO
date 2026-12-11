@@ -257,10 +257,16 @@ class Cluster:
     authors: set = field(default_factory=set)          # first author clusters
     isbns: set = field(default_factory=set)            # its records' own ISBNs
     country: str | None = None                         # BD / IN / other from its records (country_of)
+    editions: int = 0                                  # editions (edition groups) it publishes
+    people: set = field(default_factory=set)           # credited people: authors, translators, editors
 
     @property
     def bangla(self) -> bool:
         return any(_BN.search(n) for n in self.names)
+
+    @property
+    def printer(self) -> bool:
+        return bool(self.names) and is_printer_name(self.top(1)[0]) and not any(_PUBLISHING_WORD.search(n) for n in self.top())
 
     def top(self, k: int = 4) -> list[str]:
         return [n for n, _ in self.names.most_common(k)]
@@ -268,6 +274,33 @@ class Cluster:
 
 def _alike(a: Cluster, b: Cluster) -> bool:
     return any(names_alike(x, y) for x in a.top() for y in b.top())
+
+
+def _converted(name: str) -> str | None:
+    """A library-romanized (ALA-LC) publisher name in Bangla script (Ānanda Pābaliśārsa →
+    আনন্দ পাবলিশার্স), for matching only; None when it is not confidently ALA-LC."""
+    from .alalc import to_bangla
+    n = parse_name(name).name
+    return to_bangla(n) if n and not _BN.search(n) and _ALA.search(n.lower()) else None
+
+
+def _alalc_alike(a: Cluster, b: Cluster) -> bool:
+    """A's ALA-LC spelling, converted, equals one of B's Bangla spellings without business words
+    (business-word families, when both have them, still of one family)."""
+    for x in a.top():
+        c = _converted(x)
+        if not c or not _core(c):
+            continue
+        for y in b.top():
+            if _BN.search(y) and _core(c) == _core(y):
+                fa, fb = families(c), families(y)
+                if not (fa and fb and not fa & fb):
+                    return True
+    return False
+
+
+SMALL_EDITIONS = 2   # the small rule: a publisher with 1–2 editions …
+BIG_EDITIONS = 3     # … and one with 3+
 
 
 def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
@@ -281,8 +314,13 @@ def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
                    title by the same author) or 2+ shared authors; B the only such Bangla-named cluster
       latin        A and B have only Latin spellings (library romanization typos: Isalāmika Phāuṇḍeśana
                    Bāṃlādeśa / Bāṃldeśa); names alike; a shared book (shared authors only: review)
+      small        A has 1–2 editions, B 3+; names alike, or A's ALA-LC spelling converted to Bangla
+                   is B's Bangla name without business words; a shared credited person (author,
+                   translator, editor) or a shared book; B the only such candidate (several →
+                   review); never two Bangla-named clusters (→ review), never a personal name on A
     Never: countries known and different (a Kolkata house and a Dhaka one of one name); two
-    Bangla-named clusters by name (they go to review, as সময় প্রকাশন / সময় প্রকাশনী can be two firms)."""
+    Bangla-named clusters by name (they go to review, as সময় প্রকাশন / সময় প্রকাশনী can be two firms);
+    a printer (is_printer_name), except by the block rule."""
     unions, reviews, st = [], [], Counter()
     # candidate pairs share a name key (sound key of the core, letters of the core, whole name)
     idx: dict = {}
@@ -298,6 +336,9 @@ def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
             x = _compact(n)
             if len(x) >= 6:
                 keys.add("c:" + x)
+            b = n if _BN.search(n) else _converted(n)   # the small rule's ALA-LC → Bangla match
+            if b and len(_core(b)) >= 2:
+                keys.add("b:" + _core(b))
         for k in keys:
             idx.setdefault(k, set()).add(r)
     pairs = set()
@@ -311,9 +352,12 @@ def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
         owners = Counter(o for o in (block_root(x) for x in c.isbns) if o is not None)
         if owners and len(owners) == 1:
             block_home[r] = next(iter(owners))
+    small_to, small_reviews = _plan_small(clusters, pairs, block_home, st)
     by_a: dict = {}
     for a, b in pairs:
         A, B = clusters[a], clusters[b]
+        if a in small_to or b in small_to:   # the small rule decided (a merge)
+            continue
         if not _alike(A, B):
             continue
         if A.country and B.country and A.country != B.country:
@@ -325,6 +369,9 @@ def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
             small, big = (a, b) if block_home.get(a) == b else (b, a)
             unions.append((small, big, "block"))
             st["block"] += 1
+            continue
+        if A.printer or B.printer:
+            st["refused: a printer"] += 1
             continue
         strong = bool(shared_books) or len(shared_authors) >= 2
         if not strong:
@@ -357,7 +404,48 @@ def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
                 continue
             unions.append((a, b, "latin"))
             st["latin"] += 1
+    for a, b in small_to.items():
+        unions.append((a, b, "small"))
+    seen = {frozenset((a, b)) for a, b, _ in reviews}
+    reviews += [r for r in small_reviews if frozenset(r[:2]) not in seen]
     return unions, reviews, st
+
+
+def _plan_small(clusters: dict, pairs: set, block_home: dict, st: Counter) -> tuple[dict, list]:
+    """The small rule (plan_merges): {small root: big root} to merge, and reviews. Measured
+    2026-12-11 on the built catalog: 360 merges, 30 of 30 sampled right."""
+    cands: dict = {}
+    for a, b in pairs:
+        if block_home.get(a) == b or block_home.get(b) == a:
+            continue   # the block rule's
+        for s, g in ((a, b), (b, a)):
+            S, G = clusters[s], clusters[g]
+            if not (1 <= S.editions <= SMALL_EDITIONS and G.editions >= BIG_EDITIONS):
+                continue
+            if s in block_home or S.printer or G.printer or (S.country and G.country and S.country != G.country):
+                continue
+            if any(looks_personal(parse_name(n).name or n) for n in S.top()):
+                continue   # an author's own name as publisher: self-published, not a duplicate
+            if not (_alike(S, G) or _alalc_alike(S, G)):
+                continue
+            if S.people & G.people or S.books & G.books:
+                cands.setdefault(s, []).append(g)
+    merge, reviews = {}, []
+    for s, gs in cands.items():
+        S = clusters[s]
+        if len(gs) > 1:
+            st["review: small, several candidates"] += 1
+            reviews += [(s, g, _payload(S, clusters[g], S.books & clusters[g].books, S.people & clusters[g].people,
+                                        "small publisher, alike names, several candidates")) for g in gs]
+        elif S.bangla and clusters[gs[0]].bangla:
+            st["review: small, two Bangla names"] += 1
+            G = clusters[gs[0]]
+            reviews.append((s, gs[0], _payload(S, G, S.books & G.books, S.people & G.people,
+                                                "small publisher, alike Bangla names, shared person or book")))
+        else:
+            merge[s] = gs[0]
+            st["small"] += 1
+    return merge, reviews
 
 
 def _payload(A: Cluster, B: Cluster, books: set, authors: set, rule: str) -> dict:
@@ -369,7 +457,7 @@ def _payload(A: Cluster, B: Cluster, books: set, authors: set, rule: str) -> dic
 # ───────────────────────── per edition: self-published, filled from the ISBN block ─────────────────────────
 
 STATUS_SHOWN_SELF = ("confirmed_self", "likely_self")
-KINDS = {"trade", "academic", "institution", "self_published", "foreign", "unknown"}
+KINDS = {"trade", "academic", "institution", "self_published", "foreign", "printer", "unknown"}
 COUNTRIES = {"BD", "IN", "other"}
 # edition.extra.publisher_status values; "manual" = a person set the publisher, "not_self" = a person
 # said the author-named publisher is not self-publishing (both from overrides, build.apply_overrides)
@@ -382,7 +470,7 @@ def looks_personal(name: str) -> bool:
     (publisher_core keeps every word), no institution word (Bangladesh Bureau of Statistics, ঢাকা
     আহ্‌ছানিয়া মিশন, জাতীয় ক্রীড়া পরিষদ: an organisation publishing its own report is no self-publisher)."""
     words = re.findall(r"[\wঀ-৿]+", re.sub(r"\([^)]*\)", " ", name))
-    if len(words) < 2 or _INSTITUTION.search(name) or _ORG_EXTRA.search(name):
+    if len(words) < 2 or _INSTITUTION.search(name) or _ORG_EXTRA.search(name) or is_printer_name(name):
         return False
     return len(publisher_core(name).split()) == len(words)
 
@@ -482,8 +570,30 @@ _ORG_EXTRA = re.compile(r"(?i)(?:mission|মিশন|সংসদ|samsada|sangs
                         r"|bhaban|bhabana|ভবন|kutir|kuṭira|কুটির|mandir|mandira|মন্দির|niketan|নিকেতন|granthalay|গ্রন্থালয়|bitan|বিতান"
                         r"|bipaṇi|বিপণি|stall|depot|store|agency|ejensī|enterprise|এন্টারপ্রাইজ|madrasa|মাদ্রাসা|মাদারিস|befaq|বেফাক"
                         r"|ফাউণ্ডেশন|radio|রেডিও|\bghor\b|darul|দারুল|দারুস|online|অনলাইন|সাপ্তাহিক|মাসিক|পাক্ষিক|weekly|monthly"
-                        r"|ekaḍemī|ekademi|akademi|academy|quran|কুরআন|কোরআন|authority|কর্তৃপক্ষ|regulatory|(?-i:\b[A-Z]{2,}-[A-Z0-9]{2,}))")
+                        r"|ekaḍemī|ekademi|akademi|academy|quran|কুরআন|কোরআন|authority|কর্তৃপক্ষ|regulatory|(?-i:\b[A-Z]{2,}-[A-Z0-9]{2,})"
+                        # whole words (Saṅghamitrā and সংঘমিত্রা are names): committees, associations, centres,
+                        # societies, trusts, radio (library romanization too: Kamiṭi, Saṅgha, Esosiẏeśana, Ṭrāsṭa)
+                        r"|\b(?:kami[ṭt]i|committee|sa[ṅṃ]gha|sangha|kendra|samiti|parishada?|esosi[ẏy]e[śs]ana|association"
+                        r"|sos[āa]i[ṭt]i|society|[ṭt]r[āa]s[ṭt]a|trust|redio|radio|bet[āa]ra)\b"
+                        r"|(?<![ঀ-৿])(?:কমিটি|সংঘ|কেন্দ্র|সমিতি|পরিষদ|সোসাইটি|ট্রাস্ট|বেতার)(?![ঀ-৿]))")
 _PRESS_HOUSE = re.compile(r"(?i)(?:\bpress\b|প্রেস|publications? ltd)")
+# A printer named as publisher (library records name the press: "Adarsha Printers", "Bryāka
+# Prinṭārsa", "… মুদ্রণালয়"): a printing word and no publishing word. A printer that also
+# publishes ("Hīrā Prinṭārsa eṇḍa Pābaliśārsa", "… প্রিন্টিং এন্ড পাবলিকেশন") and a government press
+# (Bāṃlādeśa Sarakārī Mudraṇālaẏa) are publishers; so are bookshops (দে বুক স্টোর publishes).
+_PRINTER = re.compile(
+    r"(?i)(?:মুদ্রণ|মুদ্রণালয়|মুদ্রাযন্ত্র|মুদ্রায়ণ|প্রিন্টার্স|প্রিন্টিং|প্রিন্টার|\bprinters?\b|\bprinting\b"
+    r"|\bmudr[aā]ṇ|\bmudran|\bmudrāyan|\bprinṭ|\bpriṇṭ)")
+# "ছাপাখানার ভূত" is a publisher's name: ছাপাখানা is not a printer word
+_PUBLISHING_WORD = re.compile(r"(?i)(?:publi|\bpub\b|pābali|pābli|প্রকাশ|পাবলি|prakāś|prakas|prokash|sarakārī|sarakari|সরকারী|সরকারি"
+                              r"|government|govt|library|l[āa]ibrer|লাইব্রের)")   # a library/bookshop that prints publishes
+
+
+def is_printer_name(name: str | None) -> bool:
+    """A printer, not a publisher: kind 'printer', never listed, never a merge target, never
+    self-published (RULES.md "Publishers")."""
+    n = _nfc(name or "")
+    return bool(_PRINTER.search(n) and not _PUBLISHING_WORD.search(n))
 _EN_LANGS = {"en"}
 
 
@@ -520,14 +630,16 @@ def is_institution_name(name: str | None) -> bool:
 
 def kind_of(name: str | None, country: str | None, editions: int, academic_share: float, self_share: float,
             en_share: float, registry: int, has_business_word: bool) -> tuple[str, str]:
-    """trade / academic / institution / self_published / foreign / unknown, with the reason.
-    Rules in order: most editions confirmed or likely self-published → self_published; an
+    """trade / academic / institution / self_published / foreign / printer / unknown, with the
+    reason. Rules in order: a printer's name (is_printer_name) → printer; most editions confirmed or likely self-published → self_published; an
     institution's name (ministry, directorate, academy, university, foundation, society …;
     not "University Press") → institution; half its works exam guides / textbooks (3+) →
     academic; outside Bangladesh and India, or English-language editions mostly, with no registry
     record and not Bangladeshi → foreign; a Bangladeshi or Indian house (business word, registry, or 3+ editions) →
     trade; else unknown."""
     n = name or ""
+    if is_printer_name(n):
+        return "printer", "printer's name"
     if editions and self_share >= 0.5:
         return "self_published", "author named as publisher"
     if is_institution_name(n):

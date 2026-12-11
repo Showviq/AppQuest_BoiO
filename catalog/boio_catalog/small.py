@@ -7,6 +7,7 @@ Dry run only: reads the catalog, writes nothing (files under --out only).
   python -m boio_catalog small publishers   [--out DIR]   task A: classify small publishers
   python -m boio_catalog small people       [--out DIR]   task B: classify small people
   python -m boio_catalog small alalc-join   [--out DIR]   task C: joins / titles ALA-LC would add
+  python -m boio_catalog small estimate     [--out DIR]   the build rules on the current catalog (counts, samples)
 """
 from __future__ import annotations
 
@@ -130,7 +131,7 @@ def _load_eds(conn):
 def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     p = argparse.ArgumentParser(prog="boio_catalog small")
-    p.add_argument("what", choices=["alalc-eval", "publishers", "people", "alalc-join"])
+    p.add_argument("what", choices=["alalc-eval", "publishers", "people", "alalc-join", "estimate"])
     p.add_argument("--out", default=".")
     p.add_argument("--seed", type=int, default=7)
     a = p.parse_args(argv)
@@ -143,6 +144,9 @@ def main(argv=None) -> None:
             alalc_eval(conn, out)
         elif a.what == "publishers":
             from .small_pub import run
+            run(conn, out)
+        elif a.what == "estimate":
+            from .small_estimate import run
             run(conn, out)
         elif a.what == "people":
             from .small_people import run

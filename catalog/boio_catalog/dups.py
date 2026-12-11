@@ -56,7 +56,7 @@ def person_dups(eds, names: dict, is_bn: dict):
     coauth: dict = defaultdict(set)
     title_cl: dict = defaultdict(set)
     co_on: set = set()
-    for tks, pks, aus in eds:
+    for tks, pks, aus, *_ in eds:
         aus = tuple(dict.fromkeys(aus))
         for a in aus:
             titles[a] |= tks
@@ -241,3 +241,208 @@ def person_split(spellings: Counter, works: int, publishers: int, has_wikidata: 
             return {"reason": "spellings of different people", "works": works, "publishers": publishers,
                     "groups": [[f"{s} ({n})" for s, n in g[:3]] for g in sorted(major, key=lambda g: -sum(n for _, n in g))[:4]]}
     return None
+
+
+# ───────────────────────── small variants and library spellings ─────────────────────────
+
+VARIANT_SMALL = 2      # person_variants: a person with 1–2 editions …
+VARIANT_BIG = 3        # … and one with 3+
+
+
+def norm_bn(s: str) -> str:
+    """Compare Bangla spellings: nukta forms, punctuation, brackets and spacing ignored."""
+    s = unicodedata.normalize("NFD", unicodedata.normalize("NFC", s)).replace("\u09bc", "")
+    s = re.sub(r"\([^)]*\)", " ", s)
+    s = re.sub(r"[^\w\s]|_", " ", s.replace("\u09cd\u200c", "\u09cd"))
+    return unicodedata.normalize("NFC", " ".join(s.split()))
+
+
+def _words(name: str) -> list[str]:
+    from .text import _loose_words
+    lw = _loose_words(name)
+    return lw[0] if lw else []
+
+
+def middle_missing(a: str, b: str) -> bool:
+    """'Abul Ahsan Chowdhury' / 'Abul Chowdhury': the shorter name's words (2+) are the longer's
+    in order, first and last word the same."""
+    wa, wb = _words(a), _words(b)
+    s, l = sorted((wa, wb), key=len)
+    if len(s) < 2 or len(l) <= len(s) or s[0] != l[0] or s[-1] != l[-1] or min(map(len, s)) < 2:
+        return False
+    it = iter(l)
+    return all(w in it for w in s)
+
+
+def initials_differ(a: str, b: str) -> bool:
+    """The first letters of the first or the last word differ (read in one script: loose word
+    skeletons, an ALA-LC name compared as its Bangla conversion)."""
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb:
+        return False
+    return wa[0][:1] != wb[0][:1] or wa[-1][:1] != wb[-1][:1]
+
+
+def _alalc_only(names: list[str]) -> bool:
+    from .alalc import is_alalc
+    return bool(names) and not any(is_bangla(n) for n in names) and any(is_alalc(n) for n in names)
+
+
+def person_variants(eds, names: dict, is_bn: dict, generic=is_generic_title):
+    """Low-count spelling variants and library (ALA-LC) spellings of one person (RULES.md "Linking
+    people"). eds: [(title keys, publisher keys, author clusters, other credited clusters)] per
+    edition (other: translators, editors); names: cluster → spellings (most credited first,
+    honorifics stripped); is_bn: cluster → has a Bangla-script spelling.
+
+      converted  an ALA-LC-only person (Śahīda Kādarī) whose name converted to Bangla
+                 (alalc.to_bangla_name) is a Bangla-named person's spelling (punctuation and nukta
+                 ignored), with a shared title, publisher or co-author, and exactly one such person.
+                 Same name key only (no equal spelling) → review 'person_link', not for common names.
+      title      a person with 1–2 editions and one with 3+, names alike (same name key and 85%+ the
+                 same letters, vowels kept; compatible spellings; a middle name missing; or the
+                 converted ALA-LC spelling), credited on the same title (different editions)
+      publisher  same sizes, same name key and 85%+ the same letters (or the converted spelling),
+                 a shared publisher
+    For title and publisher: exactly one candidate with any shared title, publisher or co-author;
+    never a common name (a key carried by COMMON_KEY+ Bangla-named people), two Bangla-named
+    people, first or last initials that differ, or two people credited on one edition. A shared
+    co-author only → review 'person_dup'.
+    Returns (links [(S, B, evidence)], reviews [(kind, S, B, evidence)])."""
+    from .alalc import is_alalc, to_bangla_name
+    from .text import title_rom_close
+    n_eds: Counter = Counter()
+    titles: dict = defaultdict(set)
+    pubs: dict = defaultdict(set)
+    coauth: dict = defaultdict(set)
+    co_on: set = set()
+    for tks, pks, aus, others in eds:
+        cl = tuple(dict.fromkeys((*aus, *others)))
+        tks = {t for t in tks if len(t) >= TITLE_MIN and not generic(t)}
+        for a in cl:
+            n_eds[a] += 1
+            titles[a] |= tks
+            pubs[a] |= pks
+        if 1 < len(cl) <= 30:
+            for a, b in combinations(sorted(cl), 2):
+                co_on.add((a, b))
+                if len(cl) <= KEY_GROUP_MAX:
+                    coauth[a].add(b)
+                    coauth[b].add(a)
+    title_cl: dict = defaultdict(set)
+    for c, ts in titles.items():
+        for t in ts:
+            title_cl[t].add(c)
+    nm = {c: list(names.get(c, ()))[:8] for c in n_eds}
+    conv = {}   # cluster → converted spellings of its ALA-LC names
+    for c, ns in nm.items():
+        if is_bn.get(c):
+            continue
+        cs = [x for x in (to_bangla_name(n) for n in ns if is_alalc(n)) if x]
+        if cs:
+            conv[c] = list(dict.fromkeys(cs))
+    keys = {c: {k for n in ns for k in name_keys(n)} | {k for x in conv.get(c, ()) for k in name_keys(x)} for c, ns in nm.items()}
+    main_bn = Counter(k for c, ns in nm.items() if is_bn.get(c)
+                      for k in {name_keys(n)[0] for n in ns if is_bangla(n) and name_keys(n)})
+    by_key: dict = defaultdict(set)
+    by_spell: dict = defaultdict(set)
+    for c, ns in nm.items():
+        for k in keys[c]:
+            by_key[k].add(c)
+        if is_bn.get(c):
+            for n in ns:
+                if is_bangla(n):
+                    by_spell[norm_bn(n)].add(c)
+
+    def common(*cs) -> bool:
+        return any(main_bn[k] >= COMMON_KEY for c in cs for n in nm[c] for k in name_keys(n)[:1])
+
+    def signals(s, b) -> list[str]:
+        return [x for x, ok in (("same_title", titles[s] & titles[b]), ("shared_publisher", pubs[s] & pubs[b]),
+                                ("shared_coauthor", coauth[s] & coauth[b])) if ok]
+
+    def pair(a, b):
+        return (a, b) if a < b else (b, a)
+
+    def ev(s, b, how, sig, rule):
+        return {"a": nm[s][0] if nm[s] else "?", "b": nm[b][0] if nm[b] else "?", "names": how, "signals": sig,
+                "a_editions": n_eds[s], "b_editions": n_eds[b], "evidence": len(sig), "rule": rule}
+
+    links, reviews, done = [], [], set()
+    # converted: ALA-LC-only people, any size
+    for s, cs in conv.items():
+        if not _alalc_only(nm[s]):
+            continue
+        exact = set().union(*(by_spell.get(norm_bn(x), set()) for x in cs)) - {s}
+        keyed = set().union(*(by_key.get(k, set()) for x in cs for k in name_keys(x)[:1])) - {s}
+        keyed = {b for b in keyed if is_bn.get(b)}
+        best = []
+        for b in exact | keyed:
+            if pair(s, b) in co_on:
+                continue
+            sig = signals(s, b)
+            if sig:
+                best.append((b, "converted" if b in exact else "converted_key", sig))
+        if len(best) == 1 and best[0][1] == "converted":
+            b, how, sig = best[0]
+            links.append((s, b, ev(s, b, how, sig, "ALA-LC spelling converted = a Bangla spelling")))
+            done.add(s)
+        elif best and not common(s, *(b for b, _, _ in best)):
+            for b, how, sig in best:
+                reviews.append(("person_link", s, b, ev(s, b, how, sig, "ALA-LC spelling converted, same name key"
+                                                         + (" (several candidates)" if len(best) > 1 else ""))))
+            done.add(s)
+    # title / publisher: small spelling variants of a bigger person
+    def name_how(s, b, cs):
+        """How the names agree, and the two spellings that do: converted / key / compatible / middle."""
+        for n in cs:
+            for m in nm[b]:
+                if is_bangla(m) and norm_bn(n) == norm_bn(m):
+                    return "converted", n, m
+        for n in nm[s] + cs:
+            for m in nm[b]:
+                if set(name_keys(n)) & set(name_keys(m)) and title_rom_close(n, m):
+                    return "key", n, m
+        for n in nm[s] + cs:
+            for m in nm[b]:
+                if names_compatible(n, m):
+                    return "compatible", n, m
+                if middle_missing(n, m):
+                    return "middle", n, m
+        return None
+
+    for s in n_eds:
+        if s in done or n_eds[s] > VARIANT_SMALL:
+            continue
+        cs = conv.get(s, [])
+        pool = set().union(*(by_key.get(k, set()) for k in keys[s]))
+        for x in cs:
+            pool |= by_spell.get(norm_bn(x), set())
+        for t in titles[s]:
+            if len(title_cl[t]) <= 2 * TITLE_MAX_AUTHORS:
+                pool |= title_cl[t]
+        found = []
+        for b in pool:
+            if b == s or n_eds[b] < VARIANT_BIG or pair(s, b) in co_on:
+                continue
+            sig = signals(s, b)
+            if not sig:
+                continue
+            h = name_how(s, b, cs)
+            if h:
+                found.append((b, h, sig))
+        if len(found) != 1:
+            continue
+        b, (how, n, m), sig = found[0]
+        if (is_bn.get(s) and is_bn.get(b)) or common(s, b) or initials_differ(n, m):
+            continue
+        if how in ("compatible", "middle") and min(len(_words(n)), len(_words(m))) < 2:
+            continue   # a one-word name (Asif) is compatible with too many
+        if "same_title" in sig:
+            links.append((s, b, ev(s, b, how, sig, "small variant, same title")))
+        elif how in ("compatible", "middle"):
+            continue   # compatible spellings without a shared title: not enough
+        elif "shared_publisher" in sig:
+            links.append((s, b, ev(s, b, how, sig, "small variant, shared publisher")))
+        else:
+            reviews.append(("person_dup", s, b, ev(s, b, how, sig, "small variant, shared co-author only")))
+    return links, reviews
