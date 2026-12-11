@@ -708,6 +708,34 @@ def titles_agree(a: Cand, b: Cand, norm) -> bool:
     return not compared
 
 
+CONFLICT_TITLE_NEAR = 0.5
+
+
+def isbn_conflict_worth_review(a: Cand, b: Cand) -> bool:
+    """After a split (titles disagree), could the two still be one book? Only then is an
+    isbn_conflict queued. A person credited on both (author, translator or editor, loose names),
+    a title that is the other record's person (a registry record titled with its author's name),
+    or titles partly alike in any script (romanized forms ≥ CONFLICT_TITLE_NEAR, one inside the
+    other, or a shared phonetic key). Otherwise it is plain ISBN reuse on another book: nothing
+    for a person to decide (RULES.md "Editions and ISBNs")."""
+    pa = [n for n in (*a.authors, *a.translators, *a.editors) if n]
+    pb = [n for n in (*b.authors, *b.translators, *b.editors) if n]
+    if any(names_compatible(x, y, loose=True) for x in pa for y in pb):
+        return True
+    if any(t and names_compatible(t, n, loose=True) for t, ns in ((a.title, pb), (a.title_rom, pb),
+                                                               (b.title, pa), (b.title_rom, pa)) for n in ns):
+        return True
+    for x in (a.title, a.title_rom):
+        for y in (b.title, b.title_rom):
+            rx, ry = title_rom(x), title_rom(y)
+            if len(rx) < 3 or len(ry) < 3:
+                continue
+            if rx in ry or ry in rx or SequenceMatcher(None, rx, ry).ratio() >= CONFLICT_TITLE_NEAR:
+                return True
+    ka, kb = set(title_phon_keys(a.title)), set(title_phon_keys(b.title))
+    return bool(ka & kb)
+
+
 def isbn_close(a: str, b: str) -> str | None:
     """How two ISBN-13s look like one typed wrong: 'digit' (one digit of the first 12 differs) or
     'swap' (two adjacent digits swapped); None otherwise. The check digit is ignored (a mistyped
@@ -1649,7 +1677,7 @@ def build(conn, refresh: bool = True) -> dict:
     # ISBN reuse / wrong ISBNs: inside an ISBN group, records whose titles disagree with the
     # highest-priority record are split off. NANL (the registry) keeps the ISBN; the others
     # lose it (kept as identifier 'isbn_claimed') and may re-attach by title+publisher below.
-    split_groups, n_split = [], 0
+    split_groups, n_split, n_reuse = [], 0, 0
     for g in groups:
         if len(g) == 1:
             split_groups.append(g)
@@ -1669,8 +1697,11 @@ def build(conn, refresh: bool = True) -> dict:
             # the ISBN they share (the keeper's may already be 'claimed': read before the move)
             isbn = min(keeper_isbns & {x for i in sub for x in cands[i].isbns}, default=None) \
                 or min(keeper_isbns, default=None) or min(other.isbns, default="?")
-            review.append(("isbn_conflict", f"isbn:{isbn}:{other.source}:{other.source_id}", {
-                "isbn": isbn, "kept": {keeper.source: keeper.title}, "split": {other.source: other.title}}))
+            if isbn_conflict_worth_review(keeper, other):
+                review.append(("isbn_conflict", f"isbn:{isbn}:{other.source}:{other.source_id}", {
+                    "isbn": isbn, "kept": {keeper.source: keeper.title}, "split": {other.source: other.title}}))
+            else:
+                n_reuse += 1
             for i in sub:
                 cands[i].claimed_isbns, cands[i].isbns = cands[i].isbns, []
             split_groups.append(sub)
@@ -1718,6 +1749,7 @@ def build(conn, refresh: bool = True) -> dict:
     print(f"editions: ISBN-less title+publisher attach {dict(attach_stats)}")
     ed_groups = with_isbn
     print(f"editions: {len(ed_groups)} ({n_split} split off for ISBN/title conflicts, "
+          f"{n_reuse} of them plain ISBN reuse, not queued, "
           f"{attached} ISBN-less records attached by title+publisher, {_mem()} MB)")
     del dsu, groups, split_groups, without, by_tp
     # stable edition ids now (they depend on the edition groups only): step 3c needs them
