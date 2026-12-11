@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-028 | 2026-12-11 | Goodreads-inspired round: review comments and reviewer follow, editions rail, Boi-O genres and genre pages, better Discover, About the author, +1 progress, highlights led by author and book, Home review rail, editable profile and group pictures, Year in Books | Accepted |
 | D-027 | 2026-12-11 | Product adjustments: Highlights, + Progress/Review/Highlight, Not finished, daily quiz, Illustrated Classics, Magazine (সাময়িকী), author posts, Studio works, no moods, home and navigation | Accepted |
 | D-026 | 2026-12-11 | Trust and safety: one registry of limits and anti-spam rules, enforced on client, server and database | Accepted |
 | D-025 | 2026-12-11 | Open data questions answered: private ratings count, age band + district for partner aggregates, managed DB at launch | Accepted |
@@ -33,6 +34,20 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-028 · Goodreads-inspired round (2026-12-11)
+- **Reviews:** comments on reviews, two levels, ≤ 1,000 characters; the reviewer can turn them off; the card shows the count. Each review shows the reviewer's avatar, name, "N reviews · N followers", the review date and a compact **Follow** button (not on your own reviews; "Following" once followed).
+- **Editions:** a horizontal rail of edition cards (cover, publisher, year, format, language) that moves one card at a time; the edition being viewed is marked. Replaces the All editions accordion.
+- **Genres:** one Boi-O genre list (about 18 genres, some with sub-genres, Bangla and English), mapped from the catalog's raw seller subjects by rules (`content.genre_subject`). Genre chips sit under the book title (top 3, then "+N"), and each opens its genre page. Raw subjects stay in a small details row for curators.
+- **Discover:** search first; then **Browse by genre** tiles; then rails. Each genre has a page `/genre/<slug>`: Popular, New, Classics and Highest rated rails, top authors, and a full list with filters. Search results and the full list filter by genre (several), language and period, and sort by relevance, popular, newest or rating; filters live in the URL.
+- **Book page:** an **About the author** section (picture or initial, name, years, short bio when known, book and follower counts, Follow, More by this author).
+- **Progress:** quick buttons **+1** and **+10** pages.
+- **Highlights** lead with the passage, then the **author and book**; the reader who saved it is a small line below.
+- **Home:** "From readers' reviews" rail next to "From readers' highlights"; both move one card at a time.
+- **Profile:** readers can change their picture (cropped and resized on the device) and their bio.
+- **Groups:** a group picture that the owner can change. Covers and themes come later.
+- **Year in Books:** a yearly recap on Home in December and January (books, pages, top genre, longest book, favourite author, most-hearted highlight, busiest month), shown as story cards and shareable as an image for social media. Demo data until reading data is stored.
+- **Calls made against Goodreads:** keep our follow-only model (no separate friends); keep half stars; keep clubs tied to books rather than open forums; no "Readers also enjoyed" until there is real reading data to base it on; no ads or sponsored cards on book pages.
 
 ### D-027 · Product adjustments (2026-12-11)
 - **Library and profile:** the Library holds what I read: Reading, Read, Reading list, Not finished, Owned, plus Diary and Shelves, with clear navigation between them. **Goals and Stats belong to the profile**: the profile links to them, and their back links return to the profile. (Corrected 2026-12-11.)

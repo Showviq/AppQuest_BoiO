@@ -188,6 +188,8 @@ CREATE TABLE library.log (
   deleted_at  timestamptz,
   hidden_at   timestamptz,                                -- auto-hidden after 3 reports, pending review (D-026)
   heart_count int NOT NULL DEFAULT 0,                     -- popularity; trigger on library.log_heart
+  comment_count int NOT NULL DEFAULT 0,                   -- trigger on community.comment (target_type 'log')
+  comments_off boolean NOT NULL DEFAULT false,            -- the reviewer can turn comments off
   CONSTRAINT spoiler_needs_text CHECK (NOT has_spoiler OR review IS NOT NULL)
 );
 CREATE INDEX log_user_recent ON library.log (user_id, created_at DESC, id DESC) WHERE deleted_at IS NULL;
@@ -428,6 +430,8 @@ CREATE TABLE community.reading_group (
   subject_id   uuid,                                 -- author group: catalog person; place: district …
   is_private   boolean NOT NULL DEFAULT false,
   pinned       text,
+  avatar_key   text,                                 -- group picture in object storage (D-028)
+  -- later: cover_key, theme (D-028 keeps customisation for after launch)
   owner_id     uuid REFERENCES identity.app_user ON DELETE SET NULL,
   member_count int NOT NULL DEFAULT 0,
   last_activity_at timestamptz NOT NULL DEFAULT now(),
@@ -548,11 +552,12 @@ CREATE TABLE community.club_read (                   -- past reads
   PRIMARY KEY (club_id, round)
 );
 
--- Comments on a thread or on a club section; two levels (parent_id NULL = top level).
+-- Comments on a thread, a club section, an author post or a review (log); two levels
+-- (parent_id NULL = top level).
 CREATE TABLE community.comment (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  target_type text NOT NULL CHECK (target_type IN ('thread', 'club_section', 'author_post')),
-  target_id   uuid NOT NULL,                         -- thread id, or club id for club_section
+  target_type text NOT NULL CHECK (target_type IN ('thread', 'club_section', 'author_post', 'log')),
+  target_id   uuid NOT NULL,                         -- thread, club (club_section), post or log id
   section_key int,                                   -- round * 1000 + idx for club_section
   parent_id   uuid REFERENCES community.comment ON DELETE CASCADE,
   author_id   uuid REFERENCES identity.app_user ON DELETE SET NULL,
@@ -743,12 +748,22 @@ CREATE INDEX promotion_live ON partner.promotion (plan, ends_at) WHERE status = 
 -- content: editorial data (CMS) and the reader state attached to it
 -- ════════════════════════════════════════════════════════════════════════════
 
-CREATE TABLE content.tag (                           -- Boi-O genres (moods removed, D-027)
+CREATE TABLE content.tag (                           -- Boi-O genres (moods removed, D-027; D-028)
   id       text PRIMARY KEY,                         -- 'genre:thriller'
   kind     text NOT NULL CHECK (kind IN ('genre')),
+  slug     text UNIQUE NOT NULL,                     -- URL: /genre/thriller
   label_en text NOT NULL,
   label_bn text NOT NULL,
-  parent   text REFERENCES content.tag
+  parent   text REFERENCES content.tag,              -- sub-genre → genre (two levels)
+  sort     smallint NOT NULL DEFAULT 0
+);
+
+-- How raw catalog subjects (seller categories such as 'Poem- Bangla') map to Boi-O genres.
+-- A nightly job turns these rules into content.work_tag rows with source 'subject_map'.
+CREATE TABLE content.genre_subject (
+  tag_id  text NOT NULL REFERENCES content.tag ON DELETE CASCADE,
+  subject text NOT NULL,                             -- exact raw subject text from catalog.subject
+  PRIMARY KEY (subject, tag_id)
 );
 
 CREATE TABLE content.work_tag (
@@ -1263,6 +1278,22 @@ BEGIN
 END $$;
 CREATE TRIGGER highlight_counters AFTER INSERT OR UPDATE OR DELETE ON library.highlight
   FOR EACH ROW EXECUTE FUNCTION library.highlight_counters();
+
+-- Comment count on reviews (target_type 'log'); live comments only.
+CREATE FUNCTION library.log_comment_count() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  was boolean := TG_OP <> 'INSERT' AND OLD.target_type = 'log' AND OLD.deleted_at IS NULL AND OLD.hidden_at IS NULL;
+  now_ boolean := TG_OP <> 'DELETE' AND NEW.target_type = 'log' AND NEW.deleted_at IS NULL AND NEW.hidden_at IS NULL;
+BEGIN
+  IF was AND NOT now_ THEN
+    UPDATE library.log SET comment_count = comment_count - 1 WHERE id = OLD.target_id;
+  ELSIF now_ AND NOT was THEN
+    UPDATE library.log SET comment_count = comment_count + 1 WHERE id = NEW.target_id;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER log_comment_count AFTER INSERT OR UPDATE OR DELETE ON community.comment
+  FOR EACH ROW EXECUTE FUNCTION library.log_comment_count();
 
 -- Heart counts on reviews and highlights.
 CREATE FUNCTION library.log_heart_count() RETURNS trigger LANGUAGE plpgsql AS $$
