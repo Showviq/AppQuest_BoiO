@@ -32,7 +32,7 @@ Steps
                  bundle / product / periodical, text.entry_kind, RULES.md "What is a catalog entry")
      visibility  : listed / unlisted / hidden per work (text.visibility, RULES.md)
   7. write     : COPY into staging tables, apply overrides, swap into catalog.* in one short
-                 transaction, then REFRESH serving.book_search CONCURRENTLY
+                 transaction, then REFRESH serving.book_search (plain; BOIO_REFRESH_CONCURRENTLY=1)
   decisions    : people's decisions (catalog.decision, decisions.py) are applied at the step they
                  concern: ISBN split (2), same / not same person and publisher (3, 4: cannot-link
                  pairs in the DSU), Wikidata ties (3c), credits and work merges / vetoes (5)
@@ -348,9 +348,10 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
     """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
     translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
     Statistics") and a publisher's editorial group ("GENESIS Expert Panel") are dropped, the
-    office's organisation becoming the publisher when the record names none; a placeholder ("NA",
-    "Not Translated", "PhD" left by a split) is dropped."""
-    if any(":" in n for r in ("authors", "translators", "editors") for n in getattr(c, r)):
+    office's organisation becoming the publisher when the record names none, and staying the
+    author (corporate author, "Bangladesh Bureau of Statistics") when no person author is left; a
+    placeholder ("NA", "Not Translated", "PhD" left by a split) is dropped."""
+    if any(":" in n or "ঃ" in n for r in ("authors", "translators", "editors") for n in getattr(c, r)):
         split = {"authors": [], "translators": [], "editors": []}
         for r in split:
             for n in getattr(c, r):
@@ -377,6 +378,8 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
             moved[f"office or editorial group credited as {role[:-1]}"] += 1
             if orgs:
                 c.publisher = c.publisher or orgs[0]
+                if role == "authors" and not kept:
+                    c.authors = [orgs[0]]
 
 
 def extract(conn) -> tuple[list[Cand], dict]:
@@ -1397,6 +1400,13 @@ def build(conn, refresh: bool = True) -> dict:
             for role in ("authors", "translators", "editors"):
                 names = getattr(c, role)
                 hit = [(n, dec.not_person.get("n:" + (norm(person_key_text(n)) or ""))) for n in names]
+                if role == "authors" and not any(not lab for _, lab in hit):
+                    # no person author: an organisation stays as corporate author (বাংলা একাডেমি,
+                    # Bangladesh Bureau of Statistics, a conference); publishers, groups, junk still go
+                    corp = [n for n, lab in hit if lab == "organisation"]
+                    if corp:
+                        dstats["not_person: organisation kept as corporate author"] += 1
+                        hit = [(n, None if lab == "organisation" else lab) for n, lab in hit]
                 if any(lab for _, lab in hit):
                     setattr(c, role, [n for n, lab in hit if not lab])
                     dstats[f"not_person: {role[:-1]} credits dropped"] += sum(1 for _, lab in hit if lab)
@@ -2310,7 +2320,7 @@ def build(conn, refresh: bool = True) -> dict:
     #      (session_replication_role = replica) and the four foreign keys checked with anti-joins
     #      instead; a violation rolls everything back;
     #   c. field_source (audit only, not read by the app) is swapped with TRUNCATE on its own;
-    #   d. VACUUM ANALYZE (the deleted rows), then serving.book_search is refreshed CONCURRENTLY.
+    #   d. VACUUM ANALYZE (the deleted rows), then serving.book_search is refreshed (plain unless BOIO_REFRESH_CONCURRENTLY=1).
     print(f"offers: {len(offers)} (rokomari seen_at {rokomari_seen})")
     norm.prime([a[2] for a in aliases])
     alias_rows = {}
@@ -2415,7 +2425,7 @@ def build(conn, refresh: bool = True) -> dict:
     if refresh:
         t_ref = time.monotonic()
         refresh_serving(conn)
-        print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
+        print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s")
     stats = {
         "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
         "review_items": len(review), "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
@@ -2428,13 +2438,19 @@ def build(conn, refresh: bool = True) -> dict:
 
 
 def refresh_serving(conn) -> None:
-    """REFRESH serving.book_search without blocking readers (needs its unique index on work_id,
-    002_serving.sql). A never-populated view cannot be refreshed concurrently: plain refresh then."""
+    """REFRESH serving.book_search. Plain by default: rebuilds the view and its indexes in bulk
+    (~6x faster than CONCURRENTLY, which diffs row by row and updates four GIN indexes one row at a
+    time), but blocks reads of the view while it runs. This database is a build machine (production
+    loads a snapshot, docs/deploy-catalog.md); set BOIO_REFRESH_CONCURRENTLY=1 where a live site
+    reads it (needs the unique index on work_id, 002_serving.sql; a never-populated view is always
+    refreshed plain)."""
     populated = conn.execute(
         "SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'book_search'").fetchone()
     conn.commit()
+    concurrently = bool(populated and populated[0]) and os.environ.get("BOIO_REFRESH_CONCURRENTLY") == "1"
     conn.execute("SET max_parallel_workers_per_gather = 0")  # the container's small /dev/shm
-    conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if populated and populated[0] else "")
+    conn.execute("SET maintenance_work_mem = '256MB'")        # GIN index builds
+    conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if concurrently else "")
                  + "serving.book_search")
     conn.commit()
     conn.execute("ANALYZE serving.book_search")

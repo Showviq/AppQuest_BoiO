@@ -115,6 +115,19 @@ class EntryTest(unittest.TestCase):
                   "Peter Panel", None]:
             assert not is_group_credit(n), n
 
+    def test_corporate_author(self):
+        from collections import Counter
+        from boio_catalog.build import Cand, _fix_credits
+        c = Cand("nanl", "1", title="Statistical Yearbook", authors=["Director General Bangladesh Bureau of Statistics"])
+        _fix_credits(c, Counter())
+        assert c.authors == ["Bangladesh Bureau of Statistics"] and c.publisher == "Bangladesh Bureau of Statistics"
+        c = Cand("nanl", "2", title="X", authors=["A. Karim", "Director General Bangladesh Bureau of Statistics"])
+        _fix_credits(c, Counter())
+        assert c.authors == ["A. Karim"]
+        c = Cand("rokomari", "3", title="Y", authors=["GENESIS Expert Panel"])
+        _fix_credits(c, Counter())
+        assert c.authors == []
+
     def test_labelled_credits(self):
         assert labelled_credits("Fatematuz Zohra Editor: Vishal Kumar Taunk.", "authors") == [
             ("authors", "Fatematuz Zohra"), ("editors", "Vishal Kumar Taunk")]
@@ -126,6 +139,14 @@ class EntryTest(unittest.TestCase):
         assert labelled_credits("Professor Mesbah-us-Saleheen; Standardisation: Mozibur Rahman.", "authors") == [
             ("authors", "Professor Mesbah-us-Saleheen"), ("editors", "Mozibur Rahman")]
         assert labelled_credits("Humayun Ahmed", "authors") is None
+        assert labelled_credits("সম্পাদনা : সরোজ মোস্তফা", "authors") == [("editors", "সরোজ মোস্তফা")]
+        assert labelled_credits("অনুবাদ: তানভীর হোসেন", "authors") == [("translators", "তানভীর হোসেন")]
+        assert labelled_credits("সম্পাদনাঃ আনিসুজ্জামান", "authors") == [("editors", "আনিসুজ্জামান")]
+        assert labelled_credits("আন্দালিব রাশদী মূল: পুণ্যকান্তে বিজেনায়েক", "translators") == [
+            ("translators", "আন্দালিব রাশদী"), ("authors", "পুণ্যকান্তে বিজেনায়েক")]
+        assert labelled_credits("হুমায়ূন আহমেদ অলংকরণ: ধ্রুব এষ", "authors") == [("authors", "হুমায়ূন আহমেদ"), (None, "ধ্রুব এষ")]
+        for n in ["মো: রফিকুল ইসলাম", "ডা: মো: আবদুল করিম", "লে: কর্ণেল (অব:) কাজী", "দুঃখী মানুষ"]:
+            assert labelled_credits(n, "authors") is None, n
 
     def test_junk_credit(self):
         for n in ["NA", "N A", "Not Applicable", "Not Translated", "-", "No", "None", "Self", "PhD", "Ph.D.", "psc", "Md",

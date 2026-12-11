@@ -1004,9 +1004,16 @@ _JUNK_CREDIT = re.compile(
 # Editor: Vishal Kumar Taunk.", "Author: A Author: B Language Editor: C", "Illustrated by: D Editor: E".
 _ROLE_LABEL = re.compile(
     r"(?:\b(?:language|consultant|chief|associate|general)\s+)?\b(editor|edited|author|written|translator|translated|compiler|compiled"
-    r"|standardi[sz](?:ed|ation)|reviewed|review|illustrated|illustration|illustrator|designed|executed)(?:\s+by)?\s*:", re.I)
+    r"|standardi[sz](?:ed|ation)|reviewed|review|illustrated|illustration|illustrator|designed|executed)(?:\s+by)?\s*:"
+    # Bangla labels: exact role words only, since a Bangla colon is also an abbreviation mark
+    # ("মো:", "ডা:", "(অব:)"); visarga ঃ is written for the colon too ("সম্পাদনাঃ")
+    r"|(?<![\u0980-\u09FF])(?:প্রধান\s+|ভাষা\s+|সহযোগী\s+|মূল\s+)?(সম্পাদনা|সম্পাদক|অনুবাদক|অনুবাদ|ভাষান্তর|রূপান্তর"
+    r"|লেখক|রচনা|মূল|সংকলন|সংকলক|গ্রন্থনা|টীকা|অলংকরণ|চিত্রাঙ্কন|প্রচ্ছদ)\s*[:ঃ]", re.I)
 _LABEL_ROLE = {"author": "authors", "written": "authors", "translator": "translators", "translated": "translators",
-               "illustrated": None, "illustration": None, "illustrator": None, "designed": None, "executed": None}
+               "illustrated": None, "illustration": None, "illustrator": None, "designed": None, "executed": None,
+               "লেখক": "authors", "রচনা": "authors", "মূল": "authors",
+               "অনুবাদক": "translators", "অনুবাদ": "translators", "ভাষান্তর": "translators", "রূপান্তর": "translators",
+               "অলংকরণ": None, "চিত্রাঙ্কন": None, "প্রচ্ছদ": None}
 
 
 def labelled_credits(name: str, role: str) -> list[tuple[str | None, str]] | None:
@@ -1019,7 +1026,7 @@ def labelled_credits(name: str, role: str) -> list[tuple[str | None, str]] | Non
     out, cur, pos = [], role, 0
     for m in labels:
         out += [(cur, n) for n in split_names(name[pos:m.start()].strip(" .;,"))]
-        cur, pos = _LABEL_ROLE.get(m.group(1).lower(), "editors"), m.end()
+        cur, pos = _LABEL_ROLE.get((m.group(1) or m.group(2)).lower(), "editors"), m.end()
     out += [(cur, n) for n in split_names(name[pos:].strip(" .;,"))]
     return out
 
