@@ -36,7 +36,7 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 | **Home** `/` | Today, Continue, personalised sections (§5) |
 | **Discover** (Home) | `/discover`, `/search`, `/browse`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/book/[slug]/reviews`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
 | **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights` (mine), `/highlights/card` |
-| **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/achievements` → `/leaderboard`, `/settings` |
+| **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/year/[year]` (Year in Books), `/achievements` → `/leaderboard`, `/settings`, `/settings/profile` (edit profile: picture, name, bio; also from the profile's Edit profile button) |
 | **Community** (Home) | `/community` (Readers · Groups · Clubs), `/community/[id]`, `/clubs/[id]`, `/u/[handle]`, `/review/[id]` |
 | **Activity** (Home) | `/activity` (Friends · You · Incoming) |
 | **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/quiz`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; For partners: `/partner`, `/studio`; staff: `/admin/…` |
@@ -69,7 +69,10 @@ Home must be worth opening every day: varied, personal, and new on every visit. 
    - **A reader highlighted** (পাঠকের হাইলাইট): one public highlight by another reader (no spoilers, respecting
      private accounts), the same all day and new tomorrow (picked by the Bangladesh date), page style with the
      reader and the book; tapping opens the highlight page.
-2. **Continue**: books in Reading with progress bars and the audiobook to resume. Tapping a book opens
+2. **Year in Books** (December and January only, by the Bangladesh date): a card "Your 2026 in books"
+   opening `/year/2026`, full-screen story cards (tap or swipe to move, hold to pause, no auto-advance
+   under reduced motion) ending in a summary that shares a PNG (`/year/2026/card?format=story|square`).
+3. **Continue**: books in Reading with progress bars and the audiobook to resume. Tapping a book opens
    the + sheet on Progress for that book. The gentle "Still reading?" prompt (30 days idle) sits here too.
 
 ### 5.2 Sections (personalised, ≤ 10)
