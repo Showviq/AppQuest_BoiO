@@ -24,7 +24,7 @@ apply input, one JSON object per line (README "apply"):
    "choice": "<work uuid|QID>", "field": "...", "value": ..., "reason": "...", "confidence": "high", "pattern": "..."}
   {"action": "merge_work", "from": W1, "into": W2, ...}   not_same_work {a, b}
   {"action": "same_person" | "not_same_person" | "same_publisher" | "not_same_publisher", "a": ID, "b": ID}
-  {"action": "translator_credit", "work": S, "into": T}   drop_credit {work, person, role}
+  {"action": "translator_credit", "work": S, "into": T [, "people": [ids]]}   drop_credit {work, person, role}
   {"action": "work_relation", "work": A, "original": O, "detail": "..."}
   {"action": "work_wikidata", "work": W, "qid": Q}         person_wikidata {person, qid}
   {"action": "set", "entity_type": "work", "id": ID, "field": "visibility", "value": "hidden"}
@@ -1464,6 +1464,10 @@ def _direct(conn, o, by, aid) -> dict:
             return res
         people = [x["id"] for x in q(conn, """SELECT DISTINCT c.person_id::text id FROM catalog.edition e JOIN catalog.contribution c
                                               ON c.edition_id = e.id WHERE e.work_id = %s AND c.role = 'author'""", (s,))]
+        if o.get("people"):   # only these credited authors are really translators (the original author stays)
+            if any(x not in people for x in o["people"]):
+                raise CurateError("not a credited author of that work")
+            people = list(dict.fromkeys(o["people"]))
         ed = q1(conn, "SELECT id::text FROM catalog.edition WHERE work_id = %s ORDER BY id LIMIT 1", (s,))
         res["decisions"].append(write_decision(conn, a, "work", s, "work", t, {"edition_id": ed["id"] if ed else None, "person_ids": people},
                                                source=src, by=by, note=note))

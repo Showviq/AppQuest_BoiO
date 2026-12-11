@@ -1199,3 +1199,39 @@ _JUNK_PUBLISHER = re.compile(r"^\W*(?:s\.?\s*n|n\.?\s*p|n\s*/\s*a|na|unknown(?: 
 
 def is_junk_publisher(name: str | None) -> bool:
     return bool(name and _JUNK_PUBLISHER.match(name.strip()))
+
+# "Surname, Given" as libraries file a name (Ganguli, Taraknath; Rasul, Md. Abdullah.; Dāśa,
+# Asitābha.): Latin script (with diacritics), one comma, a one-word surname that is not a given-name
+# word (Abdul, Karim Sarkar), no degree or "and others" after the comma. A trailing title (Dr.,
+# Prof., Frau) is dropped.
+_INV_WORD = re.compile(r"^[^\W\d_][\w'’.-]*$")
+_GIVEN_FIRST = {"abdul", "abdur", "abdus", "abu", "md", "mohammad", "muhammad", "mohammed", "mohd", "a", "s"}
+_TITLE_TAIL = re.compile(r"\s+(?:dr|ḍa|ḍaḥ|prof|professor|mr|mrs|ms|frau|herr|sri|shri|advocate|engr|journalist)\.?$", re.I)
+_NOT_GIVEN = re.compile(r"\b(?:jr|sr|ii|iii|iv|phd|ph\.?\s*d|m\.d|esq|ed|eds|comp|trans|editor|author|and|others|et|al)\b\.?", re.I)
+
+
+def _latin(s: str) -> bool:
+    return all(not ch.isalpha() or unicodedata.name(ch, "").startswith("LATIN") for ch in s)
+
+
+def uninvert_name(name: str) -> str:
+    """"Ganguli, Taraknath" → "Taraknath Ganguli"; anything else unchanged."""
+    if not name or name.count(",") != 1 or not _latin(name) or "(" in name:
+        return name
+    sur, given = (x.strip() for x in name.split(","))
+    if not _INV_WORD.match(sur) or not sur[0].isupper() or sur.lower().rstrip(".") in _GIVEN_FIRST:
+        return name
+    given = given.rstrip()
+    while True:
+        g2 = _TITLE_TAIL.sub("", given)
+        if g2 == given:
+            break
+        given = g2
+    if not given or _NOT_GIVEN.search(given) or not given[0].isupper():
+        return name
+    words = given.split()
+    if len(words) > 5 or not all(_INV_WORD.match(w) and w[0].isupper() for w in words):  # rai bahadur: a title
+        return name
+    if given.endswith(".") and len(words[-1].rstrip(".")) > 3:
+        given = given[:-1]  # the catalogue's closing full stop, not an initial
+    return f"{given} {sur.rstrip('.')}"

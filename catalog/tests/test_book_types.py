@@ -70,3 +70,18 @@ class BookTypes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UninvertTest(unittest.TestCase):
+    def test_turns(self):
+        from boio_catalog.text import uninvert_name as u
+        for a, b in [("Ganguli, Taraknath", "Taraknath Ganguli"), ("Quader, Md. Abdul.", "Md. Abdul Quader"),
+                     ("Haka, Māsudula Ḍa.", "Māsudula Haka"), ("Khābīrujjāmāna, Esa. Ema.", "Esa. Ema. Khābīrujjāmāna"),
+                     ("Datta, Dilip Kumar Dr.", "Dilip Kumar Datta")]:
+            self.assertEqual(u(a), b)
+
+    def test_keeps(self):
+        from boio_catalog.text import uninvert_name as u
+        for n in ["Rahim, Karim and Others", "Abdul, Karim Sarkar", "Rahman, PhD", "Rāmamohana Semināra, Calcutta",
+                  "Banerji, Gopal Chandra rai bahadur", "হুমায়ূন আহমেদ", "Smith, Jr."]:
+            self.assertEqual(u(n), n)

@@ -57,6 +57,7 @@ from itertools import groupby
 from . import decisions, dups
 from .db import get_state
 from . import publishers as pubs
+from .text import uninvert_name
 from .series import KINDS, SERIES_TABLES, parse_title, series_tag_base
 from .series import compute as series_compute
 from .series import write as series_write
@@ -396,6 +397,26 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
                     c.publisher, c.flags = orgs[0], c.flags | 4
                 if role == "authors" and not kept:
                     c.authors = [orgs[0]]
+    # A credit that only repeats the record's own trade publisher ("Mayurpankhi" as author of
+    # আবোল তাবোল): the house is already the publisher. Kept: institutions (corporate authors,
+    # "Bangladesh Bureau of Statistics") and personal names (a self-published author).
+    if c.publisher and not pubs.is_institution_name(c.publisher) and not pubs.looks_personal(c.publisher):
+        pk = pubs.name_key(c.publisher)
+        for role in ("authors", "translators", "editors"):
+            names = getattr(c, role)
+            kept = [n for n in names if not (n.strip().lower() == c.publisher.strip().lower()
+                                             or (pk and pubs.name_key(n) == pk and pubs.names_alike(n, c.publisher)))]
+            if len(kept) != len(names):
+                setattr(c, role, kept)
+                moved[f"own publisher credited as {role[:-1]}"] += 1
+    # Library-style "Surname, Given" (Ganguli, Taraknath) → "Given Surname", so it joins the
+    # writer's other spellings.
+    for role in ("authors", "translators", "editors"):
+        names = getattr(c, role)
+        flipped = [uninvert_name(n) for n in names]
+        if flipped != names:
+            setattr(c, role, flipped)
+            moved["inverted name turned"] += 1
 
 
 def extract(conn) -> tuple[list[Cand], dict]:

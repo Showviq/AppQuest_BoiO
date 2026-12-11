@@ -60,7 +60,7 @@ class Photos(unittest.TestCase):
         assert E.photo_of(pd)[0] == 2
         assert E.photo_of(by)[0] == 3
         assert E.photo_of(nf) is None
-        assert E.photo_of(pd)[1]["url"].endswith("/thumb/a/ab/X.jpg/240px-X.jpg")
+        assert E.photo_of(pd)[1]["url"].endswith("/thumb/a/ab/X.jpg/330px-X.jpg")
 
     def test_thumb_other_types(self):
         u = "https://upload.wikimedia.org/wikipedia/commons/a/ab/X.svg"

@@ -651,8 +651,13 @@ def person_profile(conn, pid: str, prof: dict, labels: dict, winners: dict) -> d
     return box
 
 
-def thumb(url: str, width: int = 240) -> str:
-    """A Commons file URL → its 240px thumbnail (jpg/png/gif); other types keep the original."""
+# Wikimedia serves thumbnails only at its standard widths (120, 250, 330, 500, 960 …); any other
+# width returns HTTP 400 (the 240 px links stored before 2026-12-11 all broke).
+THUMB_WIDTH = 330
+
+
+def thumb(url: str, width: int = THUMB_WIDTH) -> str:
+    """A Commons file URL → its standard-width thumbnail (jpg/png/gif); other types keep the original."""
     m = re.match(r"^(https://upload\.wikimedia\.org/wikipedia/commons)/([0-9a-f])/([0-9a-f]{2})/([^/]+)$", url or "")
     if not m or not re.search(r"\.(?:jpe?g|png|gif)$", m.group(4), re.I):
         return url
@@ -987,6 +992,8 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
         elif field in ("facts", "photo"):
             key = "photo" if field == "photo" else None
             if key:
+                if value.get("original"):
+                    value = {**value, "url": thumb(value["original"])}   # the width in force today
                 conn.execute(f"UPDATE {schema}.person SET profile = profile || jsonb_build_object('photo', %s::jsonb) WHERE id = %s",
                              (json.dumps(value), pid))
             else:

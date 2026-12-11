@@ -147,7 +147,7 @@ export type Piece = PieceRef & {
   /** Bangla Wikisource text, only when public domain (author died before 1955). */
   read_url: string | null;
   /** Catalog books that hold it (published in, contents, a poem's eponymous book). */
-  books: (RelatedWork & { evidence: "published_in" | "contents" | "title" })[];
+  books: (RelatedWork & { evidence: "edition" | "published_in" | "contents" | "title" })[];
 };
 
 /** periodical: a magazine issue (catalog/RULES.md "What is a catalog entry"), always unlisted. */

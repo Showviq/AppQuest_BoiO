@@ -40,6 +40,7 @@ CREATE INDEX IF NOT EXISTS piece_source ON catalog.piece (source);
 CREATE INDEX IF NOT EXISTS piece_title_key ON catalog.piece (catalog.title_key(title_bn)) WHERE revoked_at IS NULL;
 
 -- Books (catalog works) that contain a piece, or are its own standalone edition.
+--   evidence  edition       a Wikidata edition of the piece printed in a book of that title by the author
 --   evidence  published_in  Wikidata P1433 "published in" names a work item matched to the work
 --             contents      the work's Contents (catalog.work_content) list the title (title_key)
 --                           by the same author (the piece's author is a main author of the work)
@@ -47,7 +48,7 @@ CREATE INDEX IF NOT EXISTS piece_title_key ON catalog.piece (catalog.title_key(t
 CREATE TABLE IF NOT EXISTS catalog.piece_in (
   piece_id   uuid NOT NULL,
   work_id    uuid NOT NULL,
-  evidence   text NOT NULL CHECK (evidence IN ('published_in', 'contents')),
+  evidence   text NOT NULL CHECK (evidence IN ('published_in', 'contents', 'edition')),
   detail     text,
   source     text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -78,3 +79,7 @@ WHERE i.revoked_at IS NULL;
 -- Anthologies (RULES.md "Anthologies") are computed, not stored: cardinality(serving.book_search.
 -- author_ids) >= 4 (main authors) in the app's lists, plus the Contents rule on the book page
 -- (src/server/catalog/db.ts ANTHOLOGY, getWork). Nothing to build or migrate for them.
+
+-- 2026-12-11: 'edition' evidence (databases made before it)
+ALTER TABLE catalog.piece_in DROP CONSTRAINT IF EXISTS piece_in_evidence_check;
+ALTER TABLE catalog.piece_in ADD CONSTRAINT piece_in_evidence_check CHECK (evidence IN ('published_in', 'contents', 'edition'));

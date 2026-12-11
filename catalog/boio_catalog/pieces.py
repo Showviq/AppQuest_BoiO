@@ -27,7 +27,11 @@ Selection (experimental scope, Bangla writers only):
 Links (catalog.piece_in), each needs the author to be a main author of the book:
   published_in  P1433 names a Wikidata item matched to exactly one visible catalog work;
   contents      catalog.work_content lists the title (title_key) in a collection.
-Read free: a Bangla Wikisource page, and the author died before 1955 (Bangladesh copyright: life +
+  edition       a Wikidata edition of the piece (P629) printed in a book (P1433, its P629 work): the
+                catalog book of that Bangla title whose only main author is the author (one; a single
+                collection among several works of that title)
+Read free: a Bangla Wikisource page that holds the text (an edition's page, never a "রচনা:" list
+of editions), and the author died before 1955 (Bangladesh copyright: life +
 60 years; a death year unknown is not public domain).
 """
 from __future__ import annotations
@@ -35,6 +39,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import sys
 import uuid
 from collections import Counter
@@ -43,6 +48,8 @@ from .db import connect, upsert_raw
 from .slugs import slugify
 
 SRC = "wikidata_piece"
+SRC_ED = "wikidata_piece_edition"   # per piece item: its edition items (P629), their Wikisource text, their book
+RACHANA = "/wiki/%E0%A6%B0%E0%A6%9A%E0%A6%A8%E0%A6%BE:"   # bn Wikisource "রচনা:" pages list editions, hold no text
 SPARQL = "https://query.wikidata.org/sparql"
 KINDS = {"Q5185279": "poem", "Q49084": "story", "Q149537": "novella", "Q35760": "essay"}
 BENGALI = "Q9610"
@@ -141,6 +148,62 @@ def fetch(conn, batch: int = 40, verbose: bool = True) -> int:
     return seen
 
 
+ED_QUERY = """SELECT ?item ?ed ?ws ?pub ?pubL ?bw ?bwL WHERE {{
+  VALUES ?item {{ {items} }}
+  ?ed wdt:P629 ?item .
+  OPTIONAL {{ ?ws schema:about ?ed ; schema:isPartOf <https://bn.wikisource.org/> }}
+  OPTIONAL {{ ?ed wdt:P1433 ?pub .
+             OPTIONAL {{ ?pub rdfs:label ?pubL FILTER(lang(?pubL) = "bn") }}
+             OPTIONAL {{ ?pub wdt:P629 ?bw . OPTIONAL {{ ?bw rdfs:label ?bwL FILTER(lang(?bwL) = "bn") }} }} }}
+}}"""
+
+
+def fetch_editions(conn, batch: int = 150, verbose: bool = True) -> int:
+    """Edition items of every fetched piece with a Bangla title → raw.record 'wikidata_piece_edition'.
+    An edition's bn Wikisource page holds the text ("Read free"); its P1433 names the book it was
+    printed in (P629 of that: the book as a work), which places the piece in catalog books."""
+    from .sources.wikipedia import Client
+    qids = [q for q, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = %s", (SRC,)) if d.get("bn")]
+    conn.rollback()
+    client = Client()
+    eds: dict[str, list] = {q: [] for q in qids}
+    for i in range(0, len(qids), batch):
+        j = client.get(SPARQL, {"query": ED_QUERY.format(items=" ".join("wd:" + q for q in qids[i:i + batch]))})
+        for b in j["results"]["bindings"]:
+            v = {k: x["value"] for k, x in b.items()}
+            e = {"ed": _q(v["ed"]), "ws": v.get("ws"), "pub": _q(v.get("pub", "")) or None, "pub_bn": v.get("pubL"),
+                 "book": _q(v.get("bw", "")) or None, "book_bn": v.get("bwL")}
+            if e not in eds[_q(v["item"])]:
+                eds[_q(v["item"])].append(e)
+        if verbose:
+            print(f"  editions: {min(i + batch, len(qids))}/{len(qids)} items", flush=True)
+    seen, changed = upsert_raw(conn, SRC_ED, sorted((q, {"editions": e}) for q, e in eds.items()))
+    if verbose:
+        print(f"editions: {seen} items ({changed} new or changed), {sum(map(len, eds.values()))} editions, {client.requests} requests")
+    return seen
+
+
+def book_title(e: dict) -> str | None:
+    """The book an edition was printed in: the work's Bangla label, else the printed volume's
+    label without its volume note ("গল্পগুচ্ছ (প্রথম খণ্ড)" → গল্পগুচ্ছ)."""
+    t = e.get("book_bn") or e.get("pub_bn")
+    if not t:
+        return None
+    t = re.sub(r"\s*\([^)]*\)\s*$", "", t).strip()
+    return t or None
+
+
+def read_free_url(item_ws: str | None, editions: list[dict]) -> str | None:
+    """A page that holds the text: the item's own Wikisource page unless it is a "রচনা:" list of
+    editions; else the first edition's page."""
+    if item_ws and RACHANA not in item_ws:
+        return item_ws
+    for e in editions:
+        if e.get("ws") and RACHANA not in e["ws"]:
+            return e["ws"]
+    return None
+
+
 # ───────────────────────── plan ─────────────────────────
 
 
@@ -151,7 +214,7 @@ def _kind(kinds: list[str]) -> str | None:
     return k.pop() if len(k) == 1 else None
 
 
-def plan(conn, cap: int = 1000) -> dict:
+def plan(conn, cap: int = 3000) -> dict:
     """Selection and links, nothing written. Returns {pieces, links, stats, skipped}."""
     auth = authors(conn)
     stats: Counter = Counter()
@@ -187,12 +250,23 @@ def plan(conn, cap: int = 1000) -> dict:
                       "published_in": d["published_in"]})
     if not cands:
         return {"pieces": [], "links": [], "stats": dict(stats)}
+    eds = {q: d.get("editions", []) for q, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = %s", (SRC_ED,))}
+    for c in cands:
+        c["editions"] = eds.get(c["qid"], [])
+        c["read_url"] = read_free_url(c["ws"], c["editions"])
+        c["books"] = sorted({t for t in map(book_title, c["editions"]) if t})
+        c["published_in"] = sorted(set(c["published_in"]) | {x for e in c["editions"] for x in (e.get("book"), e.get("pub")) if x})
 
     # Catalog facts for the candidates, in one temp table (session only; nothing shared is written).
     conn.execute("CREATE TEMP TABLE IF NOT EXISTS _pc (qid text, title text, person_id uuid, pubs text[]) ON COMMIT DROP")
+    conn.execute("CREATE TEMP TABLE IF NOT EXISTS _pb (qid text, book text, person_id uuid) ON COMMIT DROP")
     with conn.cursor().copy("COPY _pc FROM STDIN") as cp:
         for c in cands:
             cp.write_row((c["qid"], c["title_bn"], c["person_id"], "{" + ",".join(c["published_in"]) + "}"))
+    with conn.cursor().copy("COPY _pb FROM STDIN") as cp:
+        for c in cands:
+            for t in c["books"]:
+                cp.write_row((c["qid"], t, c["person_id"]))
     conn.execute("ALTER TABLE _pc ADD COLUMN k text; UPDATE _pc SET k = catalog.title_key(title)")
     own = {}   # qid → work ids matched to the item itself
     for qid, wid in conn.execute(
@@ -214,6 +288,14 @@ def plan(conn, cap: int = 1000) -> dict:
                JOIN serving.book_search b ON b.work_id = i.entity_id AND _pc.person_id = ANY(b.author_ids)
                WHERE b.visibility <> 'hidden'"""):
         pubs.setdefault(qid, []).append((wid, item))
+    books = {}  # qid → {book title: [(work id, kind)]}: catalog books titled as the book an edition was printed in,
+    #             the author their ONLY main author, visible, not a periodical
+    for qid, book, wid, kind in conn.execute(
+            """SELECT _pb.qid, _pb.book, b.work_id::text, w.kind FROM _pb
+               JOIN serving.book_search b ON b.title_key = catalog.title_key(_pb.book) AND b.author_ids = ARRAY[_pb.person_id]
+               JOIN catalog.work w ON w.id = b.work_id
+               WHERE b.visibility <> 'hidden' AND w.kind <> 'periodical'"""):
+        books.setdefault(qid, {}).setdefault(book, []).append((wid, kind))
     conts = {}  # qid → [(work id, position)] in a collection's listed contents, the author a main author
     for qid, wid, pos in conn.execute(
             """SELECT _pc.qid, wc.work_id::text, wc.position::text FROM _pc
@@ -243,6 +325,16 @@ def plan(conn, cap: int = 1000) -> dict:
                 ln.append({"work_id": ws[0], "evidence": "published_in", "detail": None})
             else:
                 stats["link skipped: published_in item on several works"] += 1
+        # printed in a book (Wikidata edition → P1433): the catalog book of that title by the author,
+        # when exactly one (a single collection among volumes and selections is that one)
+        for book, ws in books.get(q, {}).items():
+            uniq_w = {w: k for w, k in ws}
+            colls = [w for w, k in uniq_w.items() if k == "collection"]
+            pick = list(uniq_w)[0] if len(uniq_w) == 1 else colls[0] if len(colls) == 1 else None
+            if pick:
+                ln.append({"work_id": pick, "evidence": "edition", "detail": book})
+            else:
+                stats["link skipped: edition's book on several catalog works"] += 1
         for w, pos in conts.get(q, []):
             ln.append({"work_id": w, "evidence": "contents", "detail": pos})
         uniq = {}
@@ -260,7 +352,8 @@ def plan(conn, cap: int = 1000) -> dict:
         stats["skipped: over the cap"] += len(pieces) - cap
         pieces = pieces[:cap]
     for c in pieces:
-        c["public_domain"] = bool(c["ws"] and c["died"] and c["died"] < PD_DIED_BEFORE)
+        c["public_domain"] = bool(c["read_url"] and c["died"] and c["died"] < PD_DIED_BEFORE)
+        c["ws"] = c["read_url"]   # catalog.piece.wikisource_url: a page with the text, never a list of editions
         for x in c["links"]:
             links.append({"qid": c["qid"], **x})
     stats["pieces"] = len(pieces)
@@ -349,19 +442,22 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="boio_catalog pieces")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("fetch")
+    sub.add_parser("editions")
     s = sub.add_parser("plan")
     s.add_argument("--out", required=True)
-    s.add_argument("--cap", type=int, default=1000)
+    s.add_argument("--cap", type=int, default=3000)
     s.add_argument("--sample", type=int, default=30)
     s = sub.add_parser("apply")
     s.add_argument("--tag", required=True)
-    s.add_argument("--cap", type=int, default=1000)
+    s.add_argument("--cap", type=int, default=3000)
     s = sub.add_parser("revoke")
     s.add_argument("--tag", required=True)
     a = ap.parse_args(argv)
     conn = connect()
     if a.cmd == "fetch":
         fetch(conn)
+    elif a.cmd == "editions":
+        fetch_editions(conn)
     elif a.cmd == "plan":
         p = plan(conn, a.cap)
         with open(a.out, "w", encoding="utf-8") as f:
@@ -372,7 +468,7 @@ def main(argv=None) -> None:
         for title, rows in (("pieces", p["pieces"]), ("links", p["links"])):
             print(f"\nsample of {title}:")
             for r in rnd.sample(rows, min(a.sample, len(rows))):
-                print(" ", {k: v for k, v in r.items() if k not in ("links", "published_in")})
+                print(" ", {k: v for k, v in r.items() if k not in ("links", "published_in", "editions")})
     elif a.cmd == "apply":
         print(apply(conn, plan(conn, a.cap), a.tag))
     elif a.cmd == "revoke":
