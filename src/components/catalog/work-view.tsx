@@ -21,7 +21,6 @@ import { Sheet } from "@/components/sheet";
 import { Accordion, Avatar, BackButton, Badge, Card, Chip, Rail, motionOK, searchField } from "@/components/ui";
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
-import { subjectTitle } from "@/lib/catalog-subjects";
 import { GenreChips } from "@/components/catalog/genre-ui";
 import { bookGenres } from "@/lib/genres";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
@@ -515,18 +514,8 @@ export function WorkView({
                 <dd className="font-mono text-ink">{ed.isbn13}</dd>
               </>
             )}
-            {work.subjects.length > 0 && (
-              <>
-                <dt>{t("Subjects", "বিষয়")}</dt>
-                <dd className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
-                  {work.subjects.map((s) => (
-                    <Link key={s} href={`/browse?subject=${encodeURIComponent(s)}`} className="text-ink-soft underline-offset-4 hover:text-forest hover:underline">
-                      {t(...subjectTitle(s))}
-                    </Link>
-                  ))}
-                </dd>
-              </>
-            )}
+            {/* Raw source subjects (store shelves, library headings) are never shown: they only map to
+                Boi-O genres (lib/genres.ts), shown as chips under the title. */}
             {!ed.isbn13 && ed.claimed_isbns.length > 0 && (
               <>
                 <dt>ISBN</dt>
