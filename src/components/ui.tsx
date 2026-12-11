@@ -659,9 +659,14 @@ export function Chip({
 const avatarSizes = { sm: "size-9 text-sm", md: "size-12 text-lg", lg: "size-20 text-3xl" };
 const avatarTints = ["#1f3d2b", "#8c2b25", "#2c5866", "#b08d3c", "#3b2a4a", "#56713f"];
 
-/** Initial-letter avatar with a stable tint per name. */
-export function Avatar({ name, size = "md" }: { name: string; size?: keyof typeof avatarSizes }) {
+/** Initial-letter avatar with a stable tint per name; the picture instead when `src` is given. */
+export function Avatar({ name, size = "md", src }: { name: string; size?: keyof typeof avatarSizes; src?: string | null }) {
   const tint = avatarTints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % avatarTints.length];
+  if (src)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- small, already resized, served with cache headers
+      <img src={src} alt="" aria-hidden className={`shrink-0 rounded-full bg-surface-2 object-cover ${avatarSizes[size]}`} />
+    );
   return (
     <span
       aria-hidden

@@ -9,6 +9,9 @@ export const DISPLAY_NAME = { min: 2, max: 40 } as const;
 /** Handle: 3–30 of a-z 0-9 _ . */
 export const HANDLE = { min: 3, max: 30, pattern: /^[a-z0-9_.]{3,30}$/ } as const;
 export const BIO_MAX = 300;
+/** Profile and group pictures: cropped square, resized on the device to this many px, then capped in bytes on the server. */
+export const PICTURE_PX = 256;
+export const PICTURE_MAX_BYTES = 200_000;
 export const REVIEW_MAX = 5_000;
 
 /** A highlight is a short quote, never a way to copy a book. */

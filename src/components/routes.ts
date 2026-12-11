@@ -26,6 +26,7 @@ const sections: Record<string, Section> = {
   "/diary": { bn: "ডায়েরি", label: "Diary", parent: "/library" },
   "/goals": { bn: "লক্ষ্য", label: "Goals", parent: "/profile" },
   "/stats": { bn: "পরিসংখ্যান", label: "Stats", parent: "/profile" },
+  "/year": { bn: "বইয়ের বছর", label: "Year in Books", parent: "/profile" },
   "/shelves": { bn: "শেলফ", label: "Shelves", parent: "/library" },
   "/highlights": { bn: "হাইলাইট", label: "Highlights", parent: "/library" },
   // Full paths (checked before the first segment): Browse is discovery, the card belongs to mine.
@@ -49,6 +50,7 @@ const sections: Record<string, Section> = {
   "/boimela": { bn: "বইমেলা", label: "Boi Mela", parent: "/more" },
   "/magazine": { bn: "সাময়িকী", label: "Magazine", parent: "/more" },
   "/settings": { bn: "সেটিংস", label: "Settings", parent: "/profile" },
+  "/settings/profile": { bn: "প্রোফাইল সম্পাদনা", label: "Edit profile", parent: "/profile" },
   "/partner": { bn: "পার্টনার", label: "Partner", parent: "/more" },
   "/studio": { bn: "স্টুডিও", label: "Studio", parent: "/more" },
   "/admin": { bn: "অ্যাডমিন", label: "Admin", parent: "/more" },

@@ -4,6 +4,7 @@ import { MessageCircle, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/components/i18n";
+import { useMyAvatar } from "@/components/me-store";
 import { useAgo } from "@/components/social/community-format";
 import { Avatar, EmptyState } from "@/components/ui";
 import type { Comment } from "@/lib/mock/social";
@@ -109,10 +110,11 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
 function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => void; small?: boolean }) {
   const t = useT();
   const ago = useAgo();
+  const myAvatar = useMyAvatar();
   const name = c.handle === "me" ? t("You", "আপনি") : c.user;
   return (
     <div className="flex gap-3">
-      {c.handle === "me" ? <Avatar name={name} size="sm" /> : (
+      {c.handle === "me" ? <Avatar name={name} src={myAvatar} size="sm" /> : (
         <Link href={`/u/${c.handle}`} aria-label={c.user} className="h-fit shrink-0 rounded-full">
           <Avatar name={c.user} size="sm" />
         </Link>

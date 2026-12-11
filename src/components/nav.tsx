@@ -23,9 +23,20 @@ import { LangToggle, useT } from "@/components/i18n";
 import { StitchLine } from "@/components/kantha/motifs";
 import { Logo } from "@/components/logo";
 import { AddSheet, openAdd } from "@/components/add-sheet";
+import { useMyAvatar } from "@/components/me-store";
 import { fairsNow } from "@/lib/mock/events";
 
 type Tab = { href: string; en: string; bn: string; icon: typeof House };
+
+/** The Me / Profile tab shows my picture once I have one. */
+function TabIcon({ href, icon: Icon, size, active, src }: { href: string; icon: typeof House; size: number; active: boolean; src?: string }) {
+  if (href === "/profile" && src)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- small, resized on upload
+      <img src={src} alt="" aria-hidden className={`rounded-full object-cover ${active ? "ring-2 ring-forest" : ""}`} style={{ width: size + 2, height: size + 2 }} />
+    );
+  return <Icon size={size} strokeWidth={active ? 2.25 : 1.75} className={active && size > 20 ? "pop" : ""} key={String(active)} aria-hidden />;
+}
 
 // Mobile: Home · Community · (+ Log) · More · Me. The FAB sits in the middle.
 const mobileLeft: Tab[] = [
@@ -82,8 +93,9 @@ export function BottomNav() {
   const t = useT();
   const path = usePathname();
   const current = activeTab(path, mobileTabs, mobileOwner);
+  const avatar = useMyAvatar();
 
-  const item = ({ href, en, bn, icon: Icon }: Tab) => {
+  const item = ({ href, en, bn, icon }: Tab) => {
     const active = current === href;
     return (
       <li key={href}>
@@ -95,7 +107,7 @@ export function BottomNav() {
           }`}
         >
           <span className={`grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 ${active ? "bg-forest-soft" : ""}`}>
-            <Icon size={22} strokeWidth={active ? 2.25 : 1.75} className={active ? "pop" : ""} key={String(active)} aria-hidden />
+            <TabIcon href={href} icon={icon} size={22} active={active} src={avatar} />
           </span>
           {t(en, bn)}
         </Link>
@@ -135,6 +147,7 @@ export function SideNav() {
   const t = useT();
   const path = usePathname();
   const current = activeTab(path, sideTabs, sideOwner);
+  const avatar = useMyAvatar();
   const link = (active: boolean) =>
     `flex h-11 items-center gap-3 rounded-full px-4 transition-colors ${
       active ? "bg-forest-soft font-semibold text-forest" : "text-ink-soft hover:bg-surface-2 hover:text-ink"
@@ -144,11 +157,11 @@ export function SideNav() {
       <Link href="/" className="mb-4 rounded-xl px-3" aria-label={t("Boi-O home", "বই-ও হোম")}>
         <Logo className="h-14" />
       </Link>
-      {sideTabs.map(({ href, en, bn, icon: Icon }) => {
+      {sideTabs.map(({ href, en, bn, icon }) => {
         const active = current === href;
         return (
           <Link key={href} href={href} aria-current={active ? "page" : undefined} className={link(active)}>
-            <Icon size={20} strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+            <TabIcon href={href} icon={icon} size={20} active={active} src={avatar} />
             {t(en, bn)}
           </Link>
         );

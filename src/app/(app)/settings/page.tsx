@@ -1,10 +1,11 @@
 "use client";
 
-import { Download, KeyRound, LogOut, UserX } from "lucide-react";
+import { Download, KeyRound, LogOut, Pencil, UserX } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LangToggle, useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
+import { setMe as setMeStore } from "@/components/me-store";
 import { type A11y, type TextSize, a11yDefaults, applyA11y, loadA11y } from "@/components/settings/a11y";
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
@@ -207,6 +208,7 @@ export default function Settings() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setSigningOut(false);
     setMe(null);
+    setMeStore(null);
     toast(t("Signed out", "সাইন আউট হয়েছে"), "success");
   };
 
@@ -239,6 +241,9 @@ export default function Settings() {
           <div className="mt-2 flex flex-col items-start">
             {me ? (
               <>
+                <Link href="/settings/profile" className={buttonClass("ghost", "md", "-ml-3")}>
+                  <Pencil size={18} aria-hidden /> {t("Edit profile", "প্রোফাইল সম্পাদনা")}
+                </Link>
                 <Button variant="ghost" className="-ml-3" onClick={() => setPwOpen(true)}>
                   <KeyRound size={18} aria-hidden /> {t("Change password", "পাসওয়ার্ড বদলান")}
                 </Button>

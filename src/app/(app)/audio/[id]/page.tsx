@@ -12,6 +12,7 @@ import { AudioRow } from "@/components/audio/audio-row";
 import { useAudio } from "@/components/audio/audio-store";
 import { BookCover } from "@/components/book-cover";
 import { useLang, useNum, useT } from "@/components/i18n";
+import { useMyAvatar } from "@/components/me-store";
 import { Sheet } from "@/components/sheet";
 import { StarInput, Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -34,6 +35,7 @@ export default function AudiobookPage() {
   const { mine, save } = useAudioReviews();
   const [writing, setWriting] = useState(false);
   const [draft, setDraft] = useState("");
+  const myAvatar = useMyAvatar();
   if (!ab || !book) notFound();
 
   const narrator = getNarrator(ab.narrator)!;
@@ -191,7 +193,7 @@ export default function AudiobookPage() {
           <ul className="divide-y divide-line">
             {[...(my?.text ? [{ id: "me", handle: "me", rating: my.rating, text: my.text, date: my.date }] : []), ...reviews].map((r) => (
               <li key={r.id} className="flex gap-3 py-3">
-                <Avatar name={r.handle === "me" ? t("You", "আপনি") : getPerson(r.handle)?.name ?? r.handle} size="sm" />
+                <Avatar name={r.handle === "me" ? t("You", "আপনি") : getPerson(r.handle)?.name ?? r.handle} src={r.handle === "me" ? myAvatar : undefined} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm">
                     <b>{r.handle === "me" ? t("You", "আপনি") : getPerson(r.handle)?.name ?? r.handle}</b>

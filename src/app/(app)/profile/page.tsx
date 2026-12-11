@@ -4,12 +4,13 @@
 // badges, Favourite 10, then Diary · Reviews · Highlights · Shelves. No posts.
 // Goals, Stats and the Library are one tap away (D-027).
 
-import { ChartPie, Crown, Eye, Flame, Library, Lock, Settings, Target } from "lucide-react";
+import { ChartPie, Crown, Eye, Flame, Library, Lock, Pencil, Settings, Target } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
+import { useMe } from "@/components/me-store";
 import { readingStreak, useLibrary } from "@/components/library-store";
 import { usePartner } from "@/components/partner-store";
 import { BadgeRow } from "@/components/profile/badge-row";
@@ -21,7 +22,6 @@ import { useSocial } from "@/components/social/social-store";
 import { Accordion, Avatar, Badge, Button, Skeleton, buttonClass } from "@/components/ui";
 import { getPerson } from "@/lib/mock/people";
 
-type Me = { id: string; name: string | null; phone: string; profileComplete: boolean };
 const partnerStatus = {
   pending: ["Under review", "যাচাই চলছে"],
   approved: ["Verified", "যাচাইকৃত"],
@@ -33,20 +33,13 @@ export default function Profile() {
   const t = useT();
   const num = useNum();
   const router = useRouter();
-  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const me = useMe();
   const [tab, setTab] = useState<ProfileTab>("diary");
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [proOpen, setProOpen] = useState(false);
   const { library } = useLibrary();
   const social = useSocial();
   const partner = usePartner();
-
-  useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((d) => setMe(d.user))
-      .catch(() => setMe(null));
-  }, []);
 
   const demo = getPerson("me")!; // handle/bio are demo data until the profile API stores them
   const year = new Date().getFullYear();
@@ -111,12 +104,17 @@ export default function Profile() {
       {me ? (
         <header className="flex flex-col items-center gap-2 text-center">
           <span className="grid size-26 place-items-center rounded-full border-2 border-dashed border-forest">
-            <span
-              aria-hidden
-              className="grid size-[5.6rem] place-items-center rounded-full bg-lime font-display text-4xl font-extrabold text-on-lime"
-            >
-              {name.charAt(0).toUpperCase()}
-            </span>
+            {me.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element -- small, resized on upload
+              <img src={me.avatar} alt="" aria-hidden className="size-[5.6rem] rounded-full object-cover" />
+            ) : (
+              <span
+                aria-hidden
+                className="grid size-[5.6rem] place-items-center rounded-full bg-lime font-display text-4xl font-extrabold text-on-lime"
+              >
+                {name.charAt(0).toUpperCase()}
+              </span>
+            )}
           </span>
           <h1 className="break-words font-display text-2xl font-extrabold tracking-tight">{name}</h1>
           <p className="flex items-center gap-2 text-sm text-ink-soft">
@@ -132,7 +130,10 @@ export default function Profile() {
               {t("Finish sign-up", "সাইন আপ শেষ করুন")}
             </Link>
           )}
-          {demo.bio && <p className="max-w-sm break-words text-ink-soft">{demo.bio}</p>}
+          {(me.bio ?? demo.bio) && <p className="max-w-sm whitespace-pre-line break-words text-ink-soft">{me.bio ?? demo.bio}</p>}
+          <Link href="/settings/profile" className={buttonClass("outline", "sm", "mt-1")}>
+            <Pencil size={14} aria-hidden /> {t("Edit profile", "প্রোফাইল সম্পাদনা")}
+          </Link>
         </header>
       ) : (
         <div className="stitch rounded-2xl bg-forest p-6 text-on-forest shadow-sm">

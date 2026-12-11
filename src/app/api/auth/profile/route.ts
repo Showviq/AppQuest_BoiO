@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/server/auth/session";
-import { passwordProblem, publicUser, updateProfile } from "@/server/store/users";
-import { DISPLAY_NAME } from "@/lib/limits";
+import { passwordProblem, publicUser, updateDetails, updateProfile } from "@/server/store/users";
+import { BIO_MAX, DISPLAY_NAME, countChars } from "@/lib/limits";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -17,6 +17,29 @@ export async function POST(req: NextRequest) {
   const problem = passwordProblem(password);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   const user = updateProfile(session.user.id, name, password);
+  if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  return NextResponse.json({ ok: true, user: publicUser(user) });
+}
+
+/** Edit profile (D-028): display name and bio. The picture has its own route (/api/profile/avatar). */
+export async function PATCH(req: NextRequest) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  const body = await req.json().catch(() => ({}));
+  const patch: { name?: string; bio?: string } = {};
+  if (body.name !== undefined) {
+    const name = String(body.name).trim();
+    const n = countChars(name);
+    if (n < DISPLAY_NAME.min || n > DISPLAY_NAME.max) return NextResponse.json({ error: "Name: 2–40 characters.", code: "name" }, { status: 400 });
+    patch.name = name;
+  }
+  if (body.bio !== undefined) {
+    // One paragraph or a few short lines; no runs of blank lines.
+    const bio = String(body.bio).replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (countChars(bio) > BIO_MAX) return NextResponse.json({ error: `Bio: at most ${BIO_MAX} characters.`, code: "bio" }, { status: 400 });
+    patch.bio = bio;
+  }
+  const user = updateDetails(session.user.id, patch);
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   return NextResponse.json({ ok: true, user: publicUser(user) });
 }

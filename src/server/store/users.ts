@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { membershipOf } from "@/server/applink/status";
 import { recordEvent, statusSince, subscriberKey } from "./subscription-events";
@@ -19,6 +19,10 @@ export type User = {
   phoneHash: string; // sha256 of 8801XXXXXXXXX, for login lookup
   phoneLast3: string;
   name?: string;
+  /** Short public bio (BIO_MAX). */
+  bio?: string;
+  /** Profile picture version (bumped on each upload; absent = no picture). File: .data/avatars/<id>.<ext>. */
+  avatar?: { v: number; type: "image/webp" | "image/jpeg" };
   passwordHash?: string;
   sessionVersion?: number; // bumped on password change: older sessions stop working
   subscriptionStatus: string;
@@ -155,6 +159,53 @@ export function updateProfile(id: string, name: string, password: string) {
   return u;
 }
 
+/** Edit profile: display name and/or bio (already validated by the caller). */
+export function updateDetails(id: string, patch: { name?: string; bio?: string }) {
+  const users = load();
+  const u = users.find((x) => x.id === id);
+  if (!u) return undefined;
+  if (patch.name !== undefined) u.name = patch.name;
+  if (patch.bio !== undefined) u.bio = patch.bio || undefined;
+  save(users);
+  return u;
+}
+
+const AVATAR_DIR = path.join(process.cwd(), ".data", "avatars");
+const AVATAR_EXT = { "image/webp": "webp", "image/jpeg": "jpg" } as const;
+/** User ids are UUIDs; anything else never touches the file system. */
+const SAFE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function avatarFile(u: User) {
+  if (!u.avatar || !SAFE_ID.test(u.id)) return null;
+  return { file: path.join(AVATAR_DIR, `${u.id}.${AVATAR_EXT[u.avatar.type]}`), type: u.avatar.type, v: u.avatar.v };
+}
+
+/** Store a resized picture (bytes already checked) and bump its version. */
+export function setAvatar(id: string, bytes: Buffer, type: "image/webp" | "image/jpeg") {
+  if (!SAFE_ID.test(id)) return undefined;
+  const users = load();
+  const u = users.find((x) => x.id === id);
+  if (!u) return undefined;
+  mkdirSync(AVATAR_DIR, { recursive: true });
+  for (const ext of Object.values(AVATAR_EXT)) rmSync(path.join(AVATAR_DIR, `${id}.${ext}`), { force: true });
+  const file = path.join(AVATAR_DIR, `${id}.${AVATAR_EXT[type]}`);
+  writeFileSync(`${file}.tmp`, bytes);
+  renameSync(`${file}.tmp`, file);
+  u.avatar = { v: (u.avatar?.v ?? 0) + 1, type };
+  save(users);
+  return u;
+}
+
+export function removeAvatar(id: string) {
+  const users = load();
+  const u = users.find((x) => x.id === id);
+  if (!u) return undefined;
+  if (SAFE_ID.test(id)) for (const ext of Object.values(AVATAR_EXT)) rmSync(path.join(AVATAR_DIR, `${id}.${ext}`), { force: true });
+  delete u.avatar;
+  save(users);
+  return u;
+}
+
 export function setPassword(id: string, password: string) {
   const users = load();
   const u = users.find((x) => x.id === id);
@@ -189,6 +240,9 @@ export function publicUser(u: User) {
   return {
     id: u.id,
     name: u.name ?? null,
+    bio: u.bio ?? null,
+    /** Cache-busting URL of the picture, or null. */
+    avatar: u.avatar ? `/api/avatar/${u.id}?v=${u.avatar.v}` : null,
     phone: `•••••••••${u.phoneLast3}`,
     membership: membershipOf(u.subscriptionStatus),
     charge: { amount: u.consent.amount, frequency: u.consent.frequency },
