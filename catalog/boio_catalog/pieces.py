@@ -4,6 +4,7 @@
     python -m boio_catalog pieces plan --out plan.json      dry run: selection, links, counts, samples
     python -m boio_catalog pieces apply --tag wd:pieces-1   write catalog.piece (with slugs) / piece_in
     python -m boio_catalog pieces revoke --tag wd:pieces-1  revoke a run (rows kept, revoked_at set)
+    python -m boio_catalog pieces phon                      (re)fill catalog.piece.phon, the search keys
     python -m boio_catalog pieces pages                     public-domain text pages, fetched once (piece_text.py)
     python -m boio_catalog pieces texts --tag ws:texts-1    sanitized texts → catalog.piece_text ("Read here")
     python -m boio_catalog pieces audio --tag ws:audio-1    free Commons recordings → catalog.piece_audio ("Listen")
@@ -50,6 +51,7 @@ from collections import Counter
 
 from .db import connect, upsert_raw
 from .slugs import slugify
+from .text import title_phon_keys
 
 SRC = "wikidata_piece"
 SRC_ED = "wikidata_piece_edition"   # per piece item: its edition items (P629), their Wikisource text, their book
@@ -59,6 +61,7 @@ KINDS = {"Q5185279": "poem", "Q49084": "story", "Q149537": "novella", "Q35760": 
 BENGALI = "Q9610"
 PD_DIED_BEFORE = 1955          # Bangladesh Copyright Act: author's life + 60 years
 BANGLA_SHARE = 0.5
+PIECE_PHON_MIN = 3             # short titles (বিদ্রোহী = btrh) still get a search key; search compares whole keys or prefixes
 NS = uuid.UUID("6f1c2a52-6a0e-4c1e-9a43-0b0e5a1d7c11")
 
 
@@ -430,7 +433,27 @@ def apply(conn, p: dict, tag: str) -> dict:
         slugs = _slugs(conn, pieces)
         for pid, s in slugs:
             conn.execute("UPDATE catalog.piece SET slug = %s WHERE id = %s AND slug IS NULL", (s, pid))
+    fill_phon(conn)
     return {"pieces": len(pieces), "links": len(p["links"]), "new_slugs": len(slugs), "redirected_to_books": moved}
+
+
+def phon_keys(title_bn: str | None, title_en: str | None) -> list[str]:
+    """Search keys of a piece: phonetic keys of its Bangla and English titles (Banglish search)."""
+    return list(dict.fromkeys(k for t in (title_bn, title_en) for k in title_phon_keys(t, min_len=PIECE_PHON_MIN)))
+
+
+def fill_phon(conn) -> dict:
+    """(Re)compute catalog.piece.phon for every piece; cheap (a few thousand rows)."""
+    rows = conn.execute("SELECT id, title_bn, title_en, phon FROM catalog.piece").fetchall()
+    n = 0
+    with conn.transaction():
+        for pid, bn, en, old in rows:
+            new = phon_keys(bn, en)
+            if new != (old or []):
+                conn.execute("UPDATE catalog.piece SET phon = %s WHERE id = %s", (new, pid))
+                n += 1
+    conn.commit()   # the SELECT above opened a transaction: conn.transaction() was only a savepoint
+    return {"pieces": len(rows), "updated": n}
 
 
 def revoke(conn, tag: str, by: str = "revoke") -> dict:
@@ -456,6 +479,7 @@ def main(argv=None) -> None:
     s.add_argument("--cap", type=int, default=3000)
     s = sub.add_parser("revoke")
     s.add_argument("--tag", required=True)
+    sub.add_parser("phon")
     s = sub.add_parser("pages")
     s.add_argument("--refresh", action="store_true")
     for name in ("texts", "audio"):
@@ -486,6 +510,8 @@ def main(argv=None) -> None:
         print(apply(conn, plan(conn, a.cap), a.tag))
     elif a.cmd == "revoke":
         print(revoke(conn, a.tag))
+    elif a.cmd == "phon":
+        print(fill_phon(conn))
     elif a.cmd in ("pages", "texts", "audio", "revoke-media"):
         from . import piece_text as pt
         if a.cmd == "pages":

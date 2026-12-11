@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS catalog.piece (
 CREATE INDEX IF NOT EXISTS piece_person ON catalog.piece (person_id) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS piece_source ON catalog.piece (source);
 CREATE INDEX IF NOT EXISTS piece_title_key ON catalog.piece (catalog.title_key(title_bn)) WHERE revoked_at IS NULL;
+-- Search (2026-12-12): phonetic keys of the Bangla and English titles (text.title_phon_keys), so a
+-- Banglish query ("bidrohi") finds বিদ্রোহী; filled by `pieces apply` and `pieces phon`.
+ALTER TABLE catalog.piece ADD COLUMN IF NOT EXISTS phon text[];
+CREATE INDEX IF NOT EXISTS piece_phon ON catalog.piece USING gin (phon) WHERE revoked_at IS NULL;
 
 -- Books (catalog works) that contain a piece, or are its own standalone edition.
 --   evidence  edition       a Wikidata edition of the piece printed in a book of that title by the author
@@ -61,7 +65,7 @@ CREATE INDEX IF NOT EXISTS piece_in_work ON catalog.piece_in (work_id) WHERE rev
 CREATE OR REPLACE VIEW catalog.piece_live AS
 SELECT p.id, p.slug, p.title_bn, p.title_en, p.kind, coalesce(r.new_id, p.person_id) AS person_id, p.year,
        p.wikidata_qid, p.wikisource_url, p.public_domain, p.sitelinks,
-       coalesce(rw.new_id, p.work_id) AS work_id
+       coalesce(rw.new_id, p.work_id) AS work_id, p.phon
 FROM catalog.piece p
 LEFT JOIN catalog.redirect r ON r.old_id = p.person_id
 LEFT JOIN catalog.redirect rw ON rw.old_id = p.work_id

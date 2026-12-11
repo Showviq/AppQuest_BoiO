@@ -1068,12 +1068,14 @@ const PIECE_COLS = (p: string) => `${p}.id, ${p}.slug, ${p}.title_bn AS title, $
 const hasPieces = async () => (await servingCols()).has(PIECES);
 
 /** Optional piece tables / the Bangla ICU collation (cached briefly): texts and audio (010_pieces.sql, 2026-12-11). */
-let pieceExtras: { at: number; text: boolean; audio: boolean; bn: boolean } | null = null;
+let pieceExtras: { at: number; text: boolean; audio: boolean; bn: boolean; phon: boolean } | null = null;
 async function pieceMedia() {
   if (pieceExtras && Date.now() - pieceExtras.at < 30_000) return pieceExtras;
-  const { rows } = await pool.query<{ text: boolean; audio: boolean; bn: boolean }>(
+  const { rows } = await pool.query<{ text: boolean; audio: boolean; bn: boolean; phon: boolean }>(
     `SELECT to_regclass('catalog.piece_text') IS NOT NULL AS text, to_regclass('catalog.piece_audio') IS NOT NULL AS audio,
-            EXISTS (SELECT 1 FROM pg_collation WHERE collname = 'bn-x-icu') AS bn`,
+            EXISTS (SELECT 1 FROM pg_collation WHERE collname = 'bn-x-icu') AS bn,
+            EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'catalog' AND table_name = 'piece_live' AND column_name = 'phon') AS phon`,
   );
   pieceExtras = { at: Date.now(), ...rows[0] };
   return pieceExtras;
@@ -1085,6 +1087,36 @@ async function pieceMedia() {
  * list (/piece?by=…) and a piece page's previous / next.
  */
 const pieceOrder = (bn: boolean, p = "p") => `${p}.year NULLS LAST, ${p}.title_bn${bn ? ` COLLATE "bn-x-icu"` : ""}, ${p}.id`;
+
+/**
+ * Piece title search: the query (normalized, `$n`) inside the Bangla or English title, or, for a
+ * Latin query, its phonetic key (phon.ts) equal to or starting one of the piece's
+ * keys (catalog.piece.phon, pieces.py phon_keys), so "bidrohi" finds বিদ্রোহী. `n` and `k` are the
+ * SQL parameters holding the query and its keys (pieceKeys, a text[]).
+ */
+const pieceMatch = (phon: boolean, n: string, k: string, p = "p") =>
+  `(catalog.norm(${p}.title_bn) LIKE '%' || catalog.norm(${n}) || '%'
+    OR catalog.norm(${p}.title_en) LIKE '%' || catalog.norm(${n}) || '%'${
+      phon
+        ? `
+    OR EXISTS (SELECT 1 FROM unnest(${p}.phon) x, unnest(${k}::text[]) y WHERE x LIKE y || '%')`
+        : ""
+    })`;
+/**
+ * Phonetic keys of a Latin query for piece search (null for Bangla text): the English reading
+ * (phon.ts) and a Banglish one where gh is the aspirate গ/ঘ, not silent ("megh" = মেঘ, "dui bigha").
+ * Two letters are enough: a key matches the start of a title's key.
+ */
+function pieceKeys(term: string): string[] | null {
+  const keys = [latinPhonKey(term, 2), latinPhonKey(term.replace(/gh/gi, "g"), 2)].filter((k): k is string => Boolean(k));
+  // a key that only starts another is looser ("dui bigha": tb would match every তব…): keep the longer
+  const kept = keys.filter((k) => !keys.some((o) => o !== k && o.startsWith(k)));
+  return kept.length ? [...new Set(kept)] : null;
+}
+/** How well a piece title fits the query: exact title first, then title starting with it. */
+const pieceRank = (n: string, p = "p") =>
+  `(catalog.norm(${p}.title_bn) = catalog.norm(${n}) OR catalog.norm(${p}.title_en) = catalog.norm(${n})) DESC,
+   (catalog.norm(${p}.title_bn) LIKE catalog.norm(${n}) || '%') DESC`;
 
 /** Pieces with a page held by this book (not those that became books themselves). [] before 010_pieces.sql. */
 async function workPieces(wid: string): Promise<(PieceRef & { detail: string | null; evidence: string })[]> {
@@ -1122,15 +1154,24 @@ export async function authorPieces(personId: string): Promise<PieceRef[]> {
     .catch(() => []);
 }
 
-/** All of an author's pieces, one kind or all, in reading order, a page at a time (/piece?by=…). */
+/**
+ * All of an author's pieces, one kind or all, in reading order, a page at a time (/piece?by=…);
+ * with `q`, only those whose title matches (pieceMatch), best matches first. `kinds` counts the
+ * matches per kind.
+ */
 export async function authorPieceList(
   personId: string,
   kind: PieceKind | null,
   page: number,
   size = 100,
+  q = "",
 ): Promise<{ author: Piece["author"]; pieces: PieceRef[]; kinds: Partial<Record<PieceKind, number>> } | null> {
   if (!isUuid(personId) || !(await hasPieces())) return null;
-  const [{ bn }, slugs] = await Promise.all([pieceMedia(), hasSlugs()]);
+  const [{ bn, phon }, slugs] = await Promise.all([pieceMedia(), hasSlugs()]);
+  const term = q.trim().slice(0, 120);
+  // $4 query, $5 its phonetic key; both null without a query (then every piece matches)
+  const match = `($4::text IS NULL OR ${pieceMatch(phon, "$4", "$5")})`;
+  const args = [term || null, term ? pieceKeys(term) : null];
   const [author, list, kinds] = await Promise.all([
     pool.query<Piece["author"]>(
       `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
@@ -1140,17 +1181,45 @@ export async function authorPieceList(
     ),
     pool.query<PieceRef>(
       `SELECT ${PIECE_COLS("p")} FROM catalog.piece_live p
-       WHERE p.person_id = $1 AND p.work_id IS NULL AND ($2::text IS NULL OR p.kind = $2)
-       ORDER BY ${pieceOrder(bn)} LIMIT ${size} OFFSET $3`,
-      [personId, kind, Math.max(0, page - 1) * size],
+       WHERE p.person_id = $1 AND p.work_id IS NULL AND ($2::text IS NULL OR p.kind = $2) AND ${match}
+       ORDER BY ${term ? `${pieceRank("$4")}, ` : ""}${pieceOrder(bn)} LIMIT ${size} OFFSET $3`,
+      [personId, kind, Math.max(0, page - 1) * size, ...args],
     ),
     pool.query<{ kind: PieceKind; n: number }>(
-      `SELECT kind, count(*)::int AS n FROM catalog.piece_live WHERE person_id = $1 AND work_id IS NULL GROUP BY kind`,
-      [personId],
+      `SELECT kind, count(*)::int AS n FROM catalog.piece_live p
+       WHERE p.person_id = $1 AND p.work_id IS NULL AND ($2::text IS NULL OR ${pieceMatch(phon, "$2", "$3")})
+       GROUP BY kind`,
+      [personId, ...args],
     ),
   ]);
   if (!author.rows[0]) return null;
   return { author: author.rows[0], pieces: list.rows, kinds: Object.fromEntries(kinds.rows.map((r) => [r.kind, r.n])) };
+}
+
+/** A piece in search results, with its author's name. */
+export type PieceHit = PieceRef & { author: { id: string; slug: string | null; name: string } };
+
+/**
+ * Pieces whose title matches a search (pieceMatch): exact titles first, then the most famous
+ * (sitelinks). For the search page and the suggestions dropdown. [] before 010_pieces.sql.
+ */
+export async function searchPieces(q: string, limit = 4): Promise<PieceHit[]> {
+  const term = q.trim().slice(0, 120);
+  if (term.length < 2 || !(await hasPieces())) return [];
+  const [{ phon }, slugs] = await Promise.all([pieceMedia(), hasSlugs()]);
+  const { rows } = await pool.query<PieceRef & { author_id: string; author_slug: string | null; author_name: string }>(
+    `SELECT ${PIECE_COLS("p")}, a.id AS author_id, ${slugSql(slugs ? "person" : null, "a.id")} AS author_slug,
+            coalesce(a.name_bn, a.name_rom) AS author_name
+     FROM catalog.piece_live p JOIN catalog.person a ON a.id = p.person_id
+     WHERE p.work_id IS NULL AND ${pieceMatch(phon, "$1", "$2")}
+     ORDER BY ${pieceRank("$1")}, p.sitelinks DESC NULLS LAST, p.id
+     LIMIT $3`,
+    [term, pieceKeys(term), Math.min(Math.max(limit, 1), 20)],
+  );
+  return rows.map(({ author_id, author_slug, author_name, ...p }) => ({
+    ...p,
+    author: { id: author_id, slug: author_slug, name: author_name },
+  }));
 }
 
 /**

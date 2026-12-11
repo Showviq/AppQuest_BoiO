@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Search as SearchIcon, X } from "lucide-react";
+import { BadgeCheck, Feather, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -9,16 +9,17 @@ import { entityHref } from "@/components/catalog/entity-directory";
 import { KindBadges, SeriesStack, seriesCount, workHref } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
 import { Badge, Spinner } from "@/components/ui";
-import { seriesHref } from "@/lib/links";
+import { pieceHref, seriesHref } from "@/lib/links";
+import { PIECE_KIND } from "@/components/catalog/piece-ui";
 import { GenreIcon } from "@/components/catalog/genre-ui";
 import { genreHref, matchGenres } from "@/lib/genres";
-import type { SeriesHit, WorkHit } from "@/server/catalog/db";
+import type { PieceHit, SeriesHit, WorkHit } from "@/server/catalog/db";
 import type { EntityHit } from "@/server/catalog/entities";
 
 /**
  * Book search with suggestions as you type (/api/catalog/suggest): genres whose name matches first
  * (D-028, matched here: no request), then a series the query names, books, a weaker series match,
- * then authors and publishers (grouped).
+ * then authors, poems and stories, and publishers (grouped).
  * Enter searches the full list; arrow keys pick a suggestion.
  */
 export function CatalogSearchBox({
@@ -42,6 +43,7 @@ export function CatalogSearchBox({
   const [series, setSeries] = useState<SeriesHit[]>([]);
   const [people, setPeople] = useState<EntityHit[]>([]);
   const [pubs, setPubs] = useState<EntityHit[]>([]);
+  const [pieces, setPieces] = useState<PieceHit[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState(-1);
@@ -56,6 +58,7 @@ export function CatalogSearchBox({
       setSeries([]);
       setPeople([]);
       setPubs([]);
+      setPieces([]);
       return;
     }
     const ctl = new AbortController();
@@ -63,11 +66,18 @@ export function CatalogSearchBox({
       setBusy(true);
       try {
         const res = await fetch(`/api/catalog/suggest?q=${encodeURIComponent(term)}`, { signal: ctl.signal });
-        const data = (await res.json()) as { hits: WorkHit[]; series?: SeriesHit[]; authors?: EntityHit[]; publishers?: EntityHit[] };
+        const data = (await res.json()) as {
+          hits: WorkHit[];
+          series?: SeriesHit[];
+          authors?: EntityHit[];
+          publishers?: EntityHit[];
+          pieces?: PieceHit[];
+        };
         setHits(data.hits ?? []);
         setSeries(data.series ?? []);
         setPeople(data.authors ?? []);
         setPubs(data.publishers ?? []);
+        setPieces(data.pieces ?? []);
         setActive(-1);
       } catch {
         // aborted or offline: keep the previous suggestions
@@ -100,6 +110,7 @@ export function CatalogSearchBox({
     ...hits.map((h) => ({ key: h.work_id, href: workHref(h) })),
     ...below.map((x) => ({ key: `s-${x.id}`, href: seriesHref(x.slug ?? x.id) })),
     ...people.map((x) => ({ key: `a-${x.id}`, href: entityHref("person", x) })),
+    ...pieces.map((x) => ({ key: `w-${x.id}`, href: pieceHref(x.slug ?? x.id) })),
     ...pubs.map((x) => ({ key: `p-${x.id}`, href: entityHref("publisher", x) })),
   ];
   const groupHead = (label: string) => (
@@ -194,8 +205,8 @@ export function CatalogSearchBox({
             setOpen(false);
           }
         }}
-        placeholder={t("Books, authors, publishers, ISBN", "বই, লেখক, প্রকাশক, ISBN")}
-        aria-label={t("Search books, authors and publishers", "বই, লেখক ও প্রকাশক খুঁজুন")}
+        placeholder={t("Books, authors, poems, ISBN", "বই, লেখক, কবিতা, ISBN")}
+        aria-label={t("Search books, authors, poems and publishers", "বই, লেখক, কবিতা ও প্রকাশক খুঁজুন")}
         role="combobox"
         aria-expanded={show}
         aria-controls={listId}
@@ -276,8 +287,30 @@ export function CatalogSearchBox({
           {below.map((x, j) => seriesRow(x, g0 + top.length + hits.length + j))}
           {people.length > 0 && groupHead(t("Authors", "লেখক"))}
           {people.map((x, j) => entityRow("person", x, g0 + top.length + hits.length + below.length + j))}
+          {pieces.length > 0 && groupHead(t("Poems and stories", "কবিতা ও গল্প"))}
+          {pieces.map((x, j) => {
+            const i = g0 + top.length + hits.length + below.length + people.length + j;
+            return (
+              <li key={`w-${x.id}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
+                <Link
+                  href={pieceHref(x.slug ?? x.id)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setOpen(false)}
+                  className={`flex min-h-11 items-center gap-3 px-4 py-1.5 transition-colors hover:bg-surface-2 ${i === active ? "bg-surface-2" : ""}`}
+                >
+                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-marigold/15 text-marigold">
+                    <Feather size={16} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-serif">{x.title}</span>
+                    <span className="block truncate text-xs text-ink-soft">{[x.author.name, t(...PIECE_KIND[x.kind])].join(" · ")}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
           {pubs.length > 0 && groupHead(t("Publishers", "প্রকাশক"))}
-          {pubs.map((x, j) => entityRow("publisher", x, g0 + top.length + hits.length + below.length + people.length + j))}
+          {pubs.map((x, j) => entityRow("publisher", x, g0 + top.length + hits.length + below.length + people.length + pieces.length + j))}
           <li role="option" aria-selected={false}>
             <button
               type="button"

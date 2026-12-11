@@ -13,7 +13,8 @@ import { ListFilters } from "@/components/catalog/list-filters";
 import { GenreChip } from "@/components/catalog/genre-ui";
 import { getGenre, topGenres } from "@/lib/genres";
 import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
-import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
+import type { Bundle, PieceHit, SeriesHit, WorkHit } from "@/server/catalog/db";
+import { PieceHitRow } from "@/components/catalog/piece-ui";
 import type { EntityHit } from "@/server/catalog/entities";
 import Link from "next/link";
 import { groupNum } from "@/lib/dates";
@@ -28,6 +29,7 @@ export function CatalogSearch({
   bundle = null,
   people = [],
   publishers = [],
+  pieces = [],
   offline = false,
   total,
 }: {
@@ -42,6 +44,8 @@ export function CatalogSearch({
   /** Authors and publishers matching the query (grouped above the books). */
   people?: EntityHit[];
   publishers?: EntityHit[];
+  /** Poems, stories and essays whose title matches (catalog.piece). */
+  pieces?: PieceHit[];
   offline?: boolean;
   /** Matching books (lists without a query). */
   total?: number;
@@ -103,7 +107,7 @@ export function CatalogSearch({
 
           <div className="mt-3" aria-busy={pending}>
             {!pending && <SeriesSection list={strongSeries} className="mb-6" />}
-            {!pending && filters.q && (people.length > 0 || publishers.length > 0) && (
+            {!pending && filters.q && (people.length > 0 || publishers.length > 0 || pieces.length > 0) && (
               <div className="mb-6 grid gap-4 sm:grid-cols-2">
                 {([
                   ["person", people, t("Authors", "লেখক"), "/authors"],
@@ -127,9 +131,21 @@ export function CatalogSearch({
                     </section>
                   ),
                 )}
+                {pieces.length > 0 && (
+                  <section aria-label={t("Poems and stories", "কবিতা ও গল্প")}>
+                    <h2 className="mb-1 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">
+                      {t("Poems and stories", "কবিতা ও গল্প")}
+                    </h2>
+                    <ul className="divide-y divide-line">
+                      {pieces.map((p) => (
+                        <PieceHitRow key={p.id} p={p} />
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </div>
             )}
-            {!pending && filters.q && hits.length > 0 && (people.length > 0 || publishers.length > 0) && (
+            {!pending && filters.q && hits.length > 0 && (people.length > 0 || publishers.length > 0 || pieces.length > 0) && (
               <h2 className="mb-1 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">{t("Books", "বই")}</h2>
             )}
             {!pending && bundle && <BundleNotice bundle={bundle} />}
@@ -144,7 +160,7 @@ export function CatalogSearch({
                 hasMore={hasMore}
                 filters={filters}
                 empty={
-                  series.length || bundle || people.length || publishers.length ? (
+                  series.length || bundle || people.length || publishers.length || pieces.length ? (
                     <></>
                   ) : (
                     <EmptyState

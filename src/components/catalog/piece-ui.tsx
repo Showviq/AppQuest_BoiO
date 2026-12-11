@@ -8,8 +8,9 @@ import { reportBrokenLink } from "@/lib/link-report";
 // the public-domain text to read here (server-rendered children: piece-text.tsx), free recordings,
 // the author's previous / next piece and the catalog books that hold it.
 
-import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Feather, Headphones, Info } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Feather, Headphones, Info, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
@@ -18,7 +19,7 @@ import { Sheet } from "@/components/sheet";
 import { HeartButton, useHearts } from "@/components/social/hearts";
 import { Accordion, BackButton, Badge, Card, Chip, EmptyState, Rail } from "@/components/ui";
 import { authorHref, bookHref, pieceHref } from "@/lib/links";
-import type { Piece, PieceKind, PieceRef } from "@/server/catalog/db";
+import type { Piece, PieceHit, PieceKind, PieceRef } from "@/server/catalog/db";
 
 export const PIECE_KIND: Record<PieceKind, [string, string]> = {
   poem: ["Poem", "কবিতা"],
@@ -39,8 +40,59 @@ const AUTHOR_PIECES = 100;
 
 const href = (p: Pick<PieceRef, "id" | "slug">) => pieceHref(p.slug ?? p.id);
 /** The full list of an author's pieces (/piece?by=<person id>&kind=…). */
-export const pieceListHref = (personId: string, kind?: PieceKind | null) =>
-  `/piece?by=${personId}${kind ? `&kind=${kind}` : ""}`;
+export const pieceListHref = (personId: string, kind?: PieceKind | null, q?: string | null) =>
+  `/piece?by=${personId}${kind ? `&kind=${kind}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+
+/** Loose title match for the author page's in-list search (the server search: db.ts pieceMatch). */
+const fold = (s: string) => s.normalize("NFC").replace(/[\u200c\u200d]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const titleHas = (p: PieceRef, term: string) =>
+  fold(p.title).includes(term) || (p.title_en ? fold(p.title_en).includes(term) : false);
+
+/** A small search field for an author's pieces: filters as you type; Enter submits (onSubmit). */
+function PieceSearch({
+  value,
+  onChange,
+  onSubmit,
+  name,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit?: () => void;
+  name?: string;
+}) {
+  const t = useT();
+  return (
+    <div className="relative">
+      <SearchIcon size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
+      <input
+        type="search"
+        name={name}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && onSubmit) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
+        enterKeyHint="search"
+        placeholder={t("Find a poem or story", "কবিতা বা গল্প খুঁজুন")}
+        aria-label={t("Search this writer's poems and stories", "এই লেখকের কবিতা ও গল্প খুঁজুন")}
+        className="h-11 w-full rounded-full border border-line-strong/50 bg-surface pl-10 pr-11 text-ink outline-none placeholder:text-ink-soft/70 hover:border-line-strong [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          aria-label={t("Clear search", "মুছুন")}
+          className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+        >
+          <X size={16} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
@@ -265,6 +317,23 @@ export function PieceRow({ p, detail, onOpen }: { p: PieceRef; detail?: string |
   );
 }
 
+/** A piece in search results: title, then its author and kind. */
+export function PieceHitRow({ p }: { p: PieceHit }) {
+  const t = useT();
+  return (
+    <li className="flex items-center gap-2">
+      <Link href={href(p)} className="-mx-2 flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
+        <Feather size={16} className="shrink-0 text-marigold" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-serif leading-snug text-ink">{p.title}</span>
+          <span className="block truncate text-xs text-ink-soft">{[p.author.name, t(...PIECE_KIND[p.kind])].join(" · ")}</span>
+        </span>
+      </Link>
+      <HeartButton kind="piece" id={p.id} />
+    </li>
+  );
+}
+
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 type ListState = { sort: "order" | "loved"; kind: PieceKind | null; y?: number };
 const HASH = "#pieces";
@@ -282,6 +351,7 @@ export function FamousPieces({ pieces, author }: { pieces: PieceRef[]; author: {
   const key = `boio:pieces:${author.id}`;
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<ListState>({ sort: "order", kind: null });
+  const [term, setTerm] = useState("");
 
   // restore before paint, so scroll restoration lands on the open list
   useIsoLayoutEffect(() => {
@@ -315,9 +385,19 @@ export function FamousPieces({ pieces, author }: { pieces: PieceRef[]; author: {
 
   const kinds = useMemo(() => KIND_ORDER.filter((k) => pieces.some((p) => p.kind === k)), [pieces]);
   const list = useMemo(() => {
-    const l = state.kind ? pieces.filter((p) => p.kind === state.kind) : pieces;
+    const q = fold(term);
+    let l = state.kind ? pieces.filter((p) => p.kind === state.kind) : pieces;
+    if (q) l = l.filter((p) => titleHas(p, q));
     return state.sort === "loved" ? [...l].sort((a, b) => count("piece", b.id) - count("piece", a.id)) : l;
-  }, [pieces, state, count]);
+  }, [pieces, state, count, term]);
+  // The page holds only the most famous AUTHOR_PIECES, and this filter is plain text: when there may
+  // be more (or nothing matched, e.g. a Banglish query), offer the full server search (db.ts pieceMatch).
+  const more = pieces.length >= AUTHOR_PIECES;
+  const server = Boolean(term.trim()) && (more || list.length === 0);
+  const searchAll = () => {
+    remember(state, window.scrollY);
+    location.assign(pieceListHref(author.id, state.kind, term.trim()));
+  };
   if (pieces.length === 0) return null;
   return (
     <Card className="mt-4 px-4">
@@ -350,12 +430,25 @@ export function FamousPieces({ pieces, author }: { pieces: PieceRef[]; author: {
               )}
             </Rail>
           )}
+          {pieces.length > 8 && (
+            <div className="pb-2">
+              <PieceSearch value={term} onChange={setTerm} onSubmit={server ? searchAll : undefined} />
+            </div>
+          )}
           <ul className="divide-y divide-line">
             {list.map((p) => (
               <PieceRow key={p.id} p={p} onOpen={() => remember(state, window.scrollY)} />
             ))}
           </ul>
-          {pieces.length >= AUTHOR_PIECES && (
+          {server ? (
+            <Link
+              href={pieceListHref(author.id, state.kind, term.trim())}
+              onClick={() => remember(state, window.scrollY)}
+              className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-forest underline-offset-4 hover:underline"
+            >
+              {t(`Search all their pieces for “${term.trim()}”`, `সব লেখায় খুঁজুন: “${term.trim()}”`)} <ChevronRight size={14} aria-hidden />
+            </Link>
+          ) : more && (
             <Link
               href={pieceListHref(author.id, state.kind)}
               onClick={() => remember(state, window.scrollY)}
@@ -396,6 +489,7 @@ export function PieceListView({
   pieces,
   page,
   size,
+  q = "",
 }: {
   author: Piece["author"];
   kind: PieceKind | null;
@@ -403,12 +497,18 @@ export function PieceListView({
   pieces: PieceRef[];
   page: number;
   size: number;
+  /** The title search (/piece?…&q=), "" for none. */
+  q?: string;
 }) {
   const t = useT();
   const num = useNum();
+  const router = useRouter();
+  const [term, setTerm] = useState(q);
+  useEffect(() => setTerm(q), [q]);
   const total = kind ? (kinds[kind] ?? 0) : Object.values(kinds).reduce((a, b) => a + (b ?? 0), 0);
   const pages = Math.max(1, Math.ceil(total / size));
-  const at = (k: PieceKind | null, p = 1) => `${pieceListHref(author.id, k)}${p > 1 ? `&page=${p}` : ""}`;
+  const at = (k: PieceKind | null, p = 1, s = q) => `${pieceListHref(author.id, k, s)}${p > 1 ? `&page=${p}` : ""}`;
+  const search = (s: string) => router.replace(at(kind, 1, s.trim()), { scroll: false });
   const present = KIND_ORDER.filter((k) => kinds[k]);
   return (
     <>
@@ -421,6 +521,23 @@ export function PieceListView({
       <p className="mt-1 text-sm text-ink-soft">
         {kind ? t(...PIECE_KINDS[kind]) : t("Poems and stories", "কবিতা ও গল্প")} · {num(total)}
       </p>
+      <form
+        role="search"
+        className="mt-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search(term);
+        }}
+      >
+        <PieceSearch
+          value={term}
+          onChange={(v) => {
+            setTerm(v);
+            if (!v && q) search("");
+          }}
+          onSubmit={() => search(term)}
+        />
+      </form>
       {present.length > 1 && (
         <Rail as="div" role="group" label={t("Filter", "বাছুন")} bleed={false} className="mt-3 gap-2">
           {present.map((k) => (
@@ -437,13 +554,19 @@ export function PieceListView({
           ))}
         </Rail>
       )}
-      <Card className="mt-4 px-4">
-        <ul className="divide-y divide-line">
-          {pieces.map((p) => (
-            <PieceRow key={p.id} p={p} />
-          ))}
-        </ul>
-      </Card>
+      {pieces.length === 0 ? (
+        <p className="mt-4 text-sm text-ink-soft">
+          {t(`No poem or story matches “${q}”.`, `“${q}” নামে কোনো কবিতা বা গল্প পাওয়া যায়নি।`)}
+        </p>
+      ) : (
+        <Card className="mt-4 px-4">
+          <ul className="divide-y divide-line">
+            {pieces.map((p) => (
+              <PieceRow key={p.id} p={p} />
+            ))}
+          </ul>
+        </Card>
+      )}
       {pages > 1 && (
         <nav aria-label={t("Pages", "পাতা")} className="mt-4 flex items-center justify-between text-sm">
           {page > 1 ? (
