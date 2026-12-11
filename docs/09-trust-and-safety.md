@@ -23,6 +23,7 @@ _Started 2026-12-11. Decision: [D-026](01-decisions.md). Living document: every 
 | Display name | 2–40 | |
 | Handle | 3–30, `a-z 0-9 _ .` | URLs, impersonation |
 | Bio | 300 | |
+| Profile or group picture | 256 × 256 px, WebP or JPEG, at most 200 KB | Cropped and resized on the device; the server checks the file really is an image of that type |
 | Review | 5,000 | Letterboxd-like |
 | **Highlight** (quote or passage) | **400 characters and 60 words**, at most **50 per reader per book** | Short quotes only: a highlight is never a way to copy a book |
 | Highlight note (my thoughts) | 500 | |
