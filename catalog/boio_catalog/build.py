@@ -60,7 +60,7 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, bundle_marker, clean, entry_kind, is_bangla,
-                   is_generic_title, is_house_credit, is_junk_credit, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_generic_title, is_house_credit, is_junk_credit, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -387,6 +387,16 @@ def extract(conn) -> tuple[list[Cand], dict]:
                 c.authors = [a for a in c.authors if a not in houses]
                 c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
                 moved["house credited as author"] += 1
+            if source != "ol_edition":   # an office credited instead of a person (Director General BBS)
+                offices = []
+                for role in ("authors", "translators", "editors"):
+                    kept, orgs = office_credits(getattr(c, role))
+                    if len(kept) != len(getattr(c, role)):
+                        setattr(c, role, kept)
+                        offices += orgs
+                        moved[f"office credited as {role[:-1]}"] += 1
+                if offices:
+                    c.publisher = c.publisher or offices[0]
             if bundle_marker(c.title, bool(c.isbns)):
                 c.flags |= 1
             if c.flags & 2:

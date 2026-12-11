@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog import dups  # noqa: E402
 from boio_catalog.series import bundle_links, parse_title  # noqa: E402
-from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_house_credit, is_junk_credit,  # noqa: E402
+from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_house_credit, is_junk_credit, office_credits,  # noqa: E402
                                is_selection_title, rokomari_flags, strip_bundle_marker)
 
 
@@ -86,6 +86,18 @@ class EntryTest(unittest.TestCase):
         for n in ["Jyotiprokash Datta", "Prokash Kumar Das", "Engineer Joy Prokash Ray", "প্রকাশ রায়", "হুমায়ূন আহমেদ",
                   "Recent Publication Editorial Board", "ব্যতিক্রম প্রকাশনীর সম্পাদনা পরিষদ", "William Stallings", None]:
             assert not is_house_credit(n), n
+
+    def test_office_credits(self):
+        bbs = "Bangladesh Bureau of Statistics"
+        assert office_credits(["Director General Bangladesh Bureau of Statistics"]) == ([], [bbs])
+        assert office_credits(["Director General", bbs]) == ([], [bbs])
+        assert office_credits(["মহাপরিচালক", "বাংলাদেশ পরিসংখ্যান ব্যুরো"]) == ([], ["বাংলাদেশ পরিসংখ্যান ব্যুরো"])
+        assert office_credits(["মহাপরিচালক বাংলাদেশ পরিসংখ্যান ব্যুরো"]) == ([], ["বাংলাদেশ পরিসংখ্যান ব্যুরো"])
+        assert office_credits(["Dr. Iftekharuzzaman", "Executive Director", "TIB"]) == (["Dr. Iftekharuzzaman"], ["TIB"])
+        assert office_credits(["Director Nazrul Research Centre"]) == ([], ["Nazrul Research Centre"])
+        # people are never office credits
+        for names in (["হুমায়ূন আহমেদ"], ["Chiefy Rahman"], ["Satyajit Ray", "Directorate Smith"], ["পরিচালকের ডায়েরি"]):
+            assert office_credits(names) == (names, []), names
 
     def test_periodical(self):
         mag = ["Literature Magazine: Monthly"]

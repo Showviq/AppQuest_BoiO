@@ -991,6 +991,52 @@ _HOUSE_CREDIT = _nfc_re(
 _EDITORIAL_BOARD = _nfc_re(r"সম্পাদনা|সম্পাদক|পরিষদ|\beditorial\b|\bboard\b")
 
 
+# An office credited instead of a person (NANL): "Director General Bangladesh Bureau of
+# Statistics" as author and "মহাপরিচালক বাংলাদেশ পরিসংখ্যান ব্যুরো" as translator of ~300 BBS
+# reports; split by a comma ("Director General", "Bangladesh Bureau of Statistics"); after a
+# person ("Dr. Iftekharuzzaman", "Executive Director", "TIB"); "Registrar CCN University …".
+_OFFICE_TITLE = _nfc_re(
+    r"^\W*(?:the\s+)?(?:(?:additional|deputy|assistant|executive|managing)\s+)?(?:director(?:\s+general)?|chairman|chairperson"
+    r"|secretary|registrar|controller|vice[- ]chancellor|commissioner|chief)\b"
+    r"|^\W*(?:অতিরিক্ত\s+|উপ-?\s*|সহকারী\s+|নির্বাহী\s+|ব্যবস্থাপনা\s+)?(?:মহাপরিচালক|পরিচালক|চেয়ারম্যান|সচিব|রেজিস্ট্রার|নিয়ন্ত্রক|উপাচার্য|কমিশনার)"
+    + _E)
+_ORG_WORD = _nfc_re(
+    r"\b(?:bureau|office|university|centre|center|institute|foundation|ministry|commission|board|society|council|bank"
+    r"|organi[sz]ation|department|directorate|division|academy|authority|corporation|agency|trust|bangladesh)\b"
+    r"|ব্যুরো|অফিস|কার্যালয়|বিশ্ববিদ্যালয়|কেন্দ্র|ইনস্টিটিউট|ফাউন্ডেশন|মন্ত্রণালয়|অধিদপ্তর|অধিদফতর|কমিশন|বোর্ড|পরিষদ"
+    r"|ব্যাংক|বিভাগ|একাডেমি|কর্তৃপক্ষ|করপোরেশন|সংস্থা|বাংলাদেশ|^[A-Z]{2,6}$")
+
+
+def _bare_office(name: str) -> bool:
+    m = _OFFICE_TITLE.search(name)
+    return bool(m) and not re.search(r"[\wঀ-৿]", name[m.end():])
+
+
+def office_credits(names: list[str]) -> tuple[list[str], list[str]]:
+    """Split credits into (people kept, organisations named by office credits). An office credit is
+    dropped: a title naming an organisation ("Director General Bangladesh Bureau of Statistics",
+    "Director Nazrul Research Centre", "Chief Advisers Office"), or a bare title ("Director General",
+    "মহাপরিচালক") together with the organisation credited right after it. A person's name never
+    starts with a title, and a title followed by a person's name is left alone."""
+    kept, orgs, skip = [], [], False
+    for i, raw in enumerate(names):
+        n = unicodedata.normalize("NFC", raw).strip().strip('"').strip()
+        if skip:
+            skip = False
+            if _ORG_WORD.search(n):
+                orgs.append(n)
+                continue
+        m = _OFFICE_TITLE.search(n)
+        if m and _bare_office(n):
+            skip = True
+            continue
+        if m and _ORG_WORD.search(n[m.end():]):
+            orgs.append(clean(n[m.end():]) or n)
+            continue
+        kept.append(raw)
+    return kept, orgs
+
+
 def is_house_credit(name: str | None) -> bool:
     """Does this author credit name a publishing house, not a person? Build moves it out of the
     authors (to the publisher, when the record names none)."""
