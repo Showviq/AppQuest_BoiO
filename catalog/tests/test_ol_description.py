@@ -71,7 +71,7 @@ class TestOlDescription(unittest.TestCase):
         self.assertIsNone(ol_description({"description": 42}))
 
     def test_extract_keeps_description(self):
-        _, ol = extract(_Conn(FIXTURES))
+        _, ol = extract(_Conn(FIXTURES), raw_ol=True)
         self.assertIn(HUMAYUN, ol["works"]["/works/OL17310845W"]["description"])
         self.assertIsNone(ol["works"]["/works/OL308934W"]["description"])
 
@@ -85,7 +85,7 @@ class TestOlDescription(unittest.TestCase):
                           timeout=30, follow_redirects=True)
             r.raise_for_status()
             live[key] = r.json()
-        _, ol = extract(_Conn(live))
+        _, ol = extract(_Conn(live), raw_ol=True)
         self.assertIn(HUMAYUN, ol["works"]["/works/OL17310845W"]["description"])
         self.assertIn("Song of the Road", ol["works"]["/works/OL8640095W"]["description"])
         self.assertIsNone(ol["works"]["/works/OL308934W"]["description"])

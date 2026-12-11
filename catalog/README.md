@@ -29,6 +29,10 @@ Downloaded data lives in `/.data/catalog/` (git-ignored). Never commit source da
 
 ```
 raw.record           every source record exactly as fetched   (never edited)
+      │  clean  (python -m boio_catalog clean ol; build runs it when stale)   docs/12-clean-sources.md
+      ▼
+clean.record         one tidy record per source record (Open Library so far; NANL, Rokomari next)
+clean.patch          one correction to one source record (set a field / drop one value), tagged, revocable
       │  build  (python -m boio_catalog build)
       ▼
 catalog.*            work · edition · person · publisher · contribution · alias ·
@@ -47,6 +51,7 @@ serving.work_translation  per work: translations (lang × translators) with edit
 serving.work_author  per work: main authors vs contributors
 ```
 
+- **Clean sources** (docs/12): `clean ol` rebuilds `clean.record` for Open Library from raw (`_from_ol`, then the volume-set step); `build` re-cleans when the cleaner code or the raw records changed, and applies live `clean.patch` rows as it reads. `clean status`, `clean show <source> <id>`, `clean patch add | list | revoke`.
 - **Restructuring:** change the schema or the rules in `build.py`, then rebuild. Nothing needs re-downloading, and IDs stay the same.
 - **Search:** one SQL query with trigram matching on normalized text (`catalog.norm()`: Unicode NFC, ৎ, zero-width characters, Bangla digits, accents, punctuation). The app and the pipeline use the same function. It handles Bangla, Banglish and typos, at 10–100 ms over 190k works. Multi-word queries prefer titles holding every word; a query that names a series (`catalog.series.names` / `phon`, RULES.md "Series names and search") lists the series first and its members right after exact title matches.
 - **Source priority:** NANL, then Open Library, then Rokomari, per field (`PRIORITY` / `FIELD_PRIORITY`). NANL's "Year" and "Price" are from ISBN registration, so publication data from the others wins for those. Overrides beat everything.
