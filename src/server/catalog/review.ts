@@ -499,6 +499,12 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
     const people = await personRefs(rows.map((x) => x.id));
     it.choices = [...people.values()].map(choiceOf);
     it.approve = ["Remove credit / fix", "ক্রেডিট সরান / ঠিক করুন"];
+  } else if (r.reason === "wrong_cover" && type === "work") {
+    // The work's stored covers (catalog.cover): staff pick the wrong one; one cover is picked already.
+    const urls = await workCovers(pool, refs.get(r.entity_id)?.id ?? r.entity_id);
+    it.choices = urls.map((u, i) => ({ id: u, label: `Cover ${i + 1}`, sub: u, href: u }));
+    it.needChoice = urls.length > 1;
+    it.approve = ["Remove this cover", "এই প্রচ্ছদ সরান"];
   } else if (r.reason === "not_a_book" || r.reason === OWNER_REMOVE_WORK) {
     it.approve = ["Hide", "লুকান"];
   } else if (r.reason === OWNER_ADD_WORK) {
@@ -653,6 +659,15 @@ async function revertOverride(c: PoolClient, id: string) {
     [o.entity_type, o.entity_id, o.field, o.created_at],
   );
   if (!newer.rowCount && COLUMNS[o.entity_type]?.has(o.field)) await writeValue(c, o.entity_type, o.entity_id, o.field, o.old_value);
+}
+
+/** The distinct cover URLs stored for a work's editions. */
+async function workCovers(q: Pick<PoolClient, "query">, wid: string): Promise<string[]> {
+  const { rows } = await q.query<{ url: string }>(
+    `SELECT DISTINCT cv.url FROM catalog.cover cv JOIN catalog.edition e ON e.id = cv.edition_id WHERE e.work_id = $1 ORDER BY cv.url`,
+    [wid],
+  );
+  return rows.map((x) => x.url);
 }
 
 async function decision(
@@ -848,6 +863,17 @@ async function decideSuggestion(c: PoolClient, id: number, by: string, b: Decide
   } else if (r.reason === "wrong_author" && type === "work" && b.choice) {
     if (!isUuid(b.choice)) throw new ReviewError("bad person");
     await decision(c, { ...common, kind: "drop_credit", st: "work", sid: eid, ot: "person", oid: b.choice, data: { role: "author" } });
+  } else if (r.reason === "wrong_cover" && type === "work") {
+    // cover_block (catalog/RULES.md "Covers"): build never stores this cover URL again. The row goes now;
+    // Undo revokes the decision and the cover returns at the next build.
+    const urls = await workCovers(c, eid);
+    const url = b.choice ?? (urls.length === 1 ? urls[0] : null);
+    if (!url || !urls.includes(url)) throw new ReviewError("pick the wrong cover first");
+    await decision(c, { ...common, kind: "cover_block", st: "work", sid: eid, data: { url } });
+    await c.query(
+      `DELETE FROM catalog.cover cv USING catalog.edition e WHERE e.id = cv.edition_id AND e.work_id = $1 AND cv.url = $2`,
+      [eid, url],
+    );
   }
   await set("accepted");
 }

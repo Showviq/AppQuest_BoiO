@@ -27,6 +27,7 @@ apply input, one JSON object per line (README "apply"):
   {"action": "translator_credit", "work": S, "into": T [, "people": [ids]]}   drop_credit {work, person, role}
   {"action": "work_relation", "work": A, "original": O, "detail": "..."}
   {"action": "work_wikidata", "work": W, "qid": Q}         person_wikidata {person, qid}
+  {"action": "cover_block", "work": W, "url": U}           a confirmed wrong cover: never stored again
   {"action": "set", "entity_type": "work", "id": ID, "field": "visibility", "value": "hidden"}
   {"action": "audited_ok", "entity_type": "work", "id": ID}
   {"action": "rule_change" | "note", "reason": "...", "pattern": "..."}
@@ -74,7 +75,7 @@ FIX_FIELDS = {  # src/lib/catalog-review.ts: what a report's approval may set
 INTS = {"first_year", "born", "died"}
 KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
-          "translator_credit", "drop_credit", "work_relation", "work_wikidata", "person_wikidata", "set",
+          "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "person_wikidata", "set",
           "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note"}
 
 # Confidence policy (playbook): which effects each confidence may have. Effects not listed under
@@ -839,7 +840,8 @@ def suggestion_evidence(conn, r: dict) -> dict:
         return item
     item["verdicts"] = {"approve": {"duplicate": "merge into target / choice (merge_work or same_<type>)",
                                     "not_a_book": "hide (visibility override)",
-                                    "wrong_author": "drop_credit of the chosen person (choice = person id)"}.get(r["reason"], "accept; with field+value sets an override"),
+                                    "wrong_author": "drop_credit of the chosen person (choice = person id)",
+                                    "wrong_cover": "cover_block of the wrong cover (choice = its URL; optional when the work has one cover)"}.get(r["reason"], "accept; with field+value sets an override"),
                         "reject": "no change", "skip": "status skipped"}
     return item
 
@@ -1080,7 +1082,7 @@ def parse_line(obj) -> dict:
         o["value"] = {"hide": "hidden", "unlist": "unlisted"}.get(a, obj.get("value"))
     need = {"merge_work": ("from", "into"), "not_same_work": ("a", "b"), "same_person": ("a", "b"), "not_same_person": ("a", "b"),
             "same_publisher": ("a", "b"), "not_same_publisher": ("a", "b"), "translator_credit": ("work", "into"),
-            "drop_credit": ("work", "person"), "work_relation": ("work", "original"), "work_wikidata": ("work", "qid"),
+            "drop_credit": ("work", "person"), "cover_block": ("work", "url"), "work_relation": ("work", "original"), "work_wikidata": ("work", "qid"),
             "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id")}
     if o["action"] in ("not_same_person", "not_same_publisher") and o.get("a_key"):
         # a name variant (key_map node, "n:<norm>") wrongly inside the cluster b: split it out
@@ -1312,6 +1314,11 @@ def _decide_suggestion(conn, sid, o, by) -> dict:
         res["decisions"].append(write_decision(conn, "drop_credit", "work", eid, "person", o["choice"], {"role": "author"}, **common))
         res["effects"].append("drop_credit")
         res["entities"].append(("person", o["choice"]))
+    elif r["reason"] == "wrong_cover" and t == "work":
+        url = o.get("choice") or _only_cover(conn, eid)
+        if url:
+            res["decisions"].append(_cover_block(conn, eid, url, **common))
+            res["effects"].append("cover_block")
     if not res["effects"]:
         res["effects"].append("note_resolved")
     set_status("accepted")
@@ -1341,6 +1348,31 @@ def _decide_owner_edit(conn, oid, o, by) -> dict:
       (status, by, o["reason"], oid))
     res["effects"].append("owner_ok" if v == "approve" else "skip")
     return res
+
+
+def _work_covers(conn, wid: str) -> list[str]:
+    return [x["url"] for x in q(conn, """SELECT DISTINCT cv.url FROM catalog.cover cv JOIN catalog.edition e ON e.id = cv.edition_id
+                                         WHERE e.work_id = %s ORDER BY cv.url""", (wid,))]
+
+
+def _only_cover(conn, wid: str) -> str | None:
+    """The work's cover when it has exactly one (else the decision needs the URL as choice)."""
+    urls = _work_covers(conn, wid)
+    if len(urls) != 1:
+        raise CurateError(f"wrong_cover: the work has {len(urls)} covers; give the wrong one's URL as choice")
+    return urls[0]
+
+
+def _cover_block(conn, wid: str, url: str, source=None, by=ACTOR, note=None) -> int:
+    """cover_block decision (RULES.md "Covers"): build never stores that cover URL again; the work's other
+    covers, or the generated cloth cover, show instead. The stored row goes now; lists drop it at the next
+    serving refresh. Revoking the decision brings the cover back at the next build."""
+    if url not in _work_covers(conn, wid):
+        raise CurateError("that URL is not a cover of this work")
+    did = write_decision(conn, "cover_block", "work", wid, None, None, {"url": url}, source=source, by=by, note=note)
+    q(conn, """DELETE FROM catalog.cover cv USING catalog.edition e
+               WHERE e.id = cv.edition_id AND e.work_id = %s AND cv.url = %s""", (wid, url))
+    return did
 
 
 def _same_live(conn, kind, a, b, data_match: dict | None = None, symmetric=False) -> dict | None:
@@ -1471,6 +1503,17 @@ def _direct(conn, o, by, aid) -> dict:
         ed = q1(conn, "SELECT id::text FROM catalog.edition WHERE work_id = %s ORDER BY id LIMIT 1", (s,))
         res["decisions"].append(write_decision(conn, a, "work", s, "work", t, {"edition_id": ed["id"] if ed else None, "person_ids": people},
                                                source=src, by=by, note=note))
+        return res
+    if a == "cover_block":
+        w = fw(conn, o["work"])
+        if not exists(conn, "work", w):
+            raise CurateError("work not found")
+        res["entities"] = [("work", w)]
+        res["effects"].append(a)
+        if _same_live(conn, a, w, None, {"url": o["url"]}):
+            res["noop"] = "same decision already live"
+            return res
+        res["decisions"].append(_cover_block(conn, w, o["url"], source=src, by=by, note=note))
         return res
     if a == "drop_credit":
         w, p = fw(conn, o["work"]), fw(conn, o["person"])

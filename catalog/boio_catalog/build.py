@@ -126,6 +126,8 @@ class Cand:
     subjects: list[str] = field(default_factory=list)
     cover: str | None = None
     ol_work: str | None = None
+    ol_vol: int | None = None         # "Vol. N" in an Open Library edition's by_statement (extract: volumes)
+    ol_by: str | None = None          # that by_statement, kept only when ol_vol is set
     ol_authors: list[str] = field(default_factory=list)
     aliases: list[str] = field(default_factory=list)
     claimed_isbns: list[str] = field(default_factory=list)  # ISBN this source gave but the registry disagrees
@@ -325,6 +327,57 @@ def ol_description(d: dict) -> str | None:
     return v or None
 
 
+_OL_VOL = re.compile(r"\b(?:vol|volume|pt|part|khanda|khaṇḍa)\.?\s*(\d{1,3})\b", re.I)
+
+
+def _ol_vol(d: dict, title: str | None) -> int | None:
+    """The volume number an Open Library edition states outside its title ("Rabindranath Tagore. Vol.29.",
+    volume / edition_name "Vol. 3"), when the title carries no number of its own."""
+    if not title or re.search(r"[0-9০-৯]", title):
+        return None
+    for x in (d.get("volume"), d.get("by_statement"), d.get("edition_name")):
+        m = _OL_VOL.search(x) if isinstance(x, str) else None
+        if m and 0 < int(m.group(1)) < 1000:
+            return int(m.group(1))
+    return None
+
+
+def _ol_volumes(cands: list, moved: Counter) -> None:
+    """Open Library groups a numbered multi-volume set under one work (Swarabitan: 61 volumes as 61
+    "editions"). Where 3+ editions of one OL work state 3+ different volume numbers, each becomes its
+    volume: the number joins the title ("Swarabitan Vol. 29", which series.py reads as volume 29 of
+    Swarabitan) and the OL work no longer joins them. RULES.md "Collections, volumes and series"."""
+    vols = defaultdict(set)
+    for c in cands:
+        if c.source == "ol_edition" and c.ol_work and c.ol_vol:
+            vols[c.ol_work].add(c.ol_vol)
+    sets = {w for w, v in vols.items() if len(v) >= 3}
+    # A volume record Open Library never attached to the work (no work, no author: Swarabitan Vol.43)
+    # joins its set when its title is the set's title and its by_statement names the set's author;
+    # it takes the set's authors.
+    by_title: dict = {}
+    for c in cands:
+        if c.source == "ol_edition" and c.ol_work in sets and c.ol_vol and c.title and c.authors:
+            by_title.setdefault(c.title.casefold(), {})[c.ol_work] = (c.authors, c.ol_authors)
+    for c in cands:
+        if c.source == "ol_edition" and not c.ol_work and c.ol_vol and not c.authors and c.title and c.ol_by:
+            hits = by_title.get(c.title.casefold(), {})
+            if len(hits) == 1:
+                w, (names, keys) = next(iter(hits.items()))
+                if any(n and n.casefold() in c.ol_by.casefold() for n in names):
+                    c.ol_work, c.authors, c.ol_authors = w, list(names), list(keys)
+                    moved["OL volume record joined its set"] += 1
+    for c in cands:
+        if c.source == "ol_edition" and c.ol_work in sets and c.ol_vol:
+            c.title = f"{c.title} Vol. {c.ol_vol}"
+            if c.title_rom:
+                c.title_rom = c.title
+            c.ol_work = None
+            moved["OL volume made its own work"] += 1
+    if sets:
+        moved["OL works split into volumes"] += len(sets)
+
+
 def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
     isbns = [isbn13(x) for x in (d.get("isbn_13") or []) + (d.get("isbn_10") or [])]
     wkey = (d.get("works") or [{}])[0].get("key")
@@ -354,6 +407,8 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
         subjects=list(work.get("subjects", []))[:15],
         cover=f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg" if covers else None,
         ol_work=wkey,
+        ol_vol=(v := _ol_vol(d, title)),
+        ol_by=d.get("by_statement") if v and isinstance(d.get("by_statement"), str) else None,
         ol_authors=[k for k in akeys if k in authors],
         country=country,
         city=city,
@@ -493,6 +548,7 @@ def extract(conn) -> tuple[list[Cand], dict]:
                     bundles.append((c.source, c.source_id, x, c.title, c.authors))
             else:
                 cands.append(c)
+    _ol_volumes(cands, moved)
     excluded["bundle with an ISBN"] = len({b[:2] for b in bundles})
     return cands, {"works": works, "authors": authors, "excluded": excluded, "moved": moved, "bundles": bundles}
 
@@ -1954,8 +2010,10 @@ def build(conn, refresh: bool = True) -> dict:
                 idents.append(("edition", eid, "isbn_claimed", x))
             for a in c.aliases:
                 aliases.append(("edition", eid, a, "romanized"))
-            if c.cover:
+            if c.cover and c.cover not in dec.cover_block:   # cover_block: a confirmed wrong cover
                 covers.append((eid, "openlibrary", c.cover, "open"))
+            elif c.cover:
+                dstats["cover_block: cover not stored"] += 1
         rk = sorted((c for c in cs if c.source == "rokomari" and c.offer_url),
                     key=lambda c: (c.offer_price is None, int(c.source_id) if c.source_id.isdigit() else 1 << 60))
         if rk:
