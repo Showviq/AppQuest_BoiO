@@ -313,7 +313,7 @@ WIKI_SERIES = {
     # No list page: Tagore's song notations, 66 volumes from Visva-Bharati. Each volume is its own
     # book (its own songs, often its own title: "তাসের দেশ … - স্বরবিতান ১২"), so a volume is a
     # single work in the series, never a part of one long work (distinct_volumes).
-    "swarabitan": {"name": "স্বরবিতান", "rom": "Swarabitan", "aliases": ["রবীন্দ্রনাথের স্বরবিতান", "স্বর বিতান"],
+    "swarabitan": {"name": "স্বরবিতান", "rom": "Swarabitan", "aliases": ["রবীন্দ্রনাথের স্বরবিতান", "স্বর বিতান", "Swarabitan"],
                    "authors": ["রবীন্দ্রনাথ ঠাকুর", "Rabindranath Tagore"], "publishers": ["বিশ্বভারতী", "বিশ্বভারতী (ভারত)"],
                    "distinct_volumes": True},
 }
@@ -925,6 +925,22 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 add_entry(nk, t, pos, sk, False, src)
                 in_series[t].add(nk)
                 stats["series entries: same title without the series tag"] += 1
+
+    # ── 2b'. series set by a person (override work.series / series_pos, applied by build before this
+    # step): the work joins the series of that name (an existing series of the same title_key, else a
+    # new one) at that number; its other series entries stay. ──
+    for w, name, pos in conn.execute(f"SELECT id::text, series, series_pos FROM {schema}.work WHERE series IS NOT NULL"):
+        name = clean(name)
+        k = tkey(name) if name else None
+        if not k or w not in works:
+            continue
+        nk = next((x for x, m in series_meta.items() if tkey(m[0]) == k), None) or f"o:{k}"
+        series_meta.setdefault(nk, (name, None, "manual"))
+        n = float(pos) if pos is not None else None
+        label = (bn_ordinal(int(n)) + " খণ্ড" if n is not None and n == int(n) and n > 0
+                 else (str(pos) if pos is not None else ""))
+        entries[(nk, w)] = (label, n, kind[w] == "collection", "manual")
+        stats["series entries from overrides"] += 1
 
     # ── 2c. series author inference (RULES.md): a member with no credited author, whose title
     # contains the series name, gets the author that 3+ other members all credit alone ──

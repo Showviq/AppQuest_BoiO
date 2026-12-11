@@ -98,7 +98,9 @@ DESCRIPTION_LICENSE = {"wikipedia": "CC BY-SA 4.0"}
 # Swapped columns that are not in the staging COPY (set in build_stage afterwards).
 # work.extra holds only override-set values (contents) today: copied with the swap so it survives.
 # person bio/profile and work description_en: set by enrich.apply on the staged rows (sql/008_profiles.sql).
-SWAP_EXTRA = {"work": ", kind, extra, description_en", "series": ", search",  # set after the COPY (series.write)
+# work.series / series_pos are set only by overrides (apply_overrides): before 2026-12-12 they were
+# not swapped, so every build dropped a series a librarian or an owner had set.
+SWAP_EXTRA = {"work": ", kind, extra, description_en, series, series_pos", "series": ", search",  # set after the COPY (series.write)
               "person": ", bio_bn, bio_en, bio_source, profile",
               "bundle": ", contains_work_ids"}
 
