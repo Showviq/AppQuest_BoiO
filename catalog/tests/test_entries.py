@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog import dups  # noqa: E402
 from boio_catalog.series import bundle_links, parse_title  # noqa: E402
-from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_group_credit, is_house_credit, is_junk_credit, office_credits,  # noqa: E402
+from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_group_credit, is_house_credit, is_junk_credit, labelled_credits, office_credits,  # noqa: E402
                                is_selection_title, rokomari_flags, split_names, strip_bundle_marker)
 
 
@@ -114,6 +114,35 @@ class EntryTest(unittest.TestCase):
         for n in ["টিম মার্শাল", "Team Little Ummah", "The College Board", "Sunni Nurani Board Bangladesh", "হুমায়ূন আহমেদ",
                   "Peter Panel", None]:
             assert not is_group_credit(n), n
+
+    def test_labelled_credits(self):
+        assert labelled_credits("Fatematuz Zohra Editor: Vishal Kumar Taunk.", "authors") == [
+            ("authors", "Fatematuz Zohra"), ("editors", "Vishal Kumar Taunk")]
+        assert labelled_credits("Illustrated by: Dhiman Sarker Editor: M.M. Rahman.", "authors") == [
+            (None, "Dhiman Sarker"), ("editors", "M.M. Rahman")]
+        assert labelled_credits("Author: A. Karim Author: B. Rahman Language Editor: C. Das", "authors") == [
+            ("authors", "A. Karim"), ("authors", "B. Rahman"), ("editors", "C. Das")]
+        assert labelled_credits("Translator : Abdul Karim", "authors") == [("translators", "Abdul Karim")]
+        assert labelled_credits("Humayun Ahmed", "authors") is None
+
+    def test_junk_credit(self):
+        for n in ["NA", "N A", "Not Applicable", "Not Translated", "-", "No", "None", "Self", "PhD", "Ph.D.", "psc", "Md",
+                  "The book does not have a translator", "The book has not been translated", "The original book is in English",
+                  "This is an original book", "নাই", "প্রযোজ্য নয়", "Anonymous"]:
+            assert is_junk_credit(n), n
+        for n in ["Nazrul", "Noor", "Nadia", "Md. Rahim", "Dr. Kamal", "No Name Club", "Anonna"]:
+            assert not is_junk_credit(n), n
+
+    def test_not_person_decision(self):
+        from boio_catalog import decisions
+        rows = [{"kind": "not_person", "subject_id": "p1", "object_id": None, "ref": "x", "revoked_at": None,
+                 "data": {"label": "publisher", "keys": ["n:scholastic", "n:scholastic india"]}},
+                {"kind": "not_person", "subject_id": "p2", "object_id": None, "ref": "y", "revoked_at": None,
+                 "data": {"label": "junk"}},
+                {"kind": "not_person", "subject_id": "p3", "object_id": None, "ref": "z", "revoked_at": None, "data": {}}]
+        d = decisions.parse(rows, {}, {("person", "p2"): ["n:na"]})
+        assert d.not_person == {"n:scholastic": "publisher", "n:scholastic india": "publisher", "n:na": "junk"}
+        assert d.skipped["not_person"] == 1
 
     def test_periodical(self):
         mag = ["Literature Magazine: Monthly"]

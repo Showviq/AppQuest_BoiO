@@ -60,7 +60,7 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, bundle_marker, clean, entry_kind, is_bangla,
-                   is_generic_title, is_group_credit, is_house_credit, is_junk_credit, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_generic_title, is_group_credit, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -346,7 +346,20 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
     """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
     translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
     Statistics") and a publisher's editorial group ("GENESIS Expert Panel") are dropped, the
-    office's organisation becoming the publisher when the record names none."""
+    office's organisation becoming the publisher when the record names none; a placeholder ("NA",
+    "Not Translated", "PhD" left by a split) is dropped."""
+    if any(":" in n for r in ("authors", "translators", "editors") for n in getattr(c, r)):
+        split = {"authors": [], "translators": [], "editors": []}
+        for r in split:
+            for n in getattr(c, r):
+                parts = labelled_credits(n, r)
+                for r2, n2 in parts if parts is not None else [(r, n)]:
+                    if r2 and n2 not in split[r2]:
+                        split[r2].append(n2)
+        if any(split[r] != getattr(c, r) for r in split):
+            for r, names in split.items():
+                setattr(c, r, names)
+            moved["credit with role labels split"] += 1
     for role in ("authors", "translators", "editors"):
         houses = [a for a in getattr(c, role) if is_house_credit(a)]
         if houses:
@@ -356,7 +369,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
     for role in ("authors", "translators", "editors"):
         names = getattr(c, role)
         kept, orgs = office_credits(names)
-        kept = [n for n in kept if not is_group_credit(n)]
+        kept = [n for n in kept if not is_group_credit(n) and not is_junk_credit(n)]
         if len(kept) != len(names):
             setattr(c, role, kept)
             moved[f"office or editorial group credited as {role[:-1]}"] += 1
@@ -1377,6 +1390,16 @@ def build(conn, refresh: bool = True) -> dict:
     )
     tkey = Normalizer(conn, "catalog.title_key")
     tkey.prime([c.title for c in cands])
+    if dec.not_person:   # names decided not to be people (decision not_person): drop the credit
+        for c in cands:
+            for role in ("authors", "translators", "editors"):
+                names = getattr(c, role)
+                hit = [(n, dec.not_person.get("n:" + (norm(person_key_text(n)) or ""))) for n in names]
+                if any(lab for _, lab in hit):
+                    setattr(c, role, [n for n, lab in hit if not lab])
+                    dstats[f"not_person: {role[:-1]} credits dropped"] += sum(1 for _, lab in hit if lab)
+                    if not c.publisher:
+                        c.publisher = next((n for n, lab in hit if lab in ("publisher", "organisation")), None)
     review: list = []
 
     # ── 2. editions ──

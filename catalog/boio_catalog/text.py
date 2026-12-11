@@ -988,9 +988,40 @@ def is_selection_title(title: str | None) -> bool:
     return bool(title and _SELECTION.search(unicodedata.normalize("NFC", title)))
 
 
-# Credits that are not a person: "Not Applicable", "NA", "N/A", "Unknown", "অজ্ঞাত" …
-_JUNK_CREDIT = re.compile(r"^(?:n\.?\s*/?\s*a\.?|not applicable|none|no|nil|unknown|anonymous|various(?: authors?)?"
-                          r"|অজ্ঞাত|অজানা|বিভিন্ন(?: লেখক)?|প্রযোজ্য নয়|প্রযোজ্য নয়|-+|\?+)$", re.I)
+# Credits that are not a person: "Not Applicable", "NA", "N/A", "Unknown", "অজ্ঞাত", "-", "Self"; a
+# translator field's note ("Not Translated", "The book does not have a translator", "The original
+# book is in English"); a degree or title left alone after a comma ("…, PhD", "…, psc", "Md").
+_JUNK_CREDIT = re.compile(
+    r"^(?:n\.?\s*/?\s*a\.?|not\s+applicable|none|no|nil|null|self|unknown|anonymous|various(?: authors?)?|others?"
+    r"|not\s+translated|no\s+translat\w*|translator\s+not\s+(?:found|available)"
+    r"|ph\.?\s*d\.?\)?|psc|ndc|mbbs|md|dr|prof|ed|eds|editor|author|translator|compiler"
+    r"|অজ্ঞাত|অজানা|বিভিন্ন(?: লেখক)?|প্রযোজ্য নয়|প্রযোজ্য নয়|নাই|নেই|লেখক|সম্পাদক\)?|অনুবাদক|-+|\?+)$"
+    r"|^(?:the\s+)?book\s+(?:does\s+not\s+have\s+a\s+translator|has\s+not\s+been\s+translated)$"
+    r"|^(?:the\s+)?original\s+book(?:\s+is)?(?:\s+in\s+\w+)?$|^this\s+is\s+an?\s+original\s+(?:book|work)$", re.I)
+
+
+# A credit with role labels inside (NANL, Excel Publishing Center and others): "Fatematuz Zohra
+# Editor: Vishal Kumar Taunk.", "Author: A Author: B Language Editor: C", "Illustrated by: D Editor: E".
+_ROLE_LABEL = re.compile(
+    r"(?:\b(?:language|consultant|chief|associate|general)\s+)?\b(editor|edited|author|written|translator|translated|compiler|compiled"
+    r"|standardi[sz]ed|reviewed|illustrated|illustrator|designed|executed)(?:\s+by)?\s*:", re.I)
+_LABEL_ROLE = {"author": "authors", "written": "authors", "translator": "translators", "translated": "translators",
+               "illustrated": None, "illustrator": None, "designed": None, "executed": None}
+
+
+def labelled_credits(name: str, role: str) -> list[tuple[str | None, str]] | None:
+    """[(role, name)] for a credit with role labels inside, else None. role is the field's own
+    ('authors' / 'translators' / 'editors'), used for text before the first label; a label maps to
+    authors, translators or editors, or None (an illustrator: not credited)."""
+    labels = list(_ROLE_LABEL.finditer(name))
+    if not labels:
+        return None
+    out, cur, pos = [], role, 0
+    for m in labels:
+        out += [(cur, n) for n in split_names(name[pos:m.start()].strip(" .;,"))]
+        cur, pos = _LABEL_ROLE.get(m.group(1).lower(), "editors"), m.end()
+    out += [(cur, n) for n in split_names(name[pos:].strip(" .;,"))]
+    return out
 
 
 def is_junk_credit(name: str | None) -> bool:
