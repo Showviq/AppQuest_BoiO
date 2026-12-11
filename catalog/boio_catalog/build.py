@@ -126,6 +126,8 @@ class Cand:
     offer_price: float | None = None  # seller list price, BDT
     description: str | None = None    # Rokomari only (provisional, see sources/rokomari.py)
     flags: int = 0                    # 1 retail bundle, 2 not a book (text.rokomari_flags / bundle_marker)
+    work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
+                                      # still keeps authorless editions apart in work grouping
 
     @property
     def prio(self) -> int:
@@ -1400,6 +1402,10 @@ def build(conn, refresh: bool = True) -> dict:
                     dstats[f"not_person: {role[:-1]} credits dropped"] += sum(1 for _, lab in hit if lab)
                     if not c.publisher:
                         c.publisher = next((n for n, lab in hit if lab in ("publisher", "organisation")), None)
+                    if role == "authors" and not c.authors:
+                        # "Proceedings, National Conference … (1st 2004)" vs "(2nd 2005)": the dropped
+                        # heading still tells the two apart when no author is left
+                        c.work_hint = norm(person_key_text(next(n for n, lab in hit if lab)))
     review: list = []
 
     # ── 2. editions ──
@@ -1686,6 +1692,7 @@ def build(conn, refresh: bool = True) -> dict:
     #  lang, (translator pids), adaptation (kind, base title) or None,
     #  source bits: 1 NANL, 2 Open Library, 4 Rokomari, 8 a Bangladeshi (978-984) ISBN)
     ed_meta = []
+    ed_hint: list = []   # per edition: Cand.work_hint (authorless grouping only)
     used_isbn: set[str] = set()
     for g, eid in zip(ed_groups, eid_list):
         cs = [cands[i] for i in g]
@@ -1762,6 +1769,7 @@ def build(conn, refresh: bool = True) -> dict:
         editions.append([eid, None, primary, row["title"], row["title_rom"], row["subtitle"], pub_id,
                          row["year"], None, row["edition_stmt"], row["pages"], row["lang"],
                          row["format"], row["price"], row.get("price_date"), extra])
+        ed_hint.append(next((c.work_hint for c in cs if c.work_hint), None))
         ed_meta.append((eid, tkey(row["title"]), first_author, pub_id, ol_work, row["year"], subjects,
                         row["title"], row["title_rom"], row["subtitle"],
                         [(c.source, s) for c in cs for s in c.subjects], author_pids,
@@ -1831,7 +1839,7 @@ def build(conn, refresh: bool = True) -> dict:
                 for pid in apids[:1] if generic else apids:
                     wdsu.union(("ta", tk, pid), idx)
             else:
-                wdsu.union(("tp", tk, pub), idx)
+                wdsu.union(("tp", tk, pub, ed_hint[idx]), idx)
         if olw and not m[15]:  # an adaptation never joins its original through Open Library
             wdsu.union(("olw", olw), idx)
     merged = Counter()
