@@ -60,7 +60,7 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, bundle_marker, clean, entry_kind, is_bangla,
-                   is_generic_title, is_junk_credit, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_generic_title, is_group_credit, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -126,6 +126,8 @@ class Cand:
     offer_price: float | None = None  # seller list price, BDT
     description: str | None = None    # Rokomari only (provisional, see sources/rokomari.py)
     flags: int = 0                    # 1 retail bundle, 2 not a book (text.rokomari_flags / bundle_marker)
+    work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
+                                      # still keeps authorless editions apart in work grouping
 
     @property
     def prio(self) -> int:
@@ -295,7 +297,7 @@ def _from_rokomari(sid: str, d: dict, fetched) -> Cand:
         offer_url=f"https://www.rokomari.com/book/{rid}/{rslug}" if rid and rslug else None,
         offer_price=_num(d.get("regular_price")) or _num(d.get("price")),  # list price, not the discount
         description=clean_description(d.get("description")),  # cleaned at load too; re-applied so rule changes need no reload
-        flags=rokomari_flags(s, bool(isbns)),
+        flags=rokomari_flags(s, bool(isbns), d.get("category"), d.get("name")),
     )
 
 
@@ -342,6 +344,44 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
     )
 
 
+def _fix_credits(c: "Cand", moved: Counter) -> None:
+    """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
+    translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
+    Statistics") and a publisher's editorial group ("GENESIS Expert Panel") are dropped, the
+    office's organisation becoming the publisher when the record names none, and staying the
+    author (corporate author, "Bangladesh Bureau of Statistics") when no person author is left; a
+    placeholder ("NA", "Not Translated", "PhD" left by a split) is dropped."""
+    if any(":" in n or "ঃ" in n for r in ("authors", "translators", "editors") for n in getattr(c, r)):
+        split = {"authors": [], "translators": [], "editors": []}
+        for r in split:
+            for n in getattr(c, r):
+                parts = labelled_credits(n, r)
+                for r2, n2 in parts if parts is not None else [(r, n)]:
+                    if r2 and n2 not in split[r2]:
+                        split[r2].append(n2)
+        if any(split[r] != getattr(c, r) for r in split):
+            for r, names in split.items():
+                setattr(c, r, names)
+            moved["credit with role labels split"] += 1
+    for role in ("authors", "translators", "editors"):
+        houses = [a for a in getattr(c, role) if is_house_credit(a)]
+        if houses:
+            setattr(c, role, [a for a in getattr(c, role) if a not in houses])
+            c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
+            moved[f"house credited as {role[:-1]}"] += 1
+    for role in ("authors", "translators", "editors"):
+        names = getattr(c, role)
+        kept, orgs = office_credits(names)
+        kept = [n for n in kept if not is_group_credit(n) and not is_junk_credit(n)]
+        if len(kept) != len(names):
+            setattr(c, role, kept)
+            moved[f"office or editorial group credited as {role[:-1]}"] += 1
+            if orgs:
+                c.publisher = c.publisher or orgs[0]
+                if role == "authors" and not kept:
+                    c.authors = [orgs[0]]
+
+
 def extract(conn) -> tuple[list[Cand], dict]:
     works, authors = {}, {}
     for key, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'ol_work'"):
@@ -366,6 +406,7 @@ def extract(conn) -> tuple[list[Cand], dict]:
     # and a non-book product are dropped here (raw keeps them). A bundle that carries an ISBN is
     # kept as a catalog.bundle row so an ISBN scan can offer the books in it.
     excluded: Counter = Counter()
+    moved: Counter = Counter()
     bundles: list[tuple] = []   # (source, source_id, isbn13, title, author names)
     with conn.cursor(name="raw_scan") as cur:
         cur.itersize = 5000
@@ -379,6 +420,7 @@ def extract(conn) -> tuple[list[Cand], dict]:
                 c = _from_ol(sid, d, fetched, works, authors)
             if not c.title:
                 continue
+            _fix_credits(c, moved)
             if bundle_marker(c.title, bool(c.isbns)):
                 c.flags |= 1
             if c.flags & 2:
@@ -390,7 +432,7 @@ def extract(conn) -> tuple[list[Cand], dict]:
             else:
                 cands.append(c)
     excluded["bundle with an ISBN"] = len({b[:2] for b in bundles})
-    return cands, {"works": works, "authors": authors, "excluded": excluded, "bundles": bundles}
+    return cands, {"works": works, "authors": authors, "excluded": excluded, "moved": moved, "bundles": bundles}
 
 
 # ───────────────────────── union-find + stable ids ─────────────────────────
@@ -1342,7 +1384,7 @@ def build(conn, refresh: bool = True) -> dict:
     dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
     wiki_work, wiki_ed = _wikipedia(conn)
     wd = _wikidata(conn, set(dec.work_wikidata.values()))
-    print(f"extract: {len(cands)} candidates, excluded {dict(ol['excluded'])}  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
+    print(f"extract: {len(cands)} candidates, excluded {dict(ol['excluded'])}, {dict(ol['moved'])}  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
     print(f"decisions: {dec.counts()}" + (f", unusable {dict(dec.skipped)}" if dec.skipped else ""))
     dstats: Counter = Counter()   # what the decisions did (build stats)
     norm = Normalizer(conn)
@@ -1353,6 +1395,27 @@ def build(conn, refresh: bool = True) -> dict:
     )
     tkey = Normalizer(conn, "catalog.title_key")
     tkey.prime([c.title for c in cands])
+    if dec.not_person:   # names decided not to be people (decision not_person): drop the credit
+        for c in cands:
+            for role in ("authors", "translators", "editors"):
+                names = getattr(c, role)
+                hit = [(n, dec.not_person.get("n:" + (norm(person_key_text(n)) or ""))) for n in names]
+                if role == "authors" and not any(not lab for _, lab in hit):
+                    # no person author: an organisation stays as corporate author (বাংলা একাডেমি,
+                    # Bangladesh Bureau of Statistics, a conference); publishers, groups, junk still go
+                    corp = [n for n, lab in hit if lab == "organisation"]
+                    if corp:
+                        dstats["not_person: organisation kept as corporate author"] += 1
+                        hit = [(n, None if lab == "organisation" else lab) for n, lab in hit]
+                if any(lab for _, lab in hit):
+                    setattr(c, role, [n for n, lab in hit if not lab])
+                    dstats[f"not_person: {role[:-1]} credits dropped"] += sum(1 for _, lab in hit if lab)
+                    if not c.publisher:
+                        c.publisher = next((n for n, lab in hit if lab in ("publisher", "organisation")), None)
+                    if role == "authors" and not c.authors:
+                        # "Proceedings, National Conference … (1st 2004)" vs "(2nd 2005)": the dropped
+                        # heading still tells the two apart when no author is left
+                        c.work_hint = norm(person_key_text(next(n for n, lab in hit if lab)))
     review: list = []
 
     # ── 2. editions ──
@@ -1639,6 +1702,7 @@ def build(conn, refresh: bool = True) -> dict:
     #  lang, (translator pids), adaptation (kind, base title) or None,
     #  source bits: 1 NANL, 2 Open Library, 4 Rokomari, 8 a Bangladeshi (978-984) ISBN)
     ed_meta = []
+    ed_hint: list = []   # per edition: Cand.work_hint (authorless grouping only)
     used_isbn: set[str] = set()
     for g, eid in zip(ed_groups, eid_list):
         cs = [cands[i] for i in g]
@@ -1715,6 +1779,7 @@ def build(conn, refresh: bool = True) -> dict:
         editions.append([eid, None, primary, row["title"], row["title_rom"], row["subtitle"], pub_id,
                          row["year"], None, row["edition_stmt"], row["pages"], row["lang"],
                          row["format"], row["price"], row.get("price_date"), extra])
+        ed_hint.append(next((c.work_hint for c in cs if c.work_hint), None))
         ed_meta.append((eid, tkey(row["title"]), first_author, pub_id, ol_work, row["year"], subjects,
                         row["title"], row["title_rom"], row["subtitle"],
                         [(c.source, s) for c in cs for s in c.subjects], author_pids,
@@ -1784,7 +1849,7 @@ def build(conn, refresh: bool = True) -> dict:
                 for pid in apids[:1] if generic else apids:
                     wdsu.union(("ta", tk, pid), idx)
             else:
-                wdsu.union(("tp", tk, pub), idx)
+                wdsu.union(("tp", tk, pub, ed_hint[idx]), idx)
         if olw and not m[15]:  # an adaptation never joins its original through Open Library
             wdsu.union(("olw", olw), idx)
     merged = Counter()
@@ -2362,7 +2427,7 @@ def build(conn, refresh: bool = True) -> dict:
         refresh_serving(conn)
         print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
     stats = {
-        "candidates": n_cands, "excluded": dict(ol["excluded"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
+        "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
         "review_items": len(review), "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
         "visibility": dict(vis_stats), "entries": dict(entry_stats), "overrides": applied, "decisions": {k: v for k, v in dstats.items() if v},
         "swap_seconds": round(swap_s, 1),

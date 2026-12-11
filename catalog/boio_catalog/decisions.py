@@ -29,6 +29,7 @@ class Decisions:
     work_wikidata: dict = field(default_factory=dict)      # work → QID (newest decision wins)
     person_wikidata: list = field(default_factory=list)    # [(person keys, QID)]
     drop_credit: list = field(default_factory=list)        # [(work, person, role)]
+    not_person: dict = field(default_factory=dict)        # name node "n:<norm>" → label (publisher, organisation, group, junk)
     work_eds: dict = field(default_factory=dict)           # work id → [edition ids] (key_map)
     person_keys: dict = field(default_factory=dict)        # person id → [natural keys] (key_map)
     skipped: Counter = field(default_factory=Counter)      # unusable rows, by kind
@@ -38,6 +39,7 @@ class Decisions:
         n.update(merge_work=len(self.merge_work), not_same_work=len(self.not_same_work),
                  translator_credit=len(self.translator_credit), isbn_same_edition=len(self.isbn_same),
                  work_relation=len(self.work_relation), work_wikidata=len(self.work_wikidata),
+                 not_person=len(self.not_person),
                  person_wikidata=len(self.person_wikidata), drop_credit=len(self.drop_credit))
         return {k: v for k, v in n.items() if v}
 
@@ -121,6 +123,15 @@ def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
             ks = side("person", s, None) | ({data["key"]} if data.get("key") else set())
             if ks and data.get("qid"):
                 d.person_wikidata.append((ks, data["qid"]))
+            else:
+                d.skipped[kind] += 1
+        elif kind == "not_person":
+            # a credited "person" that is a publisher, an organisation, an editorial group or junk
+            # text: every name node it had when decided (data.keys), else its key_map keys now
+            ks = set(data.get("keys") or ()) or side("person", s, None)
+            if ks:
+                for k in ks:
+                    d.not_person[k] = data.get("label") or "not_person"
             else:
                 d.skipped[kind] += 1
         elif kind == "drop_credit":

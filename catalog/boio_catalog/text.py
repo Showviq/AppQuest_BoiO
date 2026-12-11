@@ -55,12 +55,30 @@ _HONORIFICS = re.compile(
 )
 
 
+_NAME_SEP = re.compile(r"\s*(?:,|;|&|\band\b|\s+ও\s+|\s+এবং\s+|/)\s*")
+
+
 def split_names(s: str | None) -> list[str]:
-    """'A, B ও C' / 'A & B' → [A, B, C]."""
+    """'A, B ও C' / 'A & B' → [A, B, C]. Separators inside brackets do not split:
+    'সমরেশ বসু (ছদ্মনাম- কালকূট,ভ্রমর)' is one name."""
     if not s:
         return []
-    parts = re.split(r"\s*(?:,|;|&|\band\b|\s+ও\s+|\s+এবং\s+|/)\s*", s)
-    return [p for p in (clean(x) for x in parts) if p and len(p) > 1]
+    parts, start, depth = [], 0, 0
+    for m in re.finditer(r"[(\[]|[)\]]|" + _NAME_SEP.pattern, s):
+        t = m.group()
+        if t in "([":
+            depth += 1
+        elif t in ")]":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            parts.append(s[start:m.start()])
+            start = m.end()
+    parts.append(s[start:])
+    return [p for p in (clean(_PEN_NAME_NOTE.sub(" ", x)) for x in parts) if p and len(p) > 1]
+
+
+# A pen-name note in a credit: 'সমরেশ বসু (ছদ্মনাম- কালকূট, ভ্রমর)' (77 Rokomari records) is সমরেশ বসু.
+_PEN_NAME_NOTE = re.compile(r"\s*[(\[]\s*(?:ছদ্মনাম|ছদ্ম নাম|pen\s*-?\s*names?|pseudonyms?)\b[^)\]]*[)\]]", re.I)
 
 
 class Normalizer:
@@ -849,18 +867,61 @@ def strip_bundle_marker(title: str) -> str:
 _BUNDLE_SET = _nfc_re(r"(খ[ণন]্ড)ের\s*(?:সেট|কালেকশন)")
 
 
-def rokomari_flags(spec: dict, has_isbn: bool) -> int:
+# Sellers Rokomari credits as Publisher / Author on products that are not books: Sports World
+# (football jerseys, balls, boots), Games World (Xbox / PlayStation / Nintendo games and consoles),
+# Matador Group (pens). None of them has a single record with an ISBN, page count or edition.
+_NON_BOOK_SELLERS = {"sports world", "games world", "matador group"}
+# A CD / DVD sold on its own (an audio album, a video course): '(Video CD)', 'মোমবাতি তৈরি -সিডি',
+# 'পাইথন পরিচিতি (ডিভিডি)', 'গ্রাফিক্স ডিজাইন( সিডি/ডিভিডি)'. A book that comes with a disc ('(সিডি সহ)',
+# '(with CD)', '(বই ও সিডি)', '…শেখার বই (সিডি)') is a book.
+_MEDIA_ONLY = _nfc_re(
+    r"(?:\(\s*|[-–]\s*)(?:video\s*|ভিডিও\s*)?(?:cd|dvd|vcd|cd-rom|সিডি|ডিভিডি)(?:\s*/\s*(?:dvd|ডিভিডি))?\s*\)?\s*$")
+_MEDIA_WITH_BOOK = _nfc_re(r"সহ|সহিত|\bwith\b|\band\b|\bbook\b|বই")
+_MEDIA_CATEGORY = re.compile(r"^Multimedia CD/DVD$", re.I)
+# Stationery Rokomari files under "Stationary": practice and practical notebooks (খাতা, নোট বুক),
+# flashcards, puzzles, wall / wheel charts, matching cards, dominoes, learning pens.
+_STATIONERY_CATEGORY = re.compile(r"^Stationa[ry]y$", re.I)
+_STATIONERY_TITLE = _nfc_re(rf"খাতা|নোট\s*বুক|কার্ড|পাজেল|পাজল|চার্ট|ডোমিনো|\bpen\b|পেন{_E}|\bnote\s*book\b|\bflash\s*cards?\b|\bpuzzle\b|\bchart\b")
+# A sticker sheet, under any category: 'প্রয়োজনীয় দু'আর স্টিকার' (not a book that comes with
+# stickers: 'ডোরেমন কমিক্স (… স্টিকারসহ)').
+_STICKER_TITLE = _nfc_re(r"স্টিকার(?!\s*সহ)|\bstickers?\b")
+_WITH_STICKERS = _nfc_re(r"\bwith\b[^()]*\bstickers?\b")
+
+
+def is_non_book_product(spec: dict, has_isbn: bool, category: str | None = None,
+                        title: str | None = None) -> bool:
+    """A Rokomari product that is not a book (RULES.md "What is a catalog entry"): no publisher,
+    author, translator, editor or ISBN (keyboards, attar, routers …); or, without an ISBN, a
+    non-book seller (Sports World, Games World, Matador Group), a CD / DVD sold on its own, a sticker
+    sheet, or a stationery item filed under "Stationary" (a খাতা, flashcards, a puzzle, a chart)."""
+    if not has_isbn and not any(spec.get(k) for k in ("Publisher", "Author", "Translator", "Editor")):
+        return True
+    credits = {(clean(spec.get(k)) or "").lower() for k in ("Publisher", "Author")} - {""}
+    if credits & _NON_BOOK_SELLERS:
+        return True
+    if has_isbn:
+        return False
+    t = unicodedata.normalize("NFC", title or spec.get("Title") or "")
+    cat = (category or "").strip()
+    if _MEDIA_CATEGORY.search(cat) or (_MEDIA_ONLY.search(t) and not _MEDIA_WITH_BOOK.search(t)):
+        return True
+    if _STICKER_TITLE.search(t) and not _WITH_STICKERS.search(t):
+        return True
+    return bool(_STATIONERY_CATEGORY.search(cat) and _STATIONERY_TITLE.search(t))
+
+
+def rokomari_flags(spec: dict, has_isbn: bool, category: str | None = None, title: str | None = None) -> int:
     """What a Rokomari product record says about itself (bits, see build.Cand.flags):
       1 = a retail bundle: a per-item price list ("No.": "Current Price", "01", "02" … prices of the
           books it bundles) or the publisher "রকমারি কালেকশন";
-      2 = not a book: no publisher, author, translator, editor or ISBN (keyboards, body spray, pens,
-          stickers, notebooks: Rokomari sells them in the same feed)."""
+      2 = not a book (`is_non_book_product`): Rokomari sells keyboards, body spray, jerseys, pens,
+          stickers, notebooks and CDs in the same feed."""
     f = 0
     if spec.get("No.") == "Current Price" and sum(1 for k in spec if re.fullmatch(r"\d\d", k)) >= 2:
         f |= 1
     if _BUNDLE_STRONG.search(unicodedata.normalize("NFC", str(spec.get("Publisher") or ""))):
         f |= 1
-    if not has_isbn and not any(spec.get(k) for k in ("Publisher", "Author", "Translator", "Editor")):
+    if is_non_book_product(spec, has_isbn, category, title):
         f |= 2
     return f
 
@@ -927,13 +988,146 @@ def is_selection_title(title: str | None) -> bool:
     return bool(title and _SELECTION.search(unicodedata.normalize("NFC", title)))
 
 
-# Credits that are not a person: "Not Applicable", "NA", "N/A", "Unknown", "অজ্ঞাত" …
-_JUNK_CREDIT = re.compile(r"^(?:n\.?\s*/?\s*a\.?|not applicable|none|no|nil|unknown|anonymous|various(?: authors?)?"
-                          r"|অজ্ঞাত|অজানা|বিভিন্ন(?: লেখক)?|প্রযোজ্য নয়|প্রযোজ্য নয়|-+|\?+)$", re.I)
+# Credits that are not a person: "Not Applicable", "NA", "N/A", "Unknown", "অজ্ঞাত", "-", "Self"; a
+# translator field's note ("Not Translated", "The book does not have a translator", "The original
+# book is in English"); a degree or title left alone after a comma ("…, PhD", "…, psc", "Md").
+_JUNK_CREDIT = re.compile(
+    r"^(?:n\.?\s*/?\s*a\.?|not\s+applicable|none|no|nil|null|self|unknown|anonymous|various(?: authors?)?|others?"
+    r"|not\s+translated|no\s+translat\w*|translator\s+not\s+(?:found|available)"
+    r"|ph\.?\s*d\.?\)?|psc|ndc|mbbs|md|dr|prof|ed|eds|editor|author|translator|compiler"
+    r"|অজ্ঞাত|অজানা|বিভিন্ন(?: লেখক)?|প্রযোজ্য নয়|প্রযোজ্য নয়|নাই|নেই|লেখক|সম্পাদক\)?|অনুবাদক|-+|\?+)$"
+    r"|^(?:the\s+)?book\s+(?:does\s+not\s+have\s+a\s+translator|has\s+not\s+been\s+translated)$"
+    r"|^(?:the\s+)?original\s+book(?:\s+is)?(?:\s+in\s+\w+)?$|^this\s+is\s+an?\s+original\s+(?:book|work)$", re.I)
+
+
+# A credit with role labels inside (NANL, Excel Publishing Center and others): "Fatematuz Zohra
+# Editor: Vishal Kumar Taunk.", "Author: A Author: B Language Editor: C", "Illustrated by: D Editor: E".
+_ROLE_LABEL = re.compile(
+    r"(?:\b(?:language|consultant|chief|associate|general)\s+)?\b(editor|edited|author|written|translator|translated|compiler|compiled"
+    r"|standardi[sz](?:ed|ation)|reviewed|review|illustrated|illustration|illustrator|designed|executed)(?:\s+by)?\s*:"
+    # Bangla labels: exact role words only, since a Bangla colon is also an abbreviation mark
+    # ("মো:", "ডা:", "(অব:)"); visarga ঃ is written for the colon too ("সম্পাদনাঃ")
+    r"|(?<![\u0980-\u09FF])(?:প্রধান\s+|ভাষা\s+|সহযোগী\s+|মূল\s+)?(সম্পাদনা|সম্পাদক|অনুবাদক|অনুবাদ|ভাষান্তর|রূপান্তর"
+    r"|লেখক|রচনা|মূল|সংকলন|সংকলক|গ্রন্থনা|টীকা|অলংকরণ|চিত্রাঙ্কন|প্রচ্ছদ)\s*[:ঃ]", re.I)
+_LABEL_ROLE = {"author": "authors", "written": "authors", "translator": "translators", "translated": "translators",
+               "illustrated": None, "illustration": None, "illustrator": None, "designed": None, "executed": None,
+               "লেখক": "authors", "রচনা": "authors", "মূল": "authors",
+               "অনুবাদক": "translators", "অনুবাদ": "translators", "ভাষান্তর": "translators", "রূপান্তর": "translators",
+               "অলংকরণ": None, "চিত্রাঙ্কন": None, "প্রচ্ছদ": None}
+
+
+def labelled_credits(name: str, role: str) -> list[tuple[str | None, str]] | None:
+    """[(role, name)] for a credit with role labels inside, else None. role is the field's own
+    ('authors' / 'translators' / 'editors'), used for text before the first label; a label maps to
+    authors, translators or editors, or None (an illustrator: not credited)."""
+    labels = list(_ROLE_LABEL.finditer(name))
+    if not labels:
+        return None
+    out, cur, pos = [], role, 0
+    for m in labels:
+        out += [(cur, n) for n in split_names(name[pos:m.start()].strip(" .;,"))]
+        cur, pos = _LABEL_ROLE.get((m.group(1) or m.group(2)).lower(), "editors"), m.end()
+    out += [(cur, n) for n in split_names(name[pos:].strip(" .;,"))]
+    return out
 
 
 def is_junk_credit(name: str | None) -> bool:
     return not name or bool(_JUNK_CREDIT.match(unicodedata.normalize("NFC", name).strip().strip(".").strip()))
+
+
+# A publishing house credited as author (Rokomari: "এমদাদিয়া লাইব্রেরী" as author of 212 books it
+# published, "মাকতাবাতুল ফাতাহ বাংলাদেশ", "সেবা প্রকাশনী", "Oxford University Press"): a house word.
+# Bare "প্রকাশ" / "Prokash" is a given name (Jyotiprokash Datta, Prokash Kumar Das), so only the
+# house forms count. A publisher's editorial board ("… সম্পাদনা পরিষদ", "Editorial Board") stays.
+_HOUSE_CREDIT = _nfc_re(
+    rf"লাইব্রেরী|লাইব্রেরি|প্রকাশনী|প্রকাশনা|প্রকাশন{_E}|পাবলিশার্স|পাবলিশার{_E}|পাবলিকেশন|পাবলিশিং|কুতুবখানা"
+    r"|মাকতাবা|বুক\s*হাউস|বুক\s*ডিপো"
+    r"|\blibrary\b|\bpublications?\b|\bpublishers?\b|\bpublishing\b|\bpress\b"
+    r"|\bprokash(?:ani|oni|any|ony|on|ona|ana)\b|\bkutubkhana\b|\bmaktaba\w*|\bbook\s*(?:house|depot)\b")
+_EDITORIAL_BOARD = _nfc_re(r"সম্পাদনা|সম্পাদক|পরিষদ|\beditorial\b|\bboard\b")
+
+
+# An office credited instead of a person (NANL): "Director General Bangladesh Bureau of
+# Statistics" as author and "মহাপরিচালক বাংলাদেশ পরিসংখ্যান ব্যুরো" as translator of ~300 BBS
+# reports; split by a comma ("Director General", "Bangladesh Bureau of Statistics"); after a
+# person ("Dr. Iftekharuzzaman", "Executive Director", "TIB"); "Registrar CCN University …".
+_OFFICE_TITLE = _nfc_re(
+    r"^\W*(?:the\s+)?(?:(?:additional|deputy|assistant|executive|managing)\s+)?(?:director(?:\s+general)?|chairman|chairperson"
+    r"|secretary|registrar|controller|vice[- ]chancellor|commissioner|chief)\b"
+    r"|^\W*(?:অতিরিক্ত\s+|উপ-?\s*|সহকারী\s+|নির্বাহী\s+|ব্যবস্থাপনা\s+)?(?:মহাপরিচালক|পরিচালক|চেয়ারম্যান|সচিব|রেজিস্ট্রার|নিয়ন্ত্রক|উপাচার্য|কমিশনার)"
+    + _E)
+_ORG_WORD = _nfc_re(
+    r"\b(?:bureau|office|university|centre|center|institute|foundation|ministry|commission|board|society|council|bank"
+    r"|organi[sz]ation|department|directorate|division|academy|authority|corporation|agency|trust|bangladesh)\b"
+    r"|ব্যুরো|অফিস|কার্যালয়|বিশ্ববিদ্যালয়|কেন্দ্র|ইনস্টিটিউট|ফাউন্ডেশন|মন্ত্রণালয়|অধিদপ্তর|অধিদফতর|কমিশন|বোর্ড|পরিষদ"
+    r"|ব্যাংক|বিভাগ|একাডেমি|কর্তৃপক্ষ|করপোরেশন|সংস্থা|বাংলাদেশ|^[A-Z]{2,6}$")
+
+
+# A library catalogue heading for a government body (Open Library): "Bangladesh.", "Bangladesh.
+# Parisaṃkhyāna Byuro", "India. Ministry of Education", "West Bengal (India). Education Directorate".
+_JURISDICTION_HEADING = re.compile(
+    r"^(?:Bangladesh|East Pakistan|Pakistan|India|West Bengal(?: \(India\))?|Bengal(?: \(India\))?|Great Britain|United States)\.(?:\s+(.*))?$")
+
+
+def _bare_office(name: str) -> bool:
+    m = _OFFICE_TITLE.search(name)
+    return bool(m) and not re.search(r"[\wঀ-৿]", name[m.end():])
+
+
+def office_credits(names: list[str]) -> tuple[list[str], list[str]]:
+    """Split credits into (people kept, organisations named by office credits). An office credit is
+    dropped: a title naming an organisation ("Director General Bangladesh Bureau of Statistics",
+    "Director Nazrul Research Centre", "Chief Advisers Office"), or a bare title ("Director General",
+    "মহাপরিচালক") together with the organisation credited right after it. A person's name never
+    starts with a title, and a title followed by a person's name is left alone."""
+    kept, orgs, skip = [], [], False
+    for i, raw in enumerate(names):
+        n = unicodedata.normalize("NFC", raw).strip().strip('"').strip()
+        if skip:
+            skip = False
+            if _ORG_WORD.search(n):
+                orgs.append(n)
+                continue
+        j = _JURISDICTION_HEADING.match(n)
+        if j:
+            if j.group(1) and clean(j.group(1)):
+                orgs.append(clean(j.group(1)).rstrip("."))
+            continue
+        m = _OFFICE_TITLE.search(n)
+        if m and _bare_office(n):
+            skip = True
+            continue
+        if m and _ORG_WORD.search(n[m.end():]):
+            orgs.append(clean(n[m.end():]) or n)
+            continue
+        kept.append(raw)
+    return kept, orgs
+
+
+# A publisher's editorial group credited as author (NANL / Rokomari guides): "GENESIS Expert Panel"
+# (Banglamed, ~180 books), "Panjeree Editorial Board", "পাঞ্জেরী সম্পাদনা পর্ষদ", "MN Editorial Team",
+# "Board of Editors". Bare "Team X" / "টিম X" stays: টিম is also the name Tim (টিম মার্শাল), and an
+# institution called a board ("The College Board") is not an editorial group.
+_GROUP_CREDIT = _nfc_re(
+    r"\b(?:expert|editor|editorial|experts)\s+panel\b|\bpanel\s+of\s+(?:experts|editors)\b"
+    r"|\beditorial\s+(?:board|team|committee|commitee|panel|department|cell|wing)\b|\bboard\s+of\s+editors\b"
+    r"|\b(?:pedagogy|edification|content|academic|research)\s+team\b|\bexpert\s+team\b"
+    r"|সম্পাদনা\s*(?:পর্ষদ|পরিষদ|বোর্ড|কমিটি|প্যানেল)|সম্পাদকমণ্ডলী|সম্পাদকমন্ডলী|সম্পাদকীয়\s*(?:পর্ষদ|বোর্ড|প্যানেল)"
+    r"|বিশেষজ্ঞ\s*(?:প্যানেল|টিম|পর্ষদ|পরিষদ)")
+
+
+def is_group_credit(name: str | None) -> bool:
+    """A publisher's editorial or expert group, not a person: build drops it from the credits."""
+    return bool(name and _GROUP_CREDIT.search(unicodedata.normalize("NFC", name)))
+
+
+def is_house_credit(name: str | None) -> bool:
+    """Does this author credit name a publishing house, not a person? Build moves it out of the
+    authors (to the publisher, when the record names none)."""
+    if not name:
+        return False
+    n = unicodedata.normalize("NFC", name)
+    return bool(_HOUSE_CREDIT.search(n) and not _EDITORIAL_BOARD.search(n))
 
 
 
