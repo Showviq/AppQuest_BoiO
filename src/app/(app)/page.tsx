@@ -9,6 +9,7 @@ import { BOOK_OF_THE_WEEK, pickedFor, popularThisWeek } from "@/components/home/
 import { type SectionId, arrange, useHomePrefs } from "@/components/home/home-layout";
 import { ClassicsFeature, ClubsWeek, FairOrWeekend, FriendsStrip, MagazineLead, RotatingHighlight, SeasonSlot, useFairOrWeekend } from "@/components/home/sections";
 import { ContinueRow, TodayCard } from "@/components/home/today";
+import { YearInBooksCard } from "@/components/home/year-card";
 import { Sheet } from "@/components/sheet";
 import { CoverLink, RailHead, ShelfTile } from "@/components/home/parts";
 import { LangToggle, useNum, useT } from "@/components/i18n";
@@ -63,6 +64,7 @@ export default function Home() {
 
       <div className="relative flex flex-col gap-8">
         <TodayCard />
+        <YearInBooksCard />
         <ContinueRow />
         <Sections />
       </div>
