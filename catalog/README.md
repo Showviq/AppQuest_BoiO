@@ -105,7 +105,7 @@ Rokomari parquet files: `https://huggingface.co/api/datasets/sayurio/rokomari-bd
 | Wikidata | Monthly, after `wiki-fetch` | `wikidata-fetch` (new works only; every matched item and author is re-read in batches) |
 | Rebuild | After any import | `build`, then `slugs` |
 
-**Rebuilds don't block the app.** `build` COPYs everything into unlogged staging tables (`build_stage.*`), applies overrides there, then swaps them into `catalog.*` in one transaction with DELETE + INSERT … SELECT (row locks only: readers see the old rows until COMMIT, then the new ones; TRUNCATE kept readers waiting 60+ s; FK triggers are skipped and the foreign keys checked with anti-joins instead), VACUUMs, and finally refreshes `serving.book_search`. The refresh is plain by default: much faster than `CONCURRENTLY` (6.5 min, which diffs row by row through four GIN indexes), but search reads wait while it runs. Set `BOIO_REFRESH_CONCURRENTLY=1` where a live site reads the database (needs the unique index on `work_id`): the app then keeps reading the old rows throughout.
+**Rebuilds don't block the app.** `build` COPYs everything into unlogged staging tables (`build_stage.*`), applies overrides there, then swaps them into `catalog.*` in one transaction with DELETE + INSERT … SELECT (row locks only: readers see the old rows until COMMIT, then the new ones; TRUNCATE kept readers waiting 60+ s; FK triggers are skipped and the foreign keys checked with anti-joins instead), VACUUMs, and finally runs `REFRESH MATERIALIZED VIEW CONCURRENTLY serving.book_search` (needs its unique index on `work_id`), during which the app keeps reading the old rows.
 
 Human edits go into `catalog.override` and are re-applied on every build.
 

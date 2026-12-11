@@ -32,7 +32,7 @@ Steps
                  bundle / product / periodical, text.entry_kind, RULES.md "What is a catalog entry")
      visibility  : listed / unlisted / hidden per work (text.visibility, RULES.md)
   7. write     : COPY into staging tables, apply overrides, swap into catalog.* in one short
-                 transaction, then REFRESH serving.book_search (plain; BOIO_REFRESH_CONCURRENTLY=1)
+                 transaction, then REFRESH serving.book_search CONCURRENTLY
   decisions    : people's decisions (catalog.decision, decisions.py) are applied at the step they
                  concern: ISBN split (2), same / not same person and publisher (3, 4: cannot-link
                  pairs in the DSU), Wikidata ties (3c), credits and work merges / vetoes (5)
@@ -2320,7 +2320,7 @@ def build(conn, refresh: bool = True) -> dict:
     #      (session_replication_role = replica) and the four foreign keys checked with anti-joins
     #      instead; a violation rolls everything back;
     #   c. field_source (audit only, not read by the app) is swapped with TRUNCATE on its own;
-    #   d. VACUUM ANALYZE (the deleted rows), then serving.book_search is refreshed (plain unless BOIO_REFRESH_CONCURRENTLY=1).
+    #   d. VACUUM ANALYZE (the deleted rows), then serving.book_search is refreshed CONCURRENTLY.
     print(f"offers: {len(offers)} (rokomari seen_at {rokomari_seen})")
     norm.prime([a[2] for a in aliases])
     alias_rows = {}
@@ -2425,7 +2425,7 @@ def build(conn, refresh: bool = True) -> dict:
     if refresh:
         t_ref = time.monotonic()
         refresh_serving(conn)
-        print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s")
+        print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
     stats = {
         "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
         "review_items": len(review), "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
@@ -2438,19 +2438,13 @@ def build(conn, refresh: bool = True) -> dict:
 
 
 def refresh_serving(conn) -> None:
-    """REFRESH serving.book_search. Plain by default: rebuilds the view and its indexes in bulk
-    (~6x faster than CONCURRENTLY, which diffs row by row and updates four GIN indexes one row at a
-    time), but blocks reads of the view while it runs. This database is a build machine (production
-    loads a snapshot, docs/deploy-catalog.md); set BOIO_REFRESH_CONCURRENTLY=1 where a live site
-    reads it (needs the unique index on work_id, 002_serving.sql; a never-populated view is always
-    refreshed plain)."""
+    """REFRESH serving.book_search without blocking readers (needs its unique index on work_id,
+    002_serving.sql). A never-populated view cannot be refreshed concurrently: plain refresh then."""
     populated = conn.execute(
         "SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'book_search'").fetchone()
     conn.commit()
-    concurrently = bool(populated and populated[0]) and os.environ.get("BOIO_REFRESH_CONCURRENTLY") == "1"
     conn.execute("SET max_parallel_workers_per_gather = 0")  # the container's small /dev/shm
-    conn.execute("SET maintenance_work_mem = '256MB'")        # GIN index builds
-    conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if concurrently else "")
+    conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if populated and populated[0] else "")
                  + "serving.book_search")
     conn.commit()
     conn.execute("ANALYZE serving.book_search")
