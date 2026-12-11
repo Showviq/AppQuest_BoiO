@@ -16,7 +16,7 @@ import { useCommunity } from "@/components/social/community-store";
 import { GroupIcon, JoinButton, RoleBadge, useKind } from "@/components/social/community-ui";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Badge, Button, EmptyState, Field, IconButton, Switch, Tabs, field, textareaField, Counter } from "@/components/ui";
-import { useTerm } from "@/lib/i18n-terms";
+import { useGenreName } from "@/components/catalog/genre-ui";
 import { type Topic, joinRequests, myGroupIds, nameOf, reports, roomMembers, topics } from "@/lib/mock/social";
 import { THREAD_BODY_MAX, THREAD_TITLE_MAX } from "@/lib/limits";
 
@@ -29,7 +29,7 @@ export default function Group() {
   const num = useNum();
   const count = useCount();
   const ago = useAgo();
-  const term = useTerm();
+  const genreName = useGenreName();
   const kindLabel = useKind();
   const toast = useToast();
   const c = useCommunity();
@@ -100,7 +100,7 @@ export default function Group() {
             )}
           </h1>
           <p className="text-sm text-ink-soft">
-            {kindLabel(room.kind)} · {term(room.genre)} · {count(members)} {t("members", "সদস্য")}
+            {kindLabel(room.kind)} · {genreName(room.genre)} · {count(members)} {t("members", "সদস্য")}
           </p>
         </div>
       </div>

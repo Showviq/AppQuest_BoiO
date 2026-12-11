@@ -8,7 +8,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
-import { type Genre, genreHref, getGenre, subGenres } from "@/lib/genres";
+import { type Genre, genreHref, genreOfWord, getGenre, subGenres } from "@/lib/genres";
+import { useTerm } from "@/lib/i18n-terms";
 import { groupNum } from "@/lib/dates";
 
 /** Soft tinted background + accent colour for a genre. */
@@ -145,4 +146,14 @@ export function SubGenreChips({ slug }: { slug: string }) {
       ))}
     </ul>
   );
+}
+
+/** A stored genre (slug, or an older free word such as a group's "Mystery") → its name. */
+export function useGenreName() {
+  const t = useT();
+  const term = useTerm();
+  return (w: string) => {
+    const g = genreOfWord(w);
+    return g ? t(g.en, g.bn) : term(w);
+  };
 }

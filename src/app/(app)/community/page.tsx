@@ -20,6 +20,7 @@ import { FollowButton } from "@/components/social/follow-button";
 import { useToast } from "@/components/toast";
 import { Avatar, Badge, Button, Chip, EmptyState, PageTitle, Rail, Tabs, field } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
+import { useGenreName } from "@/components/catalog/genre-ui";
 import { getBook } from "@/lib/mock-data";
 import { type Club, currentSection, myClubIds } from "@/lib/mock/clubs";
 import { getPerson } from "@/lib/mock/people";
@@ -164,6 +165,7 @@ function Groups() {
   const count = useCount();
   const ago = useAgo();
   const term = useTerm();
+  const genreName = useGenreName();
   const kindLabel = useKind();
   const toast = useToast();
   const c = useCommunity();
@@ -192,7 +194,7 @@ function Groups() {
     (r) =>
       !isIn(c.groupState(r)) &&
       (type === "All" || r.type === type) &&
-      `${r.name} ${r.genre} ${term(r.genre)} ${r.blurb}`.toLowerCase().includes(q.trim().toLowerCase())
+      `${r.name} ${r.genre} ${genreName(r.genre)} ${r.blurb}`.toLowerCase().includes(q.trim().toLowerCase())
   );
   const hot = [...c.threads, ...topics].filter((d) => d.room).slice(0, 5);
 
@@ -287,7 +289,7 @@ function Groups() {
                         )}
                       </p>
                       <p className="truncate text-sm text-ink-soft">
-                        {count(members(r, s))} {t("members", "সদস্য")} · {kindLabel(r.kind)} · {term(r.genre)}
+                        {count(members(r, s))} {t("members", "সদস্য")} · {kindLabel(r.kind)} · {genreName(r.genre)}
                       </p>
                     </div>
                   </Link>

@@ -17,19 +17,24 @@ import { books, getBook, searchBooks } from "@/lib/mock-data";
 import type { ClubSection } from "@/lib/mock/clubs";
 import type { GroupKind } from "@/lib/mock/social";
 import { CLUB_NAME_MAX, GROUP_ABOUT_MAX, GROUP_NAME_MAX } from "@/lib/limits";
+import { topGenres } from "@/lib/genres";
+import { genreTint } from "@/components/catalog/genre-ui";
 
 const groupTypes = ["Fiction", "Non-fiction", "Poetry", "Children & YA"];
-const groupGenres = ["Bangla fiction", "Mystery", "Thriller", "Romance", "History", "Science fiction", "World literature", "Young adult", "Poetry", "University"];
 const kinds: GroupKind[] = ["topic", "genre", "author", "place"];
 const paces = [2, 3, 4, 6];
 
+/**
+ * One choice among chips. Chips wrap (a sheet has room to grow down, and a sideways scroller
+ * inside a <fieldset> would not shrink: fieldsets default to min-inline-size: min-content).
+ */
 function Choice({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className="mb-1.5 text-sm font-medium text-ink">{label}</legend>
-      <Rail as="div" className="gap-2" role="group" label={label} bleed={false}>
+      <div role="group" aria-label={label} className="flex flex-wrap gap-2">
         {children}
-      </Rail>
+      </div>
     </fieldset>
   );
 }
@@ -44,7 +49,7 @@ export function NewGroupSheet({ open, onClose }: { open: boolean; onClose: () =>
   const [about, setAbout] = useState("");
   const [kind, setKind] = useState<GroupKind>("genre");
   const [type, setType] = useState(groupTypes[0]);
-  const [genre, setGenre] = useState(groupGenres[0]);
+  const [genre, setGenre] = useState(topGenres[0].slug);
   const [isPrivate, setPrivate] = useState(false);
 
   return (
@@ -82,11 +87,17 @@ export function NewGroupSheet({ open, onClose }: { open: boolean; onClose: () =>
           ))}
         </Choice>
         <Choice label={t("Genre", "ধরন")}>
-          {groupGenres.map((x) => (
-            <Chip key={x} active={genre === x} onClick={() => setGenre(x)}>
-              {term(x)}
-            </Chip>
-          ))}
+          {topGenres.map((g) => {
+            const Icon = g.icon;
+            return (
+              <Chip key={g.slug} active={genre === g.slug} onClick={() => setGenre(g.slug)}>
+                <span aria-hidden className="-ml-2 grid size-6 place-items-center rounded-full" style={genre === g.slug ? undefined : genreTint(g)}>
+                  <Icon size={13} />
+                </span>
+                {t(g.en, g.bn)}
+              </Chip>
+            );
+          })}
         </Choice>
         <Choice label={t("Who can join", "কে যোগ দিতে পারবে")}>
           <Chip active={!isPrivate} onClick={() => setPrivate(false)}>
@@ -167,7 +178,7 @@ export function StartClubSheet({ open, onClose }: { open: boolean; onClose: () =
           {(a) => <input {...a} value={name} onChange={(e) => setName(e.target.value)} maxLength={CLUB_NAME_MAX} required className={field} />}
         </Field>
 
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className="mb-1.5 text-sm font-medium text-ink">{t("First book", "প্রথম বই")}</legend>
           <div className="relative">
             <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
