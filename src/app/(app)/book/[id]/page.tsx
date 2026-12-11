@@ -3,7 +3,7 @@ import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { WorkView } from "@/components/catalog/work-view";
 import { MOCK_WORKS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { getWork, isCatalogUnavailable } from "@/server/catalog/db";
+import { type AuthorAbout, authorsAbout, getWork, isCatalogUnavailable } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -29,11 +29,15 @@ export default async function BookPage({
     throw e;
   }
   if (!work) notFound();
+  const about = await authorsAbout(
+    work.authors.filter((a) => a.role === "author").map((a) => a.id),
+    work.id,
+  ).catch((): AuthorAbout[] => []);
   // A verified author / publisher of this book may edit its safe fields (docs/07-catalog-plan.md D).
   const editable = await workEditable(await getSessionUserId(), work.id).catch(() => null);
   return (
     <>
-      <WorkView work={work} editionId={edition} />
+      <WorkView work={work} editionId={edition} about={about} />
       <CatalogPageActions staff={!!(await getStaff())} type="work" id={work.id} editable={editable} />
     </>
   );
