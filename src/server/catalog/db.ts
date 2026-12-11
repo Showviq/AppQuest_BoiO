@@ -148,7 +148,14 @@ export type Piece = PieceRef & {
   read_url: string | null;
   /** Catalog books that hold it (published in, contents, a poem's eponymous book). */
   books: (RelatedWork & { evidence: "edition" | "published_in" | "contents" | "title" })[];
+  /** The public-domain text to read here (catalog.piece_text): a sanitized fragment, checked again when rendered. */
+  text: { html: string; source_url: string; chars: number } | null;
+  /** Freely licensed recordings (catalog.piece_audio), public-domain pieces only. */
+  audio: PieceAudio[];
+  /** The author's previous / next piece of the same kind (by year, then Bangla title). */
+  nav: { prev: PieceRef | null; next: PieceRef | null; index: number; total: number };
 };
+export type PieceAudio = { file: string; url: string; licence: string; licence_url: string | null; artist: string | null; duration_s: number | null };
 
 /** periodical: a magazine issue (catalog/RULES.md "What is a catalog entry"), always unlisted. */
 export type WorkKind = "single" | "collection" | "part" | "periodical";
@@ -1013,6 +1020,25 @@ export async function getWork(id: string): Promise<Work | null> {
 const PIECE_COLS = (p: string) => `${p}.id, ${p}.slug, ${p}.title_bn AS title, ${p}.title_en, ${p}.kind, ${p}.year`;
 const hasPieces = async () => (await servingCols()).has(PIECES);
 
+/** Optional piece tables / the Bangla ICU collation (cached briefly): texts and audio (010_pieces.sql, 2026-12-11). */
+let pieceExtras: { at: number; text: boolean; audio: boolean; bn: boolean } | null = null;
+async function pieceMedia() {
+  if (pieceExtras && Date.now() - pieceExtras.at < 30_000) return pieceExtras;
+  const { rows } = await pool.query<{ text: boolean; audio: boolean; bn: boolean }>(
+    `SELECT to_regclass('catalog.piece_text') IS NOT NULL AS text, to_regclass('catalog.piece_audio') IS NOT NULL AS audio,
+            EXISTS (SELECT 1 FROM pg_collation WHERE collname = 'bn-x-icu') AS bn`,
+  );
+  pieceExtras = { at: Date.now(), ...rows[0] };
+  return pieceExtras;
+}
+
+/**
+ * An author's pieces in reading order: year first published, then pieces with no year by Bangla
+ * title (ICU "bn", as Intl.Collator("bn")). The same order drives the author page list, the full
+ * list (/piece?by=…) and a piece page's previous / next.
+ */
+const pieceOrder = (bn: boolean, p = "p") => `${p}.year NULLS LAST, ${p}.title_bn${bn ? ` COLLATE "bn-x-icu"` : ""}, ${p}.id`;
+
 /** Pieces with a page held by this book (not those that became books themselves). [] before 010_pieces.sql. */
 async function workPieces(wid: string): Promise<(PieceRef & { detail: string | null; evidence: string })[]> {
   if (!(await hasPieces())) return [];
@@ -1027,28 +1053,81 @@ async function workPieces(wid: string): Promise<(PieceRef & { detail: string | n
     .catch(() => []);
 }
 
-/** An author's notable pieces ("Famous poems and stories"), most sitelinks first. [] before 010_pieces.sql. */
+/** How many of an author's pieces the author page carries (the most famous); the rest: authorPieceList. */
+export const AUTHOR_PIECES = 100;
+
+/**
+ * An author's notable pieces ("Famous poems and stories"): the AUTHOR_PIECES most famous (Wikimedia
+ * sitelinks), in reading order (pieceOrder). [] before 010_pieces.sql.
+ */
 export async function authorPieces(personId: string): Promise<PieceRef[]> {
   if (!isUuid(personId) || !(await hasPieces())) return [];
+  const { bn } = await pieceMedia();
   return pool
     .query<PieceRef>(
-      `SELECT ${PIECE_COLS("p")} FROM catalog.piece_live p
-       WHERE p.person_id = $1 AND p.work_id IS NULL ORDER BY p.sitelinks DESC NULLS LAST, p.title_bn LIMIT 100`,
+      `SELECT ${PIECE_COLS("p")} FROM (
+         SELECT * FROM catalog.piece_live p WHERE p.person_id = $1 AND p.work_id IS NULL
+         ORDER BY p.sitelinks DESC NULLS LAST, p.id LIMIT ${AUTHOR_PIECES}) p
+       ORDER BY ${pieceOrder(bn)}`,
       [personId],
     )
     .then((r) => r.rows)
     .catch(() => []);
 }
 
+/** All of an author's pieces, one kind or all, in reading order, a page at a time (/piece?by=…). */
+export async function authorPieceList(
+  personId: string,
+  kind: PieceKind | null,
+  page: number,
+  size = 100,
+): Promise<{ author: Piece["author"]; pieces: PieceRef[]; kinds: Partial<Record<PieceKind, number>> } | null> {
+  if (!isUuid(personId) || !(await hasPieces())) return null;
+  const [{ bn }, slugs] = await Promise.all([pieceMedia(), hasSlugs()]);
+  const [author, list, kinds] = await Promise.all([
+    pool.query<Piece["author"]>(
+      `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
+              CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt
+       FROM catalog.person p WHERE p.id = $1`,
+      [personId],
+    ),
+    pool.query<PieceRef>(
+      `SELECT ${PIECE_COLS("p")} FROM catalog.piece_live p
+       WHERE p.person_id = $1 AND p.work_id IS NULL AND ($2::text IS NULL OR p.kind = $2)
+       ORDER BY ${pieceOrder(bn)} LIMIT ${size} OFFSET $3`,
+      [personId, kind, Math.max(0, page - 1) * size],
+    ),
+    pool.query<{ kind: PieceKind; n: number }>(
+      `SELECT kind, count(*)::int AS n FROM catalog.piece_live WHERE person_id = $1 AND work_id IS NULL GROUP BY kind`,
+      [personId],
+    ),
+  ]);
+  if (!author.rows[0]) return null;
+  return { author: author.rows[0], pieces: list.rows, kinds: Object.fromEntries(kinds.rows.map((r) => [r.kind, r.n])) };
+}
+
 /**
  * A piece page by slug or id. `slug` is the canonical key; `book` is set when the piece has since
  * become a catalog work of its own (the page redirects there). Null when unknown or revoked.
+ * The public-domain text comes in the same row (one query, never fetched from Wikisource here).
  */
 export async function getPiece(key: string): Promise<{ piece: Piece; book: { id: string; slug: string | null } | null } | null> {
   if (!(await hasPieces())) return null;
-  const { rows } = await pool.query<PieceRef & { person_id: string; work_id: string | null; wikisource_url: string | null; public_domain: boolean }>(
-    `SELECT ${PIECE_COLS("p")}, p.person_id, p.work_id, p.wikisource_url, p.public_domain
+  const media = await pieceMedia();
+  type Row = PieceRef & {
+    person_id: string;
+    work_id: string | null;
+    wikisource_url: string | null;
+    public_domain: boolean;
+    text_html: string | null;
+    text_url: string | null;
+    text_chars: number | null;
+  };
+  const { rows } = await pool.query<Row>(
+    `SELECT ${PIECE_COLS("p")}, p.person_id, p.work_id, p.wikisource_url, p.public_domain,
+            ${media.text ? "t.html AS text_html, t.source_url AS text_url, t.chars AS text_chars" : "NULL AS text_html, NULL AS text_url, NULL AS text_chars"}
      FROM catalog.piece_live p
+     ${media.text ? "LEFT JOIN catalog.piece_text t ON t.piece_id = p.id AND t.revoked_at IS NULL AND p.public_domain" : ""}
      WHERE p.slug = lower($1) OR p.id = $2::uuid
      LIMIT 1`,
     [key, isUuid(key) ? key : null],
@@ -1056,14 +1135,20 @@ export async function getPiece(key: string): Promise<{ piece: Piece; book: { id:
   const r = rows[0];
   if (!r) return null;
   const slugs = await hasSlugs();
+  const none: Piece["nav"] = { prev: null, next: null, index: 0, total: 0 };
   if (r.work_id) {
     const b = await pool.query<{ id: string; slug: string | null }>(
       `SELECT o.id, ${slugSql(slugs ? "work" : null, "o.id")} AS slug FROM catalog.work o WHERE o.id = $1 AND o.visibility <> 'hidden'`,
       [r.work_id],
     );
-    if (b.rows[0]) return { piece: { ...r, author: { id: r.person_id, slug: null, name: "", alt: null }, read_url: null, books: [] }, book: b.rows[0] };
+    if (b.rows[0])
+      return {
+        piece: { ...r, author: { id: r.person_id, slug: null, name: "", alt: null }, read_url: null, books: [], text: null, audio: [], nav: none },
+        book: b.rows[0],
+      };
   }
-  const [author, books] = await Promise.all([
+  type NavRow = PieceRef & { pos: "prev" | "next" | "self"; idx: number; total: number };
+  const [author, books, audio, nav] = await Promise.all([
     pool.query<Piece["author"]>(
       `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
               CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt
@@ -1079,18 +1164,51 @@ export async function getPiece(key: string): Promise<{ piece: Piece; book: { id:
        ORDER BY b.popularity DESC NULLS LAST, b.edition_count DESC NULLS LAST, o.title LIMIT 40`,
       [r.id],
     ),
+    media.audio && r.public_domain
+      ? pool
+          .query<PieceAudio>(
+            `SELECT file, url, licence, licence_url, artist, duration_s FROM catalog.piece_audio
+             WHERE piece_id = $1 AND revoked_at IS NULL ORDER BY via = 'wikisource' DESC, file LIMIT 3`,
+            [r.id],
+          )
+          .then((x) => x.rows)
+          .catch(() => [])
+      : Promise.resolve([] as PieceAudio[]),
+    // previous / next of the same kind by this author, in reading order
+    pool
+      .query<NavRow>(
+        `WITH o AS (
+           SELECT ${PIECE_COLS("p")}, row_number() OVER w AS idx, count(*) OVER () AS total,
+                  lag(p.id) OVER w AS prev_id, lead(p.id) OVER w AS next_id
+           FROM catalog.piece_live p WHERE p.person_id = $1 AND p.kind = $2 AND p.work_id IS NULL
+           WINDOW w AS (ORDER BY ${pieceOrder(media.bn)}))
+         SELECT x.id, x.slug, x.title, x.title_en, x.kind, x.year, x.idx::int AS idx, x.total::int AS total,
+                CASE WHEN x.id = s.prev_id THEN 'prev' WHEN x.id = s.next_id THEN 'next' ELSE 'self' END AS pos
+         FROM o s JOIN o x ON x.id IN (s.id, s.prev_id, s.next_id) WHERE s.id = $3`,
+        [r.person_id, r.kind, r.id],
+      )
+      .then((x) => x.rows)
+      .catch(() => [] as NavRow[]),
   ]);
   if (!author.rows[0]) return null;
-  const { person_id, work_id, wikisource_url, public_domain, ...ref } = r;
-  void person_id;
-  void work_id;
+  const ref = ({ id, slug, title, title_en, kind, year }: PieceRef): PieceRef => ({ id, slug, title, title_en, kind, year });
+  const self = nav.find((x) => x.pos === "self");
+  const prev = nav.find((x) => x.pos === "prev");
+  const next = nav.find((x) => x.pos === "next");
+  const { id, slug, title, title_en, kind, year } = r;
   return {
     piece: {
-      ...ref,
+      id, slug, title, title_en, kind, year,
       author: author.rows[0],
       // Read free: only a public-domain text (RULES.md "Pieces"); never shown otherwise.
-      read_url: public_domain && wikisource_url?.startsWith("https://bn.wikisource.org/") ? wikisource_url : null,
+      read_url: r.public_domain && r.wikisource_url?.startsWith("https://bn.wikisource.org/") ? r.wikisource_url : null,
       books: books.rows,
+      text:
+        r.text_html && r.text_url?.startsWith("https://bn.wikisource.org/")
+          ? { html: r.text_html, source_url: r.text_url, chars: r.text_chars ?? 0 }
+          : null,
+      audio: audio.filter((a) => a.url.startsWith("https://upload.wikimedia.org/")),
+      nav: { prev: prev ? ref(prev) : null, next: next ? ref(next) : null, index: self?.idx ?? 0, total: self?.total ?? 0 },
     },
     book: null,
   };
@@ -1301,3 +1419,28 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
 
 /** The same pool, for the review/claims module (src/server/catalog/review.ts), which also writes. */
 export const catalogPool = pool;
+
+/** A "Did you know?" fact about a work (catalog/RULES.md "Trivia"); strongest first. */
+export type TriviaKind =
+  | "adaptation" | "award" | "listed" | "banned" | "serialised" | "translations" | "inspired_by" | "inspired" | "first_appearance";
+export type Trivia = { id: string; kind: TriviaKind; text_bn: string; text_en: string };
+/** Only facts scoring this or more are shown: routine metadata stays stored but hidden (sql/011_trivia.sql). */
+export const TRIVIA_MIN_INTEREST = 50;
+
+/** Live trivia for a work (merges followed by catalog.trivia_live). Empty when none or before 011_trivia.sql. */
+export async function workTrivia(workId: string): Promise<Trivia[]> {
+  if (!isUuid(workId)) return [];
+  return pool
+    .query<Trivia>(
+      `SELECT DISTINCT ON (t.kind, t.text_en) t.id::text, t.kind, t.text_bn, t.text_en, t.interest, t.rank
+       FROM catalog.trivia_live t WHERE t.work_id = $1 AND t.interest >= $2
+       ORDER BY t.kind, t.text_en, t.interest DESC`,
+      [workId, TRIVIA_MIN_INTEREST],
+    )
+    .then((r) =>
+      (r.rows as (Trivia & { interest: number; rank: number })[])
+        .sort((a, b) => b.interest - a.interest || a.rank - b.rank)
+        .map(({ id, kind, text_bn, text_en }) => ({ id, kind, text_bn, text_en })),
+    )
+    .catch(() => []);
+}

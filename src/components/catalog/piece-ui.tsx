@@ -2,15 +2,17 @@
 
 // Famous poems, short stories, novellas and essays (catalog.piece; catalog/RULES.md "Pieces").
 // A piece is not a book: no log, rating, review or highlight, only a heart (an experimental signal
-// of which famous pieces readers care about; hearts: components/social/hearts.tsx). Its page lists
-// the catalog books that hold it, and links to the free text only when it is public domain.
+// of which famous pieces readers care about; hearts: components/social/hearts.tsx). Its page shows
+// the public-domain text to read here (server-rendered children: piece-text.tsx), free recordings,
+// the author's previous / next piece and the catalog books that hold it.
 
-import { BookOpen, ChevronRight, ExternalLink, Feather } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Feather, Headphones, Info } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
+import { Sheet } from "@/components/sheet";
 import { HeartButton, useHearts } from "@/components/social/hearts";
 import { Accordion, BackButton, Badge, Card, Chip, EmptyState, Rail } from "@/components/ui";
 import { authorHref, bookHref, pieceHref } from "@/lib/links";
@@ -22,13 +24,35 @@ export const PIECE_KIND: Record<PieceKind, [string, string]> = {
   novella: ["Novella", "বড়গল্প"],
   essay: ["Essay", "প্রবন্ধ"],
 };
+/** Plural, for filters and "all poems" links. */
+export const PIECE_KINDS: Record<PieceKind, [string, string]> = {
+  poem: ["Poems", "কবিতা"],
+  story: ["Stories", "গল্প"],
+  novella: ["Novellas", "বড়গল্প"],
+  essay: ["Essays", "প্রবন্ধ"],
+};
+const KIND_ORDER: PieceKind[] = ["poem", "story", "novella", "essay"];
+/** As db.ts AUTHOR_PIECES: the author page carries this many; more → "See all". */
+const AUTHOR_PIECES = 100;
 
 const href = (p: Pick<PieceRef, "id" | "slug">) => pieceHref(p.slug ?? p.id);
+/** The full list of an author's pieces (/piece?by=<person id>&kind=…). */
+export const pieceListHref = (personId: string, kind?: PieceKind | null) =>
+  `/piece?by=${personId}${kind ? `&kind=${kind}` : ""}`;
 
-/** /piece/<slug>: title, author, kind and year, the books that hold it, Read free (public domain only) and the heart. */
-export function PieceView({ piece }: { piece: Piece }) {
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+
+/**
+ * /piece/<slug>: title, author, kind and year, the heart; the text to read (children, rendered on
+ * the server) or a link to it; recordings; previous / next; the books that hold it.
+ */
+export function PieceView({ piece, children }: { piece: Piece; children?: React.ReactNode }) {
   const t = useT();
   const num = useNum();
+  const [info, setInfo] = useState(false);
+  const kind = PIECE_KIND[piece.kind];
+  const hasText = !!piece.text && !!children;
+  const hasInfo = hasText || piece.audio.length > 0;
   return (
     <>
       <BackButton />
@@ -37,7 +61,7 @@ export function PieceView({ piece }: { piece: Piece }) {
         <div className="relative">
           <p className="flex flex-wrap items-center gap-1">
             <Badge tone="forest">
-              <Feather size={12} aria-hidden /> {t(...PIECE_KIND[piece.kind])}
+              <Feather size={12} aria-hidden /> {t(...kind)}
             </Badge>
           </p>
           <h1 className="mt-2 break-words font-serif text-3xl leading-tight">{piece.title}</h1>
@@ -50,7 +74,7 @@ export function PieceView({ piece }: { piece: Piece }) {
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <HeartButton kind="piece" id={piece.id} className="border border-line px-3" />
-            {piece.read_url && (
+            {!hasText && piece.read_url && (
               <a
                 href={piece.read_url}
                 target="_blank"
@@ -60,9 +84,42 @@ export function PieceView({ piece }: { piece: Piece }) {
                 <BookOpen size={15} aria-hidden /> {t("Read free", "বিনামূল্যে পড়ুন")} <ExternalLink size={13} aria-hidden />
               </a>
             )}
+            {hasInfo && (
+              <button
+                type="button"
+                onClick={() => setInfo(true)}
+                aria-label={t("About this text", "এই লেখা সম্পর্কে")}
+                className="grid size-9 place-items-center rounded-full border border-line text-ink-soft hover:bg-surface-2"
+              >
+                <Info size={16} aria-hidden />
+              </button>
+            )}
           </div>
         </div>
       </header>
+
+      {piece.audio.length > 0 && (
+        <section aria-label={t("Listen", "শুনুন")} className="mt-4 space-y-2">
+          {piece.audio.map((a) => (
+            <div key={a.file} className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3 py-2">
+              <Headphones size={18} className="shrink-0 text-marigold" aria-hidden />
+              {/* preload="none": nothing is downloaded until the reader presses play */}
+              <audio controls preload="none" src={a.url} className="h-10 min-w-0 flex-1">
+                <a href={a.url}>{t("Listen", "শুনুন")}</a>
+              </audio>
+              {a.duration_s ? <span className="shrink-0 text-xs text-ink-soft tabular-nums">{num(mmss(a.duration_s))}</span> : null}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {hasText && (
+        <article aria-label={piece.title} className="mt-8 border-t border-line pt-8">
+          {children}
+        </article>
+      )}
+
+      <PieceNav piece={piece} />
 
       <section aria-labelledby="p-in" className="mt-8">
         <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -92,17 +149,107 @@ export function PieceView({ piece }: { piece: Piece }) {
           </Card>
         )}
       </section>
+
+      {hasInfo && (
+        <Sheet open={info} onClose={() => setInfo(false)} title={t("About this text", "এই লেখা সম্পর্কে")}>
+          <dl className="space-y-4 text-sm">
+            {piece.text && (
+              <div>
+                <dt className="font-medium text-ink">{t("Text", "পাঠ")}</dt>
+                <dd className="text-ink-soft">
+                  <a href={piece.text.source_url} target="_blank" rel="noopener nofollow" className="inline-flex items-center gap-1 text-forest underline-offset-4 hover:underline">
+                    {t("Bangla Wikisource", "বাংলা উইকিসংকলন")} <ExternalLink size={12} aria-hidden />
+                  </a>
+                  <span className="block">{t("Public domain", "পাবলিক ডোমেইন")}</span>
+                </dd>
+              </div>
+            )}
+            {piece.audio.map((a) => (
+              <div key={a.file}>
+                <dt className="font-medium text-ink">{t("Recording", "আবৃত্তি")}</dt>
+                <dd className="text-ink-soft">
+                  {a.artist && <span className="block">{a.artist}</span>}
+                  <span className="block">
+                    {a.licence_url ? (
+                      <a href={a.licence_url} target="_blank" rel="noopener nofollow license" className="text-forest underline-offset-4 hover:underline">
+                        {a.licence}
+                      </a>
+                    ) : (
+                      a.licence
+                    )}
+                    {" · "}
+                    <a
+                      href={`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(a.file)}`}
+                      target="_blank"
+                      rel="noopener nofollow"
+                      className="text-forest underline-offset-4 hover:underline"
+                    >
+                      Wikimedia Commons
+                    </a>
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Sheet>
+      )}
     </>
   );
 }
 
+/** Previous / next piece of the same kind by the author (by year, then Bangla title), and "all". */
+function PieceNav({ piece }: { piece: Piece }) {
+  const t = useT();
+  const num = useNum();
+  const { prev, next, index, total } = piece.nav;
+  if (!prev && !next) return null;
+  const [en, bn] = PIECE_KIND[piece.kind];
+  const [ens, bns] = PIECE_KINDS[piece.kind];
+  const cell = "flex min-h-16 min-w-0 flex-col justify-center rounded-2xl border border-line bg-surface px-3 py-2 hover:bg-surface-2";
+  return (
+    <nav aria-label={t(`More ${ens.toLowerCase()}`, `আরও ${bns}`)} className="mt-10">
+      <div className="grid grid-cols-2 gap-2">
+        {prev ? (
+          <Link href={href(prev)} className={cell}>
+            <span className="flex items-center gap-0.5 text-xs text-ink-soft">
+              <ChevronLeft size={14} aria-hidden /> {t(`Previous ${en.toLowerCase()}`, `আগের ${bn}`)}
+            </span>
+            <span className="truncate font-serif text-ink">{prev.title}</span>
+          </Link>
+        ) : (
+          <span />
+        )}
+        {next ? (
+          <Link href={href(next)} className={`${cell} items-end text-right`}>
+            <span className="flex items-center gap-0.5 text-xs text-ink-soft">
+              {t(`Next ${en.toLowerCase()}`, `পরের ${bn}`)} <ChevronRight size={14} aria-hidden />
+            </span>
+            <span className="max-w-full truncate font-serif text-ink">{next.title}</span>
+          </Link>
+        ) : (
+          <span />
+        )}
+      </div>
+      <p className="mt-2 text-center text-xs text-ink-soft">
+        <Link href={pieceListHref(piece.author.id, piece.kind)} className="underline-offset-4 hover:underline">
+          {t(`All ${ens.toLowerCase()}`, `সব ${bns}`)} · {num(index)}/{num(total)}
+        </Link>
+      </p>
+    </nav>
+  );
+}
+
 /** One piece in a list: title, kind (and year), heart count. */
-export function PieceRow({ p, detail }: { p: PieceRef; detail?: string | null }) {
+export function PieceRow({ p, detail, onOpen }: { p: PieceRef; detail?: string | null; onOpen?: () => void }) {
   const t = useT();
   const num = useNum();
   return (
     <li className="flex items-center gap-2">
-      <Link href={href(p)} className="-mx-2 flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
+      <Link
+        href={href(p)}
+        onClick={onOpen}
+        className="-mx-2 flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2"
+      >
         <Feather size={16} className="shrink-0 text-marigold" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-serif leading-snug text-ink">{p.title}</span>
@@ -116,39 +263,107 @@ export function PieceRow({ p, detail }: { p: PieceRef; detail?: string | null })
   );
 }
 
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+type ListState = { sort: "order" | "loved"; kind: PieceKind | null; y?: number };
+const HASH = "#pieces";
+
 /**
- * "Famous poems and stories" on an author page: an accordion with the author's notable pieces,
- * sorted by fame (Wikimedia links) or by readers' hearts ("Most loved").
+ * "Famous poems and stories" on an author page: an accordion with the author's notable pieces in
+ * reading order (by year, then Bangla title), or by readers' hearts ("Most loved"), filtered by kind.
+ * Back from a piece finds it as it was left: an open accordion puts #pieces in the URL (replaced,
+ * not pushed) and its sort / filter / scroll go to sessionStorage, restored only with that hash.
  */
-export function FamousPieces({ pieces }: { pieces: PieceRef[] }) {
+export function FamousPieces({ pieces, author }: { pieces: PieceRef[]; author: { id: string } }) {
   const t = useT();
   const num = useNum();
   const { count } = useHearts();
-  const [sort, setSort] = useState<"famous" | "loved">("famous");
-  const list = useMemo(
-    () => (sort === "loved" ? [...pieces].sort((a, b) => count("piece", b.id) - count("piece", a.id)) : pieces),
-    [pieces, sort, count],
-  );
+  const key = `boio:pieces:${author.id}`;
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<ListState>({ sort: "order", kind: null });
+
+  // restore before paint, so scroll restoration lands on the open list
+  useIsoLayoutEffect(() => {
+    if (location.hash !== HASH) return;
+    let saved: ListState | null = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    } catch {}
+    setOpen(true);
+    if (saved) setState({ sort: saved.sort === "loved" ? "loved" : "order", kind: saved.kind ?? null });
+    const y = saved?.y;
+    if (typeof y === "number") requestAnimationFrame(() => Math.abs(window.scrollY - y) > 80 && window.scrollTo(0, y));
+  }, [key]);
+
+  const remember = (s: ListState, y?: number) => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ ...s, y }));
+    } catch {}
+  };
+  const update = (s: ListState) => {
+    setState(s);
+    remember(s);
+  };
+  const toggle = (e: React.SyntheticEvent<HTMLDetailsElement>) => {
+    const now = e.currentTarget.open;
+    if (now === open) return;
+    setOpen(now);
+    const url = location.pathname + location.search + (now ? HASH : "");
+    history.replaceState(history.state, "", url);
+  };
+
+  const kinds = useMemo(() => KIND_ORDER.filter((k) => pieces.some((p) => p.kind === k)), [pieces]);
+  const list = useMemo(() => {
+    const l = state.kind ? pieces.filter((p) => p.kind === state.kind) : pieces;
+    return state.sort === "loved" ? [...l].sort((a, b) => count("piece", b.id) - count("piece", a.id)) : l;
+  }, [pieces, state, count]);
   if (pieces.length === 0) return null;
   return (
     <Card className="mt-4 px-4">
-      <Accordion title={t("Famous poems and stories", "বিখ্যাত কবিতা ও গল্প")} meta={num(pieces.length)}>
-        {pieces.length > 1 && (
-          <Rail as="div" role="group" label={t("Sort", "সাজান")} bleed={false} className="gap-2 pb-2">
-            <Chip active={sort === "famous"} onClick={() => setSort("famous")}>
-              {t("Famous", "বিখ্যাত")}
-            </Chip>
-            <Chip active={sort === "loved"} onClick={() => setSort("loved")}>
-              {t("Most loved", "সবচেয়ে প্রিয়")}
-            </Chip>
-          </Rail>
-        )}
-        <ul className="divide-y divide-line">
-          {list.map((p) => (
-            <PieceRow key={p.id} p={p} />
-          ))}
-        </ul>
-      </Accordion>
+      <details id="pieces" open={open} onToggle={toggle} className="group scroll-mt-20">
+        <summary className="flex min-h-14 items-center justify-between gap-3 py-3">
+          <span className="font-medium">{t("Famous poems and stories", "বিখ্যাত কবিতা ও গল্প")}</span>
+          <span className="flex items-center gap-2 text-sm text-ink-soft">
+            {num(pieces.length)}
+            <ChevronDown size={18} className="chev transition-transform" aria-hidden />
+          </span>
+        </summary>
+        <div className="pb-4 text-body leading-relaxed text-ink-soft">
+          {pieces.length > 1 && (
+            <Rail as="div" role="group" label={t("Sort and filter", "সাজান ও বাছুন")} bleed={false} className="gap-2 pb-2">
+              <Chip active={state.sort === "order"} onClick={() => update({ ...state, sort: "order" })}>
+                {t("By year", "সাল অনুযায়ী")}
+              </Chip>
+              <Chip active={state.sort === "loved"} onClick={() => update({ ...state, sort: "loved" })}>
+                {t("Most loved", "সবচেয়ে প্রিয়")}
+              </Chip>
+              {kinds.length > 1 && (
+                <>
+                  <span className="mx-1 w-px shrink-0 self-stretch bg-line" aria-hidden />
+                  {kinds.map((k) => (
+                    <Chip key={k} active={state.kind === k} onClick={() => update({ ...state, kind: state.kind === k ? null : k })}>
+                      {t(...PIECE_KINDS[k])}
+                    </Chip>
+                  ))}
+                </>
+              )}
+            </Rail>
+          )}
+          <ul className="divide-y divide-line">
+            {list.map((p) => (
+              <PieceRow key={p.id} p={p} onOpen={() => remember(state, window.scrollY)} />
+            ))}
+          </ul>
+          {pieces.length >= AUTHOR_PIECES && (
+            <Link
+              href={pieceListHref(author.id, state.kind)}
+              onClick={() => remember(state, window.scrollY)}
+              className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-forest underline-offset-4 hover:underline"
+            >
+              {t("See all", "সব দেখুন")} <ChevronRight size={14} aria-hidden />
+            </Link>
+          )}
+        </div>
+      </details>
     </Card>
   );
 }
@@ -168,5 +383,86 @@ export function BookPieces({ pieces }: { pieces: (PieceRef & { detail: string | 
         </ul>
       </Accordion>
     </Card>
+  );
+}
+
+/** /piece?by=<person id>&kind=…&page=…: all of an author's pieces in reading order, a page at a time. */
+export function PieceListView({
+  author,
+  kind,
+  kinds,
+  pieces,
+  page,
+  size,
+}: {
+  author: Piece["author"];
+  kind: PieceKind | null;
+  kinds: Partial<Record<PieceKind, number>>;
+  pieces: PieceRef[];
+  page: number;
+  size: number;
+}) {
+  const t = useT();
+  const num = useNum();
+  const total = kind ? (kinds[kind] ?? 0) : Object.values(kinds).reduce((a, b) => a + (b ?? 0), 0);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const at = (k: PieceKind | null, p = 1) => `${pieceListHref(author.id, k)}${p > 1 ? `&page=${p}` : ""}`;
+  const present = KIND_ORDER.filter((k) => kinds[k]);
+  return (
+    <>
+      <BackButton href={authorHref(author.slug ?? author.id)} />
+      <h1 className="font-serif text-3xl leading-tight">
+        <Link href={authorHref(author.slug ?? author.id)} className="underline-offset-4 hover:underline">
+          {author.name}
+        </Link>
+      </h1>
+      <p className="mt-1 text-sm text-ink-soft">
+        {kind ? t(...PIECE_KINDS[kind]) : t("Poems and stories", "কবিতা ও গল্প")} · {num(total)}
+      </p>
+      {present.length > 1 && (
+        <Rail as="div" role="group" label={t("Filter", "বাছুন")} bleed={false} className="mt-3 gap-2">
+          {present.map((k) => (
+            <Link
+              key={k}
+              href={at(kind === k ? null : k)}
+              aria-current={kind === k ? "page" : undefined}
+              className={`inline-flex h-9 shrink-0 items-center rounded-full border px-4 text-sm ${
+                kind === k ? "border-forest bg-forest font-medium text-on-forest" : "border-line bg-surface text-ink hover:bg-surface-2"
+              }`}
+            >
+              {t(...PIECE_KINDS[k])} <span className="ms-1.5 opacity-70">{num(kinds[k] ?? 0)}</span>
+            </Link>
+          ))}
+        </Rail>
+      )}
+      <Card className="mt-4 px-4">
+        <ul className="divide-y divide-line">
+          {pieces.map((p) => (
+            <PieceRow key={p.id} p={p} />
+          ))}
+        </ul>
+      </Card>
+      {pages > 1 && (
+        <nav aria-label={t("Pages", "পাতা")} className="mt-4 flex items-center justify-between text-sm">
+          {page > 1 ? (
+            <Link href={at(kind, page - 1)} className="inline-flex min-h-11 items-center gap-1 font-medium text-forest">
+              <ChevronLeft size={16} aria-hidden /> {t("Previous", "আগের")}
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-ink-soft">
+            {num(page)}/{num(pages)}
+          </span>
+          {page < pages ? (
+            <Link href={at(kind, page + 1)} className="inline-flex min-h-11 items-center gap-1 font-medium text-forest">
+              {t("Next", "পরের")} <ChevronRight size={16} aria-hidden />
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      )}
+    </>
   );
 }

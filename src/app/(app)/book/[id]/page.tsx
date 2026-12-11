@@ -3,7 +3,7 @@ import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { WorkView } from "@/components/catalog/work-view";
 import { MOCK_WORKS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { type AuthorAbout, authorsAbout, getWork, isCatalogUnavailable } from "@/server/catalog/db";
+import { type AuthorAbout, authorsAbout, getWork, isCatalogUnavailable, workTrivia } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -29,6 +29,7 @@ export default async function BookPage({
     throw e;
   }
   if (!work) notFound();
+  const triviaP = workTrivia(work.id); // "Did you know?" (catalog/RULES.md "Trivia")
   // An anthology (catalog/RULES.md "Anthologies"): About the editors only, never a tab per writer.
   const about = await authorsAbout(
     work.authors.filter((a) => a.role === (work.anthology ? "editor" : "author")).map((a) => a.id),
@@ -38,7 +39,7 @@ export default async function BookPage({
   const editable = await workEditable(await getSessionUserId(), work.id).catch(() => null);
   return (
     <>
-      <WorkView work={work} editionId={edition} about={about} />
+      <WorkView work={work} editionId={edition} about={about} trivia={await triviaP} />
       <CatalogPageActions staff={!!(await getStaff())} type="work" id={work.id} editable={editable} />
     </>
   );

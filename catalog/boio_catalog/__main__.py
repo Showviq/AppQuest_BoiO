@@ -56,6 +56,8 @@ def main(argv=None) -> None:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("pieces", add_help=False, help="notable poems / stories / essays with their own page (pieces --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("trivia", add_help=False, help="'Did you know?' facts for famous works (trivia --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("snapshot", add_help=False, help="production snapshots: export / load / rollback / pull (snapshot --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     argv = sys.argv[1:] if argv is None else argv
@@ -70,6 +72,14 @@ def main(argv=None) -> None:
     if argv[:1] == ["pieces"]:   # notable pieces (pieces.py, RULES.md "Pieces")
         from .pieces import main as pieces_main
         pieces_main(argv[1:])
+        return
+    if argv[:1] == ["trivia"]:   # "Did you know?" facts (trivia.py, RULES.md "Trivia")
+        from .trivia import main as trivia_main
+        trivia_main(argv[1:])
+        return
+    if argv[:1] == ["small"]:   # dry-run measurement of small publishers / people / ALA-LC (small.py)
+        from .small import main as small_main
+        small_main(argv[1:])
         return
     if argv[:1] == ["snapshot"]:   # its own argument parser (snapshot.py, docs/deploy-catalog.md)
         from .snapshot import main as snapshot_main

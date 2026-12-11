@@ -81,3 +81,17 @@ Measured before 2026-12-11: refreshing `serving.book_search` alone takes ~400 s 
 2. Build `book_search` as a table in the staging step, from data the build already holds in memory, and swap it in with the other tables, instead of a materialized view whose query re-reads every table.
 3. Skip unchanged sources: fetch stages already cache; the extract stage can reuse its pickled output when `raw.record` has not changed since the last build.
 4. Parts that only touch new tables (`enrich apply`, `pieces apply`) never need a full build.
+
+## 9. External links: detect, notify, repair
+
+Boi-O shows or links to outside resources: Commons photos and audio, Wikisource texts, Open Library covers, Wikipedia, the Rokomari price link. Any of them can move or vanish. Goal: a reader who hits a broken one sees a clean fallback, and staff hear about it without anyone filing a report.
+
+| Layer | How |
+|---|---|
+| **Fallback on the page** | Images, audio and covers have an error handler: a photo falls back to initials, a cover to the generated cover, audio and "Read free" hide. The reader never sees a broken box. |
+| **Automatic report** | The same handler sends a tiny beacon (`navigator.sendBeacon` to `/api/link-issue`: URL, kind, entity, page), once per URL per session; no user data. Outbound links (Rokomari, Wikisource page) can't be observed across sites, so those rely on the checker below plus a "Report a problem / সমস্যা জানান" item in their info popup. |
+| **Record** | `catalog.link_issue (url, kind, entity_type, entity_id, first_seen, last_seen, reports, status, resolution)`: one row per URL, counts repeats; the endpoint is rate-limited and only accepts URLs the catalog actually stores (no open relay, no spam). |
+| **Confirm** | A light checker re-tests reported URLs (HEAD, then GET), and once a week samples all stored external URLs at ≤ 1 request per second per site. A confirmed failure opens a review item `link_broken`; a flaky one closes itself. |
+| **Notify** | Staff see a count on /admin/catalog and in the daily curation summary; at launch also an email or Slack message when confirmed failures pass a threshold. |
+| **Repair** | `/catalog-curation` (AI) works the `link_broken` queue first: find the new location (Wikidata or Commons rename, Wikisource page move, a new Open Library cover id), or retire the link with a tagged, revocable decision; anything unclear goes to a person. |
+| **Prevent** | Copy media we're allowed to host (covers, PD and CC photos, PD texts — texts are already copied) into our own storage (§4), so most links become internal. |

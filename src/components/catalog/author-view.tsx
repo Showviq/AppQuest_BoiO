@@ -188,7 +188,7 @@ export function AuthorView({
           )}
         </Card>
       )}
-      <FamousPieces pieces={pieces} />
+      <FamousPieces pieces={pieces} author={person} />
       {(rating.count > 0 || pro) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
           {rating.count > 0 && (

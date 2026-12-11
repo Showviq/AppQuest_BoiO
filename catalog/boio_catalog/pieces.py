@@ -4,6 +4,10 @@
     python -m boio_catalog pieces plan --out plan.json      dry run: selection, links, counts, samples
     python -m boio_catalog pieces apply --tag wd:pieces-1   write catalog.piece (with slugs) / piece_in
     python -m boio_catalog pieces revoke --tag wd:pieces-1  revoke a run (rows kept, revoked_at set)
+    python -m boio_catalog pieces pages                     public-domain text pages, fetched once (piece_text.py)
+    python -m boio_catalog pieces texts --tag ws:texts-1    sanitized texts → catalog.piece_text ("Read here")
+    python -m boio_catalog pieces audio --tag ws:audio-1    free Commons recordings → catalog.piece_audio ("Listen")
+    python -m boio_catalog pieces revoke-media --tag <tag>  revoke a texts / audio run
 
 Needs catalog/sql/010_pieces.sql (apply first, psql). Reads catalog.* and serving.book_search,
 writes only catalog.piece and catalog.piece_in (slugs live on catalog.piece), so it never touches
@@ -452,6 +456,15 @@ def main(argv=None) -> None:
     s.add_argument("--cap", type=int, default=3000)
     s = sub.add_parser("revoke")
     s.add_argument("--tag", required=True)
+    s = sub.add_parser("pages")
+    s.add_argument("--refresh", action="store_true")
+    for name in ("texts", "audio"):
+        s = sub.add_parser(name)
+        s.add_argument("--tag", help="write a run with this tag (none: dry run)")
+        s.add_argument("--sample", type=int, default=0)
+        s.add_argument("--out")
+    s = sub.add_parser("revoke-media")
+    s.add_argument("--tag", required=True)
     a = ap.parse_args(argv)
     conn = connect()
     if a.cmd == "fetch":
@@ -473,3 +486,22 @@ def main(argv=None) -> None:
         print(apply(conn, plan(conn, a.cap), a.tag))
     elif a.cmd == "revoke":
         print(revoke(conn, a.tag))
+    elif a.cmd in ("pages", "texts", "audio", "revoke-media"):
+        from . import piece_text as pt
+        if a.cmd == "pages":
+            print(pt.fetch_pages(conn, a.refresh))
+        elif a.cmd == "revoke-media":
+            print(pt.revoke_media(conn, a.tag))
+        else:
+            rows, stats = pt.plan_texts(conn) if a.cmd == "texts" else pt.plan_audio(conn)
+            print(json.dumps(stats, ensure_ascii=False, indent=1))
+            if a.cmd == "texts":
+                print("sizes:", pt.size_report(rows))
+            if a.out:
+                with open(a.out, "w", encoding="utf-8") as f:
+                    json.dump(rows, f, ensure_ascii=False, indent=1)
+            for r in pt.sample(rows, a.sample):
+                print(" ", {k: (v[:300] + " …" if isinstance(v, str) and len(v) > 300 else v) for k, v in r.items()})
+            if a.tag:
+                n = pt.apply_texts(conn, rows, a.tag) if a.cmd == "texts" else pt.apply_audio(conn, rows, a.tag)
+                print(f"{a.cmd}: {n} rows written, tag {a.tag}")

@@ -164,16 +164,39 @@ Rules: RULES.md "Pieces" and "Anthologies". Anthologies are computed by the app 
 docker exec -i boio-catalog-db psql -U boio -d boio_catalog < sql/010_pieces.sql
 export WIKIMEDIA_CONTACT=<project URL>
 .venv/Scripts/python -m boio_catalog pieces fetch                    # WDQS, ~15 queries → raw 'wikidata_piece'
+.venv/Scripts/python -m boio_catalog pieces editions                 # WDQS: edition items (text page, book printed in) → raw 'wikidata_piece_edition'
 .venv/Scripts/python -m boio_catalog pieces plan --out plan.json     # dry run: counts, by author, random samples
-.venv/Scripts/python -m boio_catalog pieces apply --tag wd:pieces-1  # catalog.piece (+ slugs) / piece_in
-.venv/Scripts/python -m boio_catalog pieces revoke --tag wd:pieces-1 # undo a run
+.venv/Scripts/python -m boio_catalog pieces apply --tag wd:pieces-2  # catalog.piece (+ slugs) / piece_in
+.venv/Scripts/python -m boio_catalog pieces revoke --tag wd:pieces-2 # undo a run
+.venv/Scripts/python -m boio_catalog pieces pages                    # bn Wikisource text pages, fetched once (--refresh to refetch)
+.venv/Scripts/python -m boio_catalog pieces texts --tag ws:texts-1   # cleaned public-domain texts → catalog.piece_text (no tag: dry run)
+.venv/Scripts/python -m boio_catalog pieces audio --tag ws:audio-1   # free recordings in use on the piece's pages → catalog.piece_audio
+.venv/Scripts/python -m boio_catalog pieces revoke-media --tag ws:texts-1   # or ws:audio-1
 ```
 
 - **`catalog.piece`** (persistent): id (uuid5 of the QID: stable across revoke / re-apply), `slug` (set once, never changed), Bangla / English title, `kind` (poem · story · novella · essay), author `person_id`, `year`, `wikidata_qid`, `wikisource_url`, `public_domain`, `sitelinks`, `work_id` (set when the piece became a catalog book: the page redirects there), run tag in `source`, `revoked_at`.
-- **`catalog.piece_in`** (persistent): piece → book, `evidence` (`published_in` | `contents`), `detail` (Contents position), run tag, `revoked_at`.
+- **`catalog.piece_text` / `catalog.piece_audio`** (persistent): the stored, cleaned text of a public-domain piece (read on `/piece/<slug>`, never fetched at page view) and its free recordings (played with `preload="none"`).
+- **`catalog.piece_in`** (persistent): piece → book, `evidence` (`edition` | `published_in` | `contents`), `detail` (Contents position), run tag, `revoked_at`.
 - **Views** `catalog.piece_live` / `piece_in_live`: live rows with person and work ids followed through `catalog.redirect`. The app reads these only (book page Contents links and "Famous pieces in this book", author page "Famous poems and stories", `/piece/<slug>`); builds without 010 show none of it.
 - `build` never touches these tables. After a build, run `pieces apply` again (same or a new tag): it re-links books whose ids changed, adds new links and redirects pieces that became books. Not in production snapshots yet (`snapshot.py` READ).
 - Hearts on pieces live in the app (demo: this browser's localStorage, `src/lib/mock/hearts.ts`), not in the catalog.
+
+## Trivia ("Did you know?")
+
+Rules: RULES.md "Trivia". Code `boio_catalog/trivia.py`, schema `sql/011_trivia.sql` (idempotent, additive; apply with psql, `migrate` also runs it).
+
+```bash
+docker exec -i boio-catalog-db psql -U boio -d boio_catalog < sql/011_trivia.sql
+export WIKIMEDIA_CONTACT=<project URL>
+.venv/Scripts/python -m boio_catalog trivia fetch                     # WDQS + wbgetentities → raw 'wikidata_trivia_cand', 'wikidata_trivia'
+.venv/Scripts/python -m boio_catalog trivia plan --out plan.json      # dry run: matches, facts by kind, 30 random shown facts
+.venv/Scripts/python -m boio_catalog trivia apply --tag wd:trivia-1   # catalog.trivia
+.venv/Scripts/python -m boio_catalog trivia revoke --tag wd:trivia-1  # undo a run
+```
+
+- **`catalog.trivia`** (persistent): id (uuid5 of the work's QID, or its work id for catalog counts, + kind + subject: stable across runs), `work_id` at apply time, `wikidata_qid`, `kind`, `text_bn` / `text_en` (template sentences, Bangla digits in Bangla), `data` (the QIDs and values it rests on), `basis` (`wikidata:P144`, `catalog:publishers` …), `interest` (0–100), `rank`, run tag in `source`, `revoked_at`.
+- **View** `catalog.trivia_live`: live rows with the work id followed through `catalog.redirect`. The app (`workTrivia` in `src/server/catalog/db.ts`) shows only `interest >= 50` on the book page; builds without 011 show nothing.
+- `build` never touches the table. After a build, run `trivia plan` / `apply` again: it re-matches works (ids may change), refreshes counts and revokes facts the new run no longer makes (`revoked_by 'superseded'`). Not in production snapshots yet (`snapshot.py`).
 
 ## Decisions
 

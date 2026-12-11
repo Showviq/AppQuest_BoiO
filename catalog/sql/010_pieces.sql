@@ -83,3 +83,39 @@ WHERE i.revoked_at IS NULL;
 -- 2026-12-11: 'edition' evidence (databases made before it)
 ALTER TABLE catalog.piece_in DROP CONSTRAINT IF EXISTS piece_in_evidence_check;
 ALTER TABLE catalog.piece_in ADD CONSTRAINT piece_in_evidence_check CHECK (evidence IN ('published_in', 'contents', 'edition'));
+
+-- 2026-12-11: Read inside the site and audio (RULES.md "Pieces": "Read here", "Listen").
+-- Written by `pieces texts` / `pieces audio` (boio_catalog/piece_text.py) from Bangla Wikisource,
+-- fetched once (raw.record 'wikisource_piece_page'), never at page-view time. Only for pieces whose
+-- text is public domain; the app shows them only while catalog.piece.public_domain is true.
+-- html: a sanitized, allow-listed fragment (p, p.v verse stanza, p.c centred, p.r right, h3, br,
+-- em, strong, span.i1..i8 indented line); the app re-checks every tag at render time.
+CREATE TABLE IF NOT EXISTS catalog.piece_text (
+  piece_id    uuid PRIMARY KEY,
+  html        text NOT NULL,
+  chars       int NOT NULL,                     -- letters of text (no markup)
+  source_url  text NOT NULL,                    -- the Wikisource page (credit link)
+  revid       bigint,                           -- Wikisource revision the text is from
+  source      text NOT NULL,                    -- run tag: ws:texts-<n>
+  fetched_at  timestamptz NOT NULL DEFAULT now(),
+  revoked_at  timestamptz
+);
+CREATE INDEX IF NOT EXISTS piece_text_source ON catalog.piece_text (source);
+
+-- Freely licensed recordings (Wikimedia Commons) of a piece, played with <audio preload="none">.
+CREATE TABLE IF NOT EXISTS catalog.piece_audio (
+  piece_id    uuid NOT NULL,
+  file        text NOT NULL,                    -- Commons file name, no "File:" prefix
+  url         text NOT NULL,                    -- upload.wikimedia.org original
+  mime        text,
+  licence     text NOT NULL,                    -- LicenseShortName: Public domain, CC BY-SA 4.0 …
+  licence_url text,
+  artist      text,                             -- reader / performer (plain text)
+  duration_s  real,
+  via         text NOT NULL,                    -- wikisource (embedded in the text page) | wikidata (P51)
+  source      text NOT NULL,                    -- run tag: ws:audio-<n>
+  fetched_at  timestamptz NOT NULL DEFAULT now(),
+  revoked_at  timestamptz,
+  PRIMARY KEY (piece_id, file)
+);
+CREATE INDEX IF NOT EXISTS piece_audio_source ON catalog.piece_audio (source);

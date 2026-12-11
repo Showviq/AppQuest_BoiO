@@ -32,7 +32,8 @@ import { clubs } from "@/lib/mock/clubs";
 import { characters } from "@/lib/mock/fandom";
 import { friendLogs, reviewsFor } from "@/lib/mock/logs";
 import { rememberBook } from "@/lib/mock-data";
-import type { AuthorAbout, Edition, Offer, RelatedWork, Translation, Work } from "@/server/catalog/db";
+import type { AuthorAbout, Edition, Offer, RelatedWork, Translation, Trivia, Work } from "@/server/catalog/db";
+import { WorkTrivia } from "@/components/catalog/trivia";
 import { AboutAuthor } from "@/components/catalog/about-author";
 import { BookPieces } from "@/components/catalog/piece-ui";
 import { groupNum } from "@/lib/dates";
@@ -146,7 +147,12 @@ const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.
  * Goodreads model: ratings, reviews and shelves belong to the work, so every edition shares them.
  * An edition only changes what the header shows (cover, publisher, pages, ISBN, price).
  */
-export function WorkView({ work, editionId, about = [] }: { work: Work; editionId?: string; about?: AuthorAbout[] }) {
+export function WorkView({
+  work,
+  editionId,
+  about = [],
+  trivia = [],
+}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[] }) {
   const t = useT();
   const num = useNum();
   const book = useMemo(() => bookFromWork(work), [work]);
@@ -394,6 +400,7 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
           </section>
         )
       )}
+      <WorkTrivia items={trivia} />
       {/* Shared across editions */}
       {caps.rate && (
       <section aria-labelledby="w-rat" className="mt-8">
