@@ -618,6 +618,29 @@ def bundle_links(bundle_title: dict, bundle_info: dict, bundle_authors: dict, in
     return out
 
 
+def _patch_dropped_authors(conn, schema: str) -> set:
+    """(work, person) of author credits a person removed with a clean.patch (`drop` on a record's
+    authors): series author inference must not add them back, as with drop_credit decisions."""
+    if not conn.execute("SELECT to_regclass('clean.patch')").fetchone()[0]:
+        return set()
+    rows = conn.execute(
+        f"""SELECT DISTINCT p.value #>> '{{}}', e.work_id::text FROM clean.patch p
+            JOIN {schema}.identifier i ON i.entity_type = 'edition'
+                 AND i.scheme = CASE p.source WHEN 'rokomari' THEN 'rokomari_id' ELSE p.source END AND i.value = p.source_id
+            JOIN {schema}.edition e ON e.id = i.entity_id
+            WHERE p.op = 'drop' AND p.field = 'authors' AND p.revoked_at IS NULL""").fetchall()
+    if not rows:
+        return set()
+    from .build import person_key_text
+    norm = Normalizer(conn)
+    keys = {name: "n:" + k for name, _ in rows if (k := norm(person_key_text(name)))}
+    pid = dict(conn.execute(
+        """SELECT k.natural_key, coalesce(r.new_id, k.id)::text FROM catalog.key_map k
+           LEFT JOIN catalog.redirect r ON r.old_id = k.id
+           WHERE k.entity_type = 'person' AND k.natural_key = ANY(%s)""", (list(set(keys.values())),)).fetchall())
+    return {(w, pid[keys[name]]) for name, w in rows if keys.get(name) in pid}
+
+
 def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | None = None,
             verbose: bool = False) -> dict:
     """Everything part B derives, as rows (nothing written). series_ids: a build.Resolver for
@@ -949,6 +972,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         "SELECT coalesce(r.new_id, d.subject_id), d.object_id FROM catalog.decision d "
         "LEFT JOIN catalog.redirect r ON r.old_id = d.subject_id "
         "WHERE d.kind = 'drop_credit' AND d.revoked_at IS NULL")}
+    dropped |= _patch_dropped_authors(conn, schema)
     members: dict[str, list] = defaultdict(list)
     for (nk, w) in entries:
         members[nk].append(w)

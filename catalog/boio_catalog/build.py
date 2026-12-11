@@ -1982,6 +1982,7 @@ def build(conn, refresh: bool = True) -> dict:
     #  lang, (translator pids), adaptation (kind, base title) or None,
     #  source bits: 1 NANL, 2 Open Library, 4 Rokomari, 8 a Bangladeshi (978-984) ISBN)
     ed_meta = []
+    credit_src: list = []   # (edition, person, role, source, source_id, name as the record spells it)
     ed_hint: list = []   # per edition: Cand.work_hint (authorless grouping only)
     used_isbn: set[str] = set()
     for g, eid in zip(ed_groups, eid_list):
@@ -2078,6 +2079,15 @@ def build(conn, refresh: bool = True) -> dict:
                         first_author = pid
                 elif role == "translator":
                     translator_pids.append(pid)
+        # every record of the edition that names a credited person (catalog.credit_source): a wrong
+        # credit becomes a patch dropping that name on each of them (clean.credit_targets)
+        for c in cs:
+            for role, names in (("author", c.authors), ("translator", c.translators), ("editor", c.editors)):
+                for name in names:
+                    k = norm(person_key_text(name))
+                    pid = node_pid.get("n:" + k) if k else None
+                    if pid and (pid, role) in seen_pr:
+                        credit_src.append((eid, pid, role, c.source, c.source_id, name))
         ol_work = next((c.ol_work for c in cs if c.ol_work), None)
         subjects = list(dict.fromkeys(s for c in cs for s in c.subjects))
         extra = json.dumps({**({"isbn_registered": reg} if reg else {}), **pstat}, ensure_ascii=False)
@@ -2680,6 +2690,7 @@ def build(conn, refresh: bool = True) -> dict:
         # translator credited as author (step 5c, translator_credit decisions): that credit becomes
         # a translator credit; drop_credit decisions remove credits
         ("contribution", "edition_id, person_id, role, position", _contributions(contribs, recredit, dropped)),
+        ("credit_source", "edition_id, person_id, role, source, source_id, name", list(set(credit_src))),
         ("identifier", "entity_type, entity_id, scheme, value", list({(a, b, c, d) for a, b, c, d in idents})),
         ("alias", "entity_type, entity_id, text, norm, kind", list(alias_rows.values())),
         ("subject", "work_id, subject, source", list(set(subjects_rows))),
@@ -2701,6 +2712,7 @@ def build(conn, refresh: bool = True) -> dict:
     conn.execute((SQL_DIR / "007_bundle.sql").read_text(encoding="utf-8"))   # catalog.bundle (idempotent)
     conn.execute((SQL_DIR / "008_profiles.sql").read_text(encoding="utf-8"))  # profiles, enrichment (idempotent)
     conn.execute((SQL_DIR / "009_publisher_profile.sql").read_text(encoding="utf-8"))   # publisher profile columns
+    conn.execute((SQL_DIR / "014_credit_source.sql").read_text(encoding="utf-8"))   # catalog.credit_source
     for t, cols, rows in tables:
         conn.execute(f"CREATE UNLOGGED TABLE build_stage.{t} (LIKE catalog.{t} INCLUDING DEFAULTS)")
         _copy(conn, f"build_stage.{t} ({cols})", rows)

@@ -670,6 +670,51 @@ async function workCovers(q: Pick<PoolClient, "query">, wid: string): Promise<st
   return rows.map((x) => x.url);
 }
 
+/**
+ * A fix to one work as corrections to its source records (clean.patch, docs/12-clean-sources.md): the
+ * same queries as catalog/boio_catalog/clean.py credit_targets / cover_targets. Tagged with the ref, so
+ * Undo revokes them. Returns how many records carry the credit or cover; 0 → the caller writes the
+ * old work-level decision instead. A patch already live is not written twice.
+ */
+async function patchRecords(
+  c: PoolClient,
+  targets: { source: string; source_id: string; value: unknown }[],
+  p: { op: "set" | "drop"; field: string; reason: string; tag: string; by: string },
+): Promise<number> {
+  for (const t of targets) {
+    await c.query(
+      `INSERT INTO clean.patch (source, source_id, op, field, value, reason, tag, decided_by)
+       SELECT $1, $2, $3, $4, $5::jsonb, $6, $7, $8
+       WHERE NOT EXISTS (SELECT 1 FROM clean.patch WHERE source = $1 AND source_id = $2 AND op = $3 AND field = $4
+                         AND value = $5::jsonb AND revoked_at IS NULL)`,
+      [t.source, t.source_id, p.op, p.field, JSON.stringify(t.value), p.reason, p.tag, p.by],
+    );
+  }
+  return targets.length;
+}
+
+async function patchCredit(c: PoolClient, wid: string, pid: string, role: "author", reason: string, tag: string, by: string) {
+  const { rows } = await c.query<{ source: string; source_id: string; value: string }>(
+    `SELECT DISTINCT cs.source, cs.source_id, cs.name AS value FROM catalog.credit_source cs
+     JOIN catalog.edition e ON e.id = cs.edition_id
+     JOIN clean.record r ON r.source = cs.source AND r.source_id = cs.source_id
+     WHERE e.work_id = $1 AND cs.person_id = $2 AND cs.role = $3`,
+    [wid, pid, role],
+  );
+  return patchRecords(c, rows, { op: "drop", field: "authors", reason, tag, by });
+}
+
+async function patchCover(c: PoolClient, wid: string, url: string, reason: string, tag: string, by: string) {
+  const { rows } = await c.query<{ source: string; source_id: string }>(
+    `SELECT DISTINCT r.source, r.source_id FROM catalog.edition e
+     JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'rokomari_id', 'ol_edition')
+     JOIN clean.record r ON r.source = CASE i.scheme WHEN 'rokomari_id' THEN 'rokomari' ELSE i.scheme END AND r.source_id = i.value
+     WHERE e.work_id = $1 AND r.data->>'cover' = $2`,
+    [wid, url],
+  );
+  return patchRecords(c, rows.map((r) => ({ ...r, value: null })), { op: "set", field: "cover", reason, tag, by });
+}
+
 async function decision(
   c: PoolClient,
   d: { kind: string; st: string; sid: string | null; ot?: string; oid?: string | null; data?: object; source: string; by: string; note?: string | null },
@@ -728,6 +773,7 @@ export async function decide(actor: string, b: DecideBody): Promise<void> {
 /** Undo a decided item: revoke its decisions, revert its overrides. */
 async function undoEffects(c: PoolClient, ref: string, actor: string) {
   await c.query(`UPDATE catalog.decision SET revoked_at = now(), revoked_by = $2 WHERE source = $1 AND revoked_at IS NULL`, [ref, actor]);
+  await c.query(`UPDATE clean.patch SET revoked_at = now(), revoked_by = $2 WHERE tag = $1 AND revoked_at IS NULL`, [ref, actor]);
   const { rows } = await c.query<{ id: string }>(`SELECT id::text FROM catalog.override WHERE source = $1 ORDER BY created_at DESC`, [ref]);
   for (const o of rows) await revertOverride(c, o.id);
 }
@@ -862,14 +908,18 @@ async function decideSuggestion(c: PoolClient, id: number, by: string, b: Decide
     await setField(c, { et: "work", id: eid, field: "visibility", value: "hidden", editor: by, source: ref, note });
   } else if (r.reason === "wrong_author" && type === "work" && b.choice) {
     if (!isUuid(b.choice)) throw new ReviewError("bad person");
-    await decision(c, { ...common, kind: "drop_credit", st: "work", sid: eid, ot: "person", oid: b.choice, data: { role: "author" } });
+    const pid = (await follow([b.choice])).get(b.choice) ?? b.choice;
+    // drop that name on each source record crediting it; a decision only when none can be traced
+    if (!(await patchCredit(c, eid, pid, "author", note || "wrong author", ref, by)))
+      await decision(c, { ...common, kind: "drop_credit", st: "work", sid: eid, ot: "person", oid: pid, data: { role: "author" } });
   } else if (r.reason === "wrong_cover" && type === "work") {
-    // cover_block (catalog/RULES.md "Covers"): build never stores this cover URL again. The row goes now;
-    // Undo revokes the decision and the cover returns at the next build.
+    // catalog/RULES.md "Covers": the records carrying this cover lose it (patches), else a cover_block
+    // decision keeps build from storing it. The row goes now; Undo brings it back at the next build.
     const urls = await workCovers(c, eid);
     const url = b.choice ?? (urls.length === 1 ? urls[0] : null);
     if (!url || !urls.includes(url)) throw new ReviewError("pick the wrong cover first");
-    await decision(c, { ...common, kind: "cover_block", st: "work", sid: eid, data: { url } });
+    if (!(await patchCover(c, eid, url, note || "wrong cover", ref, by)))
+      await decision(c, { ...common, kind: "cover_block", st: "work", sid: eid, data: { url } });
     await c.query(
       `DELETE FROM catalog.cover cv USING catalog.edition e WHERE e.id = cv.edition_id AND e.work_id = $1 AND cv.url = $2`,
       [eid, url],
@@ -937,6 +987,7 @@ export async function revokeCurationAction(actor: string, id: number): Promise<v
     if (a.decision_id)
       await c.query(`UPDATE catalog.decision SET revoked_at = now(), revoked_by = $2 WHERE id = $1 AND revoked_at IS NULL`, [a.decision_id, actor]);
     if (a.override_id) await revertOverride(c, String(a.override_id));
+    await c.query(`UPDATE clean.patch SET revoked_at = now(), revoked_by = $2 WHERE tag = $1 AND revoked_at IS NULL`, [`curation:${id}`, actor]);
     const undo: DecideBody = { ref: "", action: "undo" };
     if (a.queue_id) {
       const ref = `review:${a.queue_id}`;

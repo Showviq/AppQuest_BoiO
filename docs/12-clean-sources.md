@@ -64,8 +64,17 @@ What each kind of fix becomes:
    non-books, then matches. Checked again identical (319,454 candidates, bundles, fix counts).
    Extract reads 35 s instead of 93 s; `clean.record` is 375 MB. A patch applies to the cleaned
    record (after the credit fixes): `clean show` shows what a patch will see.
-3. **Panel and curator write patches**: "wrong author" on a single-source book and "wrong cover"
-   write a patch on the source record; the curate tool gets `patch` lines.
+3. **Panel and curator write patches** (done 2026-12-12): approving "wrong author" or "wrong
+   cover" (panel or curate), and curate `drop_credit` / `cover_block` lines, write patches: a `drop`
+   of that name on every record of the work that credits the person, or `set cover = null` on every
+   record carrying the URL. The records come from `catalog.credit_source` (written by `build`: each
+   record's spelling of each credited person, so the panel needs no Python name keys) and
+   `catalog.identifier`. Only when no record is found is the old decision written. Patches are
+   tagged with the item's ref (`suggestion:<id>`, `curation:<action id>`), so Undo and
+   `curate revoke` revoke them. Curate also takes `patch` lines (one correction to one record).
+   Series author inference skips people dropped by a patch, as it does for `drop_credit`.
+   A patch fixes the records that exist: a new record repeating the error needs its own fix, where a
+   decision covered it; that is the price of fixes that show in `clean show`.
 4. **Move existing per-record decisions** (`drop_credit`, `cover_block`) to patches where the
    record is known, and retire build rules that became cleaner rules.
 

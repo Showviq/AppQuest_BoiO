@@ -39,7 +39,9 @@ class Pure(unittest.TestCase):
                     line(action="explode"),                                             # unknown action
                     {"action": "note", "confidence": "high"},                           # no reason
                     line(action="note", reason="two\nlines"),                           # not one line
-                    line(action="note", confidence="sure")):                            # bad confidence
+                    line(action="note", confidence="sure"),                             # bad confidence
+                    line(action="patch", source="rokomari", source_id="1", op="set", field="title"),   # no value
+                    line(action="patch", source="rokomari", source_id="1", op="move", field="title", value=1)):  # bad op
             with self.assertRaises(C.CurateError):
                 C.parse_line(bad)
 
@@ -256,6 +258,62 @@ class Live(unittest.TestCase):
             res = C.apply_line(conn, line(action="decide", ref=f"suggestion:{s['id']}", verdict="approve"), None)
             assert res["effects"] == ["note_resolved"]
             assert C.q1(conn, "SELECT status FROM catalog.suggestion WHERE id = %s", (s["id"],))["status"] == "accepted"
+        self.run_in_tx(t)
+
+
+    # ── clean.patch (docs/12-clean-sources.md step 3) ──
+    def _patches(self, conn, tag):
+        return C.q(conn, "SELECT * FROM clean.patch WHERE tag = %s ORDER BY id", (tag,))
+
+    def test_patch_line_and_revoke(self):
+        def t(conn):
+            r = C.q1(conn, "SELECT source, source_id FROM clean.record WHERE source = 'rokomari' LIMIT 1")
+            if not r:
+                self.skipTest("no clean records")
+            res = C.apply_line(conn, line(action="patch", op="set", field="subtitle", value="x", **r), None)
+            tag = f"curation:{res['action_id']}"
+            ps = self._patches(conn, tag)
+            assert [(p["op"], p["field"], p["value"], p["revoked_at"]) for p in ps] == [("set", "subtitle", "x", None)]
+            assert C.apply_line(conn, line(action="patch", op="set", field="subtitle", value="x", **r), None)["noop"]
+            with self.assertRaises(C.CurateError):
+                C.apply_line(conn, line(action="patch", op="set", field="no_such", value=1, **r), None)
+            C.cmd_revoke(conn, None, res["action_id"])
+            assert all(p["revoked_at"] for p in self._patches(conn, tag))
+        self.run_in_tx(t)
+
+    def test_cover_block_writes_patches(self):
+        def t(conn):
+            w = C.q1(conn, """SELECT e.work_id::text AS work, cv.url FROM catalog.cover cv JOIN catalog.edition e ON e.id = cv.edition_id
+                              JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'ol_edition'
+                              JOIN clean.record r ON r.source = 'ol_edition' AND r.source_id = i.value AND r.data->>'cover' = cv.url
+                              LIMIT 1""")
+            if not w:
+                self.skipTest("no traced cover")
+            res = C.apply_line(conn, line(action="cover_block", **w), None)
+            assert res["patches"] and not res["decisions"]
+            ps = self._patches(conn, f"curation:{res['action_id']}")
+            assert {(p["op"], p["field"], p["value"]) for p in ps} == {("set", "cover", None)}
+            assert not C.q1(conn, "SELECT 1 x FROM catalog.cover WHERE url = %s", (w["url"],))
+            C.cmd_revoke(conn, None, res["action_id"])
+            assert all(p["revoked_at"] for p in self._patches(conn, f"curation:{res['action_id']}"))
+        self.run_in_tx(t)
+
+    def test_drop_credit_writes_patches_or_decision(self):
+        def t(conn):
+            cs = C.q1(conn, """SELECT e.work_id::text AS work, cs.person_id::text AS person FROM catalog.credit_source cs
+                               JOIN catalog.edition e ON e.id = cs.edition_id WHERE cs.role = 'author' LIMIT 1""")
+            if not cs:
+                self.skipTest("catalog.credit_source empty (filled by build)")
+            res = C.apply_line(conn, line(action="drop_credit", **cs), None)
+            assert res["patches"] and not res["decisions"]
+            ps = self._patches(conn, f"curation:{res['action_id']}")
+            assert {(p["op"], p["field"]) for p in ps} == {("drop", "authors")}
+            # a person no record credits on this work: the old decision
+            other = C.q1(conn, """SELECT id::text FROM catalog.person p WHERE NOT EXISTS (SELECT 1 FROM catalog.credit_source c
+                                  JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = p.id AND e.work_id = %s) LIMIT 1""",
+                         (cs["work"],))
+            res2 = C.apply_line(conn, line(action="drop_credit", work=cs["work"], person=other["id"]), None)
+            assert res2["decisions"] and not res2["patches"]
         self.run_in_tx(t)
 
 

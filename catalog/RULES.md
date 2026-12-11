@@ -342,7 +342,7 @@ comes first:
 
 Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serving.daily_cover`).
 A work whose chosen language has no cover gets the generated cloth cover, not another language's.
-A confirmed wrong cover (a reader's "wrong cover" report, approved by staff or the curator) is a `cover_block` decision on its URL: never stored again (README "Decisions").
+A confirmed wrong cover (a reader's "wrong cover" report, approved by staff or the curator) is a `set cover = null` patch on each source record carrying that URL (`clean.patch`), or a `cover_block` decision on the URL when no record is found (README "Decisions"). A confirmed wrong author is likewise a `drop` patch of that name on each record crediting the person (`catalog.credit_source`), else a `drop_credit` decision.
 
 Never used to pick: publisher, partner status, payment, sales, or how often an edition is read on
 Boi-O (it would feed itself).

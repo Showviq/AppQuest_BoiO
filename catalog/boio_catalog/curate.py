@@ -28,6 +28,11 @@ apply input, one JSON object per line (README "apply"):
   {"action": "work_relation", "work": A, "original": O, "detail": "..."}
   {"action": "work_wikidata", "work": W, "qid": Q}         person_wikidata {person, qid}
   {"action": "cover_block", "work": W, "url": U}           a confirmed wrong cover: never stored again
+  {"action": "patch", "source": "rokomari", "source_id": "123", "op": "set|drop", "field": "title", "value": ...}
+      one correction to one source record (clean.patch; `clean show <source> <id>` shows the fields)
+drop_credit / cover_block (and approving wrong_author / wrong_cover) write clean.patch rows on the
+source records that carry the credit or cover (tag = this action's source), and a decision only
+when no record can be traced (docs/12-clean-sources.md).
   {"action": "set", "entity_type": "work", "id": ID, "field": "visibility", "value": "hidden"}
   {"action": "audited_ok", "entity_type": "work", "id": ID}
   {"action": "rule_change" | "note", "reason": "...", "pattern": "..."}
@@ -51,6 +56,7 @@ from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
 
+from . import clean
 from .db import DATA_DIR, connect
 
 ACTOR = "ai-curator"
@@ -76,7 +82,7 @@ INTS = {"first_year", "born", "died"}
 KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
           "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "person_wikidata", "set",
-          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note"}
+          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch"}
 
 # Confidence policy (playbook): which effects each confidence may have. Effects not listed under
 # medium/low need high. Medium = reversible and low impact (blocks a merge, leaves things apart).
@@ -1046,7 +1052,8 @@ def undo_effects(conn, ref, actor) -> dict:
     ov = q(conn, "SELECT id FROM catalog.override WHERE source = %s ORDER BY created_at DESC", (ref,))
     for o in ov:
         revert_override(conn, o["id"])
-    return {"decisions_revoked": len(d), "overrides_reverted": len(ov)}
+    return {"decisions_revoked": len(d), "overrides_reverted": len(ov),
+            "patches_revoked": clean.revoke_patches(conn, ref, actor, commit=False)}
 
 
 # ───────────────────────── apply: one line ─────────────────────────
@@ -1083,7 +1090,8 @@ def parse_line(obj) -> dict:
     need = {"merge_work": ("from", "into"), "not_same_work": ("a", "b"), "same_person": ("a", "b"), "not_same_person": ("a", "b"),
             "same_publisher": ("a", "b"), "not_same_publisher": ("a", "b"), "translator_credit": ("work", "into"),
             "drop_credit": ("work", "person"), "cover_block": ("work", "url"), "work_relation": ("work", "original"), "work_wikidata": ("work", "qid"),
-            "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id")}
+            "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id"),
+            "patch": ("source", "source_id", "op", "field")}
     if o["action"] in ("not_same_person", "not_same_publisher") and o.get("a_key"):
         # a name variant (key_map node, "n:<norm>") wrongly inside the cluster b: split it out
         if not re.match(r"^n:\S", str(o["a_key"])):
@@ -1096,6 +1104,8 @@ def parse_line(obj) -> dict:
             raise CurateError(f"{k} must be a uuid")
         if k == "qid" and not QID_RE.match(str(o[k])):
             raise CurateError("bad QID")
+    if o["action"] == "patch" and (o["op"] not in ("set", "drop") or "value" not in o):
+        raise CurateError("patch needs op set|drop and a value (null allowed for set)")
     if o["action"] in ("set", "audited_ok") and o["entity_type"] not in TYPES:
         raise CurateError("bad entity_type")
     return o
@@ -1311,13 +1321,13 @@ def _decide_suggestion(conn, sid, o, by) -> dict:
     elif r["reason"] == "wrong_author" and t == "work" and o.get("choice"):
         if not is_uuid(str(o["choice"])):
             raise CurateError("bad person")
-        res["decisions"].append(write_decision(conn, "drop_credit", "work", eid, "person", o["choice"], {"role": "author"}, **common))
+        _drop_credit(conn, res, eid, fw(conn, o["choice"]), "author", **common)
         res["effects"].append("drop_credit")
         res["entities"].append(("person", o["choice"]))
     elif r["reason"] == "wrong_cover" and t == "work":
         url = o.get("choice") or _only_cover(conn, eid)
         if url:
-            res["decisions"].append(_cover_block(conn, eid, url, **common))
+            _cover_block(conn, res, eid, url, **common)
             res["effects"].append("cover_block")
     if not res["effects"]:
         res["effects"].append("note_resolved")
@@ -1363,16 +1373,29 @@ def _only_cover(conn, wid: str) -> str | None:
     return urls[0]
 
 
-def _cover_block(conn, wid: str, url: str, source=None, by=ACTOR, note=None) -> int:
-    """cover_block decision (RULES.md "Covers"): build never stores that cover URL again; the work's other
-    covers, or the generated cloth cover, show instead. The stored row goes now; lists drop it at the next
-    serving refresh. Revoking the decision brings the cover back at the next build."""
+def _cover_block(conn, res: dict, wid: str, url: str, source=None, by=ACTOR, note=None) -> None:
+    """A confirmed wrong cover (RULES.md "Covers"): `set cover = null` patches on the source records that
+    carry it (clean.patch, tag = source), or a cover_block decision when none is found. The stored row
+    goes now; lists drop it at the next serving refresh. Undo brings the cover back at the next build."""
     if url not in _work_covers(conn, wid):
         raise CurateError("that URL is not a cover of this work")
-    did = write_decision(conn, "cover_block", "work", wid, None, None, {"url": url}, source=source, by=by, note=note)
+    ids, found = clean.patch_cover(conn, wid, url, note or "wrong cover", source, by)
+    res.setdefault("patches", []).extend(ids)
+    if not found:
+        res["decisions"].append(write_decision(conn, "cover_block", "work", wid, None, None, {"url": url},
+                                               source=source, by=by, note=note))
     q(conn, """DELETE FROM catalog.cover cv USING catalog.edition e
                WHERE e.id = cv.edition_id AND e.work_id = %s AND cv.url = %s""", (wid, url))
-    return did
+
+
+def _drop_credit(conn, res: dict, wid: str, pid: str, role: str, source=None, by=ACTOR, note=None) -> None:
+    """A wrong credit: `drop` patches on every source record of the work naming that person, or a
+    drop_credit decision when none is traced (catalog.credit_source is from the last build)."""
+    ids, found = clean.patch_credit(conn, wid, pid, role, note or f"wrong {role}", source, by)
+    res.setdefault("patches", []).extend(ids)
+    if not found:
+        res["decisions"].append(write_decision(conn, "drop_credit", "work", wid, "person", pid, {"role": role},
+                                               source=source, by=by, note=note))
 
 
 def _same_live(conn, kind, a, b, data_match: dict | None = None, symmetric=False) -> dict | None:
@@ -1513,7 +1536,9 @@ def _direct(conn, o, by, aid) -> dict:
         if _same_live(conn, a, w, None, {"url": o["url"]}):
             res["noop"] = "same decision already live"
             return res
-        res["decisions"].append(_cover_block(conn, w, o["url"], source=src, by=by, note=note))
+        _cover_block(conn, res, w, o["url"], source=src, by=by, note=note)
+        if not res["decisions"] and not res["patches"]:
+            res["noop"] = "patches already live"
         return res
     if a == "drop_credit":
         w, p = fw(conn, o["work"]), fw(conn, o["person"])
@@ -1525,7 +1550,17 @@ def _direct(conn, o, by, aid) -> dict:
         if _same_live(conn, a, w, p, {"role": role}):
             res["noop"] = "same decision already live"
             return res
-        res["decisions"].append(write_decision(conn, a, "work", w, "person", p, {"role": role}, source=src, by=by, note=note))
+        _drop_credit(conn, res, w, p, role, source=src, by=by, note=note)
+        if not res["decisions"] and not res["patches"]:
+            res["noop"] = "patches already live"
+        return res
+    if a == "patch":
+        try:
+            res["patches"] = [clean.add_patch(conn, o["source"], str(o["source_id"]), o["op"], o["field"], o["value"],
+                                              note, src, by, commit=False)]
+        except ValueError as e:
+            raise CurateError(f"patch: {e}") from None
+        res["effects"].append("patch")
         return res
     if a == "work_relation":
         w, orig = fw(conn, o["work"]), fw(conn, o["original"])
@@ -1622,7 +1657,7 @@ def apply_line(conn, obj, run_id: int | None, by: str = ACTOR) -> dict:
                           "old_note": res.get("old_note"), "old_status": res.get("old_status"), "curation_action": aid})
         else:
             res = _direct(conn, o, by, aid)
-            if res["decisions"] or res["overrides"]:
+            if res["decisions"] or res["overrides"] or res.get("patches"):
                 edit_log(conn, by, o["action"], f"curation:{aid}", {"note": o["reason"], "line": o})
         check_policy(o["confidence"], res["effects"])
         if res.get("noop"):
@@ -1651,7 +1686,7 @@ def apply_line(conn, obj, run_id: int | None, by: str = ACTOR) -> dict:
                        result = CASE WHEN catalog.curation_audit.result = 'fixed' AND EXCLUDED.result = 'ok' THEN 'fixed' ELSE EXCLUDED.result END""",
               (t, i, run_id, result, i))
         return {"ok": True, "action_id": aid, "effects": res["effects"], "decisions": res["decisions"], "overrides": res["overrides"],
-                "ref": ref, "entities": ents}
+                "patches": res.get("patches", []), "ref": ref, "entities": ents}
 
 
 def cmd_apply(conn, path: str, run_id: int | None, dry: bool, by: str = ACTOR) -> dict:
@@ -1738,8 +1773,9 @@ def revoke_action(conn, aid: int, by: str = ACTOR) -> dict:
         ov = q(conn, "SELECT id FROM catalog.override WHERE source = %s ORDER BY created_at DESC", (src,))
         for o in ov:
             revert_override(conn, o["id"])
-        out.update(decisions_revoked=len(d), overrides_reverted=len(ov))
-        if d or ov:
+        pr = clean.revoke_patches(conn, src, rb, commit=False)
+        out.update(decisions_revoked=len(d), overrides_reverted=len(ov), patches_revoked=pr)
+        if d or ov or pr:
             edit_log(conn, rb, "undo", src, {})
     if a["run_id"] and a["entity_id"]:
         q(conn, "DELETE FROM catalog.curation_audit WHERE run_id = %s AND entity_id = ANY(%s::uuid[])",

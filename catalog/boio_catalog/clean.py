@@ -193,7 +193,7 @@ def read(conn, source: str, stats: Counter) -> list:
 
 
 def add_patch(conn, source: str, source_id: str, op: str, field: str, value, reason: str, tag: str,
-              by: str = "librarian") -> int:
+              by: str = "librarian", commit: bool = True) -> int:
     if op not in ("set", "drop"):
         raise ValueError("op is set or drop")
     if field not in _cand_fields():
@@ -206,15 +206,71 @@ def add_patch(conn, source: str, source_id: str, op: str, field: str, value, rea
         """INSERT INTO clean.patch (source, source_id, op, field, value, reason, tag, decided_by)
            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
         (source, source_id, op, field, json.dumps(value, ensure_ascii=False), reason, tag, by)).fetchone()[0]
-    conn.commit()
+    if commit:
+        conn.commit()
     return pid
 
 
-def revoke_patches(conn, tag: str, by: str = "librarian") -> int:
+def revoke_patches(conn, tag: str, by: str = "librarian", commit: bool = True) -> int:
     n = conn.execute("UPDATE clean.patch SET revoked_at = now(), revoked_by = %s WHERE tag = %s AND revoked_at IS NULL",
                      (by, tag)).rowcount
-    conn.commit()
+    if commit:
+        conn.commit()
     return n
+
+
+# ───────────────────────── fixes on a work → patches on its records ─────────────────────────
+# The admin panel (src/server/catalog/review.ts) runs the same two queries: keep them in step.
+
+CREDIT_FIELD = {"author": "authors", "translator": "translators", "editor": "editors"}
+SCHEME_SOURCE = {"nanl": "nanl", "rokomari_id": "rokomari", "ol_edition": "ol_edition"}   # catalog.identifier
+
+
+def credit_targets(conn, work_id: str, person_id: str, role: str) -> list[tuple]:
+    """(source, source_id, name) of every record of the work's editions that credits the person in
+    this role, as the last build saw them (catalog.credit_source)."""
+    return conn.execute(
+        """SELECT DISTINCT cs.source, cs.source_id, cs.name FROM catalog.credit_source cs
+           JOIN catalog.edition e ON e.id = cs.edition_id
+           JOIN clean.record r ON r.source = cs.source AND r.source_id = cs.source_id
+           WHERE e.work_id = %s AND cs.person_id = %s AND cs.role = %s ORDER BY 1, 2, 3""",
+        (work_id, person_id, role)).fetchall()
+
+
+def cover_targets(conn, work_id: str, url: str) -> list[tuple]:
+    """(source, source_id) of every record of the work's editions whose cover is this URL."""
+    return conn.execute(
+        """SELECT DISTINCT r.source, r.source_id FROM catalog.edition e
+           JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id
+                AND i.scheme IN ('nanl', 'rokomari_id', 'ol_edition')
+           JOIN clean.record r ON r.source = CASE i.scheme WHEN 'rokomari_id' THEN 'rokomari' ELSE i.scheme END
+                AND r.source_id = i.value
+           WHERE e.work_id = %s AND r.data->>'cover' = %s ORDER BY 1, 2""", (work_id, url)).fetchall()
+
+
+def _live(conn, source, source_id, op, field, value) -> bool:
+    return bool(conn.execute(
+        """SELECT 1 FROM clean.patch WHERE source = %s AND source_id = %s AND op = %s AND field = %s
+           AND value = %s::jsonb AND revoked_at IS NULL""",
+        (source, source_id, op, field, json.dumps(value, ensure_ascii=False))).fetchone())
+
+
+def patch_credit(conn, work_id: str, person_id: str, role: str, reason: str, tag: str, by: str) -> tuple[list[int], int]:
+    """A wrong credit on a work → one `drop` patch per record naming that person (no commit).
+    Returns (new patch ids, records found); none found → the caller falls back to a drop_credit
+    decision. A patch already live is not written twice."""
+    field = CREDIT_FIELD.get(role)
+    targets = credit_targets(conn, work_id, person_id, role) if field else []
+    return [add_patch(conn, src, sid, "drop", field, name, reason, tag, by, commit=False)
+            for src, sid, name in targets if not _live(conn, src, sid, "drop", field, name)], len(targets)
+
+
+def patch_cover(conn, work_id: str, url: str, reason: str, tag: str, by: str) -> tuple[list[int], int]:
+    """A wrong cover on a work → `set cover = null` on each record carrying that URL (no commit).
+    Returns (new patch ids, records found); none found → the caller falls back to a cover_block decision."""
+    targets = cover_targets(conn, work_id, url)
+    return [add_patch(conn, src, sid, "set", "cover", None, reason, tag, by, commit=False)
+            for src, sid in targets if not _live(conn, src, sid, "set", "cover", None)], len(targets)
 
 
 # ───────────────────────── CLI ─────────────────────────
