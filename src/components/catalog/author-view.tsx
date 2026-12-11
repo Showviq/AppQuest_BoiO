@@ -6,6 +6,8 @@ import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { AuthorBio, AuthorFacts, AuthorPhoto, useAwardLine } from "@/components/catalog/author-profile";
 import { EntityView } from "@/components/catalog/entity-view";
+import { FamousPieces } from "@/components/catalog/piece-ui";
+import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useAgo } from "@/components/social/community-format";
@@ -22,7 +24,7 @@ import { popularReviews } from "@/lib/mock/logs";
 import { getPerson as getReader } from "@/lib/mock/people";
 import { getBook } from "@/lib/mock-data";
 import { authorRating, getAuthorEntry } from "@/lib/search";
-import type { Person, WorkHit } from "@/server/catalog/db";
+import type { PieceRef, Person, WorkHit } from "@/server/catalog/db";
 
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n));
 const monthsBn: Record<string, string> = {
@@ -39,12 +41,18 @@ export function AuthorView({
   filters,
   hits,
   hasMore,
+  appearsIn,
+  pieces = [],
   verified,
 }: {
   person: Person;
   filters: CatalogFilters;
   hits: WorkHit[];
   hasMore: boolean;
+  /** Anthologies they wrote for (catalog/RULES.md "Anthologies"): their own tab, not in Books. */
+  appearsIn?: { filters: CatalogFilters; hits: WorkHit[]; hasMore: boolean };
+  /** Their famous poems and stories with a page of their own (catalog.piece). */
+  pieces?: PieceRef[];
   /** Claimed and verified (catalog.owner). */
   verified?: boolean;
 }) {
@@ -114,6 +122,15 @@ export function AuthorView({
   );
 
   const tabs = [
+    ...(appearsIn?.hits.length
+      ? [
+          {
+            id: "appears",
+            label: t("Appears in", "যে সংকলনে আছে"),
+            content: <WorkList initial={appearsIn.hits} hasMore={appearsIn.hasMore} filters={appearsIn.filters} />,
+          },
+        ]
+      : []),
     { id: "reviews", label: t("Reviews", "রিভিউ"), content: reviewsTab },
     ...(pro
       ? [
@@ -171,6 +188,7 @@ export function AuthorView({
           )}
         </Card>
       )}
+      <FamousPieces pieces={pieces} />
       {(rating.count > 0 || pro) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
           {rating.count > 0 && (

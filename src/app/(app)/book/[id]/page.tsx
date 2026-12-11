@@ -29,8 +29,9 @@ export default async function BookPage({
     throw e;
   }
   if (!work) notFound();
+  // An anthology (catalog/RULES.md "Anthologies"): About the editors only, never a tab per writer.
   const about = await authorsAbout(
-    work.authors.filter((a) => a.role === "author").map((a) => a.id),
+    work.authors.filter((a) => a.role === (work.anthology ? "editor" : "author")).map((a) => a.id),
     work.id,
   ).catch((): AuthorAbout[] => []);
   // A verified author / publisher of this book may edit its safe fields (docs/07-catalog-plan.md D).

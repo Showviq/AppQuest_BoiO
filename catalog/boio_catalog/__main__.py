@@ -54,6 +54,8 @@ def main(argv=None) -> None:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("enrich", add_help=False, help="author profiles + Boi-O summaries (enrich --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("pieces", add_help=False, help="notable poems / stories / essays with their own page (pieces --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("snapshot", add_help=False, help="production snapshots: export / load / rollback / pull (snapshot --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     argv = sys.argv[1:] if argv is None else argv
@@ -64,6 +66,10 @@ def main(argv=None) -> None:
     if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, RULES.md)
         from .enrich import main as enrich_main
         enrich_main(argv[1:])
+        return
+    if argv[:1] == ["pieces"]:   # notable pieces (pieces.py, RULES.md "Pieces")
+        from .pieces import main as pieces_main
+        pieces_main(argv[1:])
         return
     if argv[:1] == ["snapshot"]:   # its own argument parser (snapshot.py, docs/deploy-catalog.md)
         from .snapshot import main as snapshot_main

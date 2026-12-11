@@ -21,7 +21,8 @@ import { getAuthorEntry } from "@/lib/search";
 import { groupNum } from "@/lib/dates";
 import type { AuthorAbout as About } from "@/server/catalog/db";
 
-export function AboutAuthor({ authors }: { authors: About[] }) {
+/** `editors`: an anthology's page introduces its editors instead (catalog/RULES.md "Anthologies"). */
+export function AboutAuthor({ authors, editors = false }: { authors: About[]; editors?: boolean }) {
   const t = useT();
   const [i, setI] = useState(0);
   if (authors.length === 0) return null;
@@ -30,7 +31,11 @@ export function AboutAuthor({ authors }: { authors: About[] }) {
     <section aria-labelledby="w-author" className="mt-8">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="w-author" className="font-display text-lg font-semibold tracking-tight">
-          {authors.length > 1 ? t("About the authors", "লেখক পরিচিতি") : t("About the author", "লেখক পরিচিতি")}
+          {editors
+            ? t(authors.length > 1 ? "About the editors" : "About the editor", "সম্পাদক পরিচিতি")
+            : authors.length > 1
+              ? t("About the authors", "লেখক পরিচিতি")
+              : t("About the author", "লেখক পরিচিতি")}
         </h2>
         {authors.length > 1 && (
           <div role="tablist" aria-label={t("Authors", "লেখক")} className="flex gap-1 rounded-full bg-surface-2 p-1 text-xs">

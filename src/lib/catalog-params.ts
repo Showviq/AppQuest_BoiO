@@ -18,6 +18,8 @@ export type CatalogFilters = {
   publisher?: string;
   /** "report": a publisher's reports and documents (catalog/RULES.md "Book types"). */
   type?: "report";
+  /** "only": an author's anthologies (catalog/RULES.md "Anthologies"), the "Appears in" list. */
+  anthology?: "only";
 };
 
 /** Works per page in lists. */
@@ -57,6 +59,7 @@ export function parseFilters(raw: Raw): CatalogFilters {
     author: get("author"),
     publisher: get("publisher"),
     type: get("type") === "report" ? "report" : undefined,
+    anthology: get("anthology") === "only" ? "only" : undefined,
   };
 }
 

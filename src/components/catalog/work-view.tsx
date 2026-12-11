@@ -34,6 +34,7 @@ import { friendLogs, reviewsFor } from "@/lib/mock/logs";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, Offer, RelatedWork, Translation, Work } from "@/server/catalog/db";
 import { AboutAuthor } from "@/components/catalog/about-author";
+import { BookPieces } from "@/components/catalog/piece-ui";
 import { groupNum } from "@/lib/dates";
 
 const FORMAT: Record<string, [string, string]> = {
@@ -177,6 +178,24 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
       ? allTranslators
       : [];
   const moreCredits = credits.length - edTranslators.length;
+  // Anthologies (catalog/RULES.md): the header credits the editors, else two authors "and N others";
+  // everyone is under Contributors.
+  const editors = work.anthology ? credits.filter((a) => a.role === "editor") : [];
+  const openContributors = () => {
+    const box = document.getElementById("w-contributors");
+    const d = box?.querySelector("details");
+    if (d) d.open = true;
+    box?.scrollIntoView({ behavior: motionOK() ? "smooth" : "auto", block: "start" });
+  };
+  const personLinks = (list: Person[]) =>
+    list.map((a, i) => (
+      <span key={a.id}>
+        {i > 0 && ", "}
+        <Link href={personHref(a)} className="underline-offset-4 hover:underline">
+          {a.name}
+        </Link>
+      </span>
+    ));
   const [pickerOpen, setPickerOpen] = useState(false);
   // "+N more": open the Credits accordion (a native <details>) and bring it into view.
   const openCredits = () => {
@@ -251,16 +270,29 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
             )
           )}
           <p className="mt-1 font-medium text-forest">
-            {authors.length
-              ? authors.map((a, i) => (
-                  <span key={a.id}>
-                    {i > 0 && ", "}
-                    <Link href={personHref(a)} className="underline-offset-4 hover:underline">
-                      {a.name}
-                    </Link>
-                  </span>
-                ))
-              : t("Unknown author", "লেখক অজানা")}
+            {!authors.length ? (
+              t("Unknown author", "লেখক অজানা")
+            ) : !work.anthology ? (
+              personLinks(authors)
+            ) : editors.length ? (
+              <>
+                {t("Edited by ", "সম্পাদনা: ")}
+                {personLinks(editors.slice(0, 2))}
+                {editors.length > 2 && t(` +${editors.length - 2}`, ` + আরও ${num(editors.length - 2)} জন`)}
+              </>
+            ) : (
+              <>
+                {personLinks(authors.slice(0, 2))}
+                <button
+                  type="button"
+                  onClick={openContributors}
+                  aria-controls="w-contributors"
+                  className="ml-1 inline-flex min-h-9 items-center rounded-full font-medium text-forest underline-offset-4 hover:underline"
+                >
+                  {t(`and ${num(authors.length - 2)} others`, `সহ আরও ${num(authors.length - 2)} জন`)}
+                </button>
+              </>
+            )}
           </p>
           {(edTranslators.length > 0 || moreCredits > 0) && (
             <p className="text-sm text-ink-soft">
@@ -427,7 +459,7 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
         </section>
       )}
 
-      <AboutAuthor authors={about} />
+      <AboutAuthor authors={about} editors={work.anthology} />
 
       <Card className="mt-6 px-4">
         <Accordion title={t("Edition details", "সংস্করণের তথ্য")} defaultOpen>
@@ -499,6 +531,22 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
             )}
           </dl>
         </Accordion>
+        {work.anthology && (
+          <div id="w-contributors" className="scroll-mt-20">
+            <Accordion title={t("Contributors", "লেখকসূচি")} meta={num(authors.length)}>
+              <ul className="flex flex-col gap-1 text-sm">
+                {authors.map((a) => (
+                  <li key={a.id}>
+                    <Link href={personHref(a)} className="font-medium text-forest underline-offset-4 hover:underline">
+                      {a.name}
+                    </Link>
+                    {a.alt && <span className="text-ink-soft"> · {a.alt}</span>}
+                  </li>
+                ))}
+              </ul>
+            </Accordion>
+          </div>
+        )}
         {credits.length > 0 && (
           <div id="w-credits" className="scroll-mt-20">
             <Accordion title={t("Credits", "অবদান")} meta={num(credits.length)}>
@@ -519,6 +567,7 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
       )}
 
       <WorkStructure work={work} />
+      <BookPieces pieces={work.pieces} />
 
       {recordings.length > 0 && (
         <section aria-labelledby="w-audio" className="mt-8">

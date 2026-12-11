@@ -14,7 +14,7 @@ export const config = {
   runtime: "nodejs",
   // /admin/catalog: staff only (src/server/auth/roles.ts), anyone else gets a real 404. Not all of
   // /admin: /admin/verify is the partner demo, open to everyone.
-  matcher: ["/book/:key", "/author/:key", "/publisher/:key", "/series/:key", "/catalog", "/catalog/:path*", "/admin/catalog/:path*"],
+  matcher: ["/book/:key", "/author/:key", "/publisher/:key", "/series/:key", "/piece/:key", "/catalog", "/catalog/:path*", "/admin/catalog/:path*"],
 };
 
 const g = globalThis as unknown as { catalogKeyPool?: Pool };
@@ -62,6 +62,7 @@ export async function middleware(req: NextRequest) {
     }
     [base, raw] = rest.length === 1 ? ["book", rest[0]] : rest[0] === "author" || rest[0] === "publisher" ? [rest[0], rest[1]] : ["", ""];
   }
+  if (base === "piece" && raw) return piece(req, raw);
   const def = TYPES[base as keyof typeof TYPES];
   if (!def || !raw) return NextResponse.next();
   const [type, legacy] = def;
@@ -100,4 +101,36 @@ export async function middleware(req: NextRequest) {
   if (old) return to(old.slug);
   // Unknown key. (A work built after the last `slugs` run is found by its UUID, with no slug.)
   return notFound(req);
+}
+
+/**
+ * /piece/<key> (catalog.piece, catalog/RULES.md "Pieces"): a slug or id. A piece that became a
+ * catalog book of its own redirects to the book for good; an id or upper-case key to the slug.
+ */
+async function piece(req: NextRequest, raw: string) {
+  let key = raw;
+  try {
+    key = decodeURIComponent(raw);
+  } catch {}
+  const go = (path: string) => {
+    const url = req.nextUrl.clone();
+    url.pathname = path;
+    return NextResponse.redirect(url, 308);
+  };
+  try {
+    const { rows } = await pool.query<{ slug: string | null; book: string | null; book_slug: string | null }>(
+      `SELECT p.slug, w.id AS book,
+              (SELECT s.slug FROM catalog.slug s WHERE s.entity_type = 'work' AND s.entity_id = w.id AND s.is_primary) AS book_slug
+       FROM catalog.piece_live p LEFT JOIN catalog.work w ON w.id = p.work_id AND w.visibility <> 'hidden'
+       WHERE p.slug = lower($1) OR p.id = $2::uuid LIMIT 1`,
+      [key, UUID.test(key) ? key : null],
+    );
+    const r = rows[0];
+    if (!r) return notFound(req);
+    if (r.book) return go(`/book/${encodeURIComponent(r.book_slug ?? r.book)}`);
+    if (r.slug && r.slug !== key) return go(`/piece/${encodeURIComponent(r.slug)}`);
+    return NextResponse.next();
+  } catch {
+    return NextResponse.next(); // catalog busy, or a build without pieces: the page decides
+  }
 }

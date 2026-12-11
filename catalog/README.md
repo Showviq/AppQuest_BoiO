@@ -156,6 +156,25 @@ export WIKIMEDIA_CONTACT=<project URL>
 - **Cross-check** (`enrich facts`): box years an intro states differently are withdrawn (`disputed:` lines in the output; the facts list says "withdrawn" so texts can't state them), and a Wikidata death date is dropped when an intro gives a birth date only (RULES "Author profiles"). A link found wrong later: revert that one override (admin Undo or `curate.revert_override`), queue it as a `person_wikidata` item, rerun `facts` + `boxes`; `apply` drops the profile because the person has no QID.
 - Builds from a checkout without this code leave the new columns empty (the rows in `catalog.enrichment` survive): run `enrich apply` after such a build.
 
+## Pieces and anthologies
+
+Rules: RULES.md "Pieces" and "Anthologies". Anthologies are computed by the app (`src/server/catalog/db.ts`), nothing to run. Pieces: code `boio_catalog/pieces.py`, schema `sql/010_pieces.sql` (idempotent, additive; apply with psql, `migrate` also runs it).
+
+```bash
+docker exec -i boio-catalog-db psql -U boio -d boio_catalog < sql/010_pieces.sql
+export WIKIMEDIA_CONTACT=<project URL>
+.venv/Scripts/python -m boio_catalog pieces fetch                    # WDQS, ~15 queries → raw 'wikidata_piece'
+.venv/Scripts/python -m boio_catalog pieces plan --out plan.json     # dry run: counts, by author, random samples
+.venv/Scripts/python -m boio_catalog pieces apply --tag wd:pieces-1  # catalog.piece (+ slugs) / piece_in
+.venv/Scripts/python -m boio_catalog pieces revoke --tag wd:pieces-1 # undo a run
+```
+
+- **`catalog.piece`** (persistent): id (uuid5 of the QID: stable across revoke / re-apply), `slug` (set once, never changed), Bangla / English title, `kind` (poem · story · novella · essay), author `person_id`, `year`, `wikidata_qid`, `wikisource_url`, `public_domain`, `sitelinks`, `work_id` (set when the piece became a catalog book: the page redirects there), run tag in `source`, `revoked_at`.
+- **`catalog.piece_in`** (persistent): piece → book, `evidence` (`published_in` | `contents`), `detail` (Contents position), run tag, `revoked_at`.
+- **Views** `catalog.piece_live` / `piece_in_live`: live rows with person and work ids followed through `catalog.redirect`. The app reads these only (book page Contents links and "Famous pieces in this book", author page "Famous poems and stories", `/piece/<slug>`); builds without 010 show none of it.
+- `build` never touches these tables. After a build, run `pieces apply` again (same or a new tag): it re-links books whose ids changed, adds new links and redirects pieces that became books. Not in production snapshots yet (`snapshot.py` READ).
+- Hearts on pieces live in the app (demo: this browser's localStorage, `src/lib/mock/hearts.ts`), not in the catalog.
+
 ## Decisions
 
 People correct the catalog in the app ([plan D](../docs/07-catalog-plan.md)); everything they decide is stored in persistent tables (`sql/005_review.sql`, never truncated) so every build re-applies it. Apply that file directly with psql (it is idempotent; `migrate` also runs it).

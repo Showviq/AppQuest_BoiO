@@ -4,7 +4,7 @@ import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { PAGE, parseFilters } from "@/lib/catalog-params";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { getPerson, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
+import { authorPieces, getPerson, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -28,13 +28,25 @@ export default async function AuthorPage({
     if (!person) notFound();
     const filters = { author: person.id, sort: sort === "newest" ? sort : undefined };
     const uid = await getSessionUserId();
-    const [{ hits, hasMore }, claim] = await Promise.all([
+    // Anthologies they wrote for go to "Appears in" (catalog/RULES.md "Anthologies").
+    const anthologies = { author: person.id, anthology: "only" as const };
+    const [{ hits, hasMore }, appears, pieces, claim] = await Promise.all([
       listWorks({ ...filters, limit: PAGE }),
+      listWorks({ ...anthologies, limit: PAGE }),
+      authorPieces(person.id),
       pageClaim("person", person.id, uid).catch(() => undefined),
     ]);
     return (
       <>
-        <AuthorView person={person} filters={filters} hits={hits} hasMore={hasMore} verified={claim?.claimed} />
+        <AuthorView
+          person={person}
+          filters={filters}
+          hits={hits}
+          hasMore={hasMore}
+          appearsIn={{ filters: anthologies, hits: appears.hits, hasMore: appears.hasMore }}
+          pieces={pieces}
+          verified={claim?.claimed}
+        />
         <CatalogPageActions staff={!!(await getStaff())} type="person" id={person.id} claim={claim} />
       </>
     );

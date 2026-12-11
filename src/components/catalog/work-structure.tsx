@@ -4,16 +4,16 @@
 // kind badge, "Series: X #3" with previous/next, "Part of …", "Contains: …" and "Also in: …".
 // Ratings stay per work: each contained book shows its own, never the collection's.
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Feather } from "lucide-react";
 import Link from "next/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { Stars } from "@/components/stars";
 import { Badge, Card } from "@/components/ui";
-import { bookHref, seriesHref } from "@/lib/links";
+import { bookHref, pieceHref, seriesHref } from "@/lib/links";
 import { getBook } from "@/lib/mock-data";
-import type { RelatedWork, SeriesRef, Work } from "@/server/catalog/db";
+import type { ContentItem, RelatedWork, SeriesRef, Work } from "@/server/catalog/db";
 import { typeLabel } from "@/lib/book-types";
 
 /** "#3" for a number, the text itself for "ভলিউম ১২" / "১ম পর্ব". */
@@ -96,7 +96,20 @@ function SeriesLine({ s }: { s: SeriesRef }) {
 }
 
 /** One book in a list: cover, title, author and its own rating (demo or mine). */
-function Row({ w, position, title, author }: { w: RelatedWork | null; position?: string; title: string; author?: string | null }) {
+function Row({
+  w,
+  position,
+  title,
+  author,
+  piece,
+}: {
+  w: RelatedWork | null;
+  position?: string;
+  title: string;
+  author?: string | null;
+  /** A Contents item that is a famous piece with its own page (catalog/RULES.md "Pieces"). */
+  piece?: ContentItem["piece"];
+}) {
   const t = useT();
   const { library } = useLibrary();
   const rating = w ? (library[w.id]?.rating ?? getBook(w.id)?.rating ?? 0) : 0;
@@ -107,7 +120,10 @@ function Row({ w, position, title, author }: { w: RelatedWork | null; position?:
         <CatalogCover id={w.id} title={w.title} author={w.authors ?? ""} url={w.cover_url} size="sm" />
       ) : null}
       <div className="min-w-0 flex-1">
-        <p className={`font-serif leading-snug ${w ? "" : "text-ink-soft"}`}>{w?.title ?? title}</p>
+        <p className={`font-serif leading-snug ${w || piece ? "" : "text-ink-soft"}`}>
+          {piece && !w && <Feather size={13} className="mr-1 inline text-marigold" aria-hidden />}
+          {w?.title ?? title}
+        </p>
         {(w?.authors ?? author) && <p className="truncate text-sm text-forest">{w?.authors ?? author}</p>}
         {rating > 0 && (
           <span className="mt-1 flex items-center gap-1 text-xs text-ink-soft">
@@ -122,6 +138,10 @@ function Row({ w, position, title, author }: { w: RelatedWork | null; position?:
     <li>
       {w ? (
         <Link href={bookHref(w.slug ?? w.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
+          {body}
+        </Link>
+      ) : piece ? (
+        <Link href={pieceHref(piece.slug ?? piece.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
           {body}
         </Link>
       ) : (
@@ -156,7 +176,7 @@ export function WorkStructure({ work }: { work: Work }) {
           <Card className="px-4">
             <ol className="divide-y divide-line">
               {work.contents.map((c) => (
-                <Row key={c.position} w={c.work} position={num(c.position)} title={c.title} author={c.author} />
+                <Row key={c.position} w={c.work} position={num(c.position)} title={c.title} author={c.author} piece={c.piece} />
               ))}
             </ol>
           </Card>

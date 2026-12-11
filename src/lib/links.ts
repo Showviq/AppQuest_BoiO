@@ -18,6 +18,9 @@ export const publisherHref = (key: string) => `/publisher/${enc(key)}`;
 /** /series/<slug or series id>. */
 export const seriesHref = (key: string) => `/series/${enc(key)}`;
 
+/** A famous poem / story / essay page (catalog.piece, catalog/RULES.md "Pieces"): /piece/<slug>. */
+export const pieceHref = (key: string) => `/piece/${enc(key)}`;
+
 /** Author link for a demo author entry (lib/search): their catalog slug when mapped. */
 export const mockAuthorHref = (mockId: string) => authorHref(MOCK_PEOPLE[mockId]?.slug ?? mockId);
 /** Publisher link for a demo publisher (lib/mock/market): their catalog slug when mapped. */

@@ -129,11 +129,37 @@ export type Work = {
   part_of: RelatedWork | null;
   /** Series this work belongs to, with its neighbours. */
   series: SeriesRef[];
+  /**
+   * An anthology (catalog/RULES.md "Anthologies"): 4+ main authors, or Contents by 2+ authors
+   * outside a series. The page credits the editors or "X, Y and N others"; About the author shows
+   * the editors only.
+   */
+  anthology: boolean;
+  /** Notable pieces in this book that have their own page (catalog.piece_in), not already in `contents`. */
+  pieces: (PieceRef & { detail: string | null })[];
+};
+
+/** A poem, short story, novella or essay with its own page (catalog/RULES.md "Pieces"). Not a catalog work. */
+export type PieceKind = "poem" | "story" | "novella" | "essay";
+export type PieceRef = { id: string; slug: string | null; title: string; title_en: string | null; kind: PieceKind; year: number | null };
+export type Piece = PieceRef & {
+  author: { id: string; slug: string | null; name: string; alt: string | null };
+  /** Bangla Wikisource text, only when public domain (author died before 1955). */
+  read_url: string | null;
+  /** Catalog books that hold it (published in, contents, a poem's eponymous book). */
+  books: (RelatedWork & { evidence: "published_in" | "contents" | "title" })[];
 };
 
 /** periodical: a magazine issue (catalog/RULES.md "What is a catalog entry"), always unlisted. */
 export type WorkKind = "single" | "collection" | "part" | "periodical";
-export type ContentItem = { position: number; title: string; author: string | null; work: RelatedWork | null };
+export type ContentItem = {
+  position: number;
+  title: string;
+  author: string | null;
+  work: RelatedWork | null;
+  /** The item's own page when it is a notable piece (catalog.piece_in, evidence contents). */
+  piece?: Pick<PieceRef, "id" | "slug" | "kind"> | null;
+};
 /** A work's place in a series; prev/next are the neighbouring books (or collections, for a collection). */
 export type SeriesRef = {
   id: string;
@@ -170,6 +196,11 @@ export type ListParams = {
   exclude?: string;
   /** Only this book type; "report" lists a publisher's reports (unlisted works, own tab). */
   type?: "report";
+  /**
+   * With `author`: anthologies are left out of an author's list (unless they edited it) and
+   * "only" lists just those ("Appears in"). catalog/RULES.md "Anthologies".
+   */
+  anthology?: "only";
   offset?: number;
   limit?: number;
   /** Also count all matches (lists without a query only). */
@@ -206,6 +237,8 @@ const SERIES_KEYS = "#catalog.series.names";
 const PROFILES = "#catalog.person.profile";
 /** Pseudo-column in servingCols(): catalog.publisher profile columns exist (catalog/sql/009_publisher_profile.sql). */
 const PUB_PROFILE = "#catalog.publisher.visibility";
+/** Pseudo-column in servingCols(): notable pieces exist (catalog/sql/010_pieces.sql). */
+const PIECES = "#catalog.piece";
 let colCache: { at: number; cols: Set<string> } | null = null;
 async function servingCols(): Promise<Set<string>> {
   if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
@@ -218,8 +251,9 @@ async function servingCols(): Promise<Set<string>> {
        AND to_regproc('catalog.series_fold') IS NOT NULL
      UNION ALL SELECT $4 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.person') AND attname = 'profile' AND NOT attisdropped)
        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.work') AND attname = 'description_en' AND NOT attisdropped)
-     UNION ALL SELECT $5 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.publisher') AND attname = 'visibility' AND NOT attisdropped)`,
-    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE],
+     UNION ALL SELECT $5 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.publisher') AND attname = 'visibility' AND NOT attisdropped)
+     UNION ALL SELECT $6 WHERE to_regclass('catalog.piece_in_live') IS NOT NULL`,
+    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES],
   );
   colCache = { at: Date.now(), cols: new Set(rows.map((r) => r.attname)) };
   return colCache.cols;
@@ -305,6 +339,24 @@ const NOT_HIDDEN = (cols: Set<string>) => (cols.has("visibility") ? "b.visibilit
  */
 const DISCOVERABLE = (cols: Set<string>) =>
   cols.has("kind_hint") ? `${LISTED(cols)} AND b.kind_hint IS DISTINCT FROM 'reference'` : LISTED(cols);
+
+/**
+ * An anthology in lists (catalog/RULES.md "Anthologies"): 4+ main authors (book_search.author_ids
+ * holds the main authors, serving.work_author). The Contents rule (2+ authors in a collection outside
+ * a series) is checked on the book page only (getWork); it marks no work today. A future
+ * book_search.anthology column, if added, is used instead.
+ */
+export const ANTHOLOGY_MIN_AUTHORS = 4;
+const ANTHOLOGY = (cols: Set<string>) =>
+  cols.has("anthology")
+    ? "b.anthology"
+    : cols.has("author_ids")
+      ? `coalesce(cardinality(b.author_ids), 0) >= ${ANTHOLOGY_MIN_AUTHORS}`
+      : "false";
+/** Works where this person (SQL expression) is credited as editor: their own anthologies stay in their list. */
+const EDITS = (person: string) =>
+  `EXISTS (SELECT 1 FROM catalog.edition ee JOIN catalog.contribution ce ON ce.edition_id = ee.id
+           WHERE ee.work_id = b.work_id AND ce.person_id = ${person} AND ce.role = 'editor')`;
 
 /**
  * Every raw subject in the serving view, read once an hour: genres are rules over these names
@@ -394,7 +446,7 @@ export async function topAuthors(slugs: string[], limit = 12): Promise<TopAuthor
     `WITH a AS (
        SELECT x.id, count(*)::int AS works, sum(coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0)) AS pop
        FROM serving.book_search b, unnest(b.author_ids) AS x(id)
-       WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)}
+       WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)}
        GROUP BY x.id ORDER BY works DESC, pop DESC LIMIT $2)
      SELECT p.id, ${slug} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
             CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, a.works
@@ -535,6 +587,9 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
     );
     role = `, (SELECT string_agg(DISTINCT c.role, ',') FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id
                WHERE e.work_id = b.work_id AND c.person_id = ${a}) AS role`;
+    // Anthologies they wrote for (not edited) go to "Appears in", not their own books.
+    const inAnthology = `(${ANTHOLOGY(cols)} AND NOT ${EDITS(a)})`;
+    where.push(p.anthology === "only" ? inAnthology : `NOT ${inAnthology}`);
   }
   if (isUuid(p.publisher)) {
     where.push(`b.work_id IN (SELECT work_id FROM catalog.edition WHERE publisher_id = ${arg(p.publisher)})`);
@@ -726,16 +781,22 @@ export async function getPerson(id: string): Promise<Person | null> {
   const prof = cols.has(PROFILES) ? ", bio_bn, bio_en, bio_source, nullif(profile, '{}'::jsonb) AS profile" : "";
   const [p, roles, subjects] = await Promise.all([
     pool.query(`SELECT id, ${slug} AS slug, name_bn, name_rom, born, died${prof} FROM catalog.person WHERE id = $1`, [pid]),
+    // Book counts per role; anthologies they wrote for (not edited) count apart ("Appears in").
     pool.query<{ role: string; works: number }>(
-      `SELECT c.role, count(DISTINCT e.work_id)::int AS works
-       FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
-       WHERE c.person_id = $1 GROUP BY c.role ORDER BY works DESC`,
+      `WITH r AS (
+         SELECT c.role, e.work_id, coalesce(${ANTHOLOGY(cols)}, false) AND c.role = 'author' AND NOT ${EDITS("$1::uuid")} AS anth
+         FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
+         LEFT JOIN serving.book_search b ON b.work_id = e.work_id
+         WHERE c.person_id = $1)
+       SELECT CASE WHEN anth THEN 'anthology' ELSE role END AS role, count(DISTINCT work_id)::int AS works
+       FROM r GROUP BY 1 ORDER BY works DESC`,
       [pid],
     ),
     cols.has("subjects")
       ? pool
           .query<{ subjects: string[] }>(
-            `SELECT b.subjects FROM serving.book_search b WHERE $1::uuid = ANY(b.author_ids) AND ${LISTED(cols)} AND b.subjects IS NOT NULL LIMIT 400`,
+            `SELECT b.subjects FROM serving.book_search b WHERE $1::uuid = ANY(b.author_ids) AND ${LISTED(cols)} AND NOT ${ANTHOLOGY(cols)}
+             AND b.subjects IS NOT NULL LIMIT 400`,
             [pid],
           )
           .then((r) => r.rows)
@@ -918,7 +979,18 @@ export async function getWork(id: string): Promise<Work | null> {
   } catch {}
 
   const work = w.rows[0];
-  const structure = await workStructure(wid, slugs);
+  const [structure, inBook] = await Promise.all([workStructure(wid, slugs), workPieces(wid)]);
+  // Notable pieces: on their Contents line when the link came from the Contents, else listed apart.
+  const onLine = new Map(inBook.filter((p) => p.evidence === "contents" && p.detail).map((p) => [p.detail!, p]));
+  const contents = structure.contents.map((c) => {
+    const p = onLine.get(String(c.position));
+    return p ? { ...c, piece: { id: p.id, slug: p.slug, kind: p.kind } } : c;
+  });
+  const shown = new Set(contents.flatMap((c) => (c.piece ? [c.piece.id] : [])));
+  // Anthologies (catalog/RULES.md): 4+ main authors, or Contents by 2+ authors outside a series.
+  const mainAuthors = authors.rows.filter((a) => a.role === "author").length;
+  const contentAuthors = new Set(structure.contents.flatMap((c) => (c.author ? [c.author.trim().toLowerCase()] : []))).size;
+  const anthology = mainAuthors >= ANTHOLOGY_MIN_AUTHORS || (structure.series.length === 0 && contentAuthors >= 2);
   if (!descAllowed(work.description_source)) Object.assign(work, { description: null, description_source: null, description_url: null, description_en: null });
 
   return {
@@ -930,7 +1002,97 @@ export async function getWork(id: string): Promise<Work | null> {
     adaptations: related.filter((r) => r.dir === "adaptation").map(relatedWork),
     adapted_from: related.filter((r) => r.dir === "source").map(relatedWork),
     ...structure,
+    contents,
     type: bookType(kindHint, structure.kind),
+    anthology,
+    pieces: inBook.filter((p) => !shown.has(p.id)).map(({ evidence, ...p }) => (void evidence, p)),
+  };
+}
+
+// ───────────── notable pieces (catalog/sql/010_pieces.sql, catalog/RULES.md "Pieces") ─────────────
+const PIECE_COLS = (p: string) => `${p}.id, ${p}.slug, ${p}.title_bn AS title, ${p}.title_en, ${p}.kind, ${p}.year`;
+const hasPieces = async () => (await servingCols()).has(PIECES);
+
+/** Pieces with a page held by this book (not those that became books themselves). [] before 010_pieces.sql. */
+async function workPieces(wid: string): Promise<(PieceRef & { detail: string | null; evidence: string })[]> {
+  if (!(await hasPieces())) return [];
+  return pool
+    .query<PieceRef & { detail: string | null; evidence: string }>(
+      `SELECT ${PIECE_COLS("p")}, i.detail, i.evidence
+       FROM catalog.piece_in_live i JOIN catalog.piece_live p ON p.id = i.piece_id AND p.work_id IS NULL
+       WHERE i.work_id = $1 ORDER BY NULLIF(i.detail, '')::int NULLS LAST, p.sitelinks DESC NULLS LAST, p.title_bn LIMIT 60`,
+      [wid],
+    )
+    .then((r) => r.rows)
+    .catch(() => []);
+}
+
+/** An author's notable pieces ("Famous poems and stories"), most sitelinks first. [] before 010_pieces.sql. */
+export async function authorPieces(personId: string): Promise<PieceRef[]> {
+  if (!isUuid(personId) || !(await hasPieces())) return [];
+  return pool
+    .query<PieceRef>(
+      `SELECT ${PIECE_COLS("p")} FROM catalog.piece_live p
+       WHERE p.person_id = $1 AND p.work_id IS NULL ORDER BY p.sitelinks DESC NULLS LAST, p.title_bn LIMIT 100`,
+      [personId],
+    )
+    .then((r) => r.rows)
+    .catch(() => []);
+}
+
+/**
+ * A piece page by slug or id. `slug` is the canonical key; `book` is set when the piece has since
+ * become a catalog work of its own (the page redirects there). Null when unknown or revoked.
+ */
+export async function getPiece(key: string): Promise<{ piece: Piece; book: { id: string; slug: string | null } | null } | null> {
+  if (!(await hasPieces())) return null;
+  const { rows } = await pool.query<PieceRef & { person_id: string; work_id: string | null; wikisource_url: string | null; public_domain: boolean }>(
+    `SELECT ${PIECE_COLS("p")}, p.person_id, p.work_id, p.wikisource_url, p.public_domain
+     FROM catalog.piece_live p
+     WHERE p.slug = lower($1) OR p.id = $2::uuid
+     LIMIT 1`,
+    [key, isUuid(key) ? key : null],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  const slugs = await hasSlugs();
+  if (r.work_id) {
+    const b = await pool.query<{ id: string; slug: string | null }>(
+      `SELECT o.id, ${slugSql(slugs ? "work" : null, "o.id")} AS slug FROM catalog.work o WHERE o.id = $1 AND o.visibility <> 'hidden'`,
+      [r.work_id],
+    );
+    if (b.rows[0]) return { piece: { ...r, author: { id: r.person_id, slug: null, name: "", alt: null }, read_url: null, books: [] }, book: b.rows[0] };
+  }
+  const [author, books] = await Promise.all([
+    pool.query<Piece["author"]>(
+      `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
+              CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt
+       FROM catalog.person p WHERE p.id = $1`,
+      [r.person_id],
+    ),
+    pool.query<Piece["books"][number]>(
+      `SELECT o.id, ${slugSql(slugs ? "work" : null, "o.id")} AS slug, o.title, i.detail, b.cover_url, b.authors, i.evidence
+       FROM catalog.piece_in_live i
+       JOIN catalog.work o ON o.id = i.work_id AND o.visibility <> 'hidden'
+       LEFT JOIN serving.book_search b ON b.work_id = o.id
+       WHERE i.piece_id = $1
+       ORDER BY b.popularity DESC NULLS LAST, b.edition_count DESC NULLS LAST, o.title LIMIT 40`,
+      [r.id],
+    ),
+  ]);
+  if (!author.rows[0]) return null;
+  const { person_id, work_id, wikisource_url, public_domain, ...ref } = r;
+  void person_id;
+  void work_id;
+  return {
+    piece: {
+      ...ref,
+      author: author.rows[0],
+      // Read free: only a public-domain text (RULES.md "Pieces"); never shown otherwise.
+      read_url: public_domain && wikisource_url?.startsWith("https://bn.wikisource.org/") ? wikisource_url : null,
+      books: books.rows,
+    },
+    book: null,
   };
 }
 

@@ -1,9 +1,13 @@
 // Hearts (popularity of reviews and highlights): library.log.heart_count and
 // library.highlight.heart_count, one heart per reader per item, never on your own.
+// Pieces (famous poems and stories, catalog.piece; catalog/RULES.md "Pieces") take hearts too, an
+// experimental signal of which ones readers care about. Books never do (logs and ratings only).
+// TODO(app DB): library.piece_heart (user_id, piece_id, created_at) + library.piece_stats.heart_count
+// kept by trigger; until then the demo reader's piece hearts live in this browser like the others.
 // Demo counts are seeded from the id (stable on server and browser); the demo reader's own
 // hearts are added on top by the hearts store.
 
-export type HeartKind = "log" | "highlight";
+export type HeartKind = "log" | "highlight" | "piece";
 
 const overrides: Record<string, number> = {
   l1: 128,
@@ -19,7 +23,7 @@ const overrides: Record<string, number> = {
 /** Hearts from other readers (seed). */
 export function baseHearts(kind: HeartKind, id: string): number {
   if (id in overrides) return overrides[id];
-  let h = kind === "log" ? 7 : 3;
+  let h = kind === "log" ? 7 : kind === "piece" ? 11 : 3;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973;
   return h % 57;
 }

@@ -1,7 +1,8 @@
 "use client";
 
-// Hearts on reviews and highlights: one per reader per item, never your own. The demo reader's
-// hearts live on this device (localStorage); counts = seed + mine. Optimistic toggle.
+// Hearts on reviews, highlights and famous pieces (poems, stories: never books): one per reader per
+// item, never your own. The demo reader's hearts live on this device (localStorage); counts = seed +
+// mine. Optimistic toggle. TODO(app DB): server tables, see lib/mock/hearts.ts.
 
 import { Heart } from "lucide-react";
 import { useCallback, useState, useSyncExternalStore } from "react";
@@ -11,7 +12,7 @@ import { type HeartKind, baseHearts } from "@/lib/mock/hearts";
 
 const KEY = "boio-hearts-v1";
 type Mine = Record<HeartKind, string[]>;
-const EMPTY: Mine = { log: [], highlight: [] };
+const EMPTY: Mine = { log: [], highlight: [], piece: [] };
 
 let cache: Mine | null = null;
 const listeners = new Set<() => void>();

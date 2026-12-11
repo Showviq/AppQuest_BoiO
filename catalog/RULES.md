@@ -257,6 +257,38 @@ Order when several apply (`text.book_type`): periodical, report, academic, refer
 - Readers' data follows the type: an app write that the type does not allow (a rating on a report) is refused by the API, not only hidden on the page. If a type later loses a capability, existing rows stay stored but are not shown or counted.
 - Staff, publishers and authors can change a work's type (`kind_hint` override); a widely read report (a commission report sold as a book) can be made a book.
 
+## Anthologies
+
+A work is an **anthology** when 4 or more people are its **main authors** (`serving.work_author`: an "author" credited on a strict minority of editions, usually an editor, does not count), or when it is a collection outside any series whose Contents (`catalog.work_content`) name 2 or more authors. Computed, never stored as credits: nothing to build, and changing the threshold changes it everywhere at once (`src/server/catalog/db.ts` `ANTHOLOGY_MIN_AUTHORS`, `ANTHOLOGY`, `getWork`).
+
+- **Book page**: the credit line names the editors ("সম্পাদনা: X" / "Edited by X") when any are credited, else the first two authors and "সহ আরও N জন" / "and N others"; everyone is listed under "লেখকসূচি" / "Contributors". About the author shows the editors (catalog people) only, never a tab per writer. Ratings and reviews stay with the anthology.
+- **Author pages**: an anthology they wrote for (not edited) is listed under "যে সংকলনে আছে" / "Appears in", not in their books, their book count, More by this author, a genre's top authors, or their genres. An editor keeps it in their own list.
+- A co-written textbook or report with 4+ authors counts too (Corporate Finance, a four-author nursing manual): the display rule suits it as well.
+- Measured 2026-12-11: 1,308 works (1,222 with 4–9 main authors, 86 with 10+; 817 listed, 488 unlisted, 3 hidden); counting every author credit instead would add 40 classics with stray credits (ঠাকুরমার ঝুলি, গীতাঞ্জলি, রবিনসন ক্রুসো), so main authors only. 138 of the 1,308 credit an editor. 3,450 people author a listed anthology; রবীন্দ্রনাথ ঠাকুর has 11 (ইস্কুলের গল্প, কালজয়ী লেখকদের পাঁচটি উপন্যাস …, all real anthologies). The Contents rule matches 42 collections, all তিন গোয়েন্দা volumes (several writers inside one series: not anthologies), so it marks none today. A random sample of 30: all 30 really credit 4+ authors (22 textbooks, exam guides or reports, 8 anthologies or co-written books); 0 wrong.
+
+## Pieces
+
+A **piece** is a poem, short story, novella or essay. It is **not** a catalog work: no editions, logs, ratings, reviews or highlights; readers can only heart it (an experimental signal of which famous pieces they care about; never on books). Levels: a book (`catalog.work`) → a piece listed in a book's Contents → a **notable piece with its own page** (`catalog.piece`, `/piece/<slug>`). Code: `boio_catalog/pieces.py`, storage `sql/010_pieces.sql` (README "Pieces").
+
+**Who gets a page** (experimental scope: famous pieces by Bangla writers, from Wikidata):
+- its own Wikidata item is a poem (Q5185279), short story (Q49084), novella (Q149537) or essay (Q35760): by P31, P7937 (form of creative work), or P136 essay on a literary work (Q7725634). Most Bangla items say "literary work" with the form in P7937. A novella also typed short story is a novella; other mixed kinds are skipped;
+- its only author (P50) is a catalog author with that QID (of the people holding a QID exactly one has author credits) who writes in Bangla: half or more of their author-credited editions are Bangla with no translator;
+- it is in Bangla (P407 / P364 Bengali; when no language is stated the author must also have a Bangla name: কালিদাস's Sanskrit poems are out) and has a Bangla label (the page title);
+- it is notable: a Bangla or English Wikipedia article, a Bangla Wikisource text, or a source that places it in a catalog book;
+- **it is not already a catalog work** (user, 2026-12-11): a work matched to its own item, or a work (not a collection) of the same `title_key` whose only main author is the author, is its own book (দেবদাস, সোজন বাদিয়ার ঘাট) or a book named after it (বনলতা সেন, ছাড়পত্র). No page: the book page stands for it (ratings, no heart), and collections link to that book. If such a book appears after a build, `pieces apply` sets `piece.work_id` and `/piece/<slug>` redirects (308) to the book for good;
+- capped (`--cap 1000`, most Wikimedia sitelinks first). "3+ collections' contents" will also qualify a piece once Contents cover enough books (today 529 Contents lines, mostly series volumes).
+
+**Appears in** (`catalog.piece_in`), the author always a main author of the book, the book not hidden:
+- `published_in`: P1433 names a Wikidata item matched to exactly one catalog work;
+- `contents`: the book's Contents list the title (`title_key`), shown as a link on that Contents line.
+- Never from a title alone: a poem and a story can share a title (রবীন্দ্রনাথের "ছুটি" poem and the story's own book), so an eponymous book is not a link.
+
+**Read free** ("বিনামূল্যে পড়ুন"): only the Bangla Wikisource page of a public-domain text: the author died before 1955 (Bangladesh: life + 60 years). A death year unknown is not public domain.
+
+- Measured 2026-12-11 (`pieces plan`): 4,925 Wikidata items by 593 Bangla-writing catalog authors with a QID; 173 pieces (124 poems, 21 stories, 5 novellas, 23 essays; রবীন্দ্রনাথ ঠাকুর 78, সুকান্ত ভট্টাচার্য 51, বঙ্কিমচন্দ্র 10, শহীদুল জহির 6 …); 139 with Read free. Skipped: 177 already catalog works (64 stories, 62 poems, 31 novellas, 20 essays), 2,913 not notable, 1,607 with no Bangla label, 52 not in Bangla, 3 with several authors. 3 Appears-in links, all `contents` (Feluda collections). Wikidata rarely says where a Bangla piece was published (no P1433 hit). Samples: 30 + 30 random pieces, 0 wrong (title, author, kind); all 3 links right; 30 random "already a work" skips: 28 the piece's own book, 2 a play of the same name by the same author (মুক্তির উপায়, প্রায়শ্চিত্ত: a missed page, not a wrong one).
+- **Revoking**: every row carries its run tag (`wd:pieces-<n>`); `pieces revoke --tag <tag>` sets `revoked_at` (rows, ids and slugs are kept; pages 404). Slugs never change or get reused.
+- Persistent: build never truncates `catalog.piece` / `piece_in`; work and person ids are followed through `catalog.redirect` (views `catalog.piece_live`, `piece_in_live`), a hidden or vanished book is not shown. Re-run `pieces apply` after a build to pick up new books (and redirect pieces that became books).
+
 ## Decisions
 
 People's decisions (`/admin/catalog/review`, reader reports, owner edits) are stored in `catalog.override` and `catalog.decision` and must survive every build. README "Decisions" lists each kind and exactly what build does with it.
