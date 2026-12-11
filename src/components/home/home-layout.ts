@@ -11,6 +11,7 @@ export type SectionId =
   | "classics"
   | "popular"
   | "highlight"
+  | "reviews"
   | "botw"
   | "events"
   | "clubs"
@@ -18,13 +19,15 @@ export type SectionId =
   | "magazine"
   | "shelves";
 
-/** rail = row of covers/tiles; the rest break the rhythm. */
+/** rail = row of covers/tiles; the rest break the rhythm. Highlights and reviews are rails of
+ * quote / review cards (one card at a time), not cover rails, so they may sit together. */
 export const KIND: Record<SectionId, "rail" | "card" | "strip" | "quote"> = {
   friends: "strip",
   picked: "rail",
   classics: "card",
   popular: "rail",
   highlight: "quote",
+  reviews: "quote",
   botw: "card",
   events: "card",
   clubs: "strip",
@@ -33,7 +36,7 @@ export const KIND: Record<SectionId, "rail" | "card" | "strip" | "quote"> = {
   shelves: "rail",
 };
 
-export const DEFAULT_ORDER: SectionId[] = ["friends", "picked", "classics", "popular", "highlight", "events", "botw", "clubs", "season", "magazine", "shelves"];
+export const DEFAULT_ORDER: SectionId[] = ["friends", "picked", "classics", "popular", "highlight", "reviews", "events", "botw", "clubs", "season", "magazine", "shelves"];
 /** New readers (empty library): Picked (popular) → Classics → Magazine → Clubs → Popular shelves. */
 export const STARTER_ORDER: SectionId[] = ["picked", "classics", "magazine", "clubs", "shelves", "events", "season"];
 export const MAX_SECTIONS = 10;

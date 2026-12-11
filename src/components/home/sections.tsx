@@ -1,7 +1,7 @@
 "use client";
 
 // Home sections that are not cover rails (D-027, docs/10 §5.2): friends' activity strip,
-// Illustrated Classics card, a rotating readers' highlight, Magazine lead, clubs this week,
+// Illustrated Classics card, readers' highlights and reviews (one-card rails), Magazine lead, clubs this week,
 // the fair / this-weekend card and the Season slot.
 
 import { CalendarDays, Clock, Highlighter, MapPin, MessageSquare, PenLine, Star, Store, UsersRound } from "lucide-react";
@@ -9,7 +9,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useHighlights } from "@/components/highlights/highlights-store";
-import { HighlightSource } from "@/components/highlights/highlight-ui";
+import { HighlightCard } from "@/components/highlights/highlight-ui";
+import { useMyAvatar } from "@/components/me-store";
+import { HeartButton } from "@/components/social/hearts";
+import { Stars } from "@/components/stars";
+import { baseHearts } from "@/lib/mock/hearts";
 import { useStableNow } from "@/components/clock";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { addDays, dateParts, dayKey, dayNumber } from "@/lib/dates";
@@ -23,7 +27,7 @@ import { type Club } from "@/lib/mock/clubs";
 import { daysUntil, events, fairIsOn, fairsNow, todayIso } from "@/lib/mock/events";
 import { type Highlight, friendHighlights } from "@/lib/mock/highlights";
 import { seasonNow } from "@/lib/mock/home-editorial";
-import { friendLogs } from "@/lib/mock/logs";
+import { friendLogs, popularReviews } from "@/lib/mock/logs";
 import { articles } from "@/lib/mock/magazine";
 import { getPerson } from "@/lib/mock/people";
 import { topics } from "@/lib/mock/social";
@@ -91,25 +95,81 @@ export function ClassicsFeature() {
   return <ClassicCard id={id} c={c} big />;
 }
 
-/** A readers' highlight that changes on every visit. */
-export function RotatingHighlight() {
+/**
+ * From readers' highlights (D-028): public, non-spoiler highlights of other readers, most hearted
+ * first, as a rail that moves one card at a time. The start rotates on every visit (after mount,
+ * so the server and browser render the same first card).
+ */
+export function ReadersHighlightsRail() {
+  const t = useT();
   const { highlights } = useHighlights();
-  const [pick, setPick] = useState<Highlight | null>(null);
+  const [start, setStart] = useState(0);
+  const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && h.handle !== "me" && !getPerson(h.handle)?.private;
+  const pool = [...new Map([...friendHighlights, ...highlights].filter(ok).map((h) => [h.id, h])).values()]
+    .sort((a, b) => baseHearts("highlight", b.id) - baseHearts("highlight", a.id) || a.id.localeCompare(b.id))
+    .slice(0, 10);
+  const n = pool.length;
   useEffect(() => {
-    const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && !getPerson(h.handle)?.private;
-    const pool = [...friendHighlights.filter(ok), ...highlights.filter(ok)];
-    setPick(pool[Math.floor(Math.random() * pool.length)] ?? null);
-    // Once per visit (mount).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  if (!pick) return <div className="page-paper h-36" aria-hidden />;
+    if (n > 1) setStart(Math.floor(Math.random() * n));
+  }, [n]);
+  if (n === 0) return <div className="page-paper h-36" aria-hidden />;
+  const list = [...pool.slice(start), ...pool.slice(0, start)];
   return (
-    <figure className="page-paper px-5 pb-3 pt-5">
-      <Link href={`/highlights/${pick.id}`} className="block hover:opacity-90">
-        <blockquote className="font-serif text-xl leading-[2rem]">{pick.text}</blockquote>
-      </Link>
-      <HighlightSource h={pick} className="mt-3" />
-    </figure>
+    <Rail step="card" className="gap-3 pb-2 pt-1" label={t("Readers' highlights", "পাঠকদের হাইলাইট")}>
+      {list.map((h) => (
+        <li key={h.id} className="w-[85%] shrink-0 sm:w-80">
+          <HighlightCard h={h} compact />
+        </li>
+      ))}
+    </Rail>
+  );
+}
+
+/**
+ * From readers' reviews (D-028): popular reviews of other readers, spoilers left out, as a rail
+ * that moves one card at a time. A card: small cover, book, stars, three lines of the review,
+ * the reviewer (small) and the hearts. Tapping opens the review page.
+ */
+export function ReadersReviewsRail() {
+  const t = useT();
+  const myAvatar = useMyAvatar();
+  const reviews = popularReviews
+    .filter((r) => r.review && !r.spoiler && !getPerson(r.handle)?.private)
+    .sort((a, b) => baseHearts("log", b.id) - baseHearts("log", a.id) || a.id.localeCompare(b.id))
+    .slice(0, 10);
+  if (reviews.length === 0) return null;
+  return (
+    <Rail step="card" className="gap-3 pb-2 pt-1" label={t("Readers' reviews", "পাঠকদের রিভিউ")}>
+      {reviews.map((r) => {
+        const b = getBook(r.bookId);
+        const who = getPerson(r.handle)?.name ?? r.handle;
+        return (
+          <li key={r.id} className="w-[85%] shrink-0 sm:w-80">
+            <article className="flex h-full flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs">
+              <Link href={`/review/${r.id}`} className="group flex flex-1 gap-3" aria-label={t(`Review of ${b?.titleAlt ?? ""} by ${who}`, `${b?.title ?? ""}: ${who}-এর রিভিউ`)}>
+                {b && (
+                  <span className="w-12 shrink-0">
+                    <BookCover book={b} size="sm" fill />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  {b && <span className="block truncate font-serif text-sm text-ink group-hover:underline">{b.title}</span>}
+                  {r.rating ? <Stars value={r.rating} size={12} /> : null}
+                  <span className="mt-1 line-clamp-3 block break-words text-sm leading-relaxed text-ink">{r.review}</span>
+                </span>
+              </Link>
+              <div className="mt-2 flex items-center gap-2 text-xs text-ink-soft">
+                <Link href={`/u/${r.handle}`} className="flex min-w-0 items-center gap-1.5 hover:text-ink">
+                  <Avatar name={who} size="xs" src={r.handle === "me" ? myAvatar : undefined} />
+                  <span className="truncate">{who}</span>
+                </Link>
+                <HeartButton kind="log" id={r.id} className="ml-auto" />
+              </div>
+            </article>
+          </li>
+        );
+      })}
+    </Rail>
   );
 }
 

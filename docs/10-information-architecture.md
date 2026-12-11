@@ -91,7 +91,8 @@ Home must be worth opening every day: varied, personal, and new on every visit. 
 | Picked for you | cover rail | always (new readers: popular titles) |
 | New from friends | avatar strip (read ★, reviewed, highlighted) | following someone |
 | Illustrated Classics | big card, scene art, motion off under reduced motion | always |
-| Readers' highlight | quote card, rotates on every visit; "All" opens Readers' highlights | always |
+| From readers' highlights | rail of highlight cards, one card at a time (most hearted first, start rotates per visit); "All" opens Readers' highlights | always |
+| From readers' reviews | rail of review cards, one card at a time: small cover, stars, 3 lines, reviewer, hearts; spoilers left out; opens the review | always |
 | Popular this week | numbered cover rail | always |
 | Magazine | big card: lead article (image + headline) | always |
 | Book of the week | big card | always |
@@ -109,7 +110,7 @@ Rules:
   a "Show hidden sections" link at the bottom resets this.
 - **Starter order** for a new reader (empty library): Today → Picked for you (popular) → Illustrated
   Classics → Magazine → Clubs → Popular shelves.
-- **Something new every visit:** A reader highlighted (daily), a rotating highlight (per visit), newest friend
+- **Something new every visit:** A reader highlighted (daily), the highlights rail's start (per visit), newest friend
   activity first.
 - **Boi Mela** appears as the fair card while it runs (and in the Season slot in February), never all year.
 

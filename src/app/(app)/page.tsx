@@ -7,7 +7,7 @@ import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { BOOK_OF_THE_WEEK, pickedFor, popularThisWeek } from "@/components/home/home-data";
 import { type SectionId, arrange, useHomePrefs } from "@/components/home/home-layout";
-import { ClassicsFeature, ClubsWeek, FairOrWeekend, FriendsStrip, MagazineLead, RotatingHighlight, SeasonSlot, useFairOrWeekend } from "@/components/home/sections";
+import { ClassicsFeature, ClubsWeek, FairOrWeekend, FriendsStrip, MagazineLead, ReadersHighlightsRail, ReadersReviewsRail, SeasonSlot, useFairOrWeekend } from "@/components/home/sections";
 import { ContinueRow, TodayCard } from "@/components/home/today";
 import { YearInBooksCard } from "@/components/home/year-card";
 import { Sheet } from "@/components/sheet";
@@ -143,6 +143,7 @@ function Sections() {
     "classics",
     "popular",
     "highlight",
+    "reviews",
     ...(fair || weekend.length ? (["events"] as const) : []),
     "botw",
     "clubs",
@@ -159,6 +160,7 @@ function Sections() {
     classics: ["Illustrated Classics", "চিত্রকথা", "/classics"],
     popular: ["Popular this week", "এই সপ্তাহে জনপ্রিয়", "/browse"],
     highlight: ["From readers' highlights", "পাঠকদের হাইলাইট", "/highlights/browse"],
+    reviews: ["From readers' reviews", "পাঠকদের রিভিউ"],
     events: fair ? ["Book fair", "বইমেলা", "/events"] : ["This weekend", "এই সপ্তাহান্তে", "/events"],
     botw: ["Book of the week", "এই সপ্তাহের বই"],
     clubs: ["Clubs this week", "এই সপ্তাহের ক্লাব", "/community?tab=clubs"],
@@ -171,7 +173,8 @@ function Sections() {
     picked: <PickedForYou />,
     classics: <ClassicsFeature />,
     popular: <PopularThisWeek />,
-    highlight: <RotatingHighlight />,
+    highlight: <ReadersHighlightsRail />,
+    reviews: <ReadersReviewsRail />,
     events: <FairOrWeekend />,
     botw: <BookOfTheWeek />,
     clubs: <ClubsWeek />,
