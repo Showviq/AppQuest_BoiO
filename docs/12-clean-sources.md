@@ -1,6 +1,6 @@
 # Clean sources and patches
 
-Status: step 1 (Open Library) built 2026-12-12; steps 2–4 planned.
+Status: steps 1–2 (all three sources) built 2026-12-12; steps 3–4 planned.
 
 ## Why
 
@@ -31,9 +31,9 @@ clean.record        one tidy record per source record (title, volume, people wit
 build               only matching and merging across sources, then writing the catalog
 ```
 
-- **clean.record** (`source`, `source_id`, `data`, `cleaner` version, `raw_hash`): the output of the
-  source's cleaner. Rebuilt from raw whenever raw or the cleaner changes (`clean <source>`); `build`
-  refreshes a stale source itself. Never edited by hand.
+- **clean.record** (`source`, `source_id`, `data`; `clean.source_state` keeps the cleaner's code hash
+  and the raw state): the output of the source's cleaner. Rebuilt from raw whenever raw or the
+  cleaning code changes (`clean run`); `build` refreshes a stale source itself. Never edited by hand.
 - **clean.patch**: `set` a field to a value, or `drop` a value from a list field (one credit),
   for one source record, with `reason`, `tag`, `decided_by`. Applied when `build` reads the clean
   record. Revoked by tag (`clean patch revoke --tag …`), never deleted. A patch whose record no
@@ -58,8 +58,12 @@ What each kind of fix becomes:
    from there with patches applied. Checked: the candidates `build` gets are identical to before (every field of all
    319,454 candidates, all sources; excluded, bundle and fix counts equal). Only their order differs
    (Open Library last, by id), as before it was whatever order Postgres returned.
-2. **Rokomari** and **NANL**: the same for `_from_rokomari` / `_from_nanl`, then the per-record
-   credit fixes (`_fix_credits`: houses and offices credited as authors, inverted names).
+2. **Rokomari** and **NANL** (done 2026-12-12): the same for `_from_rokomari` / `_from_nanl`, and
+   the per-record cleaning moved into the cleaner for all three sources (`build.clean_record`: credit
+   fixes, a distributor in the publisher field, the bundle flag). `build` now only drops bundles and
+   non-books, then matches. Checked again identical (319,454 candidates, bundles, fix counts).
+   Extract reads 35 s instead of 93 s; `clean.record` is 375 MB. A patch applies to the cleaned
+   record (after the credit fixes): `clean show` shows what a patch will see.
 3. **Panel and curator write patches**: "wrong author" on a single-source book and "wrong cover"
    write a patch on the source record; the curate tool gets `patch` lines.
 4. **Move existing per-record decisions** (`drop_credit`, `cover_block`) to patches where the

@@ -494,61 +494,60 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
             moved["inverted name turned"] += 1
 
 
-def extract(conn, raw_ol: bool = False) -> tuple[list[Cand], dict]:
-    """Source records → candidates. NANL and Rokomari are read from raw here; Open Library from
-    clean.record with its patches (docs/12-clean-sources.md), re-cleaned first when the cleaner code or
-    the raw Open Library records changed. raw_ol=True reads Open Library from raw (the old path, for checks)."""
+def clean_record(c: Cand, moved: Counter) -> bool:
+    """The per-record cleaning after parsing (run by `clean`, docs/12-clean-sources.md): credits that
+    name no person, a distributor in the publisher field, the bundle flag. False: no title, not kept."""
+    if not c.title:
+        return False
+    _fix_credits(c, moved)
+    if c.publisher:   # "X : paribeśaka Y": the publisher is X (RULES.md "Publishers")
+        pn = pubs.parse_name(c.publisher)
+        if pn.distributor:
+            c.publisher_src, c.publisher = c.publisher, pn.name
+            moved["distributor taken out of a publisher field"] += 1
+    if bundle_marker(c.title, bool(c.isbns)):
+        c.flags |= 1
+    return True
+
+
+def extract(conn, raw: bool = False) -> tuple[list[Cand], dict]:
+    """Source records → candidates, from clean.record with live patches (docs/12-clean-sources.md);
+    a source whose cleaner code or raw records changed is re-cleaned first. raw=True cleans in memory
+    from raw.record instead (nothing written; for checks and tests).
+    Not catalog entries (RULES.md "What is a catalog entry"): a store's bundle of separate books and a
+    non-book product are dropped here (clean.record keeps them). A bundle that carries an ISBN is kept
+    as a catalog.bundle row so an ISBN scan can offer the books in it."""
     from . import clean as cleaning
     works, authors = cleaning.ol_lookups(conn)
-    cands: list[Cand] = []
-    # Not catalog entries (RULES.md "What is a catalog entry"): a store's bundle of separate books
-    # and a non-book product are dropped here (raw keeps them). A bundle that carries an ISBN is
-    # kept as a catalog.bundle row so an ISBN scan can offer the books in it.
     excluded: Counter = Counter()
     moved: Counter = Counter()
     bundles: list[tuple] = []   # (source, source_id, isbn13, title, author names)
-
-    def take(c: Cand) -> None:
-        if not c.title:
-            return
-        _fix_credits(c, moved)
-        if c.publisher:   # "X : paribeśaka Y": the publisher is X (RULES.md "Publishers")
-            pn = pubs.parse_name(c.publisher)
-            if pn.distributor:
-                c.publisher_src, c.publisher = c.publisher, pn.name
-                moved["distributor taken out of a publisher field"] += 1
-        if bundle_marker(c.title, bool(c.isbns)):
-            c.flags |= 1
-        if c.flags & 2:
-            excluded["non_book"] += 1
-        elif c.flags & 1:
-            excluded["bundle"] += 1
-            for x in c.isbns:
-                bundles.append((c.source, c.source_id, x, c.title, c.authors))
-        else:
-            cands.append(c)
-
-    with conn.cursor(name="raw_scan") as cur:
-        cur.itersize = 5000
-        cur.execute("SELECT source, source_id, data, fetched_at FROM raw.record WHERE source IN ('nanl','rokomari')")
-        for source, sid, d, fetched in cur:
-            take(_from_nanl(sid, d, fetched) if source == "nanl" else _from_rokomari(sid, d, fetched))
-    if raw_ol:
-        ol_c, st = cleaning.ol_cands(conn, works, authors)
-        moved.update(st)
+    if raw:
+        source_cands = []
+        for src in cleaning.SOURCES:
+            cs, st = cleaning.cleaned(conn, src, (works, authors))
+            source_cands.append(cs)
+            moved.update(st)
     else:
-        why = cleaning.stale(conn, cleaning.OL)
-        if why:
-            print(f"  clean ol: {why}, re-cleaning", flush=True)
-            cleaning.clean_ol(conn, verbose=False, lookups=(works, authors))
-        st = Counter()
-        ol_c = cleaning.read_ol(conn, st)
-        moved.update(st)
-        moved.update({k: v for k, v in (conn.execute(
-            "SELECT stats FROM clean.source_state WHERE source = %s", (cleaning.OL,)).fetchone()[0] or {}).items()})
-    for c in ol_c:
-        take(c)
-    del ol_c
+        for src in cleaning.SOURCES:
+            why = cleaning.stale(conn, src)
+            if why:
+                print(f"  clean {src}: {why}, re-cleaning", flush=True)
+                cleaning.clean_source(conn, src, verbose=False, lookups=(works, authors))
+            moved.update(cleaning.state_stats(conn, src))
+        source_cands = [cleaning.read(conn, src, moved) for src in cleaning.SOURCES]
+    cands: list[Cand] = []
+    for cs in source_cands:
+        for c in cs:
+            if c.flags & 2:
+                excluded["non_book"] += 1
+            elif c.flags & 1:
+                excluded["bundle"] += 1
+                for x in c.isbns:
+                    bundles.append((c.source, c.source_id, x, c.title, c.authors))
+            else:
+                cands.append(c)
+        cs.clear()
     excluded["bundle with an ISBN"] = len({b[:2] for b in bundles})
     return cands, {"works": works, "authors": authors, "excluded": excluded, "moved": moved, "bundles": bundles}
 
