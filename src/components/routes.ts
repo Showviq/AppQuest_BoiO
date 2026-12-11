@@ -15,6 +15,7 @@ const sections: Record<string, Section> = {
 
   "/search": { bn: "খুঁজুন", label: "Search", parent: "/discover" },
   "/browse": { bn: "ব্রাউজ", label: "Browse", parent: "/discover" },
+  "/genre": { bn: "ধরন", label: "Genres", parent: "/discover" },
   "/scan": { bn: "স্ক্যান", label: "Scan", parent: "/discover" },
   "/book": { bn: "বই", label: "Books", parent: "/discover" },
   "/author": { bn: "লেখক", label: "Authors", parent: "/authors" },

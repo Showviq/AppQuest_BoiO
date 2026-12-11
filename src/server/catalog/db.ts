@@ -4,7 +4,7 @@
 // queries check which exist and fall back, so the app works on any build.
 import "server-only";
 import { Pool } from "pg";
-import { subjectGroup } from "@/lib/catalog-subjects";
+import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, getGenre, type Period } from "@/lib/genres";
 import { majorAuthors } from "@/lib/catalog-series";
 import { latinPhonKey } from "./phon";
 
@@ -153,11 +153,18 @@ export type ListParams = {
   lang?: string;
   sort?: Sort;
   subject?: string;
+  /** Boi-O genre slugs (lib/genres.ts); several = any of them. */
+  genre?: string[];
   era?: "classic";
+  period?: Period;
   author?: string;
   publisher?: string;
+  /** Leave this work out (More by this author). */
+  exclude?: string;
   offset?: number;
   limit?: number;
+  /** Also count all matches (lists without a query only). */
+  count?: boolean;
 };
 
 // The app shows only catalog.work.description, which the pipeline fills from the sources in
@@ -277,24 +284,118 @@ const LISTED = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility = 
 const NOT_HIDDEN = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility <> 'hidden'" : "true");
 
 /**
- * A ?subject= value → the catalog subjects it means: a group key (novel, poetry …: every seller
- * category whose name fits, see SUBJECT_GROUPS), else the category itself, case-insensitively.
+ * Every raw subject in the serving view, read once an hour: genres are rules over these names
+ * (lib/genres.ts), resolved here so the SQL stays `b.subjects && $1` on the GIN index.
  */
-const subjectCache = new Map<string, { at: number; names: string[] }>();
+let allSubjects: { at: number; names: string[] } | null = null;
+async function subjectList(): Promise<string[]> {
+  if (allSubjects && Date.now() - allSubjects.at < 60 * 60_000) return allSubjects.names;
+  try {
+    const cols = await servingCols();
+    const { rows } = await pool.query<{ s: string }>(
+      cols.has("subjects")
+        ? "SELECT DISTINCT unnest(subjects) AS s FROM serving.book_search"
+        : "SELECT DISTINCT subject AS s FROM catalog.subject",
+    );
+    allSubjects = { at: Date.now(), names: rows.map((r) => r.s) };
+  } catch (e) {
+    if (!allSubjects) throw e;
+  }
+  return allSubjects!.names;
+}
+
+/** Raw catalog subjects of one or more Boi-O genres (unknown slugs ignored). */
+export async function genreSubjects(slugs: string[]): Promise<string[]> {
+  const gs = slugs.map(getGenre).filter((g) => g !== undefined);
+  if (!gs.length) return [];
+  return (await subjectList()).filter((s) => gs.some((g) => genreHas(g, s)));
+}
+
+/**
+ * A ?subject= value → the catalog subjects it means: a genre slug or an old group key
+ * (novel, story, poetry … → lib/genres.ts LEGACY_SUBJECT), else the raw category itself, case-insensitively.
+ */
 async function subjectNames(subject: string): Promise<string[]> {
-  const key = subject.toLowerCase();
-  const c = subjectCache.get(key);
-  if (c && Date.now() - c.at < 10 * 60_000) return c.names;
-  const g = subjectGroup(subject);
-  const { rows } = g
-    ? await pool.query<{ s: string }>(
-        "SELECT DISTINCT subject AS s FROM catalog.subject WHERE subject ~* $1 AND ($2::text IS NULL OR subject !~* $2)",
-        [g.match, g.except ?? null],
-      )
-    : await pool.query<{ s: string }>("SELECT DISTINCT subject AS s FROM catalog.subject WHERE lower(subject) = lower($1)", [subject]);
-  const names = rows.length ? rows.map((r) => r.s) : [subject];
-  subjectCache.set(key, { at: Date.now(), names });
-  return names;
+  const g = genreOfSubjectParam(subject);
+  if (g) {
+    const names = await genreSubjects([g.slug]);
+    return names.length ? names : [subject];
+  }
+  const low = subject.toLowerCase();
+  const names = (await subjectList()).filter((s) => s.toLowerCase() === low);
+  return names.length ? names : [subject];
+}
+
+/** Book counts per genre (listed works), cached an hour. Discover tiles, genre pages. */
+let genreCountCache: { at: number; counts: Record<string, number> } | null = null;
+export async function genreCounts(): Promise<Record<string, number>> {
+  if (genreCountCache && Date.now() - genreCountCache.at < 60 * 60_000) return genreCountCache.counts;
+  try {
+    const cols = await servingCols();
+    if (!cols.has("subjects")) return {};
+    const subjects = await subjectList();
+    const counts: Record<string, number> = {};
+    // One query per genre, each an index scan on book_search_subjects (GIN).
+    await Promise.all(
+      GENRES.map(async (g) => {
+        const names = subjects.filter((s) => genreHas(g, s));
+        if (!names.length) return void (counts[g.slug] = 0);
+        const { rows } = await pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM serving.book_search b WHERE b.subjects && $1::text[] AND ${LISTED(cols)}`,
+          [names],
+        );
+        counts[g.slug] = rows[0]?.n ?? 0;
+      }),
+    );
+    genreCountCache = { at: Date.now(), counts };
+  } catch (e) {
+    if (!genreCountCache) throw e;
+  }
+  return genreCountCache!.counts;
+}
+
+export type TopAuthor = { id: string; slug: string | null; name: string; alt: string | null; works: number };
+
+/** People with the most listed works in these genres (popular ones first on ties). Cached an hour. */
+const topAuthorCache = new Map<string, { at: number; rows: TopAuthor[] }>();
+export async function topAuthors(slugs: string[], limit = 12): Promise<TopAuthor[]> {
+  const key = `${slugs.join(",")}:${limit}`;
+  const c = topAuthorCache.get(key);
+  if (c && Date.now() - c.at < 60 * 60_000) return c.rows;
+  const cols = await servingCols();
+  if (!cols.has("subjects") || !cols.has("author_ids")) return [];
+  const names = await genreSubjects(slugs);
+  if (!names.length) return [];
+  const slug = slugSql(cols.has(SLUGS) ? "person" : null, "p.id");
+  const { rows } = await pool.query<TopAuthor>(
+    `WITH a AS (
+       SELECT x.id, count(*)::int AS works, sum(coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0)) AS pop
+       FROM serving.book_search b, unnest(b.author_ids) AS x(id)
+       WHERE b.subjects && $1::text[] AND ${LISTED(cols)}
+       GROUP BY x.id ORDER BY works DESC, pop DESC LIMIT $2)
+     SELECT p.id, ${slug} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
+            CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, a.works
+     FROM a JOIN catalog.person p ON p.id = a.id
+     WHERE coalesce(p.name_bn, p.name_rom) IS NOT NULL
+     ORDER BY a.works DESC, a.pop DESC`,
+    [names, limit],
+  );
+  topAuthorCache.set(key, { at: Date.now(), rows });
+  return rows;
+}
+
+/** About the author on a book page: life years, catalog book count and more of their books. */
+export type AuthorAbout = Person & { works: number; more: WorkHit[] };
+export async function authorsAbout(ids: string[], excludeWork: string): Promise<AuthorAbout[]> {
+  const list = await Promise.all(
+    ids.slice(0, 3).map(async (id) => {
+      const [p, more] = await Promise.all([getPerson(id), listWorks({ author: id, exclude: excludeWork, limit: 12 })]);
+      if (!p) return null;
+      const works = p.roles.find((r) => r.role === "author")?.works ?? p.roles.reduce((n, r) => n + r.works, 0);
+      return { ...p, works, more: more.hits };
+    }),
+  );
+  return list.filter((a) => a !== null);
 }
 
 function toIsbnDigits(q: string) {
@@ -347,7 +448,7 @@ const FOLD_NORMED = (expr: string) => `translate(replace(${expr}, U&'\\09BC', ''
  * The one list query behind search, browse, Discover rails, author and publisher pages.
  * Ranking with `q` matches catalog/boio_catalog/search.py. Returns one page plus `hasMore`.
  */
-export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMore: boolean; bundle?: Bundle | null }> {
+export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMore: boolean; bundle?: Bundle | null; total?: number }> {
   const cols = await servingCols();
   const q = (p.q ?? "").trim();
   const limit = Math.min(Math.max(p.limit ?? 20, 1), 60);
@@ -384,7 +485,17 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
         : `b.work_id IN (SELECT work_id FROM catalog.subject WHERE subject = ANY(${arg(subjects)}::text[]))`,
     );
   }
-  if (p.era === "classic") where.push("b.year BETWEEN 1850 AND 1960");
+  if (p.genre?.length) {
+    const subjects = await genreSubjects(p.genre);
+    where.push(subjects.length ? `b.subjects && ${arg(subjects)}::text[]` : "false");
+  }
+  if (isUuid(p.exclude)) where.push(`b.work_id <> ${arg(p.exclude)}`);
+  // Periods (lib/genres.ts PERIODS): Classic ≤ 1960, New = this year and last, Modern between.
+  const year = new Date().getUTCFullYear();
+  const period = p.period ?? (p.era === "classic" ? "classic" : undefined);
+  if (period === "classic") where.push(`b.year BETWEEN 1800 AND ${CLASSIC_UNTIL}`);
+  else if (period === "modern") where.push(`b.year BETWEEN ${CLASSIC_UNTIL + 1} AND ${year - 2}`);
+  else if (period === "new") where.push(`b.year BETWEEN ${year - 1} AND ${year}`);
   if (sort === "newest") {
     where.push(cols.has("registered") ? "b.registered IS NOT NULL" : "b.year <= extract(year FROM now())::int");
   }
@@ -401,17 +512,18 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
     where.push(`b.work_id IN (SELECT work_id FROM catalog.edition WHERE publisher_id = ${arg(p.publisher)})`);
   }
 
+  const whereArgs = args.length;
   const page = `LIMIT ${arg(limit + 1)} OFFSET ${arg(offset)}`;
   let rows: WorkHit[];
+  let total: number | undefined;
   if (!q) {
-    rows = (
-      await pool.query<WorkHit>(
-        `SELECT ${HIT_COLS(cols)}${role} FROM serving.book_search b
-         ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
-         ORDER BY ${orderBy(sort, cols)} ${page}`,
-        args,
-      )
-    ).rows;
+    const cond = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const [list, count] = await Promise.all([
+      pool.query<WorkHit>(`SELECT ${HIT_COLS(cols)}${role} FROM serving.book_search b ${cond} ORDER BY ${orderBy(sort, cols)} ${page}`, args),
+      p.count ? pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM serving.book_search b ${cond}`, args.slice(0, whereArgs)) : null,
+    ]);
+    rows = list.rows;
+    total = count?.rows[0]?.n;
   } else {
     const qa = arg(q);
     // Series the query names (STRONG_SERIES): their members rank right after exact title matches,
@@ -470,7 +582,7 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
       client.release();
     }
   }
-  return { hits: rows.slice(0, limit), hasMore: rows.length > limit };
+  return { hits: rows.slice(0, limit), hasMore: rows.length > limit, total };
 }
 
 /** Works by id, in the order given (merged ids followed; hidden works dropped). Staff picks, Studio. */
@@ -509,20 +621,31 @@ async function cachedList(key: string, p: ListParams) {
   }
 }
 
-export async function discoverRails(subjects: { subject: string; title: [string, string] }[]): Promise<Rail[]> {
+export async function discoverRails(genres: string[] = []): Promise<Rail[]> {
   const defs: (Omit<Rail, "hits"> & { p: ListParams })[] = [
     { id: "popular", title: ["Popular books", "জনপ্রিয় বই"], href: "/browse?sort=popular", p: { sort: "popular", limit: 16 } },
     { id: "new", title: ["New books", "নতুন বই"], href: "/browse?sort=newest", p: { sort: "newest", limit: 16 } },
-    { id: "classic", title: ["Classics", "ক্লাসিক"], href: "/browse?era=classic", p: { era: "classic", limit: 16 } },
-    ...subjects.map((s) => ({
-      id: `s-${s.subject}`,
-      title: s.title,
-      href: `/browse?subject=${encodeURIComponent(s.subject)}`,
-      p: { subject: s.subject, limit: 16 },
-    })),
+    { id: "classic", title: ["Classics", "ক্লাসিক"], href: "/browse?period=classic", p: { period: "classic", limit: 16 } },
+    ...genres.flatMap((slug) => {
+      const g = getGenre(slug);
+      return g ? [{ id: `g-${slug}`, title: [g.en, g.bn] as [string, string], href: `/genre/${slug}`, p: { genre: [slug], limit: 16 } }] : [];
+    }),
   ];
   const rails = await Promise.all(defs.map(async ({ p, ...d }) => ({ ...d, hits: await cachedList(d.id, p) })));
   return rails.filter((r) => r.hits.length >= 4);
+}
+
+/** A genre page's rails: Popular, New and Classics within the genre (cached like Discover). */
+export async function genreRails(slug: string): Promise<Rail[]> {
+  const g = getGenre(slug);
+  if (!g) return [];
+  const defs: (Omit<Rail, "hits"> & { p: ListParams })[] = [
+    { id: "popular", title: ["Popular", "জনপ্রিয়"], href: `/browse?genre=${slug}&sort=popular`, p: { genre: [slug], sort: "popular", limit: 16 } },
+    { id: "new", title: ["New", "নতুন"], href: `/browse?genre=${slug}&sort=newest`, p: { genre: [slug], sort: "newest", limit: 16 } },
+    { id: "classic", title: ["Classics", "ক্লাসিক"], href: `/browse?genre=${slug}&period=classic`, p: { genre: [slug], period: "classic", limit: 16 } },
+  ];
+  const rails = await Promise.all(defs.map(async ({ p, ...d }) => ({ ...d, hits: await cachedList(`genre-${slug}-${d.id}`, p) })));
+  return rails.filter((r) => r.hits.length >= 3);
 }
 
 export async function catalogStats() {

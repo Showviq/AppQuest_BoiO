@@ -2,6 +2,7 @@
 
 import { Feather, Library, ScanBarcode, Store } from "lucide-react";
 import Link from "next/link";
+import { GenreGrid } from "@/components/catalog/genre-ui";
 import { WorkTile } from "@/components/catalog/parts";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
 import { RailHead, ShelfTile } from "@/components/home/parts";
@@ -12,8 +13,9 @@ import { publicShelves } from "@/lib/mock/public-shelves";
 import { popularAuthors } from "@/lib/search";
 import type { Rail as CatalogRail } from "@/server/catalog/db";
 import { mockAuthorHref } from "@/lib/links";
+import { topGenres } from "@/lib/genres";
 
-export function DiscoverView({ rails }: { rails: CatalogRail[] }) {
+export function DiscoverView({ rails, counts = {} }: { rails: CatalogRail[]; counts?: Record<string, number> }) {
   const t = useT();
   const shelves = [...publicShelves].sort((a, b) => b.saves - a.saves);
   const authors = popularAuthors().slice(0, 10);
@@ -29,9 +31,9 @@ export function DiscoverView({ rails }: { rails: CatalogRail[] }) {
       </Rail>
     </section>
   );
-  // Popular, new and classics first; subject rails after the shelves.
-  const lead = rails.slice(0, 3);
-  const rest = rails.slice(3);
+  // D-028 order: search → Browse by genre → rails (Popular, New, Classics, genres) → shelves → authors.
+  // Genres with the most books first; empty ones (catalog offline) keep the list order.
+  const genres = [...topGenres].sort((a, b) => (counts[b.slug] ?? 0) - (counts[a.slug] ?? 0));
 
   return (
     <div className="relative">
@@ -72,7 +74,12 @@ export function DiscoverView({ rails }: { rails: CatalogRail[] }) {
         ))}
       </div>
 
-      {lead.map(bookRail)}
+      <section aria-labelledby="h-d-genres" className="mt-8">
+        <RailHead id="h-d-genres" title={t("Browse by genre", "ধরন অনুযায়ী")} />
+        <GenreGrid genres={genres} counts={counts} limit={8} />
+      </section>
+
+      {rails.map(bookRail)}
 
       <section aria-labelledby="h-d-shelves" className="mt-10">
         <RailHead id="h-d-shelves" title={t("Popular shelves", "জনপ্রিয় শেলফ")} href="/search?type=shelf" />
@@ -84,8 +91,6 @@ export function DiscoverView({ rails }: { rails: CatalogRail[] }) {
           ))}
         </Rail>
       </section>
-
-      {rest.map(bookRail)}
 
       <section aria-labelledby="h-d-authors" className="mt-10">
         <RailHead id="h-d-authors" title={t("Authors", "লেখক")} href="/authors" />

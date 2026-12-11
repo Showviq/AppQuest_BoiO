@@ -34,12 +34,21 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 | Section (parent) | Pages |
 |---|---|
 | **Home** `/` | Today, Continue, personalised sections (§5) |
-| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/book/[slug]/reviews`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
+| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/genre` (all genres), `/genre/[slug]`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/book/[slug]/reviews`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
 | **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights` (mine), `/highlights/card` |
 | **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/year/[year]` (Year in Books), `/achievements` → `/leaderboard`, `/settings`, `/settings/profile` (edit profile: picture, name, bio; also from the profile's Edit profile button) |
 | **Community** (Home) | `/community` (Readers · Groups · Clubs), `/community/[id]`, `/clubs/[id]`, `/u/[handle]`, `/review/[id]` |
 | **Activity** (Home) | `/activity` (Friends · You · Incoming) |
 | **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/quiz`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; For partners: `/partner`, `/studio`; staff: `/admin/…` |
+
+Genres (D-028): one Boi-O list (`src/lib/genres.ts`, ~20 genres, a few sub-genres) mapped from the
+catalog's raw subjects by rules. **Discover** = search → **Browse by genre** tiles (two rows, then All
+genres) → rails (Popular, New, Classics, a few genres) → Popular shelves → Authors. A **genre page**
+has sub-genre chips, Popular / New / Classics rails, top authors and the full list. Full lists
+(`/browse`, a genre's list) filter by genre (several, in a sheet), language and period (Classic ≤ 1960,
+Modern, New = last 2 years) and sort by relevance / popular / newest, all in the URL
+(`/browse?genre=novel,poetry&lang=bn&period=classic`). Old `?subject=<group>` and `?era=classic`
+links still work. The search box suggests matching genres first. No rating sort yet (no rating data).
 
 Redirects: `/moods` → `/discover`, `/journal` → `/magazine`, `/quote` → `/highlights/card`,
 `/story/:id` → `/classics/:id`, old demo ids → slugs.

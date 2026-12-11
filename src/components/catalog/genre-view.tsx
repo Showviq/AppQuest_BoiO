@@ -1,0 +1,156 @@
+"use client";
+
+// /genre (all genres) and /genre/<slug> (D-028).
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { GenreIcon, GenreTile, SubGenreChips } from "@/components/catalog/genre-ui";
+import { ListFilters } from "@/components/catalog/list-filters";
+import { SkeletonWorkRows, WorkTile } from "@/components/catalog/parts";
+import { WorkList } from "@/components/catalog/work-list";
+import { RailHead } from "@/components/home/parts";
+import { useNum, useT } from "@/components/i18n";
+import { Avatar, BackButton, PageTitle, Rail } from "@/components/ui";
+import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
+import { GENRES, getGenre, subGenres, topGenres } from "@/lib/genres";
+import { authorHref } from "@/lib/links";
+import { groupNum } from "@/lib/dates";
+import type { Rail as CatalogRail, TopAuthor, WorkHit } from "@/server/catalog/db";
+
+export function GenreIndex({ counts }: { counts: Record<string, number> }) {
+  const t = useT();
+  return (
+    <>
+      <BackButton href="/discover" />
+      <PageTitle>{t("Genres", "ধরন")}</PageTitle>
+      <ul className="flex flex-col gap-3">
+        {topGenres.map((g) => {
+          const subs = subGenres(g.slug);
+          return (
+            <li key={g.slug}>
+              <GenreTile g={g} count={counts[g.slug]} row />
+              {subs.length > 0 && (
+                <ul className="ml-6 mt-2 flex flex-col gap-2 border-l border-line pl-3">
+                  {subs.map((s) => (
+                    <li key={s.slug}>
+                      <GenreTile g={s} count={counts[s.slug]} row />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-6 text-xs text-ink-soft">
+        {t(`${GENRES.length} genres. A book can be in several.`, `${GENRES.length}টি ধরন। একটি বই একাধিক ধরনে থাকতে পারে।`)}
+      </p>
+    </>
+  );
+}
+
+export function GenreView({
+  slug,
+  rails,
+  authors,
+  count,
+  filters,
+  hits,
+  hasMore,
+  total,
+}: {
+  slug: string;
+  rails: CatalogRail[];
+  authors: TopAuthor[];
+  count?: number;
+  filters: CatalogFilters;
+  hits: WorkHit[];
+  hasMore: boolean;
+  total?: number;
+}) {
+  const t = useT();
+  const num = useNum();
+  const router = useRouter();
+  const path = usePathname();
+  const [pending, start] = useTransition();
+  const g = getGenre(slug)!;
+  const name = t(g.en, g.bn);
+
+  // The genre is the page: the URL keeps only sort, language and period.
+  const nav = (next: CatalogFilters) => {
+    const qs = filterQuery({ sort: next.sort, lang: next.lang, period: next.period });
+    start(() => router.push(qs ? `${path}?${qs}#all` : `${path}#all`, { scroll: false }));
+  };
+
+  return (
+    <>
+      <BackButton />
+      <header className="mb-6 flex items-start gap-4 pt-2">
+        <GenreIcon g={g} className="size-16 rounded-2xl" size={30} />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-serif text-3xl leading-tight tracking-tight">{name}</h1>
+          <p className="mt-1 text-sm text-ink-soft">
+            {t(...g.about)}
+            {count ? ` · ${t(`${num(groupNum(count))} books`, `${num(groupNum(count))}টি বই`)}` : ""}
+          </p>
+          <SubGenreChips slug={slug} />
+        </div>
+      </header>
+
+      {rails.map((r) => (
+        <section key={r.id} aria-labelledby={`h-g-${r.id}`} className="mt-8">
+          <RailHead id={`h-g-${r.id}`} title={t(...r.title)} href={r.href} more={t("See all", "সব দেখুন")} />
+          <Rail className="gap-4 pb-2 pt-1">
+            {r.hits.map((h) => (
+              <li key={h.work_id}>
+                <WorkTile h={h} />
+              </li>
+            ))}
+          </Rail>
+        </section>
+      ))}
+
+      {authors.length > 0 && (
+        <section aria-labelledby="h-g-authors" className="mt-8">
+          <RailHead id="h-g-authors" title={t(`Top authors in ${g.en}`, `${g.bn}: শীর্ষ লেখক`)} />
+          <Rail className="gap-4 pb-2 pt-1">
+            {authors.map((a) => (
+              <li key={a.id} className="w-20 shrink-0">
+                <Link href={authorHref(a.slug ?? a.id)} className="group flex flex-col items-center gap-1.5 text-center">
+                  <Avatar name={a.alt ?? a.name} size="lg" />
+                  <span className="line-clamp-2 text-xs leading-tight group-hover:text-forest">{a.name}</span>
+                  <span className="text-2xs tabular-nums text-ink-soft">
+                    {num(a.works)} {t("books", "বই")}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </Rail>
+        </section>
+      )}
+
+      <section id="all" aria-labelledby="h-g-all" className="mt-10 scroll-mt-20">
+        <h2 id="h-g-all" className="font-display text-xl font-extrabold tracking-tight">
+          {t(`All ${g.en.toLowerCase()} books`, `সব ${g.bn}`)}
+        </h2>
+        <ListFilters
+          filters={filters}
+          set={(patch) => nav({ ...filters, ...patch })}
+          clear={() => nav({})}
+          total={total}
+          genrePicker={false}
+        />
+        <div className="mt-3" aria-busy={pending}>
+          {pending ? (
+            <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
+              <SkeletonWorkRows />
+            </div>
+          ) : (
+            <WorkList key={filterQuery(filters)} initial={hits} hasMore={hasMore} filters={filters} />
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

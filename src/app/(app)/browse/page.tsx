@@ -12,11 +12,11 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
   delete filters.publisher;
   try {
     // A series the query names (or nearly): same cards and order as the suggestions dropdown.
-    const seriesFor = filters.q && !filters.subject && !filters.era ? filters.q : null;
+    const seriesFor = filters.q && !filters.subject && !filters.genre && !filters.period ? filters.q : null;
     // Discover search is grouped (D-027): matching authors and publishers above the books.
     const none: EntityPage = { hits: [], hasMore: false };
-    const [{ hits, hasMore, bundle }, stats, series, people, publishers] = await Promise.all([
-      listWorks({ ...filters, limit: PAGE }),
+    const [{ hits, hasMore, bundle, total }, stats, series, people, publishers] = await Promise.all([
+      listWorks({ ...filters, limit: PAGE, count: !filters.q && Boolean(filters.genre || filters.lang || filters.period || filters.subject) }),
       catalogStats(),
       seriesFor ? searchSeries(seriesFor, 3).catch((): SeriesHit[] => []) : Promise.resolve([]),
       seriesFor ? listEntities("person", { q: seriesFor, limit: 4 }).catch(() => none) : none,
@@ -32,6 +32,7 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
         bundle={bundle}
         people={people.hits}
         publishers={publishers.hits}
+        total={total}
       />
     );
   } catch {

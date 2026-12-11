@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookActions } from "@/components/book-actions";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
-import { chipLink } from "@/components/catalog/parts";
+
 import { KindBadge, SeriesLines, WorkStructure } from "@/components/catalog/work-structure";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
@@ -21,7 +21,8 @@ import { Accordion, Avatar, BackButton, Badge, Button, Card, motionOK, searchFie
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { subjectTitle } from "@/lib/catalog-subjects";
-import { useTerm } from "@/lib/i18n-terms";
+import { GenreChips } from "@/components/catalog/genre-ui";
+import { bookGenres } from "@/lib/genres";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
 import { audiobooksFor } from "@/lib/mock/audio";
 import { AudioRow } from "@/components/audio/audio-row";
@@ -145,7 +146,6 @@ const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.
 export function WorkView({ work, editionId }: { work: Work; editionId?: string }) {
   const t = useT();
   const num = useNum();
-  const term = useTerm();
   const book = useMemo(() => bookFromWork(work), [work]);
   // Lists elsewhere (library, diary, profile) can show this work once the reader has used it.
   useEffect(() => rememberBook(book), [book]);
@@ -197,6 +197,7 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
   const reviews: AnyLog[] = [...mine, ...reviewsFor(work.id)];
   const readingNow = book.readingNow + (isReading(library[work.id]) ? 1 : 0);
   const many = work.editions.length > 1;
+  const genres = useMemo(() => bookGenres(work.subjects, book.genres), [work.subjects, book.genres]);
   const recordings = audiobooksFor(work.id);
   const fmt = (e: Edition) =>
     [e.format && FORMAT[e.format] ? t(...FORMAT[e.format]) : null, e.pub_year ? num(e.pub_year) : null, e.publisher]
@@ -339,6 +340,7 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
           )}
         </div>
         </div>
+        <GenreChips genres={genres} className="relative mt-3" />
       </header>
 
       <div className="mt-4">
@@ -383,16 +385,6 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
           </section>
         )
       )}
-      {book.genres.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {book.genres.map((g) => (
-            <Badge key={g} className="font-medium">
-              {term(g)}
-            </Badge>
-          ))}
-        </div>
-      )}
-
       {/* Shared across editions */}
       <section aria-labelledby="w-rat" className="mt-8">
         <Heading
@@ -501,6 +493,18 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
                 <dd className="font-mono text-ink">{ed.isbn13}</dd>
               </>
             )}
+            {work.subjects.length > 0 && (
+              <>
+                <dt>{t("Subjects", "বিষয়")}</dt>
+                <dd className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
+                  {work.subjects.map((s) => (
+                    <Link key={s} href={`/browse?subject=${encodeURIComponent(s)}`} className="text-ink-soft underline-offset-4 hover:text-forest hover:underline">
+                      {t(...subjectTitle(s))}
+                    </Link>
+                  ))}
+                </dd>
+              </>
+            )}
             {!ed.isbn13 && ed.claimed_isbns.length > 0 && (
               <>
                 <dt>ISBN</dt>
@@ -518,17 +522,6 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
               <Credits people={credits} current={edTranslators} />
             </Accordion>
           </div>
-        )}
-        {work.subjects.length > 0 && (
-          <Accordion title={t("Subjects", "বিষয়")}>
-            <div className="flex flex-wrap gap-2">
-              {work.subjects.map((s) => (
-                <Link key={s} href={`/browse?subject=${encodeURIComponent(s)}`} className={chipLink}>
-                  {t(...subjectTitle(s))}
-                </Link>
-              ))}
-            </div>
-          </Accordion>
         )}
       </Card>
 

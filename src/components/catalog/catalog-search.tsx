@@ -1,6 +1,6 @@
 "use client";
 
-import { DatabaseZap, SearchX, X } from "lucide-react";
+import { DatabaseZap, SearchX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { BundleNotice, SeriesSection, SkeletonWorkRows } from "@/components/catalog/parts";
@@ -8,19 +8,15 @@ import { EntityRow } from "@/components/catalog/entity-directory";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
 import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
-import { BackButton, Button, Chip, EmptyState, PageTitle, Rail } from "@/components/ui";
-import { type CatalogFilters, type CatalogSort, filterQuery } from "@/lib/catalog-params";
-import { subjectTitle } from "@/lib/catalog-subjects";
+import { BackButton, Button, EmptyState, PageTitle } from "@/components/ui";
+import { ListFilters } from "@/components/catalog/list-filters";
+import { GenreChip } from "@/components/catalog/genre-ui";
+import { getGenre, topGenres } from "@/lib/genres";
+import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
 import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 import type { EntityHit } from "@/server/catalog/entities";
 import Link from "next/link";
 import { groupNum } from "@/lib/dates";
-
-const LANGS: { id: string | undefined; label: [string, string] }[] = [
-  { id: undefined, label: ["Any language", "সব ভাষা"] },
-  { id: "bn", label: ["Bangla", "বাংলা"] },
-  { id: "en", label: ["English", "ইংরেজি"] },
-];
 
 /** /browse: the full book list. Search, filters in the URL, "Load more". */
 export function CatalogSearch({
@@ -33,6 +29,7 @@ export function CatalogSearch({
   people = [],
   publishers = [],
   offline = false,
+  total,
 }: {
   filters: CatalogFilters;
   hits: WorkHit[];
@@ -46,28 +43,28 @@ export function CatalogSearch({
   people?: EntityHit[];
   publishers?: EntityHit[];
   offline?: boolean;
+  /** Matching books (lists without a query). */
+  total?: number;
 }) {
   const t = useT();
   const num = useNum();
   const router = useRouter();
   const [pending, start] = useTransition();
   const fmt = (n: number) => num(groupNum(n));
-  const sort: CatalogSort = filters.sort ?? (filters.q ? "relevance" : "popular");
 
   const nav = (next: CatalogFilters) => {
     const qs = filterQuery(next);
     start(() => router.push(qs ? `/browse?${qs}` : "/browse", { scroll: false }));
   };
   const set = (patch: Partial<CatalogFilters>) => nav({ ...filters, ...patch });
-  const narrowed = Boolean(filters.lang || filters.subject || filters.era);
+  const narrowed = Boolean(filters.lang || filters.subject || filters.genre?.length || filters.period);
+  // Empty result with genres picked: suggest the broader genres (parents), else the big ones.
+  const broader = [
+    ...new Set((filters.genre ?? []).map((s) => getGenre(s)?.parent).filter((s): s is string => Boolean(s))),
+  ].flatMap((s) => (getGenre(s) ? [getGenre(s)!] : []));
+  const suggest = broader.length ? broader : topGenres.slice(0, 4);
   const strongSeries = series.filter((x) => x.strong);
   const weakSeries = series.filter((x) => !x.strong);
-
-  const sorts: { id: CatalogSort; label: [string, string] }[] = [
-    ...(filters.q ? [{ id: "relevance" as const, label: ["Best match", "সেরা মিল"] as [string, string] }] : []),
-    { id: "popular", label: ["Popular", "জনপ্রিয়"] },
-    { id: "newest", label: ["Newest", "নতুন"] },
-  ];
 
   return (
     <>
@@ -102,34 +99,7 @@ export function CatalogSearch({
         </div>
       ) : (
         <>
-          {(filters.subject || filters.era) && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {filters.subject && (
-                <Chip active onClick={() => set({ subject: undefined })}>
-                  {t(...subjectTitle(filters.subject))} <X size={14} aria-label={t("Remove", "সরান")} />
-                </Chip>
-              )}
-              {filters.era && (
-                <Chip active onClick={() => set({ era: undefined })}>
-                  {t("Classics", "ক্লাসিক")} <X size={14} aria-label={t("Remove", "সরান")} />
-                </Chip>
-              )}
-            </div>
-          )}
-
-          <Rail as="div" role="group" label={t("Sort and filter", "সাজান ও ফিল্টার")} className="mt-3 items-center gap-2 pb-1">
-            {sorts.map((s) => (
-              <Chip key={s.id} active={sort === s.id} onClick={() => set({ sort: s.id })}>
-                {t(...s.label)}
-              </Chip>
-            ))}
-            <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-line" />
-            {LANGS.map((l) => (
-              <Chip key={l.id ?? "any"} active={filters.lang === l.id} onClick={() => set({ lang: l.id })}>
-                {t(...l.label)}
-              </Chip>
-            ))}
-          </Rail>
+          <ListFilters filters={filters} set={set} clear={() => nav({ q: filters.q })} total={total} />
 
           <div className="mt-3" aria-busy={pending}>
             {!pending && <SeriesSection list={strongSeries} className="mb-6" />}
@@ -183,9 +153,23 @@ export function CatalogSearch({
                       body={filters.q ? t("Try fewer words, Banglish, or the ISBN.", "কম শব্দে, বাংলিশে বা ISBN দিয়ে চেষ্টা করুন।") : undefined}
                       action={
                         narrowed ? (
-                          <Button size="sm" variant="outline" onClick={() => nav({ q: filters.q })}>
-                            {t("Clear filters", "ফিল্টার মুছুন")}
-                          </Button>
+                          <div className="flex flex-col items-center gap-3">
+                            <Button size="sm" variant="outline" onClick={() => nav({ q: filters.q })}>
+                              {t("Clear filters", "ফিল্টার মুছুন")}
+                            </Button>
+                            {filters.genre?.length ? (
+                              <div className="flex flex-col items-center gap-2">
+                                <p className="text-xs text-ink-soft">{t("Try a broader genre", "বড় কোনো ধরন দেখুন")}</p>
+                                <ul className="flex flex-wrap justify-center gap-1.5">
+                                  {suggest.map((g) => (
+                                    <li key={g.slug}>
+                                      <GenreChip g={g} />
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : null}
+                          </div>
                         ) : undefined
                       }
                     />

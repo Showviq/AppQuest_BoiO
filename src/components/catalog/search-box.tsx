@@ -10,12 +10,15 @@ import { KindBadges, SeriesStack, seriesCount, workHref } from "@/components/cat
 import { useNum, useT } from "@/components/i18n";
 import { Badge, Spinner } from "@/components/ui";
 import { seriesHref } from "@/lib/links";
+import { GenreIcon } from "@/components/catalog/genre-ui";
+import { genreHref, matchGenres } from "@/lib/genres";
 import type { SeriesHit, WorkHit } from "@/server/catalog/db";
 import type { EntityHit } from "@/server/catalog/entities";
 
 /**
- * Book search with suggestions as you type (/api/catalog/suggest): a series the query names first,
- * then books, then a weaker series match, then authors and publishers (grouped).
+ * Book search with suggestions as you type (/api/catalog/suggest): genres whose name matches first
+ * (D-028, matched here: no request), then a series the query names, books, a weaker series match,
+ * then authors and publishers (grouped).
  * Enter searches the full list; arrow keys pick a suggestion.
  */
 export function CatalogSearchBox({
@@ -86,10 +89,13 @@ export function CatalogSearchBox({
     else router.push(v ? `/browse?q=${encodeURIComponent(v)}` : "/browse");
   };
 
-  // One list for arrow keys: strong series, books, then one weak series.
+  // One list for arrow keys: genres, strong series, books, then one weak series.
+  const genres = matchGenres(q);
+  const g0 = genres.length;
   const top = series.filter((x) => x.strong).slice(0, 2);
   const below = series.filter((x) => !x.strong).slice(0, 1);
   const options = [
+    ...genres.map((g) => ({ key: `g-${g.slug}`, href: genreHref(g.slug) })),
     ...top.map((x) => ({ key: `s-${x.id}`, href: seriesHref(x.slug ?? x.id) })),
     ...hits.map((h) => ({ key: h.work_id, href: workHref(h) })),
     ...below.map((x) => ({ key: `s-${x.id}`, href: seriesHref(x.slug ?? x.id) })),
@@ -225,9 +231,28 @@ export function CatalogSearchBox({
           aria-label={t("Suggestions", "পরামর্শ")}
           className={`absolute inset-x-0 z-30 overflow-hidden rounded-2xl border border-line bg-surface shadow-xl ${large ? "top-16" : "top-14"}`}
         >
-          {top.map((x, i) => seriesRow(x, i))}
+          {g0 > 0 && (
+            <li role="presentation" className="px-4 pb-1 pt-2 font-display text-2xs font-semibold uppercase tracking-wider text-ink-soft">
+              {t("Genres", "ধরন")}
+            </li>
+          )}
+          {genres.map((g, i) => (
+            <li key={g.slug} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
+              <Link
+                href={genreHref(g.slug)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setOpen(false)}
+                className={`flex min-h-11 items-center gap-3 px-4 py-1.5 transition-colors hover:bg-surface-2 ${i === active ? "bg-surface-2" : ""}`}
+              >
+                <GenreIcon g={g} className="size-8 rounded-lg" size={16} />
+                <span className="min-w-0 flex-1 truncate font-medium">{t(g.en, g.bn)}</span>
+              </Link>
+            </li>
+          ))}
+          {g0 > 0 && (top.length > 0 || hits.length > 0) && groupHead(t("Books", "বই"))}
+          {top.map((x, i) => seriesRow(x, g0 + i))}
           {hits.map((h, j) => {
-            const i = top.length + j;
+            const i = g0 + top.length + j;
             return (
             <li key={h.work_id} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
               <Link
@@ -248,11 +273,11 @@ export function CatalogSearchBox({
             </li>
             );
           })}
-          {below.map((x, j) => seriesRow(x, top.length + hits.length + j))}
+          {below.map((x, j) => seriesRow(x, g0 + top.length + hits.length + j))}
           {people.length > 0 && groupHead(t("Authors", "লেখক"))}
-          {people.map((x, j) => entityRow("person", x, top.length + hits.length + below.length + j))}
+          {people.map((x, j) => entityRow("person", x, g0 + top.length + hits.length + below.length + j))}
           {pubs.length > 0 && groupHead(t("Publishers", "প্রকাশক"))}
-          {pubs.map((x, j) => entityRow("publisher", x, top.length + hits.length + below.length + people.length + j))}
+          {pubs.map((x, j) => entityRow("publisher", x, g0 + top.length + hits.length + below.length + people.length + j))}
           <li role="option" aria-selected={false}>
             <button
               type="button"
