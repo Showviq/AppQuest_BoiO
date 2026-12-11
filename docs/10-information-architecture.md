@@ -41,6 +41,10 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 | **Activity** (Home) | `/activity` (Friends · You · Incoming) |
 | **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/quiz`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; For partners: `/partner`, `/studio`; staff: `/admin/…` |
 
+Groups (D-028): the group's admin can set or change a **group picture** (camera button on the group header;
+cropped square on the device, same cropper as profile pictures; shown in group lists and the header).
+Covers and themes come later.
+
 Genres (D-028): one Boi-O list (`src/lib/genres.ts`, ~20 genres, a few sub-genres) mapped from the
 catalog's raw subjects by rules. **Discover** = search → **Browse by genre** tiles (two rows, then All
 genres) → rails (Popular, New, Classics, a few genres) → Popular shelves → Authors. A **genre page**

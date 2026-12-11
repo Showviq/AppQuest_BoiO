@@ -24,6 +24,8 @@ type State = {
   votes: Record<string, string>;
   threads: (Topic & { at: number })[];
   mods: Record<string, string[]>;
+  /** Group pictures set in this browser (group id → square WebP/JPEG data URL, PICTURE_PX). */
+  pictures: Record<string, string>;
 };
 
 const KEY = "boio-community-v1";
@@ -39,6 +41,7 @@ const seed: State = {
   votes: {},
   threads: [],
   mods: {},
+  pictures: {},
 };
 
 let store: State | null = null;
@@ -80,7 +83,7 @@ export function useCommunity() {
     };
   }, []);
 
-  const rooms = [...s.groups, ...seedRooms];
+  const rooms = [...s.groups, ...seedRooms].map((r) => (s.pictures[r.id] ? { ...r, avatar: s.pictures[r.id] } : r));
   const clubs = [...s.clubs, ...seedClubs];
 
   const groupState = (r: Room): MemberState => {
@@ -133,6 +136,14 @@ export function useCommunity() {
     toggleGroup,
     toggleClub,
     modsOf: (r: Room) => [...new Set([...(r.mods ?? []), ...(s.mods[r.id] ?? [])])],
+    /** The group's admin sets or removes its picture (null). */
+    setPicture: (groupId: string, dataUrl: string | null) =>
+      save((x) => {
+        const pictures = { ...x.pictures };
+        if (dataUrl) pictures[groupId] = dataUrl;
+        else delete pictures[groupId];
+        return { ...x, pictures };
+      }),
     setMod: (groupId: string, handle: string, on: boolean) =>
       save((x) => ({ ...x, mods: { ...x.mods, [groupId]: toggleIn(x.mods[groupId] ?? [], handle, on) } })),
     checkedIn: (clubId: string) => new Set(s.checkins[clubId] ?? []),

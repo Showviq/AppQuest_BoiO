@@ -95,6 +95,8 @@ export type Room = {
   mods?: string[];
   /** Pinned by the admin (user content, not translated). */
   pinned?: string;
+  /** Group picture (D-028; community.reading_group.avatar_key). Demo: a small data URL from this browser. */
+  avatar?: string;
 };
 
 export const rooms: Room[] = [

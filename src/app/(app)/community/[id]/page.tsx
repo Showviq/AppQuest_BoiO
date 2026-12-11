@@ -13,7 +13,7 @@ import { Sheet } from "@/components/sheet";
 import { Comments } from "@/components/social/comments";
 import { useAgo, useCount } from "@/components/social/community-format";
 import { useCommunity } from "@/components/social/community-store";
-import { GroupIcon, JoinButton, RoleBadge, useKind } from "@/components/social/community-ui";
+import { EditableGroupIcon, JoinButton, RoleBadge, useKind } from "@/components/social/community-ui";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Badge, Button, EmptyState, Field, IconButton, Switch, Tabs, field, textareaField, Counter } from "@/components/ui";
 import { useGenreName } from "@/components/catalog/genre-ui";
@@ -88,7 +88,7 @@ export default function Group() {
     <>
       <BackButton href="/community#groups" />
       <div className="flex items-center gap-4 pt-2">
-        <GroupIcon room={room} size="size-16 text-3xl" />
+        <EditableGroupIcon room={room} size="size-16 text-3xl" canEdit={me === "admin"} />
         <div className="min-w-0 flex-1">
           <h1 className="flex items-center gap-2 break-words font-serif text-3xl leading-tight tracking-tight">
             {room.name}
