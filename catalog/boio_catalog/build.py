@@ -60,7 +60,7 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, bundle_marker, clean, entry_kind, is_bangla,
-                   is_generic_title, is_junk_credit, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_generic_title, is_house_credit, is_junk_credit, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -366,6 +366,7 @@ def extract(conn) -> tuple[list[Cand], dict]:
     # and a non-book product are dropped here (raw keeps them). A bundle that carries an ISBN is
     # kept as a catalog.bundle row so an ISBN scan can offer the books in it.
     excluded: Counter = Counter()
+    moved: Counter = Counter()
     bundles: list[tuple] = []   # (source, source_id, isbn13, title, author names)
     with conn.cursor(name="raw_scan") as cur:
         cur.itersize = 5000
@@ -379,6 +380,13 @@ def extract(conn) -> tuple[list[Cand], dict]:
                 c = _from_ol(sid, d, fetched, works, authors)
             if not c.title:
                 continue
+            # A publishing house credited as author (এমদাদিয়া লাইব্রেরী, সেবা প্রকাশনী): it is the
+            # publisher, not a person (Open Library credits carry author keys: left alone).
+            houses = [a for a in c.authors if is_house_credit(a)] if source != "ol_edition" else []
+            if houses:
+                c.authors = [a for a in c.authors if a not in houses]
+                c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
+                moved["house credited as author"] += 1
             if bundle_marker(c.title, bool(c.isbns)):
                 c.flags |= 1
             if c.flags & 2:
@@ -390,7 +398,7 @@ def extract(conn) -> tuple[list[Cand], dict]:
             else:
                 cands.append(c)
     excluded["bundle with an ISBN"] = len({b[:2] for b in bundles})
-    return cands, {"works": works, "authors": authors, "excluded": excluded, "bundles": bundles}
+    return cands, {"works": works, "authors": authors, "excluded": excluded, "moved": moved, "bundles": bundles}
 
 
 # ───────────────────────── union-find + stable ids ─────────────────────────
@@ -1342,7 +1350,7 @@ def build(conn, refresh: bool = True) -> dict:
     dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
     wiki_work, wiki_ed = _wikipedia(conn)
     wd = _wikidata(conn, set(dec.work_wikidata.values()))
-    print(f"extract: {len(cands)} candidates, excluded {dict(ol['excluded'])}  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
+    print(f"extract: {len(cands)} candidates, excluded {dict(ol['excluded'])}, {dict(ol['moved'])}  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
     print(f"decisions: {dec.counts()}" + (f", unusable {dict(dec.skipped)}" if dec.skipped else ""))
     dstats: Counter = Counter()   # what the decisions did (build stats)
     norm = Normalizer(conn)
@@ -2362,7 +2370,7 @@ def build(conn, refresh: bool = True) -> dict:
         refresh_serving(conn)
         print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
     stats = {
-        "candidates": n_cands, "excluded": dict(ol["excluded"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
+        "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
         "review_items": len(review), "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
         "visibility": dict(vis_stats), "entries": dict(entry_stats), "overrides": applied, "decisions": {k: v for k, v in dstats.items() if v},
         "swap_seconds": round(swap_s, 1),

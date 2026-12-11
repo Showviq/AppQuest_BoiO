@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog import dups  # noqa: E402
 from boio_catalog.series import bundle_links, parse_title  # noqa: E402
-from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_junk_credit,  # noqa: E402
+from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_house_credit, is_junk_credit,  # noqa: E402
                                is_selection_title, rokomari_flags, strip_bundle_marker)
 
 
@@ -77,6 +77,15 @@ class EntryTest(unittest.TestCase):
             assert not nb(t, category="Poem- Bangla"), t
         # an ISBN: a book, unless the seller only sells products
         assert not nb("রসায়ন (ব্যবহারিক নোট বুক)", category="Stationary", isbn=True)
+
+    def test_house_credit(self):
+        for n in ["এমদাদিয়া লাইব্রেরী", "মাকতাবাতুল ফাতাহ বাংলাদেশ", "সেবা প্রকাশনী", "বিসিএস প্রকাশন", "আসক প্রকাশনা",
+                  "কারেন্ট পাবলিকেশন্স লিঃ", "প্রগতি পাবলিশার্স", "ইসলামিয়া কুতুবখানা", "সোলেমানিয়া বুক হাউস", "Oxford University Press",
+                  "Dreamland Publications", "Adigonto Prokashani", "Emdadia Library", "DK Publishing"]:
+            assert is_house_credit(n), n
+        for n in ["Jyotiprokash Datta", "Prokash Kumar Das", "Engineer Joy Prokash Ray", "প্রকাশ রায়", "হুমায়ূন আহমেদ",
+                  "Recent Publication Editorial Board", "ব্যতিক্রম প্রকাশনীর সম্পাদনা পরিষদ", "William Stallings", None]:
+            assert not is_house_credit(n), n
 
     def test_periodical(self):
         mag = ["Literature Magazine: Monthly"]

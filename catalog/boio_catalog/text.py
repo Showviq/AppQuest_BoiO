@@ -979,6 +979,27 @@ def is_junk_credit(name: str | None) -> bool:
     return not name or bool(_JUNK_CREDIT.match(unicodedata.normalize("NFC", name).strip().strip(".").strip()))
 
 
+# A publishing house credited as author (Rokomari: "এমদাদিয়া লাইব্রেরী" as author of 212 books it
+# published, "মাকতাবাতুল ফাতাহ বাংলাদেশ", "সেবা প্রকাশনী", "Oxford University Press"): a house word.
+# Bare "প্রকাশ" / "Prokash" is a given name (Jyotiprokash Datta, Prokash Kumar Das), so only the
+# house forms count. A publisher's editorial board ("… সম্পাদনা পরিষদ", "Editorial Board") stays.
+_HOUSE_CREDIT = _nfc_re(
+    rf"লাইব্রেরী|লাইব্রেরি|প্রকাশনী|প্রকাশনা|প্রকাশন{_E}|পাবলিশার্স|পাবলিশার{_E}|পাবলিকেশন|পাবলিশিং|কুতুবখানা"
+    r"|মাকতাবা|বুক\s*হাউস|বুক\s*ডিপো"
+    r"|\blibrary\b|\bpublications?\b|\bpublishers?\b|\bpublishing\b|\bpress\b"
+    r"|\bprokash(?:ani|oni|any|ony|on|ona|ana)\b|\bkutubkhana\b|\bmaktaba\w*|\bbook\s*(?:house|depot)\b")
+_EDITORIAL_BOARD = _nfc_re(r"সম্পাদনা|সম্পাদক|পরিষদ|\beditorial\b|\bboard\b")
+
+
+def is_house_credit(name: str | None) -> bool:
+    """Does this author credit name a publishing house, not a person? Build moves it out of the
+    authors (to the publisher, when the record names none)."""
+    if not name:
+        return False
+    n = unicodedata.normalize("NFC", name)
+    return bool(_HOUSE_CREDIT.search(n) and not _EDITORIAL_BOARD.search(n))
+
+
 
 # A publisher field that names no publisher: library placeholders (s.n. = sine nomine, n.p.,
 # "publisher not identified") and "imusti", an Amazon seller that Open Library imports list among
