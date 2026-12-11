@@ -60,7 +60,7 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, bundle_marker, clean, entry_kind, is_bangla,
-                   is_generic_title, is_house_credit, is_junk_credit, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_generic_title, is_group_credit, is_house_credit, is_junk_credit, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -397,6 +397,11 @@ def extract(conn) -> tuple[list[Cand], dict]:
                         moved[f"office credited as {role[:-1]}"] += 1
                 if offices:
                     c.publisher = c.publisher or offices[0]
+                for role in ("authors", "translators", "editors"):   # GENESIS Expert Panel, সম্পাদনা পর্ষদ
+                    names = getattr(c, role)
+                    if any(is_group_credit(n) for n in names):
+                        setattr(c, role, [n for n in names if not is_group_credit(n)])
+                        moved[f"editorial group credited as {role[:-1]}"] += 1
             if bundle_marker(c.title, bool(c.isbns)):
                 c.flags |= 1
             if c.flags & 2:

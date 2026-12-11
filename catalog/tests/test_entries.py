@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog import dups  # noqa: E402
 from boio_catalog.series import bundle_links, parse_title  # noqa: E402
-from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_house_credit, is_junk_credit, office_credits,  # noqa: E402
+from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_group_credit, is_house_credit, is_junk_credit, office_credits,  # noqa: E402
                                is_selection_title, rokomari_flags, strip_bundle_marker)
 
 
@@ -98,6 +98,14 @@ class EntryTest(unittest.TestCase):
         # people are never office credits
         for names in (["হুমায়ূন আহমেদ"], ["Chiefy Rahman"], ["Satyajit Ray", "Directorate Smith"], ["পরিচালকের ডায়েরি"]):
             assert office_credits(names) == (names, []), names
+
+    def test_group_credit(self):
+        for n in ["GENESIS Expert Panel", "Genesis Editor Panel", "পাঞ্জেরী সম্পাদনা পর্ষদ", "নিয়োগ সম্পাদনা পরিষদ", "MN Editorial Team",
+                  "Panjeree Editorial Board", "Board of Editors", "GPH Panel of Experts", "Al Warraq Pedagogy Team", "Editorial Commitee"]:
+            assert is_group_credit(n), n
+        for n in ["টিম মার্শাল", "Team Little Ummah", "The College Board", "Sunni Nurani Board Bangladesh", "হুমায়ূন আহমেদ",
+                  "Peter Panel", None]:
+            assert not is_group_credit(n), n
 
     def test_periodical(self):
         mag = ["Literature Magazine: Monthly"]

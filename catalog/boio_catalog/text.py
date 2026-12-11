@@ -1037,6 +1037,23 @@ def office_credits(names: list[str]) -> tuple[list[str], list[str]]:
     return kept, orgs
 
 
+# A publisher's editorial group credited as author (NANL / Rokomari guides): "GENESIS Expert Panel"
+# (Banglamed, ~180 books), "Panjeree Editorial Board", "পাঞ্জেরী সম্পাদনা পর্ষদ", "MN Editorial Team",
+# "Board of Editors". Bare "Team X" / "টিম X" stays: টিম is also the name Tim (টিম মার্শাল), and an
+# institution called a board ("The College Board") is not an editorial group.
+_GROUP_CREDIT = _nfc_re(
+    r"\b(?:expert|editor|editorial|experts)\s+panel\b|\bpanel\s+of\s+(?:experts|editors)\b"
+    r"|\beditorial\s+(?:board|team|committee|commitee|panel|department|cell|wing)\b|\bboard\s+of\s+editors\b"
+    r"|\b(?:pedagogy|edification|content|academic|research)\s+team\b|\bexpert\s+team\b"
+    r"|সম্পাদনা\s*(?:পর্ষদ|পরিষদ|বোর্ড|কমিটি|প্যানেল)|সম্পাদকমণ্ডলী|সম্পাদকমন্ডলী|সম্পাদকীয়\s*(?:পর্ষদ|বোর্ড|প্যানেল)"
+    r"|বিশেষজ্ঞ\s*(?:প্যানেল|টিম|পর্ষদ|পরিষদ)")
+
+
+def is_group_credit(name: str | None) -> bool:
+    """A publisher's editorial or expert group, not a person: build drops it from the credits."""
+    return bool(name and _GROUP_CREDIT.search(unicodedata.normalize("NFC", name)))
+
+
 def is_house_credit(name: str | None) -> bool:
     """Does this author credit name a publishing house, not a person? Build moves it out of the
     authors (to the publisher, when the record names none)."""
