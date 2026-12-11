@@ -50,6 +50,34 @@ class EntryTest(unittest.TestCase):
         assert rokomari_flags({"Title": "x", "Publisher": "p"}, False) == 0
         assert rokomari_flags({"Title": "x"}, True) == 0                                              # an ISBN: a book
 
+    def test_non_book_products(self):
+        def nb(title, publisher="p", category="Others", isbn=False):
+            return bool(rokomari_flags({"Title": title, "Author": publisher, "Publisher": publisher}, isbn, category, title) & 2)
+        # sellers whose products are never books
+        assert nb("Argentina Home Jersey : Very Exclusive Half Sleeve Only Jersey", "Sports World", "Home")
+        assert nb("Battlefield 4 - Xbox 360", "Games World")
+        assert nb("Matador Signature Gel Pen - A perfect Gift pen", "Matador Group", "Gel pen")
+        # a CD / DVD on its own
+        for t in ["Mina Smiles (Video CD)", "ফুল বানুর গল্প (ভিডিও সিডি)", "মোমবাতি তৈরি -সিডি", "জ্যাম জেলি তৈরি- সিডি",
+                  "পাইথন পরিচিতি (ডিভিডি)", "Discrete Mathematics (DVD)", "গ্রাফিক্স ডিজাইন( সিডি/ডিভিডি)"]:
+            assert nb(t), t
+        assert nb("জল গোধূলি", category="Multimedia CD/DVD")
+        # a book that comes with a disc or stickers is a book
+        for t in ["ক্যানভাসে কবিতার মুখ (সিডিসহ)", "সারাবেলা টই টই -উইথ সিডি", "ছড়ায় বর্ণমালা (বই ও সিডি)",
+                  "MASTARING LANGUAGE SKILLS (with CD)", "বিবিসি জানালা ইংরেজী শেখার বই (সিডি)", "পাথর সিডিতে সূর্যাস্ত বাসনা",
+                  "ডোরেমন কমিক্স(৩ খন্ড একত্রে ডোরেমন স্টিকারসহ)", "এবিসিডি লিমিটেড"]:
+            assert not nb(t), t
+        assert nb("প্রয়োজনীয় দু'আর স্টিকার")
+        # stationery filed under "Stationary"; the same words elsewhere are book titles
+        for t in ["অনুশীলন খাতা (গণিত)", "ভূগোল (ব্যবহারিক নোট বুক)", "ফ্লাশকার্ড (গণিত)", "নাম্বার ১-১০ -পাজেল (কোড -১২০)",
+                  "স্বরবর্ণ চার্ট", "নাম্বার ডোমিনো (১-৬) (কোড -১১৯) (পেপারব্যাক)", "Babies Learning Pen ( 6 books ) (Paperback)"]:
+            assert nb(t, category="Stationary"), t
+        assert not nb("Handwriting Master (English Part-3) (Paperback)", category="Stationary")
+        for t in ["নীল খাতা লাল খাতা", "কলমের কন্যা", "রুপোর কলম, সোনার মেয়ে"]:
+            assert not nb(t, category="Poem- Bangla"), t
+        # an ISBN: a book, unless the seller only sells products
+        assert not nb("রসায়ন (ব্যবহারিক নোট বুক)", category="Stationary", isbn=True)
+
     def test_periodical(self):
         mag = ["Literature Magazine: Monthly"]
         assert entry_kind(has_isbn=False, rokomari_only=True, subjects=mag) == "periodical"

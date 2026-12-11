@@ -849,18 +849,61 @@ def strip_bundle_marker(title: str) -> str:
 _BUNDLE_SET = _nfc_re(r"(খ[ণন]্ড)ের\s*(?:সেট|কালেকশন)")
 
 
-def rokomari_flags(spec: dict, has_isbn: bool) -> int:
+# Sellers Rokomari credits as Publisher / Author on products that are not books: Sports World
+# (football jerseys, balls, boots), Games World (Xbox / PlayStation / Nintendo games and consoles),
+# Matador Group (pens). None of them has a single record with an ISBN, page count or edition.
+_NON_BOOK_SELLERS = {"sports world", "games world", "matador group"}
+# A CD / DVD sold on its own (an audio album, a video course): '(Video CD)', 'মোমবাতি তৈরি -সিডি',
+# 'পাইথন পরিচিতি (ডিভিডি)', 'গ্রাফিক্স ডিজাইন( সিডি/ডিভিডি)'. A book that comes with a disc ('(সিডি সহ)',
+# '(with CD)', '(বই ও সিডি)', '…শেখার বই (সিডি)') is a book.
+_MEDIA_ONLY = _nfc_re(
+    r"(?:\(\s*|[-–]\s*)(?:video\s*|ভিডিও\s*)?(?:cd|dvd|vcd|cd-rom|সিডি|ডিভিডি)(?:\s*/\s*(?:dvd|ডিভিডি))?\s*\)?\s*$")
+_MEDIA_WITH_BOOK = _nfc_re(r"সহ|সহিত|\bwith\b|\band\b|\bbook\b|বই")
+_MEDIA_CATEGORY = re.compile(r"^Multimedia CD/DVD$", re.I)
+# Stationery Rokomari files under "Stationary": practice and practical notebooks (খাতা, নোট বুক),
+# flashcards, puzzles, wall / wheel charts, matching cards, dominoes, learning pens.
+_STATIONERY_CATEGORY = re.compile(r"^Stationa[ry]y$", re.I)
+_STATIONERY_TITLE = _nfc_re(rf"খাতা|নোট\s*বুক|কার্ড|পাজেল|পাজল|চার্ট|ডোমিনো|\bpen\b|পেন{_E}|\bnote\s*book\b|\bflash\s*cards?\b|\bpuzzle\b|\bchart\b")
+# A sticker sheet, under any category: 'প্রয়োজনীয় দু'আর স্টিকার' (not a book that comes with
+# stickers: 'ডোরেমন কমিক্স (… স্টিকারসহ)').
+_STICKER_TITLE = _nfc_re(r"স্টিকার(?!\s*সহ)|\bstickers?\b")
+_WITH_STICKERS = _nfc_re(r"\bwith\b[^()]*\bstickers?\b")
+
+
+def is_non_book_product(spec: dict, has_isbn: bool, category: str | None = None,
+                        title: str | None = None) -> bool:
+    """A Rokomari product that is not a book (RULES.md "What is a catalog entry"): no publisher,
+    author, translator, editor or ISBN (keyboards, attar, routers …); or, without an ISBN, a
+    non-book seller (Sports World, Games World, Matador Group), a CD / DVD sold on its own, a sticker
+    sheet, or a stationery item filed under "Stationary" (a খাতা, flashcards, a puzzle, a chart)."""
+    if not has_isbn and not any(spec.get(k) for k in ("Publisher", "Author", "Translator", "Editor")):
+        return True
+    credits = {(clean(spec.get(k)) or "").lower() for k in ("Publisher", "Author")} - {""}
+    if credits & _NON_BOOK_SELLERS:
+        return True
+    if has_isbn:
+        return False
+    t = unicodedata.normalize("NFC", title or spec.get("Title") or "")
+    cat = (category or "").strip()
+    if _MEDIA_CATEGORY.search(cat) or (_MEDIA_ONLY.search(t) and not _MEDIA_WITH_BOOK.search(t)):
+        return True
+    if _STICKER_TITLE.search(t) and not _WITH_STICKERS.search(t):
+        return True
+    return bool(_STATIONERY_CATEGORY.search(cat) and _STATIONERY_TITLE.search(t))
+
+
+def rokomari_flags(spec: dict, has_isbn: bool, category: str | None = None, title: str | None = None) -> int:
     """What a Rokomari product record says about itself (bits, see build.Cand.flags):
       1 = a retail bundle: a per-item price list ("No.": "Current Price", "01", "02" … prices of the
           books it bundles) or the publisher "রকমারি কালেকশন";
-      2 = not a book: no publisher, author, translator, editor or ISBN (keyboards, body spray, pens,
-          stickers, notebooks: Rokomari sells them in the same feed)."""
+      2 = not a book (`is_non_book_product`): Rokomari sells keyboards, body spray, jerseys, pens,
+          stickers, notebooks and CDs in the same feed."""
     f = 0
     if spec.get("No.") == "Current Price" and sum(1 for k in spec if re.fullmatch(r"\d\d", k)) >= 2:
         f |= 1
     if _BUNDLE_STRONG.search(unicodedata.normalize("NFC", str(spec.get("Publisher") or ""))):
         f |= 1
-    if not has_isbn and not any(spec.get(k) for k in ("Publisher", "Author", "Translator", "Editor")):
+    if is_non_book_product(spec, has_isbn, category, title):
         f |= 2
     return f
 

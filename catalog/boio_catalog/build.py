@@ -295,7 +295,7 @@ def _from_rokomari(sid: str, d: dict, fetched) -> Cand:
         offer_url=f"https://www.rokomari.com/book/{rid}/{rslug}" if rid and rslug else None,
         offer_price=_num(d.get("regular_price")) or _num(d.get("price")),  # list price, not the discount
         description=clean_description(d.get("description")),  # cleaned at load too; re-applied so rule changes need no reload
-        flags=rokomari_flags(s, bool(isbns)),
+        flags=rokomari_flags(s, bool(isbns), d.get("category"), d.get("name")),
     )
 
 
