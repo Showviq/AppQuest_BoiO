@@ -340,6 +340,10 @@ Boi-O (it would feed itself).
 The page shows store links and seller prices only for partner sellers (`PARTNER_SELLERS` in
 `src/server/catalog/db.ts`, empty for now). The registry list price shows with its year.
 
+Format (paperback, hardcover, e-book, audiobook) shows as a badge only when a source states it
+(Rokomari title, Open Library). The national registry has no binding field, so about half the
+editions have none. Never inferred from price or pages: "Suggest an edit" and librarians fill it in.
+
 Credits are per edition (`catalog.contribution`). The page lists this edition's credits, and the
 work's other credits folded under "Credited on other editions".
 
