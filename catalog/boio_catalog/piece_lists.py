@@ -69,6 +69,8 @@ HEAD_WORDS = {"ভূমিকা", "উৎসর্গ", "নিবেদন", 
               "প্রচ্ছদ", "পরিশিষ্ট", "টীকা", "কবিতা", "বিষয়", "পৃষ্ঠা"}
 VOWEL_SIGNS = set("ািীুূৃৄেৈোৌৗ")
 MAX_WORDS, MAX_CHARS = 8, 60
+# Spellings fixed by hand (a Wikipedia typo matched to the printed title by sound): (author, list title) → title
+TITLE_FIX = {("Q334818", "আগমণী"): "আগমনী"}
 # Titles of translated poems (Nazrul translated Hafiz and Omar Khayyam): held, not the author's own pieces.
 TRANSLATED = re.compile(r"হাফিজ|হাফেজ|খৈয়াম|খৈয়ম|রুবাই|গজল")
 
@@ -425,6 +427,7 @@ def plan(conn, author: str) -> dict:
             # Wikipedia's modern spelling is shown (ইন্দু-প্রয়াণ, not the print's ইন্দু-প্রয়ান) unless the two
             # matched only as close letters: then they read differently and the printed title is right
             # (জাগর তূর্য, not Wikipedia's জাগর সূর্য)
+            title = TITLE_FIX.get((author, title), title)
             shown = title if not printed or tk(printed) == tk(title) or _keys(printed) & _keys(title) else printed
             k = tk(shown)
             if k in seen_here:
@@ -496,6 +499,15 @@ def plan(conn, author: str) -> dict:
 # ───────────────────────── apply / revoke ─────────────────────────
 
 
+def list_only(p: dict) -> dict:
+    """The rest: pieces from a Wikipedia list alone, kept only when linked to a catalog book (user 2026-12-12:
+    "as long as the contents map to actual / verified catalog book")."""
+    keep = [c for c in p["pieces"] if not any("wikisource" in e for e in c["evidence"])]
+    links = [x for x in p["links"] if x["evidence"] == "wikipedia"]
+    linked = {x["piece_id"] for x in links}
+    return {**p, "pieces": [c for c in keep if c["id"] in linked], "links": links}
+
+
 def printed_only(p: dict) -> dict:
     """Keep the pieces checked against a printed table of contents (Wikisource), and their links."""
     keep = [c for c in p["pieces"] if any("wikisource" in e for e in c["evidence"])]
@@ -550,8 +562,11 @@ def main(argv=None) -> None:
             s.add_argument("--out", required=True)
         if name == "apply":
             s.add_argument("--tag", required=True)
-            s.add_argument("--printed-only", action="store_true",
+            g = s.add_mutually_exclusive_group()
+            g.add_argument("--printed-only", action="store_true",
                            help="only pieces checked against a printed table of contents (Wikisource)")
+            g.add_argument("--list-only", action="store_true",
+                           help="only pieces from a Wikipedia list alone that link to a catalog book")
     s = sub.add_parser("revoke")
     s.add_argument("--tag", required=True)
     a = ap.parse_args(argv)
@@ -565,6 +580,6 @@ def main(argv=None) -> None:
         print(json.dumps(p["stats"], ensure_ascii=False, indent=1))
     elif a.cmd == "apply":
         p = plan(conn, a.author)
-        print(apply(conn, printed_only(p) if a.printed_only else p, a.tag))
+        print(apply(conn, printed_only(p) if a.printed_only else list_only(p) if a.list_only else p, a.tag))
     elif a.cmd == "revoke":
         print(revoke(conn, a.tag))
