@@ -13,13 +13,12 @@ import { useNum, useT } from "@/components/i18n";
 import { StillReadingPrompt } from "@/components/library/not-finished-notice";
 import { readingStreak, useLibrary } from "@/components/library-store";
 import { Countdown, useDailyQuiz } from "@/components/play/daily-quiz";
-import { Avatar, Rail } from "@/components/ui";
+import { Rail } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getAudiobook } from "@/lib/mock/audio";
-import { highlightHref } from "@/components/highlights/highlight-ui";
+import { HighlightSource, highlightHref } from "@/components/highlights/highlight-ui";
 import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { dayNumber } from "@/lib/dates";
-import { getPerson } from "@/lib/mock/people";
 
 function useGreeting() {
   const t = useT();
@@ -90,30 +89,18 @@ export function TodayCard() {
  */
 function ReaderHighlight() {
   const t = useT();
-  const n = useNum();
   const { others } = useVisibleHighlights();
   const pool = others.filter((h) => !h.spoiler).sort((a, b) => a.id.localeCompare(b.id));
   if (!pool.length) return null;
   const h = pool[dayNumber() % pool.length];
-  const book = getBook(h.bookId);
-  const who = getPerson(h.handle)?.name ?? h.handle;
   return (
-    <Link href={highlightHref(h)} className="page-paper mt-4 block px-4 pb-3 pt-4 transition-transform hover:-translate-y-0.5">
-      <span className="flex items-center gap-2 text-2xs font-semibold uppercase tracking-wider text-ink-soft">
-        <Avatar name={who} size="sm" />
-        <span className="min-w-0">
-          <span className="block truncate normal-case tracking-normal text-xs text-ink">{who}</span>
-          {t("A reader highlighted", "পাঠকের হাইলাইট")}
-        </span>
-      </span>
-      <blockquote className="mt-2 line-clamp-4 font-serif text-lg leading-[2rem] text-ink">{h.text}</blockquote>
-      {book && (
-        <span className="mt-1 block text-right font-serif text-sm text-forest">
-          — {book.title}
-          {h.page ? <span className="text-ink-soft"> · {t("p.", "পৃ.")} {n(h.page)}</span> : null}
-        </span>
-      )}
-    </Link>
+    <figure className="page-paper mt-4 px-4 pb-3 pt-4">
+      <p className="text-2xs font-semibold uppercase tracking-wider text-ink-soft">{t("A reader highlighted", "পাঠকের হাইলাইট")}</p>
+      <Link href={highlightHref(h)} className="block rounded-md transition-opacity hover:opacity-90" aria-label={t("Open highlight", "হাইলাইট খুলুন")}>
+        <blockquote className="mt-2 line-clamp-4 font-serif text-lg leading-[2rem] text-ink">{h.text}</blockquote>
+      </Link>
+      <HighlightSource h={h} className="mt-2" />
+    </figure>
   );
 }
 

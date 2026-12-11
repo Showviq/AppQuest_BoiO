@@ -683,7 +683,7 @@ export function Chip({
   );
 }
 
-const avatarSizes = { sm: "size-9 text-sm", md: "size-12 text-lg", lg: "size-20 text-3xl" };
+const avatarSizes = { xs: "size-5 text-[0.6rem]", sm: "size-9 text-sm", md: "size-12 text-lg", lg: "size-20 text-3xl" };
 const avatarTints = ["#1f3d2b", "#8c2b25", "#2c5866", "#b08d3c", "#3b2a4a", "#56713f"];
 
 /** Initial-letter avatar with a stable tint per name; the picture instead when `src` is given. */

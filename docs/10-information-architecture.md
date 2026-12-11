@@ -128,12 +128,15 @@ A highlight is its own item with a page, like a review. Each is **Public** (defa
 
 | Where | Shows |
 |---|---|
-| `/highlights/[id]` | the passage (page style, spoiler blur), reader, book, page, note, date, Share as card; owner: Public / Private, Edit, Delete. Someone else's private highlight is not found. |
+| `/highlights/[id]` | the passage (page style, spoiler blur), then **— Author, Book** (author first, both linked), then a small "highlighted by reader · date · page" line, note, Share as card; owner: Public / Private, Edit, Delete. Someone else's private highlight is not found. |
 | `/highlights/browse` | Readers' highlights: tabs Everyone · Following; sort Popular (most hearts in the last 30 days, default for Everyone) · Recent (default for Following), `?sort=`; filter one book (`?book=`, searchable picker); Show more. Filters live in the URL. |
 | `/highlights` (Library) | all of mine: sort Recent · Oldest · Most hearted · By book (grouped, cover + count); book picker → that book's highlights by page; filter All · Public · Private. Private ones carry a lock. |
 | Book page | the Highlights side of **What readers say** (§7); count = public only; "Your highlights · N" → Library filtered to the book. |
 | Profile | others see my public highlights (a private account: approved followers only); I see all with locks and **Manage in Library**. |
 | Activity, Home | public highlights of people I follow; items open the highlight page. |
+
+Every highlight card (lists, Home, the highlight page) uses that order (D-028): passage → author and book →
+who highlighted it, small and muted.
 
 Private highlights never appear in Activity, Browse, the book page or others' view of a profile.
 Blocks are enforced by the server (`social.can_view`).

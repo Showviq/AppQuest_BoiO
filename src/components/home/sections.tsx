@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useHighlights } from "@/components/highlights/highlights-store";
+import { HighlightSource } from "@/components/highlights/highlight-ui";
 import { useStableNow } from "@/components/clock";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { addDays, dateParts, dayKey, dayNumber } from "@/lib/dates";
@@ -17,7 +18,6 @@ import { useCommunity } from "@/components/social/community-store";
 import { useSocial } from "@/components/social/social-store";
 import { Avatar, Rail } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
-import { bookHref } from "@/lib/links";
 import { getBook } from "@/lib/mock-data";
 import { type Club } from "@/lib/mock/clubs";
 import { daysUntil, events, fairIsOn, fairsNow, todayIso } from "@/lib/mock/events";
@@ -93,7 +93,6 @@ export function ClassicsFeature() {
 
 /** A readers' highlight that changes on every visit. */
 export function RotatingHighlight() {
-  const t = useT();
   const { highlights } = useHighlights();
   const [pick, setPick] = useState<Highlight | null>(null);
   useEffect(() => {
@@ -104,24 +103,12 @@ export function RotatingHighlight() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!pick) return <div className="page-paper h-36" aria-hidden />;
-  const b = getBook(pick.bookId);
-  const who = pick.handle === "me" ? t("You", "আপনি") : getPerson(pick.handle)?.name ?? pick.handle;
   return (
     <figure className="page-paper px-5 pb-3 pt-5">
       <Link href={`/highlights/${pick.id}`} className="block hover:opacity-90">
         <blockquote className="font-serif text-xl leading-[2rem]">{pick.text}</blockquote>
       </Link>
-      <figcaption className="mt-3 flex items-center justify-between gap-2 text-xs text-ink-soft">
-        <span>
-          {who}
-          {pick.page ? ` · ${t("p.", "পৃ.")} ${pick.page}` : ""}
-        </span>
-        {b && (
-          <Link href={bookHref(b.id)} className="truncate font-serif text-sm text-forest hover:underline">
-            {b.title}
-          </Link>
-        )}
-      </figcaption>
+      <HighlightSource h={pick} className="mt-3" />
     </figure>
   );
 }

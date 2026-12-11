@@ -14,14 +14,17 @@ import {
   useHighlights,
 } from "@/components/highlights/highlights-store";
 import { ScanPage } from "@/components/highlights/scan-page";
-import { useNum, useT } from "@/components/i18n";
+import { useFmt, useNum, useT } from "@/components/i18n";
+import { useNow } from "@/components/clock";
+import { useMyAvatar } from "@/components/me-store";
 import { BookPicker } from "@/components/log/log-sheet";
 import { Sheet } from "@/components/sheet";
 import { HeartButton } from "@/components/social/hearts";
 import { useToast } from "@/components/toast";
 import { Avatar, Badge, Button, Counter, Field, Switch, cn, field, searchField, textareaField } from "@/components/ui";
 import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_WORDS, HIGHLIGHT_NOTE_MAX, fits, highlightTextOk } from "@/lib/limits";
-import { bookHref } from "@/lib/links";
+import { bookHref, mockAuthorHref } from "@/lib/links";
+import { authorSlugFor } from "@/lib/search";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson } from "@/lib/mock/people";
 
@@ -40,7 +43,73 @@ export function PrivateBadge() {
   );
 }
 
-/** A highlight as a book page: Tiro Bangla text, page number, paper. The passage opens its page. */
+/**
+ * Where a highlight comes from (D-028): "— Author, Book title" (the author leads, both linked),
+ * then a small muted "highlighted by <reader> · date · p. N". The date waits for the clock
+ * (components/clock.ts) so server and browser render the same.
+ */
+export function HighlightSource({
+  h,
+  showBook = true,
+  showWho = true,
+  className = "",
+}: {
+  h: Pick<Highlight, "bookId" | "handle" | "created" | "page" | "visibility">;
+  showBook?: boolean;
+  showWho?: boolean;
+  className?: string;
+}) {
+  const t = useT();
+  const num = useNum();
+  const f = useFmt();
+  const now = useNow(60_000);
+  const myAvatar = useMyAvatar();
+  const book = getBook(h.bookId);
+  const mine = h.handle === "me";
+  const who = mine ? t("You", "আপনি") : getPerson(h.handle)?.name ?? h.handle;
+  const bits = [now !== null ? f.ago(h.created, now) : null, h.page ? `${t("p.", "পৃ.")} ${num(h.page)}` : null].filter(Boolean);
+  return (
+    <figcaption className={className}>
+      {showBook && book && (
+        <p className="text-sm leading-snug">
+          <span aria-hidden className="text-ink-soft">— </span>
+          <Link href={mockAuthorHref(authorSlugFor(book))} className="font-semibold text-ink underline-offset-4 hover:underline">
+            {book.author}
+          </Link>
+          <span className="text-ink-soft">, </span>
+          <Link href={bookHref(h.bookId)} className="font-serif italic text-forest underline-offset-4 hover:underline">
+            {book.title}
+          </Link>
+        </p>
+      )}
+      <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-ink-soft">
+        {showWho &&
+          (mine ? (
+            <span className="inline-flex items-center gap-1">
+              <Avatar name={who} src={myAvatar} size="xs" /> {t("Highlighted by you", "আপনার হাইলাইট")}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1">
+              <Avatar name={who} size="xs" />
+              {t("highlighted by", "হাইলাইট করেছেন")}{" "}
+              <Link href={`/u/${h.handle}`} className="font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+                {who}
+              </Link>
+            </span>
+          ))}
+        {bits.map((b, i) => (
+          <span key={i} className="tabular-nums">
+            {(showWho || i > 0) && <span aria-hidden>· </span>}
+            {b}
+          </span>
+        ))}
+        {mine && h.visibility === "private" && <PrivateBadge />}
+      </p>
+    </figcaption>
+  );
+}
+
+/** A highlight as a book page: the passage first, then author and book, then who saved it. The passage opens its page. */
 export function HighlightCard({
   h,
   showBook = true,
@@ -59,29 +128,13 @@ export function HighlightCard({
   actions?: boolean;
 }) {
   const t = useT();
-  const num = useNum();
   const [reveal, setReveal] = useState(false);
-  const book = getBook(h.bookId);
   const mine = h.handle === "me";
-  const who = mine ? t("You", "আপনি") : getPerson(h.handle)?.name ?? h.handle;
   const hidden = h.spoiler && !reveal;
   const quote = <blockquote className={cn("font-serif leading-[2rem] text-ink", compact ? "line-clamp-4 text-base" : "text-lg")}>{h.text}</blockquote>;
 
   return (
     <figure className={cn("page-paper px-5 pb-3 pt-5", compact && "px-4 pt-4")}>
-      {((showWho && !mine) || (mine && h.visibility === "private")) && (
-        <figcaption className="mb-2 flex items-center gap-2 text-xs text-ink-soft">
-          {showWho && !mine && (
-            <>
-              <Link href={`/u/${h.handle}`} className="flex items-center gap-1.5 font-medium text-ink hover:underline">
-                <Avatar name={who} size="sm" /> {who}
-              </Link>
-              {t("highlighted", "হাইলাইট করেছেন")}
-            </>
-          )}
-          {mine && h.visibility === "private" && <PrivateBadge />}
-        </figcaption>
-      )}
       {hidden ? (
         <button
           type="button"
@@ -98,13 +151,9 @@ export function HighlightCard({
         quote
       )}
       {h.note && !hidden && <p className="mt-2 border-l-2 border-gold/60 pl-3 text-sm text-ink-soft">{h.note}</p>}
-      <div className="mt-3 flex items-center gap-2 text-xs text-ink-soft">
-        {showBook && book && (
-          <Link href={bookHref(h.bookId)} className="min-w-0 truncate font-serif text-sm text-forest hover:underline">
-            {book.title}
-          </Link>
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="mt-3 flex items-end gap-2">
+        <HighlightSource h={h} showBook={showBook} showWho={showWho} className="min-w-0 flex-1" />
+        <span className="flex shrink-0 items-center gap-1 text-xs text-ink-soft">
           {h.visibility === "public" && <HeartButton kind="highlight" id={h.id} own={mine} />}
           {!compact && actions && (
             <Link
@@ -117,11 +166,6 @@ export function HighlightCard({
             </Link>
           )}
           {mine && !compact && actions && <HighlightMenu h={h} />}
-          {h.page ? (
-            <span className="font-serif tabular-nums italic">
-              {t("p.", "পৃ.")} {num(h.page)}
-            </span>
-          ) : null}
         </span>
       </div>
     </figure>

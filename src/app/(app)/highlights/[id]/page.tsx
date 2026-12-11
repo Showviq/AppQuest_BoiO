@@ -1,6 +1,7 @@
 "use client";
 
-// One highlight (D-027): the passage as a book page, the book, the reader, page, note, date,
+// One highlight (D-027, D-028): the passage as a book page, then the author and book, then the
+// reader and date (small); page, note,
 // Share as card, and for the owner Edit / Public-Private / Delete. Someone else's private
 // highlight (or a private account's, unless I follow them) is not found.
 
@@ -12,20 +13,18 @@ import { BookCover } from "@/components/book-cover";
 import { buttonClass } from "@/components/button-class";
 import { HighlightCard, HighlightForm, VisibilityToggle, cardHref } from "@/components/highlights/highlight-ui";
 import { useHighlight, useHighlights, useVisibleHighlights } from "@/components/highlights/highlights-store";
-import { useFmt, useNum, useT } from "@/components/i18n";
+import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
-import { Avatar, BackButton, Button, SkeletonList } from "@/components/ui";
+import { BackButton, Button, SkeletonList } from "@/components/ui";
 import { bookHref } from "@/lib/links";
 import { getBook } from "@/lib/mock-data";
-import { getPerson } from "@/lib/mock/people";
 
 export default function HighlightPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const t = useT();
   const num = useNum();
-  const fmt = useFmt();
   const toast = useToast();
   const { h, ready } = useHighlight(decodeURIComponent(id));
   const { mine, others } = useVisibleHighlights();
@@ -40,8 +39,6 @@ export default function HighlightPage() {
 
   const book = getBook(h.bookId);
   const isMine = h.handle === "me";
-  const person = getPerson(h.handle);
-  const name = isMine ? t("You", "আপনি") : person?.name ?? h.handle;
   const fromBook = [...mine, ...others].filter((x) => x.bookId === h.bookId && x.visibility === "public").length;
 
   return (
@@ -49,17 +46,8 @@ export default function HighlightPage() {
       <BackButton />
       <h1 className="sr-only">{t("Highlight", "হাইলাইট")}</h1>
 
-      <Link href={isMine ? "/profile" : `/u/${h.handle}`} className="mb-3 flex items-center gap-3 rounded-2xl py-1 hover:opacity-90">
-        <Avatar name={person?.name ?? name} size="sm" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{name}</span>
-          <span className="block text-xs text-ink-soft">
-            {t("highlighted", "হাইলাইট করেছেন")} · {fmt.date(h.created)}
-          </span>
-        </span>
-      </Link>
-
-      <HighlightCard h={h} showWho={false} showBook={false} link={false} actions={false} />
+      {/* D-028: the passage, then author and book, then (small) who highlighted it. */}
+      <HighlightCard h={h} link={false} actions={false} />
 
       {book && (
         <Link href={bookHref(book.id)} className="mt-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xs hover:border-line-strong">
