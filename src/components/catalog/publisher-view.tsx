@@ -11,7 +11,8 @@ import { useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Button, IconButton, Rail } from "@/components/ui";
-import type { CatalogFilters } from "@/lib/catalog-params";
+import { WorkList } from "@/components/catalog/work-list";
+import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
 import { bookHref, mockPublisherHref } from "@/lib/links";
 import { mockPublisherFor } from "@/lib/mock/catalog-map";
@@ -33,6 +34,7 @@ export function PublisherView({
   hasMore,
   verified,
   picks = [],
+  reports,
 }: {
   publisher: Publisher;
   filters: CatalogFilters;
@@ -42,6 +44,8 @@ export function PublisherView({
   verified?: boolean;
   /** The publisher's Staff picks (seed; Studio edits on this device replace them). */
   picks?: PickHit[];
+  /** Its reports and documents (unlisted, catalog/RULES.md "Book types"): a Reports tab when any. */
+  reports?: { hits: WorkHit[]; hasMore: boolean; filters: CatalogFilters };
 }) {
   const t = useT();
   const n = useNum();
@@ -56,6 +60,19 @@ export function PublisherView({
 
   const badge = <BadgeCheck size={22} className="shrink-0 text-forest" role="img" aria-label={t("Verified publisher", "যাচাই করা প্রকাশক")} />;
   const pickSection = <StaffPicks publisherId={publisher.id} seed={picks} />;
+  const tabs = reports
+    ? [
+        {
+          id: "reports",
+          label: t("Reports", "প্রতিবেদন"),
+          content: (
+            <div className="mt-4">
+              <WorkList key={filterQuery(reports.filters)} initial={reports.hits} hasMore={reports.hasMore} filters={reports.filters} />
+            </div>
+          ),
+        },
+      ]
+    : undefined;
   if (!p)
     return (
       <EntityView
@@ -64,7 +81,7 @@ export function PublisherView({
         filters={filters}
         hits={hits}
         hasMore={hasMore}
-        layer={verified ? { badge, extra: pickSection } : undefined}
+        layer={verified || tabs ? { badge: verified ? badge : undefined, extra: verified ? pickSection : undefined, tabs } : undefined}
       />
     );
 
@@ -211,6 +228,7 @@ export function PublisherView({
         ),
         badge,
         extra,
+        tabs,
       }}
     />
   );

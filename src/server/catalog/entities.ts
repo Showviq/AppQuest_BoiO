@@ -28,7 +28,8 @@ const TTL = 30 * 60_000;
 /** How many of the best-known names also get the phonetic (sound-alike) match. */
 const PHON_TOP = 4000;
 
-type Rank = { at: number; order: string[]; works: Map<string, number>; phon: Map<string, string[]> | null };
+/** order: everyone with a listed work (search); listed: who the directory shows without a query. */
+type Rank = { at: number; order: string[]; listed: string[]; works: Map<string, number>; phon: Map<string, string[]> | null };
 const g = globalThis as unknown as { entityRank?: Partial<Record<Kind, Promise<Rank>>> };
 g.entityRank ??= {};
 
@@ -41,6 +42,17 @@ const RANK_SQL: Record<Kind, string> = {
               FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id AND w.visibility = 'listed'
               WHERE e.publisher_id IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1`,
 };
+/**
+ * Publishers with the profile (catalog/sql/009_publisher_profile.sql, RULES.md "Publishers"): hidden
+ * ones nowhere; the directory without a query lists only `listed` ones (5+ listed works, or claimed);
+ * search also finds `unlisted` ones (they keep their page).
+ */
+const PUBLISHER_RANK_SQL = `SELECT e.publisher_id AS id, count(DISTINCT e.work_id)::int AS n,
+              bool_or(p.visibility = 'listed'
+                      OR EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_type = 'publisher' AND o.entity_id = p.id)) AS listed
+              FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id AND w.visibility = 'listed'
+              JOIN catalog.publisher p ON p.id = e.publisher_id AND p.visibility <> 'hidden'
+              GROUP BY 1 ORDER BY n DESC, 1`;
 
 /** Phonetic keys of each word run of a Latin name ("humayun ahmed" → ["hmn", "hmnamt", "amt"…]). */
 function phonKeys(text: string): string[] {
@@ -56,9 +68,12 @@ function phonKeys(text: string): string[] {
 }
 
 async function load(kind: Kind): Promise<Rank> {
-  const { rows } = await pool.query<{ id: string; n: number }>(RANK_SQL[kind]);
+  const { rows } = await (kind === "publisher"
+    ? pool.query<{ id: string; n: number; listed?: boolean }>(PUBLISHER_RANK_SQL).catch(() => pool.query<{ id: string; n: number; listed?: boolean }>(RANK_SQL[kind]))
+    : pool.query<{ id: string; n: number; listed?: boolean }>(RANK_SQL[kind]));
   const works = new Map(rows.map((r) => [r.id, r.n]));
   const order = rows.map((r) => r.id);
+  const listed = rows.filter((r) => r.listed !== false).map((r) => r.id);
   const top = order.slice(0, PHON_TOP);
   const phon = new Map<string, string[]>();
   try {
@@ -68,7 +83,7 @@ async function load(kind: Kind): Promise<Rank> {
     );
     for (const a of al) for (const k of phonKeys(a.norm)) phon.set(k, [...(phon.get(k) ?? []), a.id]);
   } catch {}
-  return { at: Date.now(), order, works, phon };
+  return { at: Date.now(), order, listed, works, phon };
 }
 
 function rank(kind: Kind): Promise<Rank> {
@@ -116,8 +131,8 @@ export async function listEntities(kind: Kind, p: { q?: string; offset?: number;
   const r = await rank(kind);
 
   if (!q) {
-    const ids = r.order.slice(offset, offset + limit);
-    return { hits: await details(kind, ids, r.works), hasMore: offset + limit < r.order.length, total: r.order.length };
+    const ids = r.listed.slice(offset, offset + limit);
+    return { hits: await details(kind, ids, r.works), hasMore: offset + limit < r.listed.length, total: r.listed.length };
   }
 
   // Every spelling the catalog knows (alias variants carry Bangla, English and romanized forms).

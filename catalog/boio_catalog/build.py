@@ -55,11 +55,13 @@ from difflib import SequenceMatcher
 from itertools import groupby
 
 from . import decisions, dups
+from .db import get_state
+from . import publishers as pubs
 from .series import KINDS, SERIES_TABLES, parse_title, series_tag_base
 from .series import compute as series_compute
 from .series import write as series_write
 from .sources.rokomari import clean_description
-from .text import (BN_DIGITS, Normalizer, adaptation, bundle_marker, clean, entry_kind, is_bangla,
+from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, is_bangla, is_reference, is_report,
                    is_generic_title, is_group_credit, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
@@ -92,7 +94,9 @@ SCRIPT_LINK_COMMON_NAME = 3
 DESCRIPTION_LICENSE = {"wikipedia": "CC BY-SA 4.0"}
 # Swapped columns that are not in the staging COPY (set in build_stage afterwards).
 # work.extra holds only override-set values (contents) today: copied with the swap so it survives.
-SWAP_EXTRA = {"work": ", kind, extra", "series": ", search",  # set after the COPY (series.write)
+# person bio/profile and work description_en: set by enrich.apply on the staged rows (sql/008_profiles.sql).
+SWAP_EXTRA = {"work": ", kind, extra, description_en", "series": ", search",  # set after the COPY (series.write)
+              "person": ", bio_bn, bio_en, bio_source, profile",
               "bundle": ", contains_work_ids"}
 
 
@@ -125,9 +129,14 @@ class Cand:
     offer_url: str | None = None      # seller product page (Rokomari)
     offer_price: float | None = None  # seller list price, BDT
     description: str | None = None    # Rokomari only (provisional, see sources/rokomari.py)
-    flags: int = 0                    # 1 retail bundle, 2 not a book (text.rokomari_flags / bundle_marker)
+    flags: int = 0                    # 1 retail bundle, 2 not a book (text.rokomari_flags / bundle_marker),
+                                      # 4 publisher taken from a credit (a house or office credited as author)
     work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
                                       # still keeps authorless editions apart in work grouping
+    country: str | None = None        # BD / IN / other: Rokomari "Country", Open Library's place
+    city: str | None = None           # Open Library's place of publication (publishers.place)
+    publisher_src: str | None = None  # the publisher field as given, when publishers.parse_name
+                                      # took a distributor out of it ("X : paribeśaka Y" → X)
 
     @property
     def prio(self) -> int:
@@ -298,6 +307,7 @@ def _from_rokomari(sid: str, d: dict, fetched) -> Cand:
         offer_price=_num(d.get("regular_price")) or _num(d.get("price")),  # list price, not the discount
         description=clean_description(d.get("description")),  # cleaned at load too; re-applied so rule changes need no reload
         flags=rokomari_flags(s, bool(isbns), d.get("category"), d.get("name")),
+        country=pubs.country_word(s.get("Country")),
     )
 
 
@@ -323,7 +333,8 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
     langs = [l.get("key", "").rsplit("/", 1)[-1] for l in d.get("languages") or [] if isinstance(l, dict)]
     covers = [c for c in d.get("covers") or [] if isinstance(c, int) and c > 0]
     title = clean(d.get("title"))
-    pubs = [x for x in d.get("publishers") or [] if isinstance(x, str) and clean(x) and not is_junk_publisher(x)]
+    pubs_ = [x for x in d.get("publishers") or [] if isinstance(x, str) and clean(x) and not is_junk_publisher(x)]
+    city, country = pubs.place(next((x for x in d.get("publish_places") or [] if isinstance(x, str)), None))
     return Cand(
         "ol_edition", sid,
         isbns=list(dict.fromkeys(x for x in isbns if x)),
@@ -331,7 +342,7 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
         title_rom=title if title and not is_bangla(title) else None,
         subtitle=clean(d.get("subtitle")),
         authors=names,
-        publisher=clean(pubs[0]) if pubs else None,
+        publisher=clean(pubs_[0]) if pubs_ else None,
         year=_year(d.get("publish_date")),
         pages=d.get("number_of_pages") if isinstance(d.get("number_of_pages"), int) else None,
         lang=_lang(langs[0]) if langs else None,
@@ -341,6 +352,8 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
         cover=f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg" if covers else None,
         ol_work=wkey,
         ol_authors=[k for k in akeys if k in authors],
+        country=country,
+        city=city,
     )
 
 
@@ -367,7 +380,9 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
         houses = [a for a in getattr(c, role) if is_house_credit(a)]
         if houses:
             setattr(c, role, [a for a in getattr(c, role) if a not in houses])
-            c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
+            if not c.publisher:
+                c.publisher = next((h for h in houses if publisher_core(h)), None)
+                c.flags |= 4 if c.publisher else 0
             moved[f"house credited as {role[:-1]}"] += 1
     for role in ("authors", "translators", "editors"):
         names = getattr(c, role)
@@ -377,7 +392,8 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
             setattr(c, role, kept)
             moved[f"office or editorial group credited as {role[:-1]}"] += 1
             if orgs:
-                c.publisher = c.publisher or orgs[0]
+                if not c.publisher:
+                    c.publisher, c.flags = orgs[0], c.flags | 4
                 if role == "authors" and not kept:
                     c.authors = [orgs[0]]
 
@@ -421,6 +437,11 @@ def extract(conn) -> tuple[list[Cand], dict]:
             if not c.title:
                 continue
             _fix_credits(c, moved)
+            if c.publisher:   # "X : paribeśaka Y": the publisher is X (RULES.md "Publishers")
+                pn = pubs.parse_name(c.publisher)
+                if pn.distributor:
+                    c.publisher_src, c.publisher = c.publisher, pn.name
+                    moved["distributor taken out of a publisher field"] += 1
             if bundle_marker(c.title, bool(c.isbns)):
                 c.flags |= 1
             if c.flags & 2:
@@ -630,11 +651,22 @@ class RegistrantBlocks:
 
     MIN_ISBNS, SHARE = 3, 0.8
 
+    @staticmethod
+    def floor(isbn: str) -> int:
+        """Prefix length of the registrant element (ISBN agency ranges for 978-984: 00–39 two
+        digits, 400–799 three, 8000–8999 four, 90000–99999 five). A shorter prefix spans several
+        registrants: 978-984-55 held only আদী প্রকাশন's registry ISBNs but 978-984-558 is দারুত
+        তাকবীর's, so never fall back below it (2026-12-11: leave-one-out 7,855 right, 1 wrong)."""
+        d = isbn[6:]
+        return 8 if int(d[:2]) <= 39 else 9 if int(d[:3]) <= 799 else 10 if int(d[:4]) <= 8999 else 11
+
     def __init__(self, cands: list[Cand], norm):
         self.pre: dict[str, Counter] = defaultdict(Counter)
         self.name: dict[str, str] = {}
         for c in cands:
-            if c.source == "nanl" and c.publisher and norm(c.publisher):
+            # the registry's own publisher field only: a house credited as author (moved to the publisher,
+            # flag 4) is often a submitter ("Parole" on hundreds of single registrations)
+            if c.source == "nanl" and c.publisher and not c.flags & 4 and norm(c.publisher):
                 k = norm(c.publisher)
                 self.name.setdefault(k, c.publisher)
                 for x in c.isbns:
@@ -644,11 +676,19 @@ class RegistrantBlocks:
 
     def owner(self, isbn: str) -> str | None:
         """The registering publisher's name (as the registry spells it), else None."""
-        for n in range(11, 7, -1):
+        b = self.block(isbn)
+        return self.name[b[1]] if b and b[1] else None
+
+    def block(self, isbn: str) -> tuple[str, str | None] | None:
+        """(prefix, owner's normalized name or None for a mixed block), or None when unknown."""
+        if not isbn.startswith("978984") or "34" <= isbn[6:8] <= "37":
+            # 978-984-34…37: the agency's single registrations (one ISBN per applicant), no blocks
+            return None
+        for n in range(11, self.floor(isbn) - 1, -1):
             cnt = self.pre.get(isbn[:n])
             if cnt and sum(cnt.values()) >= self.MIN_ISBNS:
                 k, m = cnt.most_common(1)[0]
-                return self.name[k] if m / sum(cnt.values()) >= self.SHARE else None
+                return isbn[:n], (k if m / sum(cnt.values()) >= self.SHARE else None)
         return None
 
 
@@ -803,6 +843,75 @@ def _link_names(dsu: DSU, review: list, nodes_bn: dict, edges: Counter, kind: st
         else:
             review.append((kind, f"{kind}:{min(a, b)}|{max(a, b)}",
                            {"a": display.get(a, a), "b": display.get(b, b), "evidence": w}))
+
+
+def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, cands: list, best_cand, norm, tkey,
+                      node_pid: dict, review: list) -> Counter:
+    """Step 4b: duplicate publishers that never shared an ISBN (publishers.plan_merges, RULES.md
+    "Publishers"): the registrant block + the same name, or the same name across scripts + a
+    shared book or two shared authors. Unions go through the DSU, so a not_same_publisher decision
+    still vetoes them; two clusters that both have a Bangla name are joined only by the block
+    rule (a chain of Latin spellings must not carry one Bangla house into another)."""
+    groups = bdsu.groups()
+    clusters: dict = {}
+    for r, ns in groups.items():
+        cl = pubs.Cluster()
+        for n in ns:
+            cl.names.update(b_counts.get(n, ()))
+        clusters[r] = cl
+    votes: dict = defaultdict(Counter)
+    for g in ed_groups:
+        c0 = best_cand(g)
+        a = norm(person_key_text(c0.authors[0])) if c0 and c0.authors else None
+        apid = node_pid.get("n:" + a) if a else None
+        book = (tkey(c0.title), apid) if c0 and apid and tkey(c0.title) else None
+        for i in g:
+            c = cands[i]
+            k = norm(c.publisher) if c.publisher else None
+            if not k or ("n:" + k) not in bdsu.p:
+                continue
+            r = bdsu.find("n:" + k)
+            cl = clusters[r]
+            if book:
+                cl.books.add(book)
+            if apid:
+                cl.authors.add(apid)
+            cl.isbns.update(c.isbns)
+            if c.country:
+                votes[r][c.country] += 1
+            if c.source == "nanl":
+                votes[r]["BD"] += 1
+    for r, cl in clusters.items():
+        tags = Counter(t for t in (pubs.parse_name(n).country for n in cl.names) if t)
+        cl.country = pubs.country_of(votes.get(r, Counter()), tags, 0, 0, 0, 0)[0]
+    blocks = RegistrantBlocks(cands, norm)
+
+    def block_root(isbn):
+        o = blocks.owner(isbn)
+        k = norm(o) if o else None
+        return bdsu.find("n:" + k) if k and ("n:" + k) in bdsu.p else None
+
+    unions, reviews, st = pubs.plan_merges(clusters, block_root)
+    has_bn = {r: cl.bangla for r, cl in clusters.items()}
+    done: Counter = Counter()
+    for a, b, rule in unions:
+        ra, rb = bdsu.find(a), bdsu.find(b)
+        if ra == rb:
+            continue
+        if rule != "block" and has_bn.get(ra) and has_bn.get(rb):
+            done["refused: would join two Bangla-named clusters"] += 1
+            continue
+        r = bdsu.union(ra, rb)
+        if r is None:
+            done["refused by a not_same_publisher decision"] += 1
+            continue
+        has_bn[r] = has_bn.get(ra) or has_bn.get(rb)
+        done[f"merged ({rule})"] += 1
+    for a, b, payload in reviews:
+        ka, kb = min(groups[a]), min(groups[b])
+        review.append(("publisher_dup", f"publisher_dup:{min(ka, kb)}|{max(ka, kb)}", payload))
+    done.update({k: v for k, v in st.items() if k.startswith(("review", "refused"))})
+    return done
 
 
 def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, tkey,
@@ -1412,6 +1521,7 @@ def build(conn, refresh: bool = True) -> dict:
                     dstats[f"not_person: {role[:-1]} credits dropped"] += sum(1 for _, lab in hit if lab)
                     if not c.publisher:
                         c.publisher = next((n for n, lab in hit if lab in ("publisher", "organisation")), None)
+                        c.flags |= 4 if c.publisher else 0
                     if role == "authors" and not c.authors:
                         # "Proceedings, National Conference … (1st 2004)" vs "(2nd 2005)": the dropped
                         # heading still tells the two apart when no author is left
@@ -1639,7 +1749,10 @@ def build(conn, refresh: bool = True) -> dict:
     b_counts: dict[str, Counter] = defaultdict(Counter)
     bedges: Counter = Counter()
 
-    def bnode(name: str | None) -> str | None:
+    b_src: dict[str, str] = {}   # spelling → its best source (publishers.pick_names)
+    norm.prime([c.publisher_src for c in cands if c.publisher_src])
+
+    def bnode(name: str | None, source: str | None = None) -> str | None:
         k = norm(name)
         if not k:
             return None
@@ -1648,12 +1761,21 @@ def build(conn, refresh: bool = True) -> dict:
         b_bn[node] = b_bn.get(node, False) or is_bangla(name)
         b_display.setdefault(node, name)
         b_counts[node][name] += 1
+        if source and PRIORITY.get(source, 9) < PRIORITY.get(b_src.get(name), 9):
+            b_src[name] = source
         return node
 
+    n_dist = 0
     for g in ed_groups:
         per_src = {}
         for i in g:
-            n = bnode(cands[i].publisher)
+            n = bnode(cands[i].publisher, cands[i].source)
+            if cands[i].publisher_src:
+                # the field as given ("X : paribeśaka Y") keeps its node, so its publisher id lives on
+                # as X's (a redirect when X already had one); a distributor alone links nowhere
+                raw = bnode(cands[i].publisher_src, cands[i].source)
+                if raw and n and bdsu.union(raw, n) is not None:
+                    n_dist += 1
             if n:
                 per_src.setdefault(cands[i].source, n)
         vals = list(per_src.values())
@@ -1686,15 +1808,36 @@ def build(conn, refresh: bool = True) -> dict:
         n_pd += 1
     print(f"publishers: {n_pd} near-duplicates to review")
     del pub_books, bgroups, pub_names
+    # duplicate publishers that never shared an ISBN (publishers.plan_merges, RULES.md "Publishers")
+    p_stats = _publisher_merges(bdsu, b_counts, b_bn, ed_groups, cands, best_cand, norm, tkey, node_pid, review)
+    p_stats["distributor fields joined to their publisher"] = n_dist
+    print(f"publishers: merges {dict(p_stats)}")
+    dstats["publisher links vetoed"] = len(bdsu.vetoed)
     b_clusters = list(bdsu.groups().values())
     b_ids = Resolver(conn, "publisher")
     bid_list = b_ids.resolve(b_clusters)
     node_bid = {n: bid for cl, bid in zip(b_clusters, bid_list) for n in cl}
+    # institution publishers by name (step 5's report test, RULES.md "Book types"); the full kind
+    # (publishers.kind_of) needs the works and is computed with the profile rows
+    inst_bids = {bid for cl, bid in zip(b_clusters, bid_list)
+                 if pubs.is_institution_name(sum((b_counts[n] for n in cl), Counter()).most_common(1)[0][0])}
     print(f"publishers: {len(b_clusters)} from {len(b_display)} spellings ({_mem()} MB)")
     del bdsu, bedges, b_bn
 
     # ── 2b. edition records ──
     rokomari_seen = _rokomari_seen_at(conn)
+    # publishers (publishers.py): each edition's publisher status, per-publisher profile counts,
+    # and the registrant blocks each publisher owns (profile isbn_prefixes)
+    p_blocks = RegistrantBlocks(cands, norm)
+    p_status: Counter = Counter()
+    p_agg: dict = defaultdict(Counter)
+    p_prefixes: dict = defaultdict(set)
+    for c in cands:
+        if c.source == "nanl":
+            for x in c.isbns:
+                b = p_blocks.block(x)
+                if b and b[1] and ("n:" + b[1]) in node_bid:
+                    p_prefixes[node_bid["n:" + b[1]]].add(b[0])
     editions, idents, covers, aliases, offers = [], [], [], [], []
     contribs, fsrc = Spool(), Spool()  # the two biggest row sets live on disk until COPY
     # (eid, title_key, first_author_pid, publisher_id, ol_work, year, subjects, title, title_rom, subtitle,
@@ -1737,8 +1880,6 @@ def build(conn, refresh: bool = True) -> dict:
                     key=lambda c: (c.offer_price is None, int(c.source_id) if c.source_id.isdigit() else 1 << 60))
         if rk:
             offers.append((eid, "rokomari", rk[0].offer_url, rk[0].offer_price, rokomari_seen))
-        pub_node = "n:" + (norm(row["publisher"]) or "") if row["publisher"] else None
-        pub_id = node_bid.get(pub_node) if pub_node else None
 
         # contributors from the best source that has authors; other spellings already linked via people
         best = sorted([c for c in cs if c.authors], key=lambda c: (not any(is_bangla(a) for a in c.authors), c.prio))
@@ -1751,6 +1892,31 @@ def build(conn, refresh: bool = True) -> dict:
         esrc = sorted([c for c in cs if c.editors], key=lambda c: c.prio)
         if esrc:
             roles += [("editor", n) for n in esrc[0].editors]
+        # the edition's publisher and its status (self-published, filled from the ISBN block …)
+        pub_name, pstat = pubs.edition_publisher(cs, row["publisher"], [n for _, n in roles], p_blocks.owner, norm)
+        if not pub_name and any(c.publisher_src for c in cs):
+            pstat = {"publisher_status": "distributor_only",
+                     "publisher_source": next(c.publisher_src for c in cs if c.publisher_src)}
+        pub_node = "n:" + (norm(pub_name) or "") if pub_name else None
+        pub_id = node_bid.get(pub_node) if pub_node else None
+        p_status[pstat.get("publisher_status", "house" if pub_id else "none")] += 1
+        if pub_id:
+            pa = p_agg[pub_id]
+            pa["editions"] += 1
+            pa["registry"] += any(c.source == "nanl" for c in cs)
+            pa["not_ol"] += any(c.source != "ol_edition" for c in cs)
+            for c in cs:
+                if c.country:
+                    pa["c:" + c.country] += 1
+                if c.city:
+                    pa["city:" + c.city] += 1
+            for x in isbn_all[:1]:
+                pa["isbn:" + ("BD" if x.startswith("978984") else "IN" if x.startswith(("97881", "97893")) else "other")] += 1
+            if row["lang"]:
+                pa["lang"] += 1
+                pa["lang_en"] += row["lang"] != "bn"
+            if pstat.get("publisher_status") in pubs.STATUS_SHOWN_SELF:
+                pa["self"] += 1
         first_author = None
         author_pids: list = []
         translator_pids: list = []
@@ -1775,7 +1941,7 @@ def build(conn, refresh: bool = True) -> dict:
                     translator_pids.append(pid)
         ol_work = next((c.ol_work for c in cs if c.ol_work), None)
         subjects = list(dict.fromkeys(s for c in cs for s in c.subjects))
-        extra = json.dumps({"isbn_registered": reg} if reg else {})
+        extra = json.dumps({**({"isbn_registered": reg} if reg else {}), **pstat}, ensure_ascii=False)
         editions.append([eid, None, primary, row["title"], row["title_rom"], row["subtitle"], pub_id,
                          row["year"], None, row["edition_stmt"], row["pages"], row["lang"],
                          row["format"], row["price"], row.get("price_date"), extra])
@@ -1791,8 +1957,9 @@ def build(conn, refresh: bool = True) -> dict:
                         sum({"nanl": 1, "ol_edition": 2, "rokomari": 4}[s] for s in {c.source for c in cs})
                         | (8 if any(x.startswith("978984") for x in isbn_all) else 0)))
 
+    print(f"editions: publisher status {dict(p_status)}")
     n_cands = len(cands)
-    del cands, ed_groups, ed_keys, eid_list, used_isbn
+    del cands, ed_groups, ed_keys, eid_list, used_isbn, p_blocks
     tkey.prime([t for d, t in [*wiki_work.values(), *wiki_ed.values()]]
                + [t for hs in wd["by_ed"].values() for _, _, t in hs]
                + [_SUFFIX_RE.sub("", n) for d in wd["works"].values() for n in wd_names(d)]
@@ -2148,6 +2315,7 @@ def build(conn, refresh: bool = True) -> dict:
     wd_stats: Counter = Counter()
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
+    type_stats: Counter = Counter()   # book types (RULES.md "Book types")
     for w_id, entry in wd["ambiguous"].items():
         review.append(("wikidata_match", f"wikidata_match:{w_id}", {
             "work": w_id, "title": entry.get("title"), "qids": entry.get("qids"),
@@ -2222,11 +2390,21 @@ def build(conn, refresh: bool = True) -> dict:
                            subjects=[x[1] for m in metas for x in m[10] if x[0] == "rokomari"])
         if entry == "periodical" and vis == "listed":
             vis = "unlisted"
+        # Book type (RULES.md "Book types"): report (institution publisher + a report title) and
+        # reference; a report is unlisted, a reference work stays listed (kept out of Discover by the app)
+        all_subjects = [x[1] for m in metas for x in m[10]]
+        main_pub = Counter(m[3] for m in metas if m[3]).most_common(1)
+        report = is_report(title, bool(main_pub) and main_pub[0][0] in inst_bids, all_subjects)
+        btype = book_type(entry=entry, academic=academic, report=report,
+                          reference=is_reference(title, all_subjects))
+        if btype == "report" and vis == "listed":
+            vis = "unlisted"
+        type_stats[btype or "book"] += 1
         entry_stats[entry or "work"] += 1
         vis_stats[vis] += 1
         works.append((wid, title, roms.most_common(1)[0][0] if roms else None, subtitle,
                       min(years) if years else None, *(desc or (None, None, None)), orig_title, orig_lang,
-                      vis, entry or ("academic" if academic else None)))
+                      vis, btype))
         for src, s in {x for m in metas for x in m[10]}:
             subjects_rows.append((wid, s[:300], "openlibrary" if src == "ol_edition" else src))
         for i in g:
@@ -2299,16 +2477,9 @@ def build(conn, refresh: bool = True) -> dict:
                 split_stats[ev["reason"]] += 1
     print(f"people: possibly several people in one record (review person_split) {dict(split_stats)}")
     del p_works, p_pubs
-    publishers = []
-    for cl, bid in zip(b_clusters, bid_list):
-        cnt = Counter()
-        for n in cl:
-            cnt.update(b_counts[n])
-        bn = [x for x, _ in cnt.most_common() if is_bangla(x)]
-        en = [x for x, _ in cnt.most_common() if not is_bangla(x)]
-        publishers.append((bid, bn[0] if bn else None, en[0] if en else None))
-        for x in cnt:
-            aliases.append(("publisher", bid, x, "variant"))
+    publishers = _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefixes, editions, works,
+                                 aliases, b_ids)
+    del p_agg, p_prefixes
 
     # ── 7. write ──
     # The app keeps reading during a rebuild, so readers are never blocked:
@@ -2333,7 +2504,7 @@ def build(conn, refresh: bool = True) -> dict:
     t_stage = time.monotonic()
     tables = [   # (table, columns, rows) in FK order
         ("person", "id, name_bn, name_rom, born, died, wikidata_qid, ol_key", persons),
-        ("publisher", "id, name_bn, name_en", publishers),
+        ("publisher", "id, name_bn, name_en, " + PUBLISHER_PROFILE_COLS, publishers),
         ("work", "id, title, title_rom, subtitle, first_year, description, description_source, description_url, "
                  "orig_title, orig_lang, visibility, kind_hint", works),
         ("work_relation", "work_id, related_work_id, kind, detail", relations),
@@ -2361,9 +2532,15 @@ def build(conn, refresh: bool = True) -> dict:
     conn.execute("CREATE SCHEMA build_stage")
     from .db import SQL_DIR
     conn.execute((SQL_DIR / "007_bundle.sql").read_text(encoding="utf-8"))   # catalog.bundle (idempotent)
+    conn.execute((SQL_DIR / "008_profiles.sql").read_text(encoding="utf-8"))  # profiles, enrichment (idempotent)
+    conn.execute((SQL_DIR / "009_publisher_profile.sql").read_text(encoding="utf-8"))   # publisher profile columns
     for t, cols, rows in tables:
         conn.execute(f"CREATE UNLOGGED TABLE build_stage.{t} (LIKE catalog.{t} INCLUDING DEFAULTS)")
         _copy(conn, f"build_stage.{t} ({cols})", rows)
+    # Author profiles and Boi-O summaries (catalog.enrichment, RULES.md): before the overrides,
+    # so people's edits (an owner's own bio) win
+    from .enrich import apply as enrich_apply, review_items as enrich_review
+    enrich_stats = enrich_apply(conn, "build_stage")
     applied = apply_overrides(conn, "build_stage")
     conn.commit()
     print(f"write: staged in {time.monotonic() - t_stage:.0f}s ({_mem()} MB)")
@@ -2386,6 +2563,7 @@ def build(conn, refresh: bool = True) -> dict:
         for r in (p_ids, b_ids, e_ids, w_ids, s_ids):
             r.flush(conn)
         # Open (undecided) items that this build no longer produces are stale; decided ones stay.
+        review += enrich_review(get_state(conn, "enrich"))   # ambiguous enrich links (kept open across builds)
         conn.execute("DELETE FROM catalog.review_queue WHERE status = 'open' AND NOT (dedupe_key = ANY(%s))",
                      ([k for _, k, _ in review],))
         for kind, key, payload in review:
@@ -2429,12 +2607,87 @@ def build(conn, refresh: bool = True) -> dict:
     stats = {
         "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
         "review_items": len(review), "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
-        "visibility": dict(vis_stats), "entries": dict(entry_stats), "overrides": applied, "decisions": {k: v for k, v in dstats.items() if v},
+        "visibility": dict(vis_stats), "entries": dict(entry_stats), "types": dict(type_stats), "overrides": applied, "enrichment": enrich_stats, "decisions": {k: v for k, v in dstats.items() if v},
         "swap_seconds": round(swap_s, 1),
         "seconds": round(time.monotonic() - t0), "peak_mb": _mem(peak=True),
     }
     print("build:", stats)
     return stats
+
+
+PUBLISHER_PROFILE_COLS = ("name_source, distributor, city, country, kind, isbn_prefixes, verified, works, listed_works, "
+                          "editions, visibility, evidence")
+PUBLISHER_LISTED_WORKS = 5   # the publisher directory and Discover list publishers with this many listed works
+
+
+def _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefixes, editions, works, aliases, b_ids) -> list:
+    """catalog.publisher rows with the profile (RULES.md "Publishers"): clean names (no distributor,
+    country or city tag), distributor, city, country, kind, owned registrant blocks, counts and
+    visibility: listed (5+ listed works, or claimed) / unlisted (a page, not in the directory) /
+    hidden (an Open Library-only foreign imprint, or no edition at all: the page is a 404)."""
+    work_info = {w[0]: (w[10], w[11] == "academic") for w in works}
+    pw: dict = defaultdict(set)
+    for e in editions:
+        if e[6]:
+            pw[e[6]].add(e[1])
+    owned = {str(b_ids.current(r[0])) for r in conn.execute(
+        "SELECT coalesce(r.new_id, o.entity_id) FROM catalog.owner o LEFT JOIN catalog.redirect r ON r.old_id = o.entity_id "
+        "WHERE o.entity_type = 'publisher'")}
+    rows, st = [], Counter()
+    for cl, bid in zip(b_clusters, bid_list):
+        cnt = Counter()
+        for n in cl:
+            cnt.update(b_counts[n])
+        for x in cnt:
+            aliases.append(("publisher", bid, x, "variant"))
+        a = p_agg.get(bid, Counter())
+        bn, en = pubs.pick_names(cnt, b_src)
+        parsed = [(pubs.parse_name(x), n) for x, n in cnt.items()]
+        if not bn and not en:   # a distributor alone ("Paribeśaka Nātha Brādārsa"): its own words
+            en = cnt.most_common(1)[0][0] if cnt else None
+        dist = Counter({p.distributor: n for p, n in parsed if p.distributor}).most_common(1)
+        tags = Counter()
+        for p, n in parsed:
+            if p.country:
+                tags[p.country] += n
+        votes = Counter({k[2:]: v for k, v in a.items() if k.startswith("c:")})
+        country, why = pubs.country_of(votes, tags, a["registry"], a["isbn:BD"], a["isbn:IN"], a["isbn:other"])
+        cities = Counter({p.city: n for p, n in parsed if p.city})
+        if not cities:
+            cities = Counter({k[5:]: v for k, v in a.items() if k.startswith("city:")})
+        city = None
+        if cities:
+            c1, n1 = cities.most_common(1)[0]
+            if n1 >= 0.6 * sum(cities.values()):
+                city = c1
+        ws = pw.get(bid, set())
+        listed = sum(1 for w in ws if work_info.get(w, ("", False))[0] == "listed")
+        academic = sum(1 for w in ws if work_info.get(w, ("", False))[1])
+        name = bn or en
+        kind, kwhy = pubs.kind_of(name, country, a["editions"], academic / len(ws) if ws else 0,
+                                  a["self"] / a["editions"] if a["editions"] else 0,
+                                  a["lang_en"] / a["lang"] if a["lang"] >= 3 else 0, a["registry"],
+                                  bool(pubs.families(name)))
+        if bn and en and a["lang"] >= 3 and a["lang_en"] >= 0.8 * a["lang"] and not a["registry"]:
+            bn = None   # an English-language house: its English name (the store's Bangla spelling stays an alias)
+        verified = str(bid) in owned
+        if listed >= PUBLISHER_LISTED_WORKS or verified:
+            vis = "listed"
+        elif not a["editions"] or (not listed and not a["not_ol"] and country != "BD"):
+            vis = "hidden"
+        else:
+            vis = "unlisted"
+        st[f"visibility {vis}"] += 1
+        st[f"kind {kind}"] += 1
+        st[f"country {country or 'unknown'}"] += 1
+        st["distributor"] += bool(dist)
+        st["city"] += bool(city)
+        top = cnt.most_common(1)[0][0] if cnt else None
+        rows.append((bid, bn, en, top, dist[0][0] if dist else None, city, country, kind,
+                     sorted(p_prefixes.get(bid, ())) or None, verified, len(ws), listed, a["editions"], vis,
+                     json.dumps({k: v for k, v in (("country", why), ("kind", kwhy)) if v}, ensure_ascii=False)))
+    print(f"publishers: profile {dict(st)}")
+    return rows
 
 
 def refresh_serving(conn) -> None:
@@ -2485,14 +2738,22 @@ OVERRIDABLE = {
     # catalog.work_content with source 'owner' via apply_contents, after the series step)
     "work": ("catalog.work", {"title", "title_rom", "subtitle", "orig_lang", "orig_title", "first_year", "series", "series_pos",
                               "visibility", "kind_hint", "kind", "description", "contents"}),
+    # publisher_status: a person's verdict on "self-published" (publishers.STATUSES, kept in edition.extra);
+    # a publisher_id override marks the status 'manual' (a person chose the publisher)
     "edition": ("catalog.edition", {"title", "title_rom", "subtitle", "pub_year", "pages", "lang", "format",
-                                    "edition_stmt", "price_bdt", "work_id", "publisher_id"}),
-    "person": ("catalog.person", {"name_bn", "name_rom", "born", "died", "wikidata_qid"}),
-    "publisher": ("catalog.publisher", {"name_bn", "name_en"}),
+                                    "edition_stmt", "price_bdt", "work_id", "publisher_id", "publisher_status"}),
+    # bio_bn / bio_en: text (bio_source 'author' for an owner's edit, else 'librarian'; empty = the
+    # Boi-O summary again); awards / genres: lists of {"bn", "en", "year"} replacing profile's;
+    # photo: {"url", "license", …} or null (no photo). RULES.md "Author profiles and AI summaries"
+    "person": ("catalog.person", {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en",
+                                  "awards", "genres", "photo"}),
+    "publisher": ("catalog.publisher", {"name_bn", "name_en", "kind", "country", "city", "distributor", "website",
+                                        "visibility"}),
 }
 
 
 VISIBILITY = {"listed", "unlisted", "hidden"}
+PROFILE_FIELDS = {"awards", "genres", "photo"}   # person overrides stored in person.profile
 CONTENT_LINES = 300   # same caps as the app (src/server/catalog/review.ts coerce)
 
 
@@ -2530,15 +2791,35 @@ def apply_overrides(conn, schema: str = "catalog") -> int:
     n = 0
     for et, eid, fld, val, js in _newest_overrides(conn):
         table, allowed = OVERRIDABLE.get(et, (None, set()))
-        if fld not in allowed or (fld == "visibility" and val not in VISIBILITY) or (fld == "kind" and val not in KINDS):
+        if fld not in allowed or (fld == "visibility" and val not in VISIBILITY) or (fld == "kind" and val not in (
+                pubs.KINDS if et == "publisher" else KINDS)) or (fld == "country" and val not in pubs.COUNTRIES):
             continue
         table = table.replace("catalog.", schema + ".", 1)
-        if fld == "description":
+        if et == "person" and fld in PROFILE_FIELDS:
+            conn.execute(f"UPDATE {table} SET profile = jsonb_set(profile, %s, %s::jsonb) WHERE id = %s",
+                         ([fld], json.dumps(js, ensure_ascii=False), eid))
+        elif et == "person" and fld in ("bio_bn", "bio_en"):
+            if not (val or "").strip():
+                continue
+            src = conn.execute("""SELECT o.source FROM catalog.override o LEFT JOIN catalog.redirect r ON r.old_id = o.entity_id
+                                  WHERE o.entity_type = 'person' AND coalesce(r.new_id, o.entity_id) = %s AND o.field = %s
+                                  ORDER BY o.created_at DESC LIMIT 1""", (eid, fld)).fetchone()
+            by = "author" if src and (src[0] or "").startswith("owner:") else "librarian"
+            other = "bio_en" if fld == "bio_bn" else "bio_bn"   # a Boi-O summary in the other language goes
+            conn.execute(f"UPDATE {table} SET {fld} = %s, bio_source = %s, "
+                         f"{other} = CASE WHEN bio_source = 'boio' THEN NULL ELSE {other} END WHERE id = %s",
+                         (val.strip()[:2000], by, eid))
+        elif fld == "description":
             d = description_value(js)
             if d is None:
                 continue
             conn.execute(f"UPDATE {table} SET description = %s, description_source = %s, description_url = %s "
                          "WHERE id = %s", (*d, eid))
+        elif et == "edition" and fld == "publisher_status":
+            if val not in pubs.STATUSES:
+                continue
+            conn.execute(f"UPDATE {table} SET extra = jsonb_set(extra, '{{publisher_status}}', to_jsonb(%s::text)) WHERE id = %s",
+                         (val, eid))
         elif fld == "contents":
             lines = contents_lines(js)
             if not lines:
@@ -2547,6 +2828,8 @@ def apply_overrides(conn, schema: str = "catalog") -> int:
                          (json.dumps(lines, ensure_ascii=False), eid))
         else:
             conn.execute(f"UPDATE {table} SET {fld} = %s WHERE id = %s", (val, eid))
+            if et == "edition" and fld == "publisher_id":
+                conn.execute(f"UPDATE {table} SET extra = jsonb_set(extra, '{{publisher_status}}', '\"manual\"') WHERE id = %s", (eid,))
         conn.execute(f"DELETE FROM {schema}.field_source WHERE entity_type = %s AND entity_id = %s AND field = %s",
                      (et, eid, fld))
         conn.execute(f"INSERT INTO {schema}.field_source (entity_type, entity_id, field, source) "

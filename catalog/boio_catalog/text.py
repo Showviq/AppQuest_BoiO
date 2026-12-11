@@ -947,6 +947,64 @@ def entry_kind(*, has_isbn: bool, rokomari_only: bool, subjects=()) -> str | Non
     return None
 
 
+# ───────────── book types (RULES.md "Book types") ─────────────
+# A work's type (work.kind_hint) decides where the app lists it and what readers can do with it
+# (src/lib/book-types.ts): book (NULL) · academic · reference · report · periodical.
+# Whole words in both scripts; Bangla case endings allowed (প্রতিবেদনের, জরিপে).
+_BN_END = r"(?:ের|এর|ে|র|গুলো|সমূহ)?"
+# Strong words name a report on their own; weak ones are also used for studies (Bangla Academy's
+# বাংলা কারক সমীক্ষা, "A survey of Bengali literature") and count only with a year in the title.
+_REPORT_TITLE = _nfc_re(
+    _W + r"(?:প্রতিবেদন|রিপোর্ট|গেজেট)" + _BN_END + _E
+    + r"|(?:জরিপ|শুমারি)" + _BN_END + _E      # also closing a compound: ব্যয়জরিপ, কৃষিশুমারি
+    + r"|\b(?:reports?|census|proceedings|year\s?book|gazette|working\s+papers?|policy\s+brief)\b")
+_REPORT_WEAK = _nfc_re(_W + r"সমীক্ষা" + _BN_END + _E + r"|\b(?:survey|baseline|evaluation|assessment)\b")
+_TITLE_YEAR = _nfc_re(r"(?<![0-9০-৯])(?:19|20|১৯|২০)[0-9০-৯]{2}(?![0-9০-৯])")
+# Books about writing reports: টেকনিক্যাল রিপোর্ট প্রণয়ন, Report Writing.
+_REPORT_HOWTO = _nfc_re(r"(?:রিপোর্ট|প্রতিবেদন)\S*\s+(?:প্রণয়ন|প্রণয়ন|লিখন|লেখা|রচনা)|\breport\s+writing\b|\bhow\s+to\s+write\b")
+_REFERENCE_TITLE = _nfc_re(
+    _W + r"(?:অভিধান|ডিকশনারি|ডিকশনারী|বিশ্বকোষ|এনসাইক্লোপিডিয়া|এনসাইক্লোপিডিয়া|শব্দকোষ|পরিভাষা)" + _E    # bare: অভিধানের বাইরে is a book
+    + r"|\b(?:dictionary|dictionaries|encyclopa?edia|thesaurus|glossary|lexicon)\b"
+      r"|\batlas\s+of\b|\b(?:world|colou?r|pocket|mini|student'?s?|school|road|historical|concise)\s+atlas\b")
+
+
+def is_report(title: str | None, institution: bool, subjects=()) -> bool:
+    """A report or document (government/NGO report, census or survey volume, statistical
+    yearbook, gazette, proceedings): published by an institution AND titled as one, and no seller
+    files it as fiction or poetry. A trade house's "… রিপোর্ট" is a book (মুহিতের গোয়েন্দা রিপোর্ট
+    is a novel; হামদুর রহমান কমিশন রিপোর্ট is sold as a book). "Statistics" alone is a subject."""
+    if not (institution and title):
+        return False
+    t = unicodedata.normalize("NFC", title)
+    if _REPORT_HOWTO.search(t):
+        return False
+    if not (_REPORT_TITLE.search(t) or (_REPORT_WEAK.search(t) and _TITLE_YEAR.search(t))):
+        return False
+    return not any(_LITERARY_SUBJECT.search(s) for s in subjects or () if s)
+
+
+def is_reference(title: str | None, subjects=()) -> bool:
+    """A dictionary, encyclopedia, thesaurus, glossary or atlas. "Atlas" needs its context
+    ("Atlas of …", "World Atlas"): Atlas Shrugged and Cloud Atlas are novels. A seller's fiction or
+    poetry category vetoes (The Dictionary of Lost Words)."""
+    if not (title and _REFERENCE_TITLE.search(unicodedata.normalize("NFC", title))):
+        return False
+    return not any(_LITERARY_SUBJECT.search(s) for s in subjects or () if s)
+
+
+def book_type(*, entry: str | None, academic: bool, report: bool, reference: bool) -> str | None:
+    """work.kind_hint: periodical > report > academic > reference > book (None)."""
+    if entry:
+        return entry
+    if report:
+        return "report"
+    if academic:
+        return "academic"
+    if reference:
+        return "reference"
+    return None
+
+
 # ───────────── translator credited as author: titles and credits that prove nothing ─────────────
 # (RULES.md "Merging works", translator credited as author)
 

@@ -14,17 +14,30 @@ import { Badge, Card } from "@/components/ui";
 import { bookHref, seriesHref } from "@/lib/links";
 import { getBook } from "@/lib/mock-data";
 import type { RelatedWork, SeriesRef, Work } from "@/server/catalog/db";
+import { typeLabel } from "@/lib/book-types";
 
 /** "#3" for a number, the text itself for "ভলিউম ১২" / "১ম পর্ব". */
 export const positionLabel = (p: string | null) => (!p ? "" : /^[\d০-৯]/.test(p) ? `#${p}` : p);
 
-/** Kind badge next to the title: Collection / Volume / Magazine. Nothing for a single book. */
-export function KindBadge({ work }: { work: Pick<Work, "kind"> }) {
+/**
+ * Badges next to the title: Collection / Volume / Magazine, and the book type when it is not an
+ * ordinary book (Report, Reference, Study guide: lib/book-types.ts). Nothing for a single book.
+ */
+export function KindBadge({ work }: { work: Pick<Work, "kind"> & Partial<Pick<Work, "type">> }) {
   const t = useT();
-  if (work.kind === "collection") return <Badge tone="forest">{t("Collection", "সংকলন")}</Badge>;
-  if (work.kind === "part") return <Badge>{t("Volume", "খণ্ড")}</Badge>;
-  if (work.kind === "periodical") return <Badge>{t("Magazine", "পত্রিকা")}</Badge>;
-  return null;
+  const kind =
+    work.kind === "collection" ? <Badge tone="forest">{t("Collection", "সংকলন")}</Badge>
+    : work.kind === "part" ? <Badge>{t("Volume", "খণ্ড")}</Badge>
+    : work.kind === "periodical" ? <Badge>{t("Magazine", "পত্রিকা")}</Badge>
+    : null;
+  const label = work.type && work.type !== "periodical" ? typeLabel(work.type) : null;
+  if (!kind && !label) return null;
+  return (
+    <>
+      {kind}
+      {label && <Badge>{t(label.en, label.bn)}</Badge>}
+    </>
+  );
 }
 
 /** Header lines: "Part of <whole> · ১ম পর্ব" and one "Series: <name> #3" per series, with prev/next. */

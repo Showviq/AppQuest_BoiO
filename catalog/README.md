@@ -66,6 +66,18 @@ serving.work_author  per work: main authors vs contributors
 - **Person / publisher:** spellings (including English ↔ Bangla) are linked when they are the only author of the same ISBN in two sources, or when Open Library lists them as alternate names. A single piece of evidence that would join two Bangla-named people goes to review instead, and so does a single shared ISBN between a romanized name and a name it does not sound like (`text.names_compatible`: phonetic keys equal, one edit apart, or one the start/end of the other); one such ISBN had made মাসুম খান "Michael Madhusudan Dutt". Two or more shared ISBNs still link.
 - **English ↔ Bangla authors by sound** (`_link_scripts`, people only): NANL and Open Library often spell authors in English only ("Bibhutibushan bandopadhyay"). `text.name_key()` romanizes Bangla by rule and reduces both scripts to a consonant skeleton (bh/v→b, sh→s, z→j, ph/f→p, aspirate h, y/w, doubled letters and vowels folded; Md./ড./মোঃ/মাওলানা…, Bangla-spelled initials and (রহঃ) dropped; Banerjee = বন্দ্যোপাধ্যায়, Tagore = ঠাকুর; "Last, First" reordered). English c is k (or s before e/i/y) and a name with "ch" also gets a ch=k key (Victor Hugo = ভিক্টর হুগো, Michael = মাইকেল, Christie = ক্রিস্টি). A romanized-only person joins a Bangla-named person only when the keys match **and** both are credited as author of the same `title_key` or the same phonetic title (so a foreign author on an English original links to their Bangla spelling on a translation) (a title with at most 3 Bangla-named authors). Common names (key shared by 3+ Bangla-named people) and short keys need 2+ such titles; keys one edit apart need 2+ titles where that is the only Bangla author. A romanized person matching more than one Bangla person, or with weaker evidence, goes to review. Two Bangla-named people are never joined by this rule. Phonetic matches with no shared title are not linked (too many namesakes).
 
+## Publishers
+
+RULES.md "Publishers" has the rules; `boio_catalog/publishers.py` the code; `tests/test_publishers.py` the cases.
+
+- **Step 4b, merges** (`build._publisher_merges` → `publishers.plan_merges`): after the ISBN links, duplicate clusters that never shared an ISBN join by registrant block + alike names, or alike names across scripts + a shared book (or two shared authors); Latin-only pairs need a shared book. Uncertain pairs → `publisher_dup` review items. Stats line `publishers: merges {…}`. Undo a merge with a `not_same_publisher` decision (admin review "Different publishers", or `curate` `{"action":"not_same_publisher","a_key":"n:<norm>","b":<id>}`); the next build splits it and the ids come back through `key_map`.
+- **Extract**: `parse_name` takes a distributor out of a publisher field (stat `distributor taken out of a publisher field`); the field as given stays a node of the same cluster so its id lives on.
+- **Edition loop**: `publishers.edition_publisher` decides each edition's publisher and status (`edition.extra.publisher_status`, `publisher_source`, `publisher_evidence`); stats line `editions: publisher status {…}`. The app shows "Self-published / লেখক নিজে প্রকাশিত" for `confirmed_self` and `likely_self` only (`db.ts` `Edition.self_published`).
+- **Profile** (`build._publisher_rows`, columns in `sql/009_publisher_profile.sql`, run by build): `name_bn` / `name_en` (clean), `name_source`, `distributor`, `city`, `country`, `kind`, `isbn_prefixes` (registrant blocks it owns), `website` (empty), `verified` (claimed), `works`, `listed_works`, `editions`, `visibility`, `evidence` (why country / kind; internal, never shown). Stats line `publishers: profile {…}`.
+- **App**: `/publishers` lists `listed` publishers (5+ listed works or claimed); search also finds `unlisted` ones; `hidden` ones 404 (`getPublisher`) and are shown unlinked on book pages. The page shows city and country.
+- **Owners** (claimed publishers) can later edit their profile through the same override path as books: `setField(c, {et: "publisher", id, field, value, source: "owner:publisher/<id>", check: true})` for name_bn, name_en, city, website (build re-applies it, `OVERRIDABLE`); no form yet. An edition's publisher is corrected by an `edition.publisher_id` override (staff, a publisher feed or the owner).
+- **Outreach list**: `python -m boio_catalog publishers-export [--top 150] [--popular 5000]` writes `.data/catalog/publisher_outreach.csv` (git-ignored): Bangladeshi publishers ranked by how many of the most popular listed works they have an edition of.
+
 ## Run it
 
 ```bash
@@ -111,6 +123,39 @@ Human edits go into `catalog.override` and are re-applied on every build.
 
 **Production** gets a slim snapshot, not this database: `snapshot pull` (prod decisions → here, before `build`), `snapshot export`, then `snapshot load` on the server (new schemas, indexes, swap in ~50 ms, previous kept for `snapshot rollback`). Never run `migrate` or `build` on prod. See [docs/deploy-catalog.md](../docs/deploy-catalog.md).
 
+## Author profiles and Boi-O summaries
+
+Rules: RULES.md "Author profiles and AI summaries". Code: `boio_catalog/enrich.py` (+ `sources/wikiprofile.py`), schema `sql/008_profiles.sql` (idempotent; `build` also runs it).
+
+```bash
+export WIKIMEDIA_CONTACT=<project URL>
+.venv/Scripts/python -m boio_catalog enrich fetch --no-works      # award winner lists first (16 enwiki pages, ~40 requests)
+.venv/Scripts/python -m boio_catalog enrich select --authors 600 --works 500   # → raw.crawl_state['enrich']
+.venv/Scripts/python -m boio_catalog enrich link --tag ai:enrich-1  # people → Wikidata (~7 requests a person, resumable)
+.venv/Scripts/python -m boio_catalog enrich fetch                  # profiles, Commons licences, intros, work items
+.venv/Scripts/python -m boio_catalog enrich facts --out <dir>      # authors.json / works.json: fact lists for the writers
+.venv/Scripts/python -m boio_catalog enrich boxes --facts <dir> --tag open:enrich-1   # tier-2 facts boxes, photos
+#   (write the texts from the fact lists, check them independently: RULES.md)
+.venv/Scripts/python -m boio_catalog enrich load <checked.json> --tag ai:enrich-1
+.venv/Scripts/python -m boio_catalog enrich apply                  # → catalog.person / work now (build does it too)
+.venv/Scripts/python -m boio_catalog enrich stats
+.venv/Scripts/python -m boio_catalog enrich revoke --tag ai:enrich-1   # undo a run, then `enrich apply`
+```
+
+| Raw source | Content |
+|---|---|
+| `wikidata_profile` (person QID) | labels, descriptions, life dates with precision, places, awards (P166 + P585 year), genres, movements, occupations, notable works, languages, citizenship, native name, P18 images with their Commons licence, sitelinks |
+| `wikidata_label` (QID) | bn/en labels (+ P31) of every item a profile points to, and of award winners |
+| `wikipedia_person` / `wikipedia_work` (QID) | bn/en article intros (CC BY-SA 4.0): fact sources and tier-3 candidates, never shown |
+| `wikidata_work_facts` (work QID) | genre, main subject, characters, setting, based on, series, P577 of the selected works' items |
+| `wikipedia_award_list` (page title) | winner list pages with revision id; each winner line's linked article resolved to its QID |
+
+- **`catalog.enrichment`** (persistent): one row per text (`bio` / `description`, `lang`), facts box (`facts`), `photo` or tier-3 candidate (`wikipedia_intro`), with `tier`, the `facts` a text rests on, the independent `check_result`, the run tag in `source`, and `revoked_at`. A newer text for the same field supersedes (revokes) the older one.
+- **What pages read** (filled by `enrich apply` and by every `build` on its staging tables, before overrides): `catalog.person.bio_bn`, `bio_en`, `bio_source` (`boio` | `author` | `librarian`), `profile` (facts box JSON, photo included); `catalog.work.description` (Bangla) + `description_en` with `description_source = 'boio'`, only where nothing else is displayed. Tier 3 never reaches these columns. Production gets them in the snapshot (`catalog.person` / `work` ship whole); `catalog.enrichment` stays local.
+- **Wikidata links** are field overrides (`person.wikidata_qid`, `source` = run tag, `editor` `ai-enricher`), so `revoke` undoes them like the admin panel's Undo. Ambiguous ones are `person_wikidata` review items (`|enrich` keys) that `build` keeps producing until decided.
+- **Cross-check** (`enrich facts`): box years an intro states differently are withdrawn (`disputed:` lines in the output; the facts list says "withdrawn" so texts can't state them), and a Wikidata death date is dropped when an intro gives a birth date only (RULES "Author profiles"). A link found wrong later: revert that one override (admin Undo or `curate.revert_override`), queue it as a `person_wikidata` item, rerun `facts` + `boxes`; `apply` drops the profile because the person has no QID.
+- Builds from a checkout without this code leave the new columns empty (the rows in `catalog.enrichment` survive): run `enrich apply` after such a build.
+
 ## Decisions
 
 People correct the catalog in the app ([plan D](../docs/07-catalog-plan.md)); everything they decide is stored in persistent tables (`sql/005_review.sql`, never truncated) so every build re-applies it. Apply that file directly with psql (it is idempotent; `migrate` also runs it).
@@ -134,7 +179,11 @@ Applied to `catalog.*` immediately by the app, and by `apply_overrides` at every
 | work | `description`: value `{"text", "source": "author"\|"publisher"\|"librarian", "url": null}` | `description` / `description_source` / `description_url` replace what `DISPLAY_DESCRIPTION_SOURCES` picked; `text` null (or the value null) = the pipeline's choice. The app credits these as "From the author" / "From the publisher" / "From the Boi-O librarians" |
 | work | `contents`: value = list of lines | `work.extra.contents` (swapped with the work), and `apply_contents` (run by `series.write`, so by `build` and `series`) replaces that work's `catalog.work_content` with the lines (source `owner`, unlinked) and drops its `contains` links; an empty list = the source's contents. The app shows `extra.contents` first, so an edit shows before the next build |
 | person | name_bn, name_rom, born, died, wikidata_qid | set as given |
-| publisher | name_bn, name_en | set as given |
+| person | `bio_bn`, `bio_en`: text | replaces the Boi-O summary; `bio_source` `author` when the override's source is `owner:…`, else `librarian`; a Boi-O summary in the other language is dropped (README "Author profiles") |
+| person | `awards`, `genres` (lists of `{"bn", "en", "year"}`), `photo` (`{"url", "license", …}` or null) | replace that part of `person.profile` |
+| publisher | name_bn, name_en, kind, country, city, distributor, website, visibility | set as given (profile: sql/009_publisher_profile.sql) |
+| edition | publisher_id | set as given; `extra.publisher_status` becomes `manual` |
+| edition | publisher_status (`publishers.STATUSES`: `not_self`, `confirmed_self` …) | `extra.publisher_status` (shows or hides "Self-published") |
 
 ### Structural decisions (`catalog.decision`)
 

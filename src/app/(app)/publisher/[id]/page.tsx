@@ -30,15 +30,26 @@ export default async function PublisherPage({
     const filters = { publisher: publisher.id, sort: sort === "newest" ? sort : undefined };
     const uid = await getSessionUserId();
     const seed = picksFor(publisher.id);
-    const [{ hits, hasMore }, claim, pickHits] = await Promise.all([
+    const reportFilters = { publisher: publisher.id, type: "report" as const };
+    const [{ hits, hasMore }, claim, pickHits, reports] = await Promise.all([
       listWorks({ ...filters, limit: PAGE }),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
       getWorkHits(seed.map((x) => x.workId)).catch(() => []),
+      // Reports and documents are unlisted (catalog/RULES.md "Book types"): their own tab.
+      listWorks({ ...reportFilters, limit: PAGE }).catch(() => ({ hits: [], hasMore: false })),
     ]);
     const picks = pickHits.map((h) => ({ ...h, note: seed.find((x) => x.workId === h.work_id)?.note }));
     return (
       <>
-        <PublisherView publisher={publisher} filters={filters} hits={hits} hasMore={hasMore} verified={claim?.claimed} picks={picks} />
+        <PublisherView
+          publisher={publisher}
+          filters={filters}
+          hits={hits}
+          hasMore={hasMore}
+          verified={claim?.claimed}
+          picks={picks}
+          reports={reports.hits.length ? { ...reports, filters: reportFilters } : undefined}
+        />
         <CatalogPageActions staff={!!(await getStaff())} type="publisher" id={publisher.id} claim={claim} />
       </>
     );

@@ -138,6 +138,7 @@ erDiagram
 | Partner insights (D-025) | `partner.work_audience`, rebuilt nightly; buckets under 10 readers stored as NULL |
 | Hidden content (D-026) | `hidden_at` on logs, highlights, posts, threads, comments, shelves and listings; set after 3 reports, cleared or replaced by `deleted_at` on review |
 | "Popular reviews" with no likes | Rank by the reviewer's followers and the review's length and age, computed by a job; for the demo, newest first |
+| Book types (D-031) | Writes check the work's type against `src/lib/book-types.ts` in the API (no FK into the catalog, so not a database constraint): a log, rating, review or highlight on a report or magazine issue is refused; shelves take any type. If a type loses a capability after a catalog load, existing rows stay but are not shown or counted (`work_stats` recount skips them). |
 | Old demo ids (`himu`, `feluda`) | Rewritten to work ids by the localStorage import and the seed script; never stored |
 
 ### 4a. Audiobooks

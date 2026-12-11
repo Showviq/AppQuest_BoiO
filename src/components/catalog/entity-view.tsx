@@ -12,6 +12,9 @@ import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
 import type { Person, Publisher, WorkHit } from "@/server/catalog/db";
 import { groupNum } from "@/lib/dates";
 
+/** A publisher's country (catalog.publisher.country); "other" is not shown. */
+const COUNTRY: Record<string, [string, string]> = { BD: ["Bangladesh", "বাংলাদেশ"], IN: ["India", "ভারত"] };
+
 const ROLE: Record<string, [string, string]> = {
   author: ["Books", "বই"],
   translator: ["Translated", "অনূদিত"],
@@ -53,10 +56,16 @@ export function EntityView(
     props.kind === "author"
       ? [props.person.name_bn ?? props.person.name_rom ?? "", props.person.name_bn ? props.person.name_rom : null]
       : [props.publisher.name_bn ?? props.publisher.name_en ?? "", props.publisher.name_bn ? props.publisher.name_en : null];
+  const born = props.kind === "author" ? (props.person.born ?? props.person.profile?.born?.year) : null;
+  const died = props.kind === "author" ? (props.person.died ?? props.person.profile?.died?.year) : null;
   const life =
-    props.kind === "author" && (props.person.born || props.person.died)
-      ? `${props.person.born ? num(props.person.born) : "?"}–${props.person.died ? num(props.person.died) : ""}`
-      : null;
+    born || died
+      ? `${born ? num(born) : "?"}–${died ? num(died) : ""}`
+      : props.kind === "publisher"
+        ? [props.publisher.city, props.publisher.country && COUNTRY[props.publisher.country] && t(...COUNTRY[props.publisher.country])]
+            .filter(Boolean)
+            .join(", ") || null
+        : null;
   const stats: { value: number; label: string }[] =
     props.kind === "author"
       ? props.person.roles.filter((r) => ROLE[r.role]).map((r) => ({ value: r.works, label: t(...ROLE[r.role]) }))

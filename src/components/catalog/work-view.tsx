@@ -13,6 +13,7 @@ import { useLang, useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
 import { LogSheet } from "@/components/log/log-sheet";
+import { capsOf } from "@/lib/book-types";
 import { type AnyLog, nameOf } from "@/components/log/review-card";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
@@ -81,6 +82,8 @@ const DESC_BY: Record<string, [string, string]> = {
   author: ["From the author", "লেখকের কাছ থেকে"],
   publisher: ["From the publisher", "প্রকাশকের কাছ থেকে"],
   librarian: ["From the Boi-O librarians", "বই-ও লাইব্রেরিয়ানদের লেখা"],
+  // written by Boi-O from facts (catalog/RULES.md "Author profiles and AI summaries"); no source named
+  boio: ["Boi-O summary", "বই-ও সারসংক্ষেপ"],
 };
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_BN = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
@@ -156,6 +159,7 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
   const { follows, logs } = useSocial();
   const { library } = useLibrary();
   const [logOpen, setLogOpen] = useState(false);
+  const caps = capsOf(work.type);
   const ed: Edition = work.editions.find((e) => e.id === editionId) ?? work.editions[0];
   const authors = work.authors.filter((a) => a.role === "author");
   const langName = useLangName();
@@ -220,8 +224,8 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
         <CatalogCover id={work.id} title={ed.title} author={authorLine} url={ed.cover_url} size="md" />
         <div className="min-w-0 flex-1 pb-1">
           <h1 className="break-words font-serif text-3xl leading-tight">{work.title}</h1>
-          {work.kind !== "single" && (
-            <p className="mt-1">
+          {(work.kind !== "single" || work.type !== "book") && (
+            <p className="mt-1 flex flex-wrap gap-1">
               <KindBadge work={work} />
             </p>
           )}
@@ -317,7 +321,7 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
       </header>
 
       <div className="mt-4">
-        <BookActions book={book} />
+        <BookActions book={book} caps={caps} />
       </div>
 
       {many && (
@@ -359,6 +363,7 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
         )
       )}
       {/* Shared across editions */}
+      {caps.rate && (
       <section aria-labelledby="w-rat" className="mt-8">
         <Heading
           id="w-rat"
@@ -398,9 +403,11 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
         )}
       </section>
 
+      )}
+
       <Extras book={book} />
 
-      {friends.length > 0 && (
+      {caps.log && friends.length > 0 && (
         <section aria-labelledby="w-fr" className="mt-8">
           <Heading id="w-fr">{t("Friends who read it", "বন্ধুরা যারা পড়েছেন")}</Heading>
           <ul className="flex flex-wrap gap-4">
@@ -441,6 +448,7 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
                   ) : (
                     <span className="text-ink">{ed.publisher}</span>
                   )}
+                  {ed.self_published && <span className="text-ink-soft"> · {t("Self-published", "লেখক নিজে প্রকাশিত")}</span>}
                 </dd>
               </>
             )}
@@ -540,14 +548,17 @@ export function WorkView({ work, editionId, about = [] }: { work: Work; editionI
         </section>
       )}
 
-      {/* Reviews and highlights, shared across editions */}
-      <ReadersSay
-        workId={work.id}
-        workHref={workHref}
-        reviews={reviews}
-        onWrite={() => setLogOpen(true)}
-        note={many ? t("Reviews of any edition appear here.", "যেকোনো সংস্করণের রিভিউ এখানে দেখা যাবে।") : undefined}
-      />
+      {/* Reviews and highlights, shared across editions; only what the book's type allows */}
+      {caps.review && (
+        <ReadersSay
+          workId={work.id}
+          workHref={workHref}
+          reviews={reviews}
+          onWrite={() => setLogOpen(true)}
+          note={many ? t("Reviews of any edition appear here.", "যেকোনো সংস্করণের রিভিউ এখানে দেখা যাবে।") : undefined}
+          highlights={caps.highlight}
+        />
+      )}
 
       <LogSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} />
     </>
@@ -934,7 +945,9 @@ function Price({ ed, taka, asOf }: { ed: Edition; taka: (p: string) => string; a
 function Description({ work }: { work: Work }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const text = work.description ?? "";
+  const { lang } = useLang();
+  // a Boi-O summary has both languages: description (Bangla) and description_en
+  const text = (work.description_source === "boio" && lang === "en" && work.description_en ? work.description_en : work.description) ?? "";
   const long = text.length > 280;
   const s = work.description_source;
   const src = !s ? null : DESC_BY[s] ? t(...DESC_BY[s]) : t("Source: ", "উৎস: ") + (DESC_SOURCE[s] ? t(...DESC_SOURCE[s]) : s);

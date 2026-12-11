@@ -62,7 +62,9 @@ TABLE = {"work": "catalog.work", "edition": "catalog.edition", "person": "catalo
 COLUMNS = {
     "work": {"title", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents", "kind"},
     "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid"},
-    "publisher": {"name_bn", "name_en"},
+    # publisher profile (sql/009_publisher_profile.sql) and an edition's publisher (build OVERRIDABLE; no UI form yet)
+    "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
+    "edition": {"publisher_id"},
 }
 FIX_FIELDS = {  # src/lib/catalog-review.ts: what a report's approval may set
     "work": ["title", "subtitle", "first_year", "series", "series_pos", "visibility"],

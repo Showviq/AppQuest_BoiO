@@ -16,6 +16,8 @@ export type CatalogFilters = {
   period?: Period;
   author?: string;
   publisher?: string;
+  /** "report": a publisher's reports and documents (catalog/RULES.md "Book types"). */
+  type?: "report";
 };
 
 /** Works per page in lists. */
@@ -54,6 +56,7 @@ export function parseFilters(raw: Raw): CatalogFilters {
     period: p === "classic" || p === "modern" || p === "new" ? p : undefined,
     author: get("author"),
     publisher: get("publisher"),
+    type: get("type") === "report" ? "report" : undefined,
   };
 }
 

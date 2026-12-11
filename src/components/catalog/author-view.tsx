@@ -4,6 +4,7 @@ import { BadgeCheck, CalendarClock, Coins, MessageSquareText, Star } from "lucid
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { AuthorBio, AuthorFacts, AuthorPhoto, useAwardLine } from "@/components/catalog/author-profile";
 import { EntityView } from "@/components/catalog/entity-view";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
@@ -55,6 +56,9 @@ export function AuthorView({
   const { logs } = useSocial();
   const ap = useAuthorPosts();
   const [tip, setTip] = useState(false);
+  const awards = useAwardLine(person, 3);
+  const hasFacts = !!(person.profile?.born || person.profile?.died || person.profile?.awards?.length || person.profile?.notable?.length || person.genres?.length || person.profile?.genres?.length);
+  const hasBio = !!(person.bio_bn || person.bio_en);
 
   const mockId = mockAuthorFor(person.id);
   const entry = mockId ? getAuthorEntry(mockId) : undefined;
@@ -156,6 +160,17 @@ export function AuthorView({
 
   const extra = (
     <>
+      {(hasBio || hasFacts) && (
+        <Card className="mt-4 px-4 pt-4">
+          {awards && <p className="mb-2 text-xs text-ink-soft">{awards}</p>}
+          <AuthorBio person={person} className={hasFacts ? "pb-2" : "pb-4"} />
+          {hasFacts && (
+            <Accordion title={t("Facts", "তথ্য")} defaultOpen={!hasBio}>
+              <AuthorFacts person={person} />
+            </Accordion>
+          )}
+        </Card>
+      )}
       {(rating.count > 0 || pro) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
           {rating.count > 0 && (
@@ -219,6 +234,7 @@ export function AuthorView({
       hits={hits}
       hasMore={hasMore}
       layer={{
+        avatar: person.profile?.photo ? <AuthorPhoto person={person} size={80} /> : undefined,
         badge: (pro || verified) && <BadgeCheck size={20} className="shrink-0 text-forest" role="img" aria-label={t("Verified author", "যাচাই করা লেখক")} />,
         extra,
         tabs,

@@ -2,12 +2,14 @@
 
 // "About the author" on a book page (D-028): picture or initial, name in both scripts, life
 // years, a short bio when known, book and follower counts, Follow, and More by this author.
-// The catalog has names and life years only; bios and follower counts come from the verified
-// (demo) author profiles when one exists. Several authors: a small switch between them.
+// Bio: the person's own (owner / librarian) or a Boi-O summary written from facts, else the demo
+// profile's; awards in one line (author-profile.tsx). Follower counts come from the verified (demo)
+// author profiles. Several authors: a small switch between them.
 
-import { Check, ChevronRight, UserPlus } from "lucide-react";
+import { Award, Check, ChevronRight, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { AuthorPhoto, useAwardLine, useBio, useLifeYears } from "@/components/catalog/author-profile";
 import { WorkTile } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
 import { useAuthorPosts } from "@/components/social/author-posts";
@@ -65,7 +67,9 @@ function AuthorCard({ a }: { a: About }) {
   const key = mock ?? a.id;
   const following = ap.following.includes(key);
   const followers = (profile?.followers ?? 0) + (following ? 1 : 0);
-  const years = a.born || a.died ? `${a.born ? num(a.born) : "?"}–${a.died ? num(a.died) : ""}` : null;
+  const years = useLifeYears(a);
+  const bio = useBio(a);
+  const awards = useAwardLine(a);
   const href = authorHref(a.slug ?? a.id);
   const stats = [
     t(`${num(groupNum(a.works))} ${a.works === 1 ? "book" : "books"} on Boi-O`, `বই-ও-তে ${num(groupNum(a.works))}টি বই`),
@@ -76,7 +80,7 @@ function AuthorCard({ a }: { a: About }) {
     <Card className="p-4">
       <div className="flex items-start gap-3">
         <Link href={href} className="shrink-0 rounded-full" tabIndex={-1} aria-hidden>
-          <Avatar name={alt ?? name} size="lg" />
+          {a.profile?.photo ? <AuthorPhoto person={a} size={64} /> : <Avatar name={alt ?? name} size="lg" />}
         </Link>
         <div className="min-w-0 flex-1">
           <Link href={href} className="font-serif text-xl leading-tight underline-offset-4 hover:underline">
@@ -99,9 +103,14 @@ function AuthorCard({ a }: { a: About }) {
           {following ? t("Following", "ফলো করছেন") : t("Follow", "ফলো")}
         </Button>
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-ink">
-        {profile?.bio ?? t("No biography yet.", "এখনো পরিচিতি যোগ হয়নি।")}
-      </p>
+      {awards && (
+        <p className="mt-3 flex items-start gap-1.5 text-xs text-ink-soft">
+          <Award size={14} className="mt-px shrink-0 text-gold" aria-label={t("Awards", "পুরস্কার")} />
+          <span>{awards}</span>
+        </p>
+      )}
+      <p className="mt-3 text-sm leading-relaxed text-ink">{bio?.text ?? profile?.bio ?? t("No biography yet.", "এখনো পরিচিতি যোগ হয়নি।")}</p>
+      {bio?.label && <p className="mt-1 text-2xs text-ink-soft">{bio.label}</p>}
       <Link href={href} className="mt-2 inline-flex min-h-9 items-center gap-0.5 text-sm font-semibold text-forest underline-offset-4 hover:underline">
         {t("Author page", "লেখকের পাতা")} <ChevronRight size={16} aria-hidden />
       </Link>

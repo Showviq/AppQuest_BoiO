@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-031 | 2026-12-11 | Book types: book, academic, reference, report, periodical; one capability map decides listing and reader actions; reports and magazines can only be shelved | Accepted |
+| D-030 | 2026-12-11 | Publisher identity and profile: merges only on proof, names split into fields, kind and country, self-published status per edition with evidence | Accepted |
+| D-029 | 2026-12-11 | Author profiles and Boi-O summaries, tier by tier: AI-written from facts, then open data, credited sources only after a credit line is approved | Accepted |
 | D-028 | 2026-12-11 | Goodreads-inspired round: review comments and reviewer follow, editions rail, Boi-O genres and genre pages, better Discover, About the author, +1 progress, highlights led by author and book, Home review rail, editable profile and group pictures, Year in Books | Accepted |
 | D-027 | 2026-12-11 | Product adjustments: Highlights, + Progress/Review/Highlight, Not finished, daily quiz, Illustrated Classics, Magazine (সাময়িকী), author posts, Studio works, no moods, home and navigation | Accepted |
 | D-026 | 2026-12-11 | Trust and safety: one registry of limits and anti-spam rules, enforced on client, server and database | Accepted |
@@ -34,6 +37,24 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-031 · Book types (2026-12-11)
+- **Decision:** Every catalog work has a type (`work.kind_hint`): book, academic (exam guides, textbooks), reference (dictionaries, encyclopedias, atlases), report (government and NGO reports, census and survey volumes, proceedings) or periodical (magazine issues). One map, `src/lib/book-types.ts`, decides where a type is listed and what readers can do with it. The book page hides what a type does not allow, and the app API refuses those writes.
+- **Reports and magazines:** no reader data except shelves: no logs, ratings, reviews or highlights. Unlisted (search, ISBN scan), and reports have their own tab on the publisher's page.
+- **Reference works:** ratings, reviews and shelves; no logs or highlights; listed on author and publisher pages, not in Discover.
+- **Detection:** a report needs an institution publisher and a report title (weak words such as সমীক্ষা or Survey only with a year). Precision first; staff, publishers and authors can change a work's type. Rules: catalog/RULES.md "Book types".
+
+### D-030 · Publisher identity and profile (2026-12-11)
+- **Decision:** Publishers merge only on proof: the same ISBN registrant block, or names alike across scripts or spellings with shared books, never across known different countries. Uncertain pairs go to review; every merge leaves a redirect and can be undone.
+- **Profile:** raw publisher strings are split into name, distributor, city and country (the source string is kept). Each publisher has a kind (trade, academic, institution, foreign, self_published, unknown) and a country. The directory lists houses with 5 or more listed works or a verified owner; foreign library-only imprints with no listed work have no page.
+- **Self-published:** recorded per edition with its evidence (confirmed, likely, suspect source error, unknown); the label shows only for confirmed or likely. Publisher files, owners and staff correct it. Owner and staff edits override everything. Rules: catalog/RULES.md "Publishers".
+
+### D-029 · Author profiles and Boi-O summaries (2026-12-11)
+- **Decision:** Author pages and About the author show a short Bangla and English bio and a compact facts box (life dates, awards, genres); a book with a source may get a short description. Popular and classic authors first.
+- **Tier 1:** texts written by AI only from a stored fact list (catalog, Wikidata, exact quotes from Wikipedia and Open Library), never from Rokomari text, labelled "Boi-O summary". An independent second pass checks every sentence; a person reads a sample (0 wrong facts required). Living people: public career facts only.
+- **Tier 2:** facts from open data and award lists, cross-checked (disputed years withdrawn); photos only when public domain or CC0 and the person is not living.
+- **Tier 3:** Wikipedia text and CC BY photos are stored, not shown, until a credit line is approved.
+- Links to Wikidata need name and work evidence; ambiguous ones go to review. Human and owner edits always win; every run is tagged and revocable. Rules: catalog/RULES.md "Author profiles and AI summaries".
 
 ### D-028 · Goodreads-inspired round (2026-12-11)
 - **Reviews:** comments on reviews, two levels, ≤ 1,000 characters; the reviewer can turn them off; the card shows the count. Each review shows the reviewer's avatar, name, "N reviews · N followers", the review date and a compact **Follow** button (not on your own reviews; "Following" once followed).

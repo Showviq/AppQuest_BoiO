@@ -543,7 +543,9 @@ async function overrideItem(r: Row): Promise<QueueItem> {
 const TABLE: Record<string, string> = { work: "catalog.work", edition: "catalog.edition", person: "catalog.person", publisher: "catalog.publisher" };
 const COLUMNS: Record<string, Set<string>> = {
   work: new Set(["title", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents"]),
-  person: new Set(["name_bn", "name_rom", "born", "died", "wikidata_qid"]),
+  // bio_bn / bio_en: a person's own bio (owner) or a librarian's; it replaces the Boi-O summary
+  // (catalog/RULES.md "Author profiles and AI summaries"). No form sets them yet.
+  person: new Set(["name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en"]),
   publisher: new Set(["name_bn", "name_en"]),
 };
 const INTS = new Set(["first_year", "born", "died"]);
@@ -569,7 +571,7 @@ function coerce(field: string, raw: unknown): unknown {
   }
   if (field === "visibility" && !["listed", "unlisted", "hidden"].includes(s)) throw new ReviewError("bad visibility");
   if (field === "wikidata_qid" && !QID.test(s)) throw new ReviewError("bad Wikidata id");
-  return s.slice(0, field === "description" ? 4000 : 300);
+  return s.slice(0, field === "description" ? 4000 : field === "bio_bn" || field === "bio_en" ? 2000 : 300);
 }
 
 async function currentValue(c: PoolClient, et: string, id: string, field: string): Promise<unknown> {
@@ -578,14 +580,32 @@ async function currentValue(c: PoolClient, et: string, id: string, field: string
       ? "coalesce(extra->'contents', '[]'::jsonb)"
       : field === "description"
         ? "jsonb_build_object('text', description, 'source', description_source, 'url', description_url)"
-        : `to_jsonb(${field})`;
+        : et === "person" && (field === "bio_bn" || field === "bio_en")
+          ? `jsonb_build_object('text', ${field}, 'source', bio_source)`
+          : `to_jsonb(${field})`;
   const { rows } = await c.query(`SELECT ${sel} AS v FROM ${TABLE[et]} WHERE id = $1`, [id]);
   if (!rows[0]) throw new ReviewError("not found", 404);
   return rows[0].v;
 }
 
-async function writeValue(c: PoolClient, et: string, id: string, field: string, v: unknown) {
-  if (field === "contents") {
+async function writeValue(c: PoolClient, et: string, id: string, field: string, v: unknown, source?: string | null) {
+  if (et === "person" && (field === "bio_bn" || field === "bio_en")) {
+    // Same as build.apply_overrides: an owner's text is "author", anyone else's "librarian"; a Boi-O
+    // summary left in the other language is dropped. Undo to empty brings the summary back at the next build.
+    const other = field === "bio_bn" ? "bio_en" : "bio_bn";
+    if (v && typeof v === "object") {
+      // an undo restoring the value an edit replaced ({text, source}, see currentValue)
+      const o = v as { text?: string | null; source?: string | null };
+      await c.query(`UPDATE catalog.person SET ${field} = $1, bio_source = $2 WHERE id = $3`, [o.text ?? null, o.text ? (o.source ?? null) : null, id]);
+      return;
+    }
+    const by = v ? ((source ?? "").startsWith("owner:") ? "author" : "librarian") : null;
+    await c.query(
+      `UPDATE catalog.person SET ${field} = $1, bio_source = coalesce($2, bio_source),
+              ${other} = CASE WHEN $2::text IS NOT NULL AND bio_source = 'boio' THEN NULL ELSE ${other} END WHERE id = $3`,
+      [v ?? null, by, id],
+    );
+  } else if (field === "contents") {
     await c.query(`UPDATE catalog.work SET extra = jsonb_set(coalesce(extra, '{}'), '{contents}', coalesce($1::jsonb, '[]')) WHERE id = $2`, [
       JSON.stringify(v ?? []),
       id,
@@ -619,7 +639,7 @@ async function setField(
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text`,
     [o.et, o.id, o.field, JSON.stringify(o.value), o.editor, o.note ?? null, o.source, JSON.stringify(old), o.check ? "pending" : null],
   );
-  await writeValue(c, o.et, o.id, o.field, o.value);
+  await writeValue(c, o.et, o.id, o.field, o.value, o.source);
   return rows[0].id;
 }
 

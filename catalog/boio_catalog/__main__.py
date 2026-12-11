@@ -41,6 +41,9 @@ def main(argv=None) -> None:
     s = sub.add_parser("series", help="recompute collections / volumes / series on the live catalog (build does this too)")
     s.add_argument("--dry", action="store_true", help="print counts only, write nothing")
     sub.add_parser("slugs", help="assign URL slugs to works/people/publishers that lack one (run after build)")
+    s = sub.add_parser("publishers-export", help="outreach list: top Bangladeshi publishers by share of popular works (CSV, git-ignored)")
+    s.add_argument("--top", type=int, default=150)
+    s.add_argument("--popular", type=int, default=5000, help="how many of the most popular listed works count")
     s = sub.add_parser("search", help="try a search")
     s.add_argument("q")
     s.add_argument("--limit", type=int, default=10)
@@ -49,12 +52,18 @@ def main(argv=None) -> None:
     s.add_argument("--limit", type=int, default=20)
     s = sub.add_parser("curate", add_help=False, help="AI curation tools, JSON in/out (curate --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("enrich", add_help=False, help="author profiles + Boi-O summaries (enrich --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("snapshot", add_help=False, help="production snapshots: export / load / rollback / pull (snapshot --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["curate"]:   # its own argument parser (curate.py)
         from .curate import main as curate_main
         curate_main(argv[1:])
+        return
+    if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, RULES.md)
+        from .enrich import main as enrich_main
+        enrich_main(argv[1:])
         return
     if argv[:1] == ["snapshot"]:   # its own argument parser (snapshot.py, docs/deploy-catalog.md)
         from .snapshot import main as snapshot_main
@@ -105,6 +114,9 @@ def main(argv=None) -> None:
     elif a.cmd == "build":
         from .build import build
         build(conn)
+    elif a.cmd == "publishers-export":
+        from .publishers import export_outreach
+        print(export_outreach(conn, top=a.top, popular=a.popular))
     elif a.cmd == "slugs":
         from .slugs import assign
         assign(conn)

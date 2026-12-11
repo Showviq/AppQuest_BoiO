@@ -143,6 +143,51 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 - **Over-merged people** (`dups.person_split`, review `person_split`, never split automatically): a junk credit used as a person ("Not Applicable", "NA", "No", "Various") on 2+ works; or a person with 10+ works whose spellings fall into 2+ groups that do not match each other (no compatible spelling, name key or surname in common), each with ≥ 5% of the credits (≥ 3), in the same script (a Bangla and a romanized spelling cannot be compared): Thanvi + Taqi Usmani, Harlan Coben + Joe Dispenza, an author + their translator. Homonyms under one common name (Mizanur Rahman) are not detected: works per publisher does not tell them from a prolific author.
 - **The author credited as translator** of their own book (THE OLD MAN AND THE SEA / Ernest Hemingway) loses that credit; the edition still counts as a translation with an unknown translator.
 
+## Publishers
+
+Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (merges), the edition loop (each edition's publisher status) and the publisher rows (profile). Measured numbers: README "Publishers".
+
+**Merging duplicates** (`plan_merges`, build `_publisher_merges`, after the ISBN links). Two kinds of evidence, always; a `not_same_publisher` decision vetoes any of them; merged ids redirect (`catalog.redirect`), so old URLs keep working.
+
+| Rule | Name evidence | Second evidence |
+|---|---|---|
+| `block` | names alike (below) | every ISBN of the smaller one that lies in an owned registrant block lies in the other's block (দাঁড়িকমা প্রকাশনী = Darikoma Prokashoni, ইসলামিক ফাউন্ডেশন = Islamic Foundation) |
+| `cross-script` | names alike; one cluster has only Latin spellings, the other a Bangla one | a shared book (same `title_key` by the same author) or 2+ shared authors; and it is the **only** such Bangla-named cluster (several → review) |
+| `latin` | names alike; both only Latin spellings (library romanization typos: Isalāmika Phāuṇḍeśana Bāṃlādeśa / Bāṃldeśa) | a shared book (shared authors only → review) |
+
+- **Names alike** (`names_alike`, strict): the whole name spelled alike in either script (`title_rom`: Bidyaprakash = Bidya Prakash), or the name without business words has the **same** sound key and 85%+ the same letters, vowels kept (অনন্যা = Ananya; never one edit apart: শব্দকোষ ≠ Shabdochash, অনঘ ≠ Agamee), with the same number of words (Penguin U.K. ≠ Penguin, W B Saunders ≠ Saunders). Business words, when both names have them, must be of one family: প্রকাশনী/প্রকাশন ~ Publications/Publishers; Book House, Library, Press, Books, সংস্থা are each their own (সালমান প্রকাশনী ≠ Solemania Book House, Bantam Press ≠ Bantam Books, Sahitya Sangstha ≠ সাহিত্য প্রকাশ). Country tags, when both have one, equal.
+- **Never merged:** countries known and different (BD from the registry or a store's country, IN from "(ভারত)" or a store's country): অক্ষর প্রকাশনী ≠ অক্ষর প্রকাশনী (ভারত), পাণ্ডুলিপি ≠ পাণ্ডুলিপি (ভারত). Two clusters that both have a Bangla name, except by the block rule: সময় প্রকাশন and সময় প্রকাশনী can be two firms, so alike Bangla names with shared books go to review `publisher_dup`; so do alike names with one shared author, Latin names with shared authors only, and several candidates. A chain of Latin spellings never carries one Bangla house into another (build refuses that union).
+- **Registrant blocks** (`build.RegistrantBlocks`): the longest prefix with 3+ registry ISBNs, 80%+ one publisher, and **never shorter than the registrant element** of the ISBN agency's ranges for 978-984 (00–39: 2 digits, 400–799: 3, 8000–8999: 4, 90000–99999: 5). 978-984-55 held only আদী প্রকাশন's registry ISBNs, but 978-984-558 is দারুত তাকবীর's: the old fallback to 8 digits named the wrong house. Leave-one-out 2026-12-11: 7,855 right, 1 wrong, 144 unknown of 8,000. **No blocks in 978-984-34…37** (the agency's single registrations, one ISBN per applicant), and a publisher the build moved out of an author credit (a house or office credited as author) never counts towards a block: the first build without these two rules gave "Parole" 946 editions in 978-984-356 because a submitter named Parole was credited as author on many single registrations. Leave-one-out with both rules over all 58,141 registry 978-984 ISBNs with a publisher: 57,108 right, 6 wrong, 1,027 unknown.
+
+**Names into fields** (`parse_name`). The source string is kept (`catalog.alias`, `publisher.name_source`); the display name drops:
+- a **distributor**: "Gaṅgotrī Prakāśanī : paribeśaka De Buka Sṭora" → publisher Gaṅgotrī Prakāśanī, distributor De Buka Sṭora (paribeśaka, paribeśanāẏa, পরিবেশক, পরিবেশনা, Distributor(s), distributed by — at the start or after a separator only: "CBS Publishers and Distributors" is a name; "Paribeśa Adhidaptara" is the Department of Environment). Done at extract, so the publisher joins its other spellings; the field as given stays a node of the same cluster (its id lives on). A distributor alone ("Paribeśaka Nātha Brādārsa") names no publisher: the edition gets none (`distributor_only`).
+- a **country tag**: (ভারত), (India), (ইন্ডিয়া), (Indian), (কলকাতা) → IN; (Saudi Arabia), (UK), (USA) … → other;
+- a **city tag**: (চট্টগ্রাম), (ঢাকা), (সিলেট), (রংপুর), (বগুড়া) … → city. A neighbourhood or any other tag stays in the name: "(ফকিরাপুল)", "(মুগদা)", "(ইসলামিক)" tell two houses of one name apart; "(ইউ পি এল)" is part of it.
+- **Which name shows:** the most used Bangla spelling; for the English name the registry's (the publisher's own), then a store's, then a plain Open Library one; library romanization (Ānanda Pābaliśārsa) only when nothing else exists. An **English-language house** (80%+ of its editions with a known language not Bangla, no registry record) shows its English name: the store's Bangla spelling (পিয়ারসন) stays a searchable alias only.
+
+**Country** (`country_of`): a country tag on 80%+ of its records (IN, other); else in the registry → BD (the registry registers Bangladeshi ISBNs only); else Rokomari's "Country" and Open Library's place of publication agree 80%+; else 978-984 / 978-81, 978-93 / other ISBN prefixes 80%+; else unknown. Rokomari "Abroad" counts for nothing (India or elsewhere). **City:** a city tag, else 60%+ of Open Library places.
+
+**Kind** (`kind_of`, in this order; unknown when unsure): `self_published` (half its editions confirmed or likely self-published); `institution` (ministry, directorate, department, bureau, board, commission, institute, university, foundation, society, পরিষদ, গবেষণা, সরকার …, an academy only with a public body's word: বাংলা একাডেমি, শিল্পকলা একাডেমি, Sahitya Akademi, never চন্দ্রাবতী একাডেমি; not a "… Press"); `academic` (3+ editions, half its works exam guides or textbooks); `foreign` (no registry record and country other, or India with 80%+ non-Bangla editions: Pearson, Penguin, Elsevier "(India)" imports); `trade` (BD or IN with a business word, a registry record or 3+ editions); `unknown`.
+
+**Self-published** (`edition_publisher`, per edition, never a silent rewrite). A publisher field that is a credited person's name (two or more words, no business or institution word: an organisation publishing its own report is not self-publishing; "authority" and hyphenated acronyms such as ITN-BUET or PIU-BARC count as organisation words, added after the 2026-12-11 build labelled 17 such reports confirmed_self) gets a status in `edition.extra.publisher_status`, with `publisher_evidence`:
+
+| Status | When | Publisher used | Page |
+|---|---|---|---|
+| `confirmed_self` | the registry record names the author as publisher, or the ISBN is in the author's own registrant block | as given | "Self-published" / "লেখক নিজে প্রকাশিত" |
+| `likely_self` | nothing against it: two sources agree, or a 978-984 ISBN outside any house's block | as given | same label |
+| `unknown_self` | one source, nothing to check it by (no ISBN, a foreign one) | as given | no label |
+| `suspect_source_error` | the registry names a house for this ISBN, the ISBN is in another house's registrant block, or another source names a house | **that house**; the author-as-publisher value kept as `publisher_source` | the house, no label |
+| `inferred_from_isbn_block` | no source names a publisher; the ISBN's registrant block does | the block's owner | the house |
+| `distributor_only` | the field named only a distributor | none (`publisher_source` keeps it) | nothing |
+
+- A person's edit wins: an override on `edition.publisher_id` (status becomes `manual`) or on `edition.publisher_status` (`not_self`, `confirmed_self` …) is re-applied after every build (`build.apply_overrides`). A later publisher feed or a claimed publisher's edit is the same kind of override.
+- Registry records with no publisher (13,400, all in 978-984-34…37, the agency's ranges for single registrations) are **not** inferred to be self-published: where a store names the publisher of the same ISBN, 524 of 536 are houses.
+
+**Listing** (`publisher.visibility`, build `_publisher_rows`; an override on `visibility` wins). Every publisher keeps its id and slug.
+- `listed`: 5+ listed works, or claimed (`catalog.owner`): the publisher directory and Discover.
+- `unlisted`: its page and search only.
+- `hidden`: no page (404), like a hidden work: an Open Library-only imprint with no listed work and not Bangladeshi, or a publisher left with no edition (an author-as-publisher whose editions all went to their house). Book pages show a hidden publisher's name unlinked.
+
 ## Visibility
 
 | Visibility | Condition |
@@ -159,6 +204,58 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 - `unlisted` works are found by an ISBN scan, and by search only when the query is their title (normalized, romanized or `title_key`). Discover, rails, browse, "popular" and author/publisher lists use `listed` only.
 - `hidden` works appear nowhere; their book page is a 404.
 - Visibility is computed in every build. Overrides on `visibility` (and `kind_hint`) always win.
+
+## Author profiles and AI summaries
+
+Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (README "Author profiles"). An author page and About the author show a short bio and a compact facts box; a book with nothing else to show gets a short description. **Precision over recall**: no text is better than a wrong one.
+
+**Sources by tier.**
+
+| Tier | What | Shown | Sources |
+|---|---|---|---|
+| 1 | **Boi-O summary**: author bio, work description, Bangla and English, written by AI from a fact list | yes, labelled "Boi-O summary" / "বই-ও সারসংক্ষেপ" | catalog facts (works, series, translators, categories); Wikidata (CC0); facts read from Wikipedia intros and Open Library descriptions. Never Rokomari text |
+| 2 | **Facts box**: life dates and places, awards with year, genres, notable works (linked to catalog works), photo | yes, as data (no source named) | Wikidata (CC0); award winner lists (a list of winners is a fact); the catalog's own genres. Photo only when the Commons file is public domain or CC0 |
+| 3 | Credited sources: Wikipedia intro text (CC BY-SA), photos under CC BY / BY-SA | **no** (no credit line approved yet) | stored in `catalog.enrichment` with `tier = 3` |
+
+**Linking an author to Wikidata** (`enrich link`): a person gets a QID only when exactly one candidate is a human (P31 Q5) whose label or alias spells one of the person's catalog names (Bangla by `title_key`, Latin by equal words or `names_compatible`) **and** has work evidence: author (P50) of a work item already matched to one of the person's works, a notable work (P800) titled like one of their works, or **2+ of their titles named in the person's bn/en Wikipedia article** (titles of several words or 7+ folded letters, not generic, not a selection, not named like a collection (সমগ্র, রচনা, সংকলন …), not the person's own name). A run found that article-title evidence can still catch subject words ("Dhaka", "তথ্য ও যোগাযোগ প্রযুক্তি"): links resting on only 2–3 article titles are read by a person before the texts are published, and doubtful ones go to review. Two candidates with evidence, or a writer with the name but no evidence → `review_queue` (`person_wikidata`, key `person_wikidata:<name node>|enrich`, re-produced by every build until decided). A QID already on another person → review. Links are `catalog.override` rows on `person.wikidata_qid` with `source` = the run tag; they set the column only and never join people (only a librarian's `person_wikidata` decision does).
+
+**Who gets a profile.** The main authors of the most popular listed works, and award winners (Bangla Academy Literary Award, Ekushey Padak, Ananda Puraskar, Sahitya Akademi Award for Bengali, Rabindra Puraskar) whose Wikidata label spells a catalog author with 3+ listed works. Skipped: people an open `person_split` item says may be several people; a QID whose Wikidata names don't spell the person's catalog names (pre-existing Open Library QIDs are checked again); a QID whose exact label other Wikidata humans share (namesakes) when the link rests on article titles only — one catalog record may mix those namesakes. A record that turns out to hold two writers' books goes to review as a split, with no profile.
+
+**Writing (tier 1).**
+- Every sentence rests on listed facts or on facts read from a source text with an exact quote (a program checks each quote is in the source; a fact whose quote isn't is withheld from the checker, so claims resting on it are dropped).
+- Fresh sentences from facts: never a sentence-by-sentence translation or close paraphrase of Wikipedia, Open Library or Rokomari text. Background knowledge may choose what to say, never add a claim.
+- Author bio: 2–3 sentences, ≤ ~350 characters per language (load cap 420). Work description: 2–3 sentences (cap 600); fiction: premise only, no spoilers.
+- Neutral: no praise or opinion words (renowned, popular, masterpiece, বিখ্যাত, জনপ্রিয় …), no source names.
+- **Living people** (no death date, born 1906 or later): public career facts only (works, awards with years, roles, birth year). No family, health, religion, politics, controversies, birthplace; no photo shown. Everyone: no controversies, family or cause of death.
+- **A work with no source beyond bare catalog fields gets nothing** (no facts-only line: the page already shows title, author, series and translations).
+- **Verification**: an independent checker (a separate AI pass given only the fact list and the text) marks each sentence supported or not, removes unsupported claims and rejects texts left empty. Then whoever runs it reads a random sample of 30 bios and 30 descriptions against the facts: 0 wrong facts required, else the cause is fixed and a new sample read.
+
+**Facts box (tier 2).** Dates with Wikidata's precision (a year when that is all it says; living people: year only, no places). Awards: Wikidata P166 with the P585 year, plus winner-list entries whose linked article is the person's QID (names are never matched, only article links); a list year is not added for an award Wikidata already dates (lists and Wikidata disagree by a year often enough); one row per award and year, and one award under two names in one year ("Sahitya Akademi Award" / "… in Bengali") is shown once. The Sahitya Akademi list page counts only its main winners section (not translation or youth prizes).
+
+**Cross-check (dates and years).** Every birth, death and award year in a box is compared with the person's bn and en Wikipedia intros (stored, tier 3). If an intro states that year differently (the lead's dates; a sentence naming the award), the year is withdrawn: the box shows no birth year, or the award without a year, and texts may not state it. If an intro's lead gives a birth date only, a Wikidata death date is withdrawn and the person counts as living. This is cautious on purpose: a sentence naming an award next to an unrelated year also withdraws it. Genres: the person's Boi-O genres from their listed books (2+ books and a fifth of them, at most 3, linked) and Wikidata P136 labels with both a Bangla and an English label. Notable works: P800 labels, linked to a catalog work when the Wikidata item is matched to one of the person's works or exactly one of their works has that Bangla title.
+
+**Precedence.** People win: field overrides on `person.bio_bn` / `bio_en` (an owner's own bio: `bio_source 'author'`, anyone else `'librarian'`; the Boi-O summary in the other language is dropped with it), `awards`, `genres`, `photo` are applied after the enrichment, at every build and at once in the app. A work description from any displayed source (Wikipedia, an owner, a librarian) wins over a Boi-O summary.
+
+**Revoking.** Every row carries its run tag (`ai:enrich-<n>` for texts and links, `open:enrich-<n>` for boxes and photos). `enrich revoke --tag <tag>` revokes those rows and reverts the run's overrides (QID links); then `enrich apply` and a serving refresh (or the next build).
+
+## Book types
+
+A work's type (`work.kind_hint`) decides where the app lists it and what readers can do with it. The app reads one map, `src/lib/book-types.ts`; change a type's rules there only.
+
+| Type | `kind_hint` | Visibility | Log / progress | Rate | Review | Highlight | Shelve |
+|---|---|---|---|---|---|---|---|
+| Book | NULL | listed | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Academic (exam guide, textbook) | `academic` | unlisted | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Reference (dictionary, encyclopedia, atlas) | `reference` | listed, not in Discover, rails or "popular" | — | ✓ | ✓ | — | ✓ |
+| Report / document | `report` | unlisted; own tab on the publisher page | — | — | — | — | ✓ |
+| Periodical (magazine issue) | `periodical` | unlisted | — | — | — | — | ✓ |
+
+Order when several apply (`text.book_type`): periodical, report, academic, reference.
+
+- **A report** (`text.is_report`) needs both: its main publisher is an **institution** (publisher kind, "Publishers") and its title names a report. Strong words count alone: প্রতিবেদন, রিপোর্ট, গেজেট, জরিপ and শুমারি (also closing a compound: ব্যয়জরিপ), Report(s), Census, Proceedings, Yearbook, Gazette, Working paper, Policy brief. Weak words (সমীক্ষা, Survey, Baseline, Evaluation, Assessment) need a year in the title: Bangla Academy's বাংলা কারক সমীক্ষা and the Asiatic Society's সাংস্কৃতিক সমীক্ষামালা are studies. Never: books about writing reports (টেকনিক্যাল রিপোর্ট প্রণয়ন, Report Writing), a trade house's "রিপোর্ট" (মুহিতের গোয়েন্দা রিপোর্ট is a novel), or any work a seller files as fiction or poetry. Measured 2026-12-11: 447 works; 40 of 40 random ones right; all Bangla Academy hits checked.
+- **A reference work** (`text.is_reference`): অভিধান, ডিকশনারি, বিশ্বকোষ, এনসাইক্লোপিডিয়া, শব্দকোষ, পরিভাষা as bare words (অভিধানের বাইরে is a book), Dictionary, Encyclopedia, Thesaurus, Glossary, Lexicon; Atlas only as "Atlas of …" or "World / Colour / Pocket … Atlas" (Atlas Shrugged, Cloud Atlas are novels). A fiction or poetry category vetoes. Measured 2026-12-11: 1,361 works; 30 of 30 random ones right.
+- Readers' data follows the type: an app write that the type does not allow (a rating on a report) is refused by the API, not only hidden on the page. If a type later loses a capability, existing rows stay stored but are not shown or counted.
+- Staff, publishers and authors can change a work's type (`kind_hint` override); a widely read report (a commission report sold as a book) can be made a book.
 
 ## Decisions
 

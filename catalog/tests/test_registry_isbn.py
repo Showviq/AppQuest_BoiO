@@ -60,7 +60,8 @@ class IsbnClose(unittest.TestCase):
 class Blocks(unittest.TestCase):
     def test_owner(self):
         b = RegistrantBlocks(BLOCK + OTHER_BLOCK, norm)
-        assert b.owner("9789849000999") == PUB_EN
+        assert b.owner("9789849000099") == PUB_EN   # same 5-digit registrant 978-984-90000
+        assert b.owner("9789849000999") is None       # 978-984-90009: another registrant
         assert b.owner("9789847700555") == "Anya Prokash"
         assert b.owner("9789841234567") is None        # nobody registered there
 
@@ -98,7 +99,7 @@ class Moves(unittest.TestCase):
         # in another publisher's block: a copied ISBN (no year needed)
         assert run(reg, [[roko("20", "নীল পদ্ম", claimed=["9789847700999"], year=None)]])[0] == {0: 0}
         # in its own publisher's block: may be another printing's own ISBN
-        assert not run(reg, [[roko("21", "নীল পদ্ম", claimed=["9789849000999"])]])[0]
+        assert not run(reg, [[roko("21", "নীল পদ্ম", claimed=["9789849000099"])]])[0]
         # block unknown: the year decides
         assert run(reg, [[roko("22", "নীল পদ্ম", claimed=["9789841234567"], year=2023)]])[0] == {0: 0}
         assert not run(reg, [[roko("23", "নীল পদ্ম", claimed=["9789841234567"], year=2026)]])[0]

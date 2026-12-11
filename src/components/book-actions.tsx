@@ -15,12 +15,16 @@ import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Button, Progress, Switch, cn, field } from "@/components/ui";
 import type { Book } from "@/lib/mock-data";
+import { BOOK_CAPS, type BookCaps } from "@/lib/book-types";
 import { SHELF_NAME_MAX } from "@/lib/limits";
 
 type ShelvesApi = ReturnType<typeof useShelves>;
 
-/** The actions card on the book page. Owns its sheets. */
-export function BookActions({ book }: { book: Book }) {
+/**
+ * The actions card on the book page. Owns its sheets. `caps` (lib/book-types.ts) hides what the
+ * book's type does not allow: a report or a magazine issue can only be shelved.
+ */
+export function BookActions({ book, caps = BOOK_CAPS.book }: { book: Book; caps?: BookCaps }) {
   const t = useT();
   const num = useNum();
   const toast = useToast();
@@ -46,7 +50,9 @@ export function BookActions({ book }: { book: Book }) {
 
   return (
     <section aria-label={t("Your actions", "আপনার কাজ")} className="stitch rounded-2xl border border-line bg-surface p-3 shadow-xs">
-      <div className="grid grid-cols-4 gap-1">
+      <div className={caps.log ? "grid grid-cols-4 gap-1" : "grid grid-cols-1 gap-1"}>
+        {caps.log && (
+          <>
         <button
           type="button"
           aria-pressed={reading}
@@ -86,6 +92,8 @@ export function BookActions({ book }: { book: Book }) {
           {listed ? <BookmarkCheck size={24} aria-hidden /> : <BookmarkPlus size={24} aria-hidden />}
           {t("Reading list", "পড়ার তালিকা")}
         </button>
+          </>
+        )}
         <button type="button" aria-haspopup="dialog" className={toggle(inShelves > 0)} onClick={() => setSheet("shelves")}>
           <Library size={24} aria-hidden />
           <span>
@@ -96,7 +104,7 @@ export function BookActions({ book }: { book: Book }) {
       </div>
 
       {/* Progress needs a page count; some catalog books have none. */}
-      {reading && book.pages > 0 && (
+      {caps.log && reading && book.pages > 0 && (
         <div className="mt-2 rounded-xl bg-surface-2 p-3 motion-safe:animate-[rise-in_260ms_ease-out]">
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
@@ -129,7 +137,7 @@ export function BookActions({ book }: { book: Book }) {
         </div>
       )}
 
-      {dnf && (
+      {caps.log && dnf && (
         <div className="mt-2 flex items-center gap-3 rounded-xl bg-gold-soft p-3 text-sm">
           <BookX size={18} className="shrink-0 text-gold" aria-hidden />
           <span className="min-w-0 flex-1 font-medium">
@@ -147,13 +155,16 @@ export function BookActions({ book }: { book: Book }) {
         </div>
       )}
 
+      {caps.rate && (
       <div className="mt-2 flex flex-col items-center gap-1 border-t border-line pt-3">
         <span className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
           {entry?.rating ? t("Rated", "রেটিং দিয়েছেন") : t("Rate", "রেটিং দিন")}
         </span>
         <StarInput value={entry?.rating ?? 0} onChange={(v) => rate(book.id, v === entry?.rating ? 0 : v, book.pages)} />
       </div>
+      )}
 
+      {(caps.log || caps.rate || caps.review) && (
       <div className="mt-3 flex gap-2">
         <button
           type="button"
@@ -171,10 +182,13 @@ export function BookActions({ book }: { book: Book }) {
           {owned ? <Check size={16} strokeWidth={2.6} aria-hidden /> : <PackageCheck size={16} aria-hidden />}
           {t("I own a copy", "আমার কপি আছে")}
         </button>
-        <Button className="flex-1" onClick={() => setSheet("log")}>
-          <PenLine size={18} aria-hidden /> {t("Review or log", "রিভিউ বা লগ")}
-        </Button>
+        {(caps.log || caps.review) && (
+          <Button className="flex-1" onClick={() => setSheet("log")}>
+            <PenLine size={18} aria-hidden /> {caps.log ? t("Review or log", "রিভিউ বা লগ") : t("Write a review", "রিভিউ লিখুন")}
+          </Button>
+        )}
       </div>
+      )}
 
       <ShelvesSheet book={book} api={shelvesApi} open={sheet === "shelves"} onClose={() => setSheet(null)} />
       <LogSheet open={sheet === "log"} onClose={() => setSheet(null)} bookId={book.id} />

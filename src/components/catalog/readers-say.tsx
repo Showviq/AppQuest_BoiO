@@ -75,7 +75,8 @@ export function SortToggle({ value, onChange }: { value: SaySort; onChange: (v: 
   );
 }
 
-export function ReadersSay({ workId, workHref, reviews, onWrite, note }: { workId: string; workHref: string; reviews: AnyLog[]; onWrite: () => void; note?: string }) {
+/** `highlights` false (a reference work, lib/book-types.ts): reviews only, no Highlights tab. */
+export function ReadersSay({ workId, workHref, reviews, onWrite, note, highlights = true }: { workId: string; workHref: string; reviews: AnyLog[]; onWrite: () => void; note?: string; highlights?: boolean }) {
   const t = useT();
   const num = useNum();
   const sorted = useSorted();
@@ -126,7 +127,7 @@ export function ReadersSay({ workId, workHref, reviews, onWrite, note }: { workI
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label={t("What readers say", "পাঠকেরা যা বলছেন")} className="inline-flex rounded-full border border-line bg-surface p-0.5">
           {tabBtn("reviews", t("Reviews", "রিভিউ"), reviews.length)}
-          {tabBtn("highlights", t("Highlights", "হাইলাইট"), hls.length)}
+          {highlights && tabBtn("highlights", t("Highlights", "হাইলাইট"), hls.length)}
         </div>
         {list.length > 1 && <SortToggle value={sort} onChange={(v) => { setSort(v); setShown(FIRST); }} />}
       </div>

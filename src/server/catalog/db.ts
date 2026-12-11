@@ -4,8 +4,9 @@
 // queries check which exist and fall back, so the app works on any build.
 import "server-only";
 import { Pool } from "pg";
-import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, getGenre, type Period } from "@/lib/genres";
+import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Period } from "@/lib/genres";
 import { majorAuthors } from "@/lib/catalog-series";
+import { type BookType, bookType } from "@/lib/book-types";
 import { latinPhonKey } from "./phon";
 
 const g = globalThis as unknown as { catalogPool2?: Pool };
@@ -64,6 +65,8 @@ export type Edition = {
   publisher: string | null;
   publisher_id: string | null;
   publisher_slug: string | null;
+  /** The author published it (catalog/RULES.md "Publishers": confirmed or likely, never a suspect source value). */
+  self_published: boolean;
   pub_year: number | null;
   pages: number | null;
   lang: string | null;
@@ -105,6 +108,8 @@ export type Work = {
   description: string | null;
   description_source: string | null;
   description_url: string | null;
+  /** English text of a Boi-O summary (description_source 'boio'; description is the Bangla one). */
+  description_en?: string | null;
   authors: { id: string; slug: string | null; name: string; alt: string | null; role: string }[];
   subjects: string[];
   editions: Edition[];
@@ -114,6 +119,8 @@ export type Work = {
   adapted_from: RelatedWork[];
   /** Part B (catalog/sql/004_series.sql). single | collection | part | periodical; 'single' on older builds. */
   kind: WorkKind;
+  /** Book type (catalog/RULES.md "Book types", lib/book-types.ts): what readers can do with it. */
+  type: BookType;
   /** A collection's contents in order; an item links to its work only when the catalog matched it. */
   contents: ContentItem[];
   /** Collections that hold this work (detail = its position there). */
@@ -161,6 +168,8 @@ export type ListParams = {
   publisher?: string;
   /** Leave this work out (More by this author). */
   exclude?: string;
+  /** Only this book type; "report" lists a publisher's reports (unlisted works, own tab). */
+  type?: "report";
   offset?: number;
   limit?: number;
   /** Also count all matches (lists without a query only). */
@@ -193,6 +202,10 @@ const SLUGS = "#catalog.slug";
 const KINDS = "#catalog.work.kind";
 /** Pseudo-column in servingCols(): catalog.series names / phon / search keys exist (004_series.sql). */
 const SERIES_KEYS = "#catalog.series.names";
+/** Pseudo-column in servingCols(): person bios / profiles and work.description_en exist (catalog/sql/008_profiles.sql). */
+const PROFILES = "#catalog.person.profile";
+/** Pseudo-column in servingCols(): catalog.publisher profile columns exist (catalog/sql/009_publisher_profile.sql). */
+const PUB_PROFILE = "#catalog.publisher.visibility";
 let colCache: { at: number; cols: Set<string> } | null = null;
 async function servingCols(): Promise<Set<string>> {
   if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
@@ -202,8 +215,11 @@ async function servingCols(): Promise<Set<string>> {
      UNION ALL SELECT $2 WHERE to_regclass('catalog.series_entry') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.work') AND attname = 'kind' AND NOT attisdropped)
      UNION ALL SELECT $3 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.series') AND attname = 'search' AND NOT attisdropped)
-       AND to_regproc('catalog.series_fold') IS NOT NULL`,
-    [SLUGS, KINDS, SERIES_KEYS],
+       AND to_regproc('catalog.series_fold') IS NOT NULL
+     UNION ALL SELECT $4 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.person') AND attname = 'profile' AND NOT attisdropped)
+       AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.work') AND attname = 'description_en' AND NOT attisdropped)
+     UNION ALL SELECT $5 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.publisher') AND attname = 'visibility' AND NOT attisdropped)`,
+    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE],
   );
   colCache = { at: Date.now(), cols: new Set(rows.map((r) => r.attname)) };
   return colCache.cols;
@@ -282,6 +298,13 @@ function orderBy(sort: Sort, cols: Set<string>) {
  */
 const LISTED = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility = 'listed'" : "true");
 const NOT_HIDDEN = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility <> 'hidden'" : "true");
+/**
+ * Discovery surfaces (browse, rails, popular, genre pages): listed works whose type is discoverable
+ * (lib/book-types.ts: reference works are listed, so authors and publishers show them, but stay out
+ * of Discover).
+ */
+const DISCOVERABLE = (cols: Set<string>) =>
+  cols.has("kind_hint") ? `${LISTED(cols)} AND b.kind_hint IS DISTINCT FROM 'reference'` : LISTED(cols);
 
 /**
  * Every raw subject in the serving view, read once an hour: genres are rules over these names
@@ -341,7 +364,7 @@ export async function genreCounts(): Promise<Record<string, number>> {
         const names = subjects.filter((s) => genreHas(g, s));
         if (!names.length) return void (counts[g.slug] = 0);
         const { rows } = await pool.query<{ n: number }>(
-          `SELECT count(*)::int AS n FROM serving.book_search b WHERE b.subjects && $1::text[] AND ${LISTED(cols)}`,
+          `SELECT count(*)::int AS n FROM serving.book_search b WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)}`,
           [names],
         );
         counts[g.slug] = rows[0]?.n ?? 0;
@@ -371,7 +394,7 @@ export async function topAuthors(slugs: string[], limit = 12): Promise<TopAuthor
     `WITH a AS (
        SELECT x.id, count(*)::int AS works, sum(coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0)) AS pop
        FROM serving.book_search b, unnest(b.author_ids) AS x(id)
-       WHERE b.subjects && $1::text[] AND ${LISTED(cols)}
+       WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)}
        GROUP BY x.id ORDER BY works DESC, pop DESC LIMIT $2)
      SELECT p.id, ${slug} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
             CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, a.works
@@ -475,7 +498,12 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
 
   // Without a query (browse, rails, popular, author and publisher lists): listed works only.
   // With one, see the search branch below.
-  const where: string[] = q ? [] : [LISTED(cols)];
+  const where: string[] =
+    p.type === "report"
+      ? [NOT_HIDDEN(cols), cols.has("kind_hint") ? "b.kind_hint = 'report'" : "false"]
+      : q
+        ? []
+        : [p.author || p.publisher ? LISTED(cols) : DISCOVERABLE(cols)];
   if (p.lang && /^[a-z]{2,3}$/.test(p.lang) && cols.has("lang")) where.push(`b.lang = ${arg(p.lang)}`);
   if (p.subject) {
     const subjects = await subjectNames(p.subject);
@@ -662,6 +690,17 @@ async function resolveId(id: string) {
   return r.rows[0]?.new_id ?? id;
 }
 
+/** Facts box (catalog/RULES.md "Author profiles and AI summaries"): open structured data only. */
+export type Label = { bn: string | null; en: string | null };
+export type PersonProfile = {
+  born?: { year: number; date: string | null; place?: Label };
+  died?: { year: number; date: string | null; place?: Label };
+  awards?: (Label & { year: number | null })[];
+  genres?: Label[];
+  notable?: (Label & { work_id: string | null })[];
+  photo?: { url: string; page: string | null; license: string | null; artist: string | null };
+  living?: boolean;
+};
 export type Person = {
   id: string;
   slug: string | null;
@@ -670,38 +709,85 @@ export type Person = {
   born: number | null;
   died: number | null;
   roles: { role: string; works: number }[];
+  /** Short bio; bio_source boio = a Boi-O summary (AI-written from facts), author / librarian = people's text. */
+  bio_bn?: string | null;
+  bio_en?: string | null;
+  bio_source?: string | null;
+  profile?: PersonProfile | null;
+  /** Boi-O genres of their listed books (slugs, most books first). */
+  genres?: string[];
 };
 
 export async function getPerson(id: string): Promise<Person | null> {
   if (!isUuid(id)) return null;
   const pid = await resolveId(id);
-  const slug = slugSql((await hasSlugs()) ? "person" : null, "id");
-  const [p, roles] = await Promise.all([
-    pool.query(`SELECT id, ${slug} AS slug, name_bn, name_rom, born, died FROM catalog.person WHERE id = $1`, [pid]),
+  const cols = await servingCols();
+  const slug = slugSql(cols.has(SLUGS) ? "person" : null, "id");
+  const prof = cols.has(PROFILES) ? ", bio_bn, bio_en, bio_source, nullif(profile, '{}'::jsonb) AS profile" : "";
+  const [p, roles, subjects] = await Promise.all([
+    pool.query(`SELECT id, ${slug} AS slug, name_bn, name_rom, born, died${prof} FROM catalog.person WHERE id = $1`, [pid]),
     pool.query<{ role: string; works: number }>(
       `SELECT c.role, count(DISTINCT e.work_id)::int AS works
        FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
        WHERE c.person_id = $1 GROUP BY c.role ORDER BY works DESC`,
       [pid],
     ),
+    cols.has("subjects")
+      ? pool
+          .query<{ subjects: string[] }>(
+            `SELECT b.subjects FROM serving.book_search b WHERE $1::uuid = ANY(b.author_ids) AND ${LISTED(cols)} AND b.subjects IS NOT NULL LIMIT 400`,
+            [pid],
+          )
+          .then((r) => r.rows)
+          .catch(() => [])
+      : Promise.resolve([]),
   ]);
   if (!p.rows[0]) return null;
-  return { ...p.rows[0], roles: roles.rows };
+  return { ...p.rows[0], roles: roles.rows, genres: personGenres(subjects.map((r) => r.subjects)) };
 }
 
-export type Publisher = { id: string; slug: string | null; name_bn: string | null; name_en: string | null; works: number; editions: number };
+/** Top-level genres that cover at least 2 books and a fifth of the author's books with subjects (max 3). */
+function personGenres(lists: string[][]): string[] {
+  const n = new Map<string, number>();
+  for (const subjects of lists) for (const g of genresOfSubjects(subjects)) if (!g.parent) n.set(g.slug, (n.get(g.slug) ?? 0) + 1);
+  const min = Math.max(2, Math.ceil(lists.length / 5));
+  return [...n.entries()].filter(([, c]) => c >= min).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s]) => s);
+}
 
+export type Publisher = {
+  id: string;
+  slug: string | null;
+  name_bn: string | null;
+  name_en: string | null;
+  works: number;
+  editions: number;
+  /** Profile (catalog/sql/009_publisher_profile.sql); null on builds without it. */
+  city?: string | null;
+  country?: "BD" | "IN" | "other" | null;
+  kind?: string | null;
+  website?: string | null;
+  visibility?: "listed" | "unlisted" | "hidden";
+};
+
+/**
+ * A publisher page's data, or null (404) when unknown or hidden: an Open Library-only foreign
+ * imprint with no listed work, or a publisher left with no edition (catalog/RULES.md "Publishers").
+ * A claimed (verified) publisher is never hidden.
+ */
 export async function getPublisher(id: string): Promise<Publisher | null> {
   if (!isUuid(id)) return null;
   const pid = await resolveId(id);
-  const slug = slugSql((await hasSlugs()) ? "publisher" : null, "p.id");
+  const cols = await servingCols();
+  const slug = slugSql(cols.has(SLUGS) ? "publisher" : null, "p.id");
+  const profile = cols.has(PUB_PROFILE) ? ", p.city, p.country, p.kind, p.website, p.visibility" : "";
   const { rows } = await pool.query<Publisher>(
-    `SELECT p.id, ${slug} AS slug, p.name_bn, p.name_en,
+    `SELECT p.id, ${slug} AS slug, p.name_bn, p.name_en${profile},
             (SELECT count(DISTINCT work_id) FROM catalog.edition WHERE publisher_id = p.id)::int AS works,
             (SELECT count(*) FROM catalog.edition WHERE publisher_id = p.id)::int AS editions
      FROM catalog.publisher p WHERE p.id = $1`,
     [pid],
   );
+  if (rows[0]?.visibility === "hidden") return null;
   return rows[0] ?? null;
 }
 
@@ -757,7 +843,7 @@ export async function getWork(id: string): Promise<Work | null> {
   const w = await pool
     .query(
       `SELECT id, ${slugOf("work", "id")} AS slug, title, title_rom, orig_title, orig_lang, subtitle, first_year,
-              description, description_source, description_url, visibility
+              description, description_source, description_url, visibility, kind_hint${(await servingCols()).has(PROFILES) ? ", description_en" : ""}
        FROM catalog.work WHERE id = $1`,
       [wid],
     )
@@ -765,7 +851,7 @@ export async function getWork(id: string): Promise<Work | null> {
       // Builds before orig_title/orig_lang
       pool.query(
         `SELECT id, ${slugOf("work", "id")} AS slug, title, title_rom, NULL AS orig_title, NULL AS orig_lang, subtitle, first_year,
-                description, description_source, description_url, 'listed' AS visibility
+                description, description_source, description_url, 'listed' AS visibility, NULL AS kind_hint
          FROM catalog.work WHERE id = $1`,
         [wid],
       ),
@@ -773,12 +859,17 @@ export async function getWork(id: string): Promise<Work | null> {
   // Hidden works (catalog/RULES.md "Visibility") have no page; middleware already 404s them.
   if (!w.rows[0] || w.rows[0].visibility === "hidden") return null;
   delete w.rows[0].visibility;
+  const kindHint: string | null = w.rows[0].kind_hint ?? null;
+  delete w.rows[0].kind_hint;
 
+  // a hidden publisher (no page) is shown as text, not linked
+  const pubId = (await servingCols()).has(PUB_PROFILE) ? "CASE WHEN pb.visibility = 'hidden' THEN NULL ELSE e.publisher_id END" : "e.publisher_id";
   const [authors, editions, subjects, translations, related] = await Promise.all([
     workPeople(wid),
     pool.query<Omit<Edition, "offers">>(
-      `SELECT e.id, e.isbn13, e.title, e.title_rom, e.subtitle, coalesce(pb.name_bn, pb.name_en) AS publisher, e.publisher_id,
-              ${slugOf("publisher", "e.publisher_id")} AS publisher_slug,
+      `SELECT e.id, e.isbn13, e.title, e.title_rom, e.subtitle, coalesce(pb.name_bn, pb.name_en) AS publisher, ${pubId} AS publisher_id,
+              ${slugOf("publisher", pubId)} AS publisher_slug,
+              coalesce(e.extra->>'publisher_status' IN ('confirmed_self', 'likely_self'), false) AS self_published,
               e.pub_year, e.pages, e.lang, e.format, e.edition_stmt, e.price_bdt::text, e.price_date::text,
               (SELECT url FROM catalog.cover cv WHERE cv.edition_id = e.id LIMIT 1) AS cover_url,
               coalesce((SELECT array_agg(i.value) FROM catalog.identifier i
@@ -828,7 +919,7 @@ export async function getWork(id: string): Promise<Work | null> {
 
   const work = w.rows[0];
   const structure = await workStructure(wid, slugs);
-  if (!descAllowed(work.description_source)) Object.assign(work, { description: null, description_source: null, description_url: null });
+  if (!descAllowed(work.description_source)) Object.assign(work, { description: null, description_source: null, description_url: null, description_en: null });
 
   return {
     ...work,
@@ -839,6 +930,7 @@ export async function getWork(id: string): Promise<Work | null> {
     adaptations: related.filter((r) => r.dir === "adaptation").map(relatedWork),
     adapted_from: related.filter((r) => r.dir === "source").map(relatedWork),
     ...structure,
+    type: bookType(kindHint, structure.kind),
   };
 }
 
