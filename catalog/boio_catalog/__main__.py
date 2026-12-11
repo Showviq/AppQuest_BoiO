@@ -56,6 +56,8 @@ def main(argv=None) -> None:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("pieces", add_help=False, help="notable poems / stories / essays with their own page (pieces --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("piece-lists", add_help=False, help="pieces from book contents lists, Wikipedia / Wikisource (piece-lists --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("trivia", add_help=False, help="'Did you know?' facts for famous works (trivia --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("links", add_help=False, help="external links: check reported, sweep stored (links --help)")
@@ -74,6 +76,10 @@ def main(argv=None) -> None:
     if argv[:1] == ["pieces"]:   # notable pieces (pieces.py, RULES.md "Pieces")
         from .pieces import main as pieces_main
         pieces_main(argv[1:])
+        return
+    if argv[:1] == ["piece-lists"]:   # pieces from book contents (piece_lists.py, RULES.md "Pieces")
+        from .piece_lists import main as piece_lists_main
+        piece_lists_main(argv[1:])
         return
     if argv[:1] == ["trivia"]:   # "Did you know?" facts (trivia.py, RULES.md "Trivia")
         from .trivia import main as trivia_main

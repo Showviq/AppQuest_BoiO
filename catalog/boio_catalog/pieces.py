@@ -376,13 +376,13 @@ def plan(conn, cap: int = 3000) -> dict:
 # ───────────────────────── apply / revoke ─────────────────────────
 
 
-def _slugs(conn, pieces: list[dict]) -> list[tuple[str, str]]:
+def _slugs(conn, pieces: list[dict], pid_of=lambda c: piece_id(c["qid"])) -> list[tuple[str, str]]:
     """(piece id, slug) for pieces with no slug yet: the English label (often the romanized title), else the romanized title, then -<author surname>, then -2 …"""
     have = {r[0] for r in conn.execute("SELECT id::text FROM catalog.piece WHERE slug IS NOT NULL")}
     taken = {r[0] for r in conn.execute("SELECT slug FROM catalog.piece WHERE slug IS NOT NULL")}
     out = []
     for c in pieces:
-        pid = piece_id(c["qid"])
+        pid = pid_of(c)
         if pid in have:
             continue
         base = slugify(c["title_en"]) or slugify(c["title_bn"]) or c["qid"].lower()
