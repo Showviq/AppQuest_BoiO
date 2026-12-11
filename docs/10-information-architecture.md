@@ -151,6 +151,11 @@ top 5, then **Show more** adds 10 at a time (no page numbers), and **See all** o
 `/book/[slug]/reviews` or Readers' highlights filtered to the book. Full lists keep the sort in the URL
 (`?sort=popular|recent`) and load more with Show more. Profile and Library lists keep their own sorts.
 
+**Review cards** (D-028) lead with the reviewer: avatar, name, "N reviews · N followers", the review date
+and a compact Follow / Following (not on your own). Under the text: Open review, the comment count
+(opens `/review/[id]#comments`) and the heart. The **review page** has comments in two levels
+(≤ 1,000 characters); the reviewer's ⋯ menu turns comments off or on (and deletes the review).
+
 ## 8. Breadcrumbs and back
 
 - `BackButton` shows the trail from `crumbsFor(path)`; detail pages (`/x/[id]`) point to their section.

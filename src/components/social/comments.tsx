@@ -10,10 +10,25 @@ import { Avatar, EmptyState } from "@/components/ui";
 import type { Comment } from "@/lib/mock/social";
 import { COMMENT_MAX } from "@/lib/limits";
 
-/** Two-level threaded comments with a sticky reply box. */
-export function Comments({ initial, sticky = true }: { initial: Comment[]; sticky?: boolean }) {
+/**
+ * Two-level threaded comments with a sticky reply box. Uncontrolled (keeps `initial` plus what is
+ * sent, in memory) unless `onAdd` is given: then `initial` is the list and `onAdd` stores new ones.
+ * `closed` replaces the reply box (comments turned off).
+ */
+export function Comments({
+  initial,
+  sticky = true,
+  onAdd,
+  closed,
+}: {
+  initial: Comment[];
+  sticky?: boolean;
+  onAdd?: (c: Comment, parentId?: string) => void;
+  closed?: React.ReactNode;
+}) {
   const t = useT();
-  const [list, setList] = useState(initial);
+  const [local, setLocal] = useState(initial);
+  const list = onAdd ? initial : local;
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -23,11 +38,13 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
 
   const send = () => {
     const c: Comment = { id: `n${Date.now()}`, user: "You", handle: "me", text: text.trim(), ago: "now" };
-    setList((l) =>
-      replyTo
-        ? l.map((x) => (x.id === replyTo.id ? { ...x, replies: [...(x.replies ?? []), c] } : x))
-        : [...l, c]
-    );
+    if (onAdd) onAdd(c, replyTo?.id);
+    else
+      setLocal((l) =>
+        replyTo
+          ? l.map((x) => (x.id === replyTo.id ? { ...x, replies: [...(x.replies ?? []), c] } : x))
+          : [...l, c]
+      );
     setText("");
     setReplyTo(null);
   };
@@ -37,12 +54,12 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
       <ul className="flex flex-col gap-4">
         {list.map((c) => (
           <li key={c.id}>
-            <CommentRow c={c} onReply={() => setReplyTo(c)} />
+            <CommentRow c={c} onReply={closed ? undefined : () => setReplyTo(c)} />
             {c.replies && c.replies.length > 0 && (
               <ul className="ml-11 mt-3 flex flex-col gap-3 border-l-2 border-line pl-3">
                 {c.replies.map((r) => (
                   <li key={r.id}>
-                    <CommentRow c={r} onReply={() => setReplyTo(c)} small />
+                    <CommentRow c={r} onReply={closed ? undefined : () => setReplyTo(c)} small />
                   </li>
                 ))}
               </ul>
@@ -56,6 +73,9 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
         )}
       </ul>
 
+      {closed ? (
+        <p className="mt-6 rounded-2xl bg-surface-2 px-4 py-3 text-center text-sm text-ink-soft">{closed}</p>
+      ) : (
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -103,11 +123,12 @@ export function Comments({ initial, sticky = true }: { initial: Comment[]; stick
           </button>
         </div>
       </form>
+      )}
     </>
   );
 }
 
-function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => void; small?: boolean }) {
+function CommentRow({ c, onReply, small = false }: { c: Comment; onReply?: () => void; small?: boolean }) {
   const t = useT();
   const ago = useAgo();
   const myAvatar = useMyAvatar();
@@ -124,14 +145,16 @@ function CommentRow({ c, onReply, small = false }: { c: Comment; onReply: () => 
           <b>{name}</b> <span className="text-xs text-ink-soft">{ago(c.ago)}</span>
         </p>
         <p className={`break-words ${small ? "text-sm" : "text-body"}`}>{c.text}</p>
-        <div className="-ml-2 flex gap-1 text-xs text-ink-soft">
-          <button
-            onClick={onReply}
-            className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink"
-          >
-            {t("Reply", "উত্তর")}
-          </button>
-        </div>
+        {onReply && (
+          <div className="-ml-2 flex gap-1 text-xs text-ink-soft">
+            <button
+              onClick={onReply}
+              className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              {t("Reply", "উত্তর")}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { useT } from "@/components/i18n";
-import { SpoilerText, useAgo } from "@/components/log/review-card";
+import { CommentCount, SpoilerText, useAgo } from "@/components/log/review-card";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { Avatar } from "@/components/ui";
@@ -79,7 +79,12 @@ export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ag
               <p className="line-clamp-3 break-words text-body leading-relaxed">{log.review}</p>
             </Link>
           ))}
-        {log.review && <HeartButton kind="log" id={log.id} own={!who} className="-ml-2 mt-1" />}
+        {log.review && (
+          <div className="-ml-2 mt-1 flex items-center gap-1">
+            <HeartButton kind="log" id={log.id} own={!who} />
+            <CommentCount id={log.id} />
+          </div>
+        )}
       </div>
       <Link href={bookHref(book.id)} className="h-fit shrink-0 rounded-md" tabIndex={-1} aria-hidden>
         <BookCover book={book} size="sm" />

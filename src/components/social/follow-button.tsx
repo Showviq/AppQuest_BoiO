@@ -19,6 +19,7 @@ export function FollowButton({ handle, size = "sm", className = "" }: { handle: 
   const person = getPerson(handle);
   const st = stateOf(handle);
   const name = person?.name ?? handle;
+  const icon = size === "xs" ? 13 : 15;
 
   const onClick = () => {
     if (st === "none") {
@@ -37,14 +38,14 @@ export function FollowButton({ handle, size = "sm", className = "" }: { handle: 
       aria-pressed={st !== "none"}
       aria-label={`${st === "none" ? t("Follow", "ফলো") : st === "requested" ? t("Requested", "অনুরোধ করা হয়েছে") : t("Following", "ফলো করছেন")} ${name}`}
       onClick={onClick}
-      className={`shrink-0 px-3.5 ${className}`}
+      className={`shrink-0 ${size === "xs" ? "gap-1 px-2.5" : "px-3.5"} ${className}`}
     >
       {st === "following" ? (
-        <Check size={15} aria-hidden />
+        <Check size={icon} aria-hidden />
       ) : st === "requested" ? (
-        <Clock size={15} aria-hidden />
+        <Clock size={icon} aria-hidden />
       ) : (
-        <UserPlus size={15} aria-hidden />
+        <UserPlus size={icon} aria-hidden />
       )}
       {st === "none" ? t("Follow", "ফলো") : st === "requested" ? t("Requested", "অনুরোধ") : t("Following", "ফলো করছেন")}
     </Button>

@@ -1,18 +1,23 @@
 "use client";
 
-// A single log or review (D-018). Reviews can be hearted (not by their author).
+// A single log or review (D-018). Reviews can be hearted (not by their author) and, since D-028,
+// commented on (two levels); the reviewer can turn comments off from the ⋯ menu.
 
-import { MessageSquareText, RotateCcw, Trash2 } from "lucide-react";
+import { Ellipsis, MessageCircle, MessageCircleOff, MessageSquareText, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
-import { SpoilerText, nameOf, useFindLog, useFormatDate } from "@/components/log/review-card";
+import { ReviewerLine, SpoilerText, useFindLog, useFormatDate } from "@/components/log/review-card";
+import { Comments } from "@/components/social/comments";
+import { useReviewThread } from "@/components/social/review-comments";
+import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Avatar, BackButton, Badge, Button, EmptyState, SkeletonList } from "@/components/ui";
+import { BackButton, Badge, EmptyState, IconButton, SkeletonList } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
@@ -26,6 +31,8 @@ export default function ReviewPage() {
   const { removeLog } = useSocial();
   const { log, ready } = useFindLog(id);
   const book = log ? getBook(log.bookId) : undefined;
+  const thread = useReviewThread(id);
+  const [menu, setMenu] = useState(false);
 
   if (!log || !book) {
     return (
@@ -49,36 +56,53 @@ export default function ReviewPage() {
   }
 
   const mine = log.handle === "me";
-  const name = mine ? t("You", "আপনি") : nameOf(log.handle);
+  const item = "flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-surface-2";
 
   return (
     <>
       <BackButton />
 
       <article className="mt-2">
-        <header className="flex items-center gap-3">
-          <Link href={`/u/${log.handle}`} aria-label={name} className="shrink-0 rounded-full">
-            <Avatar name={name} size="sm" />
-          </Link>
-          <p className="min-w-0 flex-1 text-sm text-ink-soft">
-            {log.review ? t("Review by", "রিভিউ করেছেন") : t("Logged by", "লগ করেছেন")}{" "}
-            <Link href={`/u/${log.handle}`} className="font-semibold text-ink hover:underline">
-              {name}
-            </Link>
-          </p>
+        <header className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <ReviewerLine log={log} size="md" />
+          </div>
           {mine && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-ink-soft hover:text-danger"
-              onClick={() => {
-                removeLog(log.id);
-                toast(t("Deleted", "মুছে ফেলা হয়েছে"));
-                router.push(bookHref(book.id));
-              }}
-            >
-              <Trash2 size={15} aria-hidden /> {t("Delete", "মুছুন")}
-            </Button>
+            <>
+              <IconButton label={t("Options", "অপশন")} aria-haspopup="dialog" onClick={() => setMenu(true)} className="size-10 text-ink-soft">
+                <Ellipsis size={18} aria-hidden />
+              </IconButton>
+              <Sheet open={menu} onClose={() => setMenu(false)} title={log.review ? t("Review", "রিভিউ") : t("Log", "লগ")}>
+                <div className="flex flex-col gap-1">
+                  {log.review && (
+                    <button
+                      type="button"
+                      className={item}
+                      onClick={() => {
+                        thread.setOff(!thread.off);
+                        setMenu(false);
+                        toast(thread.off ? t("Comments on", "মন্তব্য চালু") : t("Comments off", "মন্তব্য বন্ধ"), "success");
+                      }}
+                    >
+                      {thread.off ? <MessageCircle size={18} aria-hidden /> : <MessageCircleOff size={18} aria-hidden />}
+                      {thread.off ? t("Turn on comments", "মন্তব্য চালু করুন") : t("Turn off comments", "মন্তব্য বন্ধ করুন")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`${item} text-danger`}
+                    onClick={() => {
+                      setMenu(false);
+                      removeLog(log.id);
+                      toast(t("Deleted", "মুছে ফেলা হয়েছে"));
+                      router.push(bookHref(book.id));
+                    }}
+                  >
+                    <Trash2 size={18} aria-hidden /> {t("Delete", "মুছুন")}
+                  </button>
+                </div>
+              </Sheet>
+            </>
           )}
         </header>
 
@@ -122,6 +146,19 @@ export default function ReviewPage() {
           </div>
         )}
       </article>
+
+      {log.review && (
+        <section id="comments" aria-labelledby="rv-comments" className="mt-8 scroll-mt-20 border-t border-line pt-6">
+          <h2 id="rv-comments" className="mb-4 font-display text-lg font-semibold tracking-tight">
+            {t("Comments", "মন্তব্য")} <span className="text-sm font-normal tabular-nums text-ink-soft">{num(thread.count)}</span>
+          </h2>
+          <Comments
+            initial={thread.comments}
+            onAdd={thread.add}
+            closed={thread.off ? t("Comments are turned off.", "মন্তব্য বন্ধ আছে।") : undefined}
+          />
+        </section>
+      )}
     </>
   );
 }

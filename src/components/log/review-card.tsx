@@ -3,17 +3,20 @@
 // Review display pieces shared by the book page and /review/[id] (D-018).
 // Hearts show popularity (never on your own). Spoiler reviews stay hidden until the reader taps.
 
-import { EyeOff, RotateCcw } from "lucide-react";
+import { EyeOff, MessageCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { useSocial } from "@/components/social/social-store";
+import { FollowButton } from "@/components/social/follow-button";
+import { useReviewCommentCount } from "@/components/social/review-comments";
+import { useMyAvatar } from "@/components/me-store";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { Avatar, Badge } from "@/components/ui";
 import { friendLogs, popularReviews } from "@/lib/mock/logs";
 import { getPerson } from "@/lib/mock/people";
-import { fmtDate } from "@/lib/dates";
+import { fmtDate, groupNum } from "@/lib/dates";
 
 /** A log or review from anyone. My own logs use handle "me". */
 export type AnyLog = {
@@ -82,27 +85,88 @@ export function SpoilerText({ text, spoiler, className = "" }: { text: string; s
   );
 }
 
+/** Demo reader counts: reviews from the profile (or the reviews we have), followers from the handle. */
+function useReaderCounts(handle: string) {
+  const { logs, followers, stateOf } = useSocial();
+  if (handle === "me") return { reviews: logs.filter((l) => l.review).length, followers: followers.length };
+  const p = getPerson(handle);
+  const seed = [...handle].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+  return {
+    reviews: p?.stats.reviews ?? popularReviews.filter((r) => r.handle === handle).length,
+    followers: 40 + (seed % 2400) + (p?.followers.length ?? 0) + (stateOf(handle) === "following" ? 1 : 0),
+  };
+}
+
+/**
+ * Who wrote a review (D-028): avatar, name, "N reviews · N followers", the review date and a
+ * compact Follow / Following (not on your own reviews).
+ */
+export function ReviewerLine({ log, size = "sm" }: { log: AnyLog; size?: "sm" | "md" }) {
+  const t = useT();
+  const num = useNum();
+  const ago = useAgo();
+  const fmt = useFormatDate();
+  const myAvatar = useMyAvatar();
+  const mine = log.handle === "me";
+  const name = mine ? t("You", "আপনি") : nameOf(log.handle);
+  const c = useReaderCounts(log.handle);
+  const href = mine ? "/profile" : `/u/${log.handle}`;
+  const when = log.date ? fmt(log.date) : ago(log.ago);
+  return (
+    <div className="flex items-center gap-3">
+      <Link href={href} aria-label={name} className="shrink-0 rounded-full">
+        <Avatar name={name} size={size} src={mine ? myAvatar : undefined} />
+      </Link>
+      <div className="min-w-0 flex-1 leading-tight">
+        <p className="flex min-w-0 items-baseline gap-1.5 text-sm">
+          <Link href={href} className="truncate font-semibold text-ink hover:underline">
+            {name}
+          </Link>
+          {when && <span className="shrink-0 text-xs text-ink-soft">· {when}</span>}
+        </p>
+        <p className="truncate text-xs text-ink-soft">
+          {t(
+            `${num(groupNum(c.reviews))} ${c.reviews === 1 ? "review" : "reviews"} · ${num(groupNum(c.followers))} followers`,
+            `${num(groupNum(c.reviews))} রিভিউ · ${num(groupNum(c.followers))} ফলোয়ার`,
+          )}
+        </p>
+      </div>
+      {!mine && <FollowButton handle={log.handle} size="xs" />}
+    </div>
+  );
+}
+
+/** Comment count on a review card, linking to the thread. Hidden when off and empty. */
+export function CommentCount({ id }: { id: string }) {
+  const t = useT();
+  const num = useNum();
+  const { count, off } = useReviewCommentCount(id);
+  if (off && count === 0) return null;
+  return (
+    <Link
+      href={`/review/${id}#comments`}
+      aria-label={t(`${count} comments`, `${num(count)}টি মন্তব্য`)}
+      className="inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
+    >
+      <MessageCircle size={15} aria-hidden /> <span className="tabular-nums">{num(count)}</span>
+    </Link>
+  );
+}
+
 /** Compact review row for lists (book page, profile…). Links to the full review. */
 export function ReviewCard({ log }: { log: AnyLog }) {
   const t = useT();
-  const ago = useAgo();
-  const name = log.handle === "me" ? t("You", "আপনি") : nameOf(log.handle);
   return (
-    <article className="flex gap-3 py-3">
-      <Link href={`/u/${log.handle}`} aria-label={name} className="shrink-0 rounded-full">
-        <Avatar name={name} size="sm" />
-      </Link>
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-          <Link href={`/u/${log.handle}`} className="font-semibold text-ink hover:underline">
-            {name}
-          </Link>
-          {log.rating ? <Stars value={log.rating} size={12} /> : null}
-          {log.reread && (
-            <RotateCcw size={13} className="text-ink-soft" aria-label={t("Read before", "আগেও পড়েছেন")} />
-          )}
-          {log.spoiler && <Badge tone="gold">{t("Spoiler", "স্পয়লার")}</Badge>}
-        </p>
+    <article className="py-3">
+      <ReviewerLine log={log} />
+      <div className="mt-2 pl-12">
+        {(log.rating || log.reread || log.spoiler) && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            {log.rating ? <Stars value={log.rating} size={12} /> : null}
+            {log.reread && <RotateCcw size={13} className="text-ink-soft" aria-label={t("Read before", "আগেও পড়েছেন")} />}
+            {log.spoiler && <Badge tone="gold">{t("Spoiler", "স্পয়লার")}</Badge>}
+          </p>
+        )}
         {log.review && (
           <div className="mt-1 text-ink">
             {log.spoiler ? (
@@ -114,14 +178,14 @@ export function ReviewCard({ log }: { log: AnyLog }) {
             )}
           </div>
         )}
-        <div className="mt-1 flex items-center gap-2">
+        <div className="-ml-2 mt-1 flex items-center gap-1">
           <Link
             href={`/review/${log.id}`}
-            className="inline-flex min-h-8 items-center text-xs font-medium text-forest underline-offset-4 hover:underline"
+            className="inline-flex min-h-8 items-center rounded-full px-2 text-xs font-medium text-forest underline-offset-4 hover:underline"
           >
             {t("Open review", "পুরো রিভিউ")}
-            {log.ago ? <span className="ml-1 font-normal text-ink-soft">· {ago(log.ago)}</span> : null}
           </Link>
+          {log.review && <CommentCount id={log.id} />}
           {log.review && <HeartButton kind="log" id={log.id} own={log.handle === "me"} className="ml-auto" />}
         </div>
       </div>
