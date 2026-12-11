@@ -26,7 +26,8 @@ import { bookHref } from "@/lib/links";
 
 type Tab = "read" | "list" | "dnf" | "owned";
 const TABS: Tab[] = ["read", "list", "dnf", "owned"];
-const QUICK = 10;
+/** Quick progress steps on the Reading now cards (D-028). */
+const QUICK = [1, 10] as const;
 
 
 export default function LibraryPage() {
@@ -93,12 +94,12 @@ function Library() {
     .sort((a, b) => b.at - a.at);
 
 
-  const quick = (b: Book, e: Entry) => {
-    addPages(b.id, QUICK, b.pages);
-    if (e.page + QUICK >= b.pages) {
+  const quick = (b: Book, e: Entry, n: number) => {
+    addPages(b.id, n, b.pages);
+    if (e.page + n >= b.pages) {
       toast(t("Finished! Marked as read", "শেষ! পড়া হয়েছে"), "success");
       setLogFor(b.id);
-    } else toast(`+${num(QUICK)} ${t("pages", "পৃষ্ঠা")}`, "success");
+    } else toast(`+${num(n)} ${n === 1 ? t("page", "পৃষ্ঠা") : t("pages", "পৃষ্ঠা")}`, "success");
   };
 
 
@@ -167,14 +168,17 @@ function Library() {
                       </span>
                     </div>
                     <div className="mt-auto flex gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => quick(b, e)}
-                        aria-label={t(`Add ${QUICK} pages to ${b.titleAlt}`, `${b.title}: আরও ${num(QUICK)} পৃষ্ঠা`)}
-                        className="inline-flex h-9 items-center rounded-full bg-on-forest px-3 text-sm font-semibold tabular-nums text-forest transition hover:brightness-95 active:scale-95 motion-reduce:active:scale-100"
-                      >
-                        +{num(QUICK)}
-                      </button>
+                      {QUICK.map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => quick(b, e, n)}
+                          aria-label={t(`Add ${n} ${n === 1 ? "page" : "pages"} to ${b.titleAlt}`, `${b.title}: আরও ${num(n)} পৃষ্ঠা`)}
+                          className="inline-flex h-9 min-w-11 items-center justify-center rounded-full bg-on-forest px-3 text-sm font-semibold tabular-nums text-forest transition hover:brightness-95 active:scale-95 motion-reduce:active:scale-100"
+                        >
+                          +{num(n)}
+                        </button>
+                      ))}
                       <button
                         type="button"
                         aria-haspopup="dialog"

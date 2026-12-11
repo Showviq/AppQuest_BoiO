@@ -354,6 +354,20 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
         <span className="text-ink-soft">
           {mode === "page" ? `/ ${num(book.pages)}` : `% · ${t("p.", "পৃ.")} ${num(page)}`}
         </span>
+        <span className="ml-auto flex gap-1.5 self-center">
+          {[1, 10].map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => setPage((p) => Math.min(book.pages, p + n))}
+              disabled={page >= book.pages}
+              aria-label={t(`Add ${n} ${n === 1 ? "page" : "pages"}`, `আরও ${num(n)} পৃষ্ঠা`)}
+              className="inline-flex h-10 min-w-11 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-semibold tabular-nums text-forest transition hover:bg-surface-2 active:scale-95 disabled:opacity-40 motion-reduce:active:scale-100"
+            >
+              +{num(n)}
+            </button>
+          ))}
+        </span>
       </div>
       <input
         type="range"
