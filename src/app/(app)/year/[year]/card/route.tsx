@@ -1,8 +1,8 @@
 // Year in Books share image (D-028): /year/2026/card?format=story (1080×1920, 9:16) or
 // ?format=square (1080×1080). Demo stats for the demo reader (components/year/data.ts).
-// English only on the image: ImageResponse (satori) ships a Latin font and the project has no
-// Bangla font file it can read (next/font serves woff2, which satori can't use, and satori does
-// not shape Bangla conjuncts). Bangla titles use their English transliteration; the Boi-O
+// Link-preview image only (English). The Share buttons draw a Bangla-capable image in the browser
+// instead (components/year/share-image.ts), because satori cannot shape Bangla conjuncts. Here:
+// Bangla titles use their English transliteration; the Boi-O
 // wordmark (a picture) carries the Bangla.
 
 import { readFile } from "node:fs/promises";

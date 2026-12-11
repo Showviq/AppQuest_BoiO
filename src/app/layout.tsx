@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Hind_Siliguri, Tiro_Bangla } from "next/font/google";
+import localFont from "next/font/local";
 import { LangProvider } from "@/components/i18n";
 import { ToastProvider } from "@/components/toast";
 import "./globals.css";
@@ -8,6 +9,19 @@ const ui = Hind_Siliguri({
   variable: "--font-ui",
   subsets: ["bengali", "latin"],
   weight: ["400", "500", "600", "700"],
+});
+
+// Bangla digits only (০–৯): Hind Siliguri draws ১ as a small hook that reads like a comma, so the
+// ten digits come from Noto Sans Bengali (OFL), the closest sans match. unicode-range keeps every
+// letter in Hind Siliguri; the browser fetches this file only when a Bangla digit is on screen.
+const digits = localFont({
+  src: "../fonts/noto-sans-bengali-var.woff2",
+  variable: "--font-digits",
+  weight: "100 900",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+09E6-09EF" }],
 });
 
 const book = Tiro_Bangla({
@@ -45,7 +59,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={`${ui.variable} ${book.variable} ${display.variable} antialiased`}>
+      <body className={`${digits.variable} ${ui.variable} ${book.variable} ${display.variable} antialiased`}>
         <LangProvider>
           <ToastProvider>{children}</ToastProvider>
         </LangProvider>

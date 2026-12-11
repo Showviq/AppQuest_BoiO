@@ -106,9 +106,9 @@
   --color-teal: var(--teal);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-sans: var(--font-digits), var(--font-ui), system-ui, sans-serif;
   --font-serif: var(--font-book), Georgia, serif;
-  --font-display: var(--font-display-face), var(--font-ui), system-ui, sans-serif;
+  --font-display: var(--font-display-face), var(--font-digits), var(--font-ui), system-ui, sans-serif;
 
   /* Type scale additions: 2xs for meta labels, body for reading text. */
   --text-2xs: 0.6875rem;
@@ -132,7 +132,7 @@ body {
 }
 
 body {
-  font-family: var(--font-ui), system-ui, sans-serif;
+  font-family: var(--font-digits), var(--font-ui), system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
   text-rendering: optimizeLegibility;
 }

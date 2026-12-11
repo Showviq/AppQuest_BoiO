@@ -10,11 +10,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookCover } from "@/components/book-cover";
-import { useFmt, useNum, useT } from "@/components/i18n";
+import { useFmt, useLang, useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { motionOK } from "@/components/ui";
 import { highlightHref } from "@/components/highlights/highlight-ui";
 import { type YearReview, yearReview } from "./data";
+import { type ShareFormat, makeShareImage } from "./share-image";
 
 const DURATION = 6000;
 const HOLD_MS = 220;
@@ -413,15 +414,15 @@ function Summary({ r }: { r: YearReview }) {
   const fmt = useFmt();
   const n = useNum();
   const toast = useToast();
+  const { lang } = useLang();
   const [busy, setBusy] = useState<string | null>(null);
   const y = n(r.year);
 
-  const share = async (format: "story" | "square") => {
+  // Drawn in the browser so Bangla shapes correctly (see share-image.ts); follows the app language.
+  const share = async (format: ShareFormat) => {
     setBusy(format);
     try {
-      const res = await fetch(`/year/${r.year}/card?format=${format}`);
-      if (!res.ok) throw new Error(String(res.status));
-      const blob = await res.blob();
+      const blob = await makeShareImage(r, format, lang);
       const file = new File([blob], `boio-${r.year}-in-books-${format}.png`, { type: "image/png" });
       const text = t(`My ${r.year} in books on Boi-O`, `Boi-O-তে আমার ${y}, বইয়ে বইয়ে`);
       if (navigator.canShare?.({ files: [file] })) {
@@ -439,6 +440,20 @@ function Summary({ r }: { r: YearReview }) {
       if ((e as Error).name !== "AbortError") toast(t("Couldn't make the image", "ছবি বানানো গেল না"), "error");
     } finally {
       setBusy(null);
+    }
+  };
+
+  const preview = async () => {
+    // Open the tab now (inside the click) so pop-up blockers allow it, then fill it in.
+    const tab = window.open("", "_blank");
+    try {
+      const url = URL.createObjectURL(await makeShareImage(r, "story", lang));
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      tab?.close();
+      toast(t("Couldn't make the image", "ছবি বানানো গেল না"), "error");
     }
   };
 
@@ -485,9 +500,9 @@ function Summary({ r }: { r: YearReview }) {
         >
           <Download size={18} aria-hidden /> {busy === "square" ? t("Making image…", "ছবি তৈরি হচ্ছে…") : t("Square post", "বর্গ পোস্ট")}
         </button>
-        <a href={`/year/${r.year}/card?format=story`} target="_blank" rel="noreferrer" className="mt-1 text-center text-xs underline underline-offset-4 opacity-70">
+        <button type="button" onClick={preview} disabled={!!busy} className="mt-1 text-center text-xs underline underline-offset-4 opacity-70">
           {t("Preview image", "ছবি দেখুন")}
-        </a>
+        </button>
       </div>
       <p className="mt-4 inline-flex items-center gap-1 text-xs opacity-60">
         <RotateCcw size={12} aria-hidden /> {t("Tap the left side to look back", "আগের কার্ডে যেতে বাঁ দিকে ট্যাপ করুন")}
