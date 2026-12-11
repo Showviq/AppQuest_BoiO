@@ -21,7 +21,22 @@ import { dayKey } from "@/lib/dates";
 
 const today = () => dayKey(); // YYYY-MM-DD, Bangladesh time
 
-export function LogSheet({ open, onClose, bookId }: { open: boolean; onClose: () => void; bookId?: string }) {
+/** A catalog edition offered in "Edition you read" (D-034). */
+export type EditionChoice = { id: string; label: string };
+
+export function LogSheet({
+  open,
+  onClose,
+  bookId,
+  editions,
+  edition,
+}: {
+  open: boolean;
+  onClose: () => void;
+  bookId?: string;
+  editions?: EditionChoice[];
+  edition?: string;
+}) {
   const t = useT();
   // Fresh form each time the sheet opens (state adjusted during render, no effect).
   const [wasOpen, setWasOpen] = useState(open);
@@ -33,16 +48,35 @@ export function LogSheet({ open, onClose, bookId }: { open: boolean; onClose: ()
 
   return (
     <Sheet open={open} onClose={onClose} title={t("I read…", "পড়েছি…")}>
-      <LogForm key={session} initialBookId={bookId} onDone={onClose} />
+      <LogForm key={session} initialBookId={bookId} onDone={onClose} editions={editions} edition={edition} />
     </Sheet>
   );
 }
 
-export function LogForm({ initialBookId, onDone }: { initialBookId?: string; onDone: () => void }) {
+export function LogForm({
+  initialBookId,
+  onDone,
+  editions,
+  edition,
+}: {
+  initialBookId?: string;
+  onDone: () => void;
+  editions?: EditionChoice[];
+  edition?: string;
+}) {
   const t = useT();
   const [book, setBook] = useState<Book | undefined>(initialBookId ? getBook(initialBookId) : undefined);
   if (!book) return <BookPicker onPick={setBook} />;
-  return <LogDetails book={book} onChange={initialBookId ? undefined : () => setBook(undefined)} onDone={onDone} t={t} />;
+  return (
+    <LogDetails
+      book={book}
+      onChange={initialBookId ? undefined : () => setBook(undefined)}
+      onDone={onDone}
+      t={t}
+      editions={book.id === initialBookId ? editions : undefined}
+      edition={edition}
+    />
+  );
 }
 
 export function BookPicker({ onPick, only }: { onPick: (b: Book) => void; only?: "reading" }) {
@@ -109,11 +143,15 @@ function LogDetails({
   onChange,
   onDone,
   t,
+  editions = [],
+  edition,
 }: {
   book: Book;
   onChange?: () => void;
   onDone: () => void;
   t: (en: string, bn: string) => string;
+  editions?: EditionChoice[];
+  edition?: string;
 }) {
   const num = useNum();
   const { library, set } = useLibrary();
@@ -128,6 +166,9 @@ function LogDetails({
   const [rating, setRating] = useState(entry?.rating ?? 0);
   const [review, setReview] = useState("");
   const [spoiler, setSpoiler] = useState(false);
+  // Edition you read (optional, D-034): preset to the one the reader tagged before, else the one on screen.
+  const [editionId, setEditionId] = useState(() => (editions.length > 1 ? (entry?.editionId ?? edition ?? "") : ""));
+  const [editionRating, setEditionRating] = useState(0);
   // A collection (তিন গোয়েন্দা ভলিউম ১): offer to mark the books inside as read too. Only their
   // status changes; the rating and review stay on the collection.
   const [inside] = useState(() => contentsOf(book.id).filter((b) => library[b.id]?.shelf !== "read"));
@@ -141,6 +182,8 @@ function LogDetails({
       review: text || undefined,
       spoiler: text && spoiler ? true : undefined,
       reread: reread || undefined,
+      editionId: editionId || undefined,
+      editionRating: editionId && editionRating ? editionRating : undefined,
       date: dated ? date : "",
     });
     set(book.id, {
@@ -148,6 +191,7 @@ function LogDetails({
       page: book.pages,
       ...(rating ? { rating } : {}),
       ...(text ? { review: text } : {}),
+      ...(editionId ? { editionId } : {}),
     });
     if (markInside) {
       for (const b of inside) {
@@ -232,9 +276,83 @@ function LogDetails({
         <Switch label={t("Contains spoilers", "স্পয়লার আছে")} checked={Boolean(text) && spoiler} onChange={setSpoiler} />
       </div>
 
+      {editions.length > 1 && (
+        <EditionTag t={t} editions={editions} value={editionId} onChange={setEditionId} rating={editionRating} onRating={setEditionRating} />
+      )}
+
       <Button className="mt-4 w-full" onClick={save}>
         {t("Save", "সংরক্ষণ")}
       </Button>
     </div>
+  );
+}
+
+/**
+ * "Edition you read" (optional) and, once chosen, an optional 1–5 rating of how well that edition
+ * is made: print, binding, editing (D-034). The star rating and review above stay with the book.
+ */
+function EditionTag({
+  t,
+  editions,
+  value,
+  onChange,
+  rating,
+  onRating,
+}: {
+  t: (en: string, bn: string) => string;
+  editions: EditionChoice[];
+  value: string;
+  onChange: (v: string) => void;
+  rating: number;
+  onRating: (n: number) => void;
+}) {
+  const num = useNum();
+  const label = t("How well is this edition made?", "সংস্করণটির মান কেমন?");
+  return (
+    <details className="mt-4 rounded-2xl border border-line px-3 py-2">
+      <summary className="flex min-h-10 cursor-pointer items-center justify-between gap-3 text-sm font-medium">
+        <span>
+          {t("Edition you read", "যে সংস্করণ পড়েছেন")} <span className="font-normal text-ink-soft">· {t("optional", "ঐচ্ছিক")}</span>
+        </span>
+        <ChevronRight size={16} aria-hidden className="shrink-0 text-ink-soft" />
+      </summary>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={t("Edition you read", "যে সংস্করণ পড়েছেন")}
+        className={`${field} mt-2`}
+      >
+        <option value="">{t("Don't say", "উল্লেখ নেই")}</option>
+        {editions.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.label}
+          </option>
+        ))}
+      </select>
+      {value && (
+        <div className="mt-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm">{label}</span>
+            <div role="radiogroup" aria-label={label} className="flex gap-1">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  role="radio"
+                  aria-checked={rating === n}
+                  onClick={() => onRating(rating === n ? 0 : n)}
+                  className={`size-8 rounded-full text-xs tabular-nums ${rating === n ? "bg-forest text-on-forest" : "bg-surface-2 text-ink-soft hover:bg-line"}`}
+                >
+                  {num(n)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="mt-1 text-xs text-ink-soft">
+            {t("Print, binding, editing. Shared with the publisher only as totals.", "ছাপা, বাঁধাই, সম্পাদনা। প্রকাশক শুধু মোট সংখ্যা দেখবেন।")}
+          </p>
+        </div>
+      )}
+    </details>
   );
 }

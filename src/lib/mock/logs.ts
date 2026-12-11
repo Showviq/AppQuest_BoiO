@@ -12,6 +12,10 @@ export type Log = {
   review?: string; // present = it's a review
   spoiler?: boolean;
   reread?: boolean;
+  /** Edition read (optional, D-034). Ratings and reviews stay with the book. */
+  editionId?: string;
+  /** How well the edition is made, 1–5, optional (D-034); publishers see only totals of 5+ ratings, no names. */
+  editionRating?: number;
   date: string; // finished on, ISO date
   ago: string; // display, mock
 };

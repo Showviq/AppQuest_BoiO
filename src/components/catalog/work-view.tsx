@@ -1,12 +1,13 @@
 "use client";
 
 import {
-  Check, ChevronsUpDown, Drama, ExternalLink, Search, Star, Tag, UsersRound,
+  Check, ChevronsUpDown, Drama, ExternalLink, Search, Star, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookActions } from "@/components/book-actions";
-import { CatalogCover } from "@/components/catalog/catalog-cover";
+import { CatalogCover, clothFor } from "@/components/catalog/catalog-cover";
+import { ExternalImg } from "@/components/external-media";
 
 import { KindBadge, SeriesLines, WorkStructure } from "@/components/catalog/work-structure";
 import { useLang, useNum, useT } from "@/components/i18n";
@@ -18,7 +19,7 @@ import { type AnyLog, nameOf } from "@/components/log/review-card";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { Sheet } from "@/components/sheet";
-import { Accordion, Avatar, BackButton, Badge, Card, Chip, Rail, motionOK, searchField } from "@/components/ui";
+import { Accordion, Avatar, BackButton, Badge, Card, motionOK, searchField } from "@/components/ui";
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { GenreChips } from "@/components/catalog/genre-ui";
@@ -31,7 +32,7 @@ import { clubs } from "@/lib/mock/clubs";
 import { characters } from "@/lib/mock/fandom";
 import { friendLogs, reviewsFor } from "@/lib/mock/logs";
 import { rememberBook } from "@/lib/mock-data";
-import type { AuthorAbout, Edition, Offer, RelatedWork, Translation, Trivia, Work } from "@/server/catalog/db";
+import type { AuthorAbout, Edition, RelatedWork, Translation, Trivia, Work } from "@/server/catalog/db";
 import { WorkTrivia } from "@/components/catalog/trivia";
 import { AboutAuthor } from "@/components/catalog/about-author";
 import { BookPieces } from "@/components/catalog/piece-ui";
@@ -41,6 +42,7 @@ const FORMAT: Record<string, [string, string]> = {
   hardcover: ["Hardcover", "হার্ডকভার"],
   paperback: ["Paperback", "পেপারব্যাক"],
   ebook: ["eBook", "ই-বুক"],
+  audiobook: ["Audiobook", "অডিওবুক"],
 };
 const LANG: Record<string, [string, string]> = {
   bn: ["Bangla", "বাংলা"],
@@ -71,7 +73,6 @@ const ADAPTATION: Record<string, [string, string]> = {
   dramatization: ["Play", "নাট্যরূপ"],
   young_readers: ["Young readers", "কিশোর সংস্করণ"],
 };
-const SELLER: Record<string, [string, string]> = { rokomari: ["Rokomari", "রকমারি"] };
 const DESC_SOURCE: Record<string, [string, string]> = {
   openlibrary: ["Open Library", "ওপেন লাইব্রেরি"],
   wikipedia: ["Wikipedia", "উইকিপিডিয়া"],
@@ -166,7 +167,14 @@ export function WorkView({
   const { library } = useLibrary();
   const [logOpen, setLogOpen] = useState(false);
   const caps = capsOf(work.type);
-  const ed: Edition = work.editions.find((e) => e.id === editionId) ?? work.editions[0];
+  // D-034: an edition picked on this page (?edition=), else the reader's own (the one they logged
+  // or reviewed), else today's pick among the most complete editions. Never publisher or partner.
+  const mineEd = library[work.id]?.editionId;
+  const ed: Edition =
+    work.editions.find((e) => e.id === editionId) ??
+    work.editions.find((e) => e.id === mineEd) ??
+    work.editions.find((e) => e.id === work.default_edition_id) ??
+    work.editions[0];
   const authors = work.authors.filter((a) => a.role === "author");
   const langName = useLangName();
   const groups = work.translations;
@@ -177,12 +185,24 @@ export function WorkView({
   // everyone else (editors, illustrators, other translations' translators) is under Credits.
   const credits = work.authors.filter((a) => a.role !== "author");
   const allTranslators = credits.filter((a) => a.role === "translator");
-  const edTranslators: Person[] = edGroup?.translator_ids.length
-    ? allTranslators.filter((a) => edGroup.translator_ids.includes(a.id))
-    : !edGroup && allTranslators.length === 1
-      ? allTranslators
-      : [];
-  const moreCredits = credits.length - edTranslators.length;
+  // This edition's own credits (catalog.contribution), as the work's people with this edition's role.
+  const byId = new Map(work.authors.map((a) => [a.id, a]));
+  const authorIds = new Set(authors.map((a) => a.id));
+  const edCredits: Person[] = [];
+  for (const c of ed.credits ?? []) {
+    const p = byId.get(c.id);
+    if (!p || authorIds.has(c.id)) continue; // the author is in the header, whatever role a record gives them
+    const role = c.role === "author" ? p.role : c.role; // a minority "author" is shown as the work shows them
+    if (!edCredits.some((x) => x.id === p.id && x.role === role)) edCredits.push({ ...p, role });
+  }
+  const otherCredits = credits.filter((a) => !edCredits.some((x) => x.id === a.id && x.role === a.role));
+  const edTranslators: Person[] = edCredits.some((a) => a.role === "translator")
+    ? edCredits.filter((a) => a.role === "translator")
+    : edGroup?.translator_ids.length
+      ? allTranslators.filter((a) => edGroup.translator_ids.includes(a.id))
+      : !edGroup && allTranslators.length === 1
+        ? allTranslators
+        : [];
   // Anthologies (catalog/RULES.md): the header credits the editors, else two authors "and N others";
   // everyone is under Contributors.
   const editors = work.anthology ? credits.filter((a) => a.role === "editor") : [];
@@ -202,13 +222,6 @@ export function WorkView({
       </span>
     ));
   const [pickerOpen, setPickerOpen] = useState(false);
-  // "+N more": open the Credits accordion (a native <details>) and bring it into view.
-  const openCredits = () => {
-    const box = document.getElementById("w-credits");
-    const d = box?.querySelector("details");
-    if (d) d.open = true;
-    box?.scrollIntoView({ behavior: motionOK() ? "smooth" : "auto", block: "start" });
-  };
   // Translated works: "Original language: Korean · Original title: 채식주의자" (title only when it differs).
   const foreign = Boolean(work.orig_lang && work.orig_lang !== "bn" && work.orig_lang !== "und");
   const showOrig = Boolean(work.orig_title && norm(work.orig_title) !== norm(work.title));
@@ -231,6 +244,8 @@ export function WorkView({
       .filter(Boolean)
       .join(" · ");
   const taka = (p: string) => `৳${num(Number(p).toFixed(0))}`;
+  // For the log sheet's "Edition you read" (optional; D-034 edition tags).
+  const editionChoices = work.editions.map((e) => ({ id: e.id, label: fmt(e) || e.title }));
   const asOf = (d: string | null) => {
     const m = d && /^(\d{4})-(\d{2})/.exec(d);
     if (!m) return null;
@@ -299,9 +314,9 @@ export function WorkView({
               </>
             )}
           </p>
-          {(edTranslators.length > 0 || moreCredits > 0) && (
+          {edTranslators.length > 0 && (
             <p className="text-sm text-ink-soft">
-              {edTranslators.length > 0 && (
+              {(
                 <span>
                   {t("Translated by ", "অনুবাদ: ")}
                   {edTranslators.slice(0, 2).map((o, i) => (
@@ -314,24 +329,11 @@ export function WorkView({
                   ))}
                 </span>
               )}
-              {moreCredits > 0 && (
-                <button
-                  type="button"
-                  onClick={openCredits}
-                  aria-controls="w-credits"
-                  className={`inline-flex min-h-9 items-center rounded-full font-medium text-forest underline-offset-4 hover:underline ${edTranslators.length ? "ml-2" : ""}`}
-                >
-                  {edTranslators.length
-                    ? t(`+${num(moreCredits)} more`, `+ আরও ${num(moreCredits)} জন`)
-                    : t(`${num(moreCredits)} more ${moreCredits === 1 ? "credit" : "credits"}`, `আরও ${num(moreCredits)} জনের অবদান`)}
-                </button>
-              )}
             </p>
           )}
           <p className="mt-1 text-sm text-ink-soft">
             {[
               work.first_year ? t(`First published ${num(work.first_year)}`, `প্রথম প্রকাশ ${num(work.first_year)}`) : null,
-              ed.pages ? `${num(ed.pages)} ${t("pages", "পৃষ্ঠা")}` : null,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -357,25 +359,21 @@ export function WorkView({
         <GenreChips genres={genres} className="relative mt-3" />
       </header>
 
+      <EditionBox
+        work={work}
+        ed={ed}
+        many={many}
+        credits={edCredits}
+        others={otherCredits}
+        onPick={() => setPickerOpen(true)}
+        taka={taka}
+        asOf={asOf}
+      />
+
       <div className="mt-4">
-        <BookActions book={book} caps={caps} />
+        <BookActions book={book} caps={caps} editions={editionChoices} edition={ed.id} />
       </div>
 
-      {many && (
-        <button
-          type="button"
-          onClick={() => setPickerOpen(true)}
-          aria-haspopup="dialog"
-          className="mt-2 inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-line-strong/60 bg-surface px-3 text-left text-sm text-ink shadow-xs hover:bg-surface-2"
-        >
-          <span className="shrink-0 text-ink-soft">{t("Edition", "সংস্করণ")}</span>
-          <span className="truncate font-medium">{fmt(ed) || ed.title}</span>
-          <span className="shrink-0 text-ink-soft">
-            {num(work.editions.indexOf(ed) + 1)}/{num(work.editions.length)}
-          </span>
-          <ChevronsUpDown size={16} className="shrink-0 text-forest" aria-hidden />
-        </button>
-      )}
       {many && (
         <EditionPicker
           open={pickerOpen}
@@ -386,8 +384,6 @@ export function WorkView({
           href={(e) => `${workHref}?edition=${e.id}`}
         />
       )}
-
-      <Price ed={ed} taka={taka} asOf={asOf} />
 
       {work.description ? (
         <Description work={work} />
@@ -467,67 +463,9 @@ export function WorkView({
 
       <AboutAuthor authors={about} editors={work.anthology} />
 
+      {work.anthology && (
       <Card className="mt-6 px-4">
-        <Accordion title={t("Edition details", "সংস্করণের তথ্য")} defaultOpen>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-            <dt>{t("Title", "নাম")}</dt>
-            <dd className="text-ink">
-              {ed.title}
-              {ed.subtitle ? `: ${ed.subtitle}` : ""}
-            </dd>
-            {ed.publisher && (
-              <>
-                <dt>{t("Publisher", "প্রকাশক")}</dt>
-                <dd>
-                  {ed.publisher_id ? (
-                    <Link href={publisherHref(ed.publisher_slug ?? ed.publisher_id)} className="font-medium text-forest underline-offset-4 hover:underline">
-                      {ed.publisher}
-                    </Link>
-                  ) : (
-                    <span className="text-ink">{ed.publisher}</span>
-                  )}
-                  {ed.self_published && <span className="text-ink-soft"> · {t("Self-published", "লেখক নিজে প্রকাশিত")}</span>}
-                </dd>
-              </>
-            )}
-            {ed.edition_stmt && (
-              <>
-                <dt>{t("Edition", "সংস্করণ")}</dt>
-                <dd className="text-ink">{ed.edition_stmt}</dd>
-              </>
-            )}
-            {ed.format && FORMAT[ed.format] && (
-              <>
-                <dt>{t("Format", "ধরন")}</dt>
-                <dd className="text-ink">{t(...FORMAT[ed.format])}</dd>
-              </>
-            )}
-            {ed.lang && (
-              <>
-                <dt>{t("Language", "ভাষা")}</dt>
-                <dd className="text-ink">{langName(ed.lang)}</dd>
-              </>
-            )}
-            {ed.isbn13 && (
-              <>
-                <dt>ISBN</dt>
-                <dd className="font-mono text-ink">{ed.isbn13}</dd>
-              </>
-            )}
-            {/* Raw source subjects (store shelves, library headings) are never shown: they only map to
-                Boi-O genres (lib/genres.ts), shown as chips under the title. */}
-            {!ed.isbn13 && ed.claimed_isbns.length > 0 && (
-              <>
-                <dt>ISBN</dt>
-                <dd className="text-ink">
-                  <span className="font-mono">{ed.claimed_isbns.join(", ")}</span>{" "}
-                  <Badge tone="gold">{t("shared with other books", "অন্য বইয়েও ব্যবহৃত")}</Badge>
-                </dd>
-              </>
-            )}
-          </dl>
-        </Accordion>
-        {work.anthology && (
+        {(
           <div id="w-contributors" className="scroll-mt-20">
             <Accordion title={t("Contributors", "লেখকসূচি")} meta={num(authors.length)}>
               <ul className="flex flex-col gap-1 text-sm">
@@ -543,24 +481,9 @@ export function WorkView({
             </Accordion>
           </div>
         )}
-        {credits.length > 0 && (
-          <div id="w-credits" className="scroll-mt-20">
-            <Accordion title={t("Credits", "অবদান")} meta={num(credits.length)}>
-              <Credits people={credits} current={edTranslators} />
-            </Accordion>
-          </div>
-        )}
       </Card>
-
-      {many && (
-        <EditionRail
-          work={work}
-          ed={ed}
-          grouped={grouped}
-          href={(e) => `${workHref}?edition=${e.id}`}
-          onAll={() => setPickerOpen(true)}
-        />
       )}
+
 
       <WorkStructure work={work} />
       <BookPieces pieces={work.pieces} />
@@ -605,7 +528,7 @@ export function WorkView({
         />
       )}
 
-      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} />
+      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={editionChoices} edition={ed.id} />
     </>
   );
 }
@@ -690,11 +613,6 @@ function Credits({ people, current }: { people: Person[]; current: Person[] }) {
 }
 
 /** "978-984-…-1234" → "…1234": enough to tell editions apart. */
-const isbnTail = (e: Edition) => {
-  const i = e.isbn13 ?? e.claimed_isbns[0];
-  return i ? `ISBN …${i.replace(/[^0-9Xx]/g, "").slice(-5)}` : null;
-};
-
 /**
  * Edition switcher: bottom sheet on mobile, dialog on desktop. Editions grouped by translation
  * (when the work has several), filterable by publisher, year, translator or ISBN once there are many.
@@ -721,6 +639,7 @@ function EditionPicker({
   const label = useGroupLabel(work);
   const [q, setQ] = useState("");
   const byId = useMemo(() => new Map(work.editions.map((e) => [e.id, e])), [work.editions]);
+  const manyLangs = !grouped && new Set(work.editions.map((e) => e.lang)).size > 1;
   const sections: { key: string; title: string | null; eds: Edition[]; hay: string }[] = grouped
     ? work.translations.map((g) => ({
         key: `${g.lang}-${g.translator_ids.join(",")}`,
@@ -778,22 +697,14 @@ function EditionPicker({
                         aria-current={current ? "true" : undefined}
                         className={`flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2 ${current ? "bg-forest-soft/60" : ""}`}
                       >
+                        <EditionThumb work={work} e={e} />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-ink">
-                            {[e.publisher, e.pub_year ? num(e.pub_year) : null].filter(Boolean).join(" · ") || t("Details unknown", "তথ্য অজানা")}
-                          </p>
+                          <p className="truncate text-sm font-medium text-ink">{e.publisher || t("Publisher unknown", "প্রকাশক অজানা")}</p>
                           <p className="truncate text-xs text-ink-soft">
-                            {[
-                              e.format && FORMAT[e.format] ? t(...FORMAT[e.format]) : null,
-                              !grouped && e.lang ? langName(e.lang) : null,
-                              e.pages ? `${num(e.pages)} ${t("pages", "পৃষ্ঠা")}` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                            {isbnTail(e) && <span className="font-mono"> · {isbnTail(e)}</span>}
+                            {[e.pub_year ? num(e.pub_year) : null, manyLangs && e.lang ? langName(e.lang) : null].filter(Boolean).join(" · ")}
                           </p>
-                          {norm(e.title) !== norm(work.title) && <p className="truncate font-serif text-xs text-ink-soft">{e.title}</p>}
                         </div>
+                        <FormatBadge format={e.format} />
                         {current && <Check size={18} className="shrink-0 text-forest" aria-label={t("Showing", "দেখানো হচ্ছে")} />}
                       </Link>
                     </li>
@@ -808,110 +719,6 @@ function EditionPicker({
   );
 }
 
-/**
- * Editions as a sideways rail of cards that moves one card at a time (D-028): cover, publisher,
- * year, format, language. The edition being viewed is marked and scrolled into view; tapping a
- * card shows it (same ?edition= URL as the picker). Several translations: a chip per translation
- * filters the rail. "All" opens the searchable picker.
- */
-function EditionRail({
-  work,
-  ed,
-  grouped,
-  href,
-  onAll,
-}: {
-  work: Work;
-  ed: Edition;
-  grouped: boolean;
-  href: (e: Edition) => string;
-  onAll: () => void;
-}) {
-  const t = useT();
-  const num = useNum();
-  const langName = useLangName();
-  const label = useGroupLabel(work);
-  const groups = grouped ? work.translations : [];
-  const keyOf = (g: Translation) => `${g.lang}-${g.translator_ids.join(",")}`;
-  const edGroup = groups.find((g) => g.edition_ids.includes(ed.id));
-  const [pick, setPick] = useState<string | null>(edGroup ? keyOf(edGroup) : null);
-  const group = groups.find((g) => keyOf(g) === pick);
-  const list = group ? work.editions.filter((e) => group.edition_ids.includes(e.id)) : work.editions;
-  const box = useRef<HTMLDivElement>(null);
-
-  // Bring the edition being viewed into view inside the rail (not the page).
-  useEffect(() => {
-    const card = box.current?.querySelector<HTMLElement>('[aria-current="true"]')?.parentElement;
-    const rail = card?.parentElement;
-    if (!card || !rail) return;
-    const pad = parseFloat(getComputedStyle(rail).scrollPaddingLeft) || 0;
-    rail.scrollLeft += card.getBoundingClientRect().left - rail.getBoundingClientRect().left - pad;
-  }, [ed.id, pick]);
-
-  return (
-    <section aria-labelledby="w-ed" id="w-editions" className="mt-8 scroll-mt-20">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 id="w-ed" className="font-display text-lg font-semibold tracking-tight">
-          {t("Editions", "সংস্করণ")} <span className="text-sm font-normal tabular-nums text-ink-soft">{num(work.editions.length)}</span>
-        </h2>
-        <button type="button" onClick={onAll} aria-haspopup="dialog" className="min-h-9 rounded-full text-sm font-semibold text-forest underline-offset-4 hover:underline">
-          {t("All", "সব")}
-        </button>
-      </div>
-      {groups.length > 1 && (
-        <Rail as="div" role="group" label={t("Translations", "অনুবাদ")} className="mb-3 gap-2 pb-1">
-          <Chip active={!group} onClick={() => setPick(null)}>
-            {t("All", "সব")} <span className="tabular-nums opacity-70">{num(work.editions.length)}</span>
-          </Chip>
-          {groups.map((g) => (
-            <Chip key={keyOf(g)} active={pick === keyOf(g)} onClick={() => setPick(keyOf(g))}>
-              <span className="max-w-56 truncate">{label(g)}</span> <span className="tabular-nums opacity-70">{num(g.edition_ids.length)}</span>
-            </Chip>
-          ))}
-        </Rail>
-      )}
-      <div ref={box}>
-        <Rail step="card" label={t("Editions", "সংস্করণ")} className="gap-3 pb-2 pt-1">
-          {list.map((e) => {
-            const current = e.id === ed.id;
-            return (
-              <li key={e.id} className="w-36 shrink-0">
-                <Link
-                  href={href(e)}
-                  replace
-                  scroll={false}
-                  aria-current={current ? "true" : undefined}
-                  className={`group flex h-full flex-col gap-2 rounded-2xl border p-2.5 transition-colors ${
-                    current ? "border-forest bg-forest-soft/60" : "border-line bg-surface hover:border-line-strong hover:bg-surface-2"
-                  }`}
-                >
-                  <span className="relative block">
-                    <CatalogCover id={work.id} title={e.title} author={work.authors[0]?.name ?? ""} url={e.cover_url} fill />
-                    {current && (
-                      <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-forest px-2 py-0.5 text-2xs font-semibold text-on-forest shadow">
-                        <Check size={11} aria-hidden /> {t("Viewing", "দেখছেন")}
-                      </span>
-                    )}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="line-clamp-2 block text-sm font-medium leading-snug text-ink">
-                      {e.publisher ?? t("Publisher unknown", "প্রকাশক অজানা")}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-ink-soft">
-                      {[e.pub_year ? num(e.pub_year) : null, e.format && FORMAT[e.format] ? t(...FORMAT[e.format]) : null].filter(Boolean).join(" · ") ||
-                        t("Year unknown", "সাল অজানা")}
-                    </span>
-                    {e.lang && <span className="block truncate text-xs text-ink-soft">{langName(e.lang)}</span>}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </Rail>
-      </div>
-    </section>
-  );
-}
 
 function AdaptationRow({ a }: { a: RelatedWork }) {
   const t = useT();
@@ -934,57 +741,6 @@ function AdaptationRow({ a }: { a: RelatedWork }) {
 }
 
 /** Where to buy the selected edition, or its list price. Prices go stale, so say when we saw them. */
-function Price({ ed, taka, asOf }: { ed: Edition; taka: (p: string) => string; asOf: (d: string | null) => string | null }) {
-  const t = useT();
-  const offers = ed.offers.filter((o): o is Offer & { price_bdt: string } => Boolean(o.price_bdt));
-  if (offers.length === 0 && !ed.price_bdt) return null;
-  const note = (d: string | null) => {
-    const when = asOf(d);
-    return (
-      <p className="text-2xs text-ink-soft">
-        {t("Price may be out of date", "দাম পরিবর্তিত হতে পারে")}
-        {when ? ` · ${when}` : ""}
-      </p>
-    );
-  };
-
-  return (
-    <Card className="mt-4 flex flex-col divide-y divide-line px-4">
-      {offers.length > 0
-        ? offers.map((o) => {
-            const seller = SELLER[o.seller] ? t(...SELLER[o.seller]) : o.seller;
-            return (
-              <div key={o.seller} className="flex min-h-14 items-center gap-3 py-3">
-                <Tag size={18} className="shrink-0 text-forest" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  {o.url ? (
-                    <a href={o.url} {...external} className="inline-flex items-center gap-1 font-medium text-forest underline-offset-4 hover:underline">
-                      {t(`${taka(o.price_bdt)} on ${seller}`, `${seller}-এ ${taka(o.price_bdt)}`)}
-                      <ExternalLink size={14} aria-hidden />
-                      <span className="sr-only">{t("(opens in a new tab)", "(নতুন ট্যাবে খুলবে)")}</span>
-                    </a>
-                  ) : (
-                    <p className="font-medium">{taka(o.price_bdt)}</p>
-                  )}
-                  {note(o.seen_at)}
-                </div>
-              </div>
-            );
-          })
-        : ed.price_bdt && (
-            <div className="flex min-h-14 items-center gap-3 py-3">
-              <Tag size={18} className="shrink-0 text-forest" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  <span className="text-ink-soft">{t("List price", "মুদ্রিত মূল্য")}</span> {taka(ed.price_bdt)}
-                </p>
-                {note(ed.price_date)}
-              </div>
-            </div>
-          )}
-    </Card>
-  );
-}
 
 /** Work description, clamped with "More", with attribution to its source. */
 function Description({ work }: { work: Work }) {
@@ -1026,5 +782,166 @@ function Description({ work }: { work: Work }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** The edition's format, highlighted (paperback, hardcover, e-book, audiobook); nothing when unknown. */
+function FormatBadge({ format }: { format: string | null }) {
+  const t = useT();
+  if (!format || !FORMAT[format]) return null;
+  return (
+    <Badge tone="gold" className="shrink-0">
+      {t(...FORMAT[format])}
+    </Badge>
+  );
+}
+
+/** A small cover for an edition row: its own cover, else the work's cloth cover. */
+function EditionThumb({ work, e }: { work: Work; e: Edition }) {
+  const cloth = <span aria-hidden className="block aspect-[2/3] w-9 shrink-0 rounded-sm shadow-xs" style={{ background: clothFor(work.id).bg }} />;
+  if (!e.cover_url) return cloth;
+  return <ExternalImg src={e.cover_url} kind="cover" entity={{ type: "work", id: work.id }} fallback={cloth} alt="" loading="lazy" className="aspect-[2/3] w-9 shrink-0 rounded-sm object-cover shadow-xs" />;
+}
+
+/**
+ * One "Edition / সংস্করণ" accordion under the genres (D-034): the edition shown (format first),
+ * its details and registry price, who this edition credits (others folded), and "Change edition".
+ * Closed by default; its summary line names the edition.
+ */
+function EditionBox({
+  work,
+  ed,
+  many,
+  credits,
+  others,
+  onPick,
+  taka,
+  asOf,
+}: {
+  work: Work;
+  ed: Edition;
+  many: boolean;
+  credits: Person[];
+  others: Person[];
+  onPick: () => void;
+  taka: (p: string) => string;
+  asOf: (d: string | null) => string | null;
+}) {
+  const t = useT();
+  const num = useNum();
+  const langName = useLangName();
+  const fmtLabel = ed.format && FORMAT[ed.format] ? t(...FORMAT[ed.format]) : null;
+  const summary = [ed.publisher, ed.pub_year ? num(ed.pub_year) : null].filter(Boolean).join(" · ");
+  return (
+    <Card className="mt-3 px-4">
+      <Accordion
+        title={t("Edition", "সংস্করণ")}
+        meta={
+          <span className="inline-flex min-w-0 items-center gap-2">
+            {fmtLabel && <FormatBadge format={ed.format} />}
+            <span className="truncate">{summary}</span>
+            {many && <span className="shrink-0 tabular-nums">{num(work.editions.indexOf(ed) + 1)}/{num(work.editions.length)}</span>}
+          </span>
+        }
+      >
+        <div className="flex items-start gap-3">
+          <EditionThumb work={work} e={ed} />
+          <dl className="grid min-w-0 flex-1 grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+            {fmtLabel && (
+              <>
+                <dt>{t("Format", "ধরন")}</dt>
+                <dd>
+                  <FormatBadge format={ed.format} />
+                </dd>
+              </>
+            )}
+            {ed.publisher && (
+              <>
+                <dt>{t("Publisher", "প্রকাশক")}</dt>
+                <dd>
+                  {ed.publisher_id ? (
+                    <Link href={publisherHref(ed.publisher_slug ?? ed.publisher_id)} className="font-medium text-forest underline-offset-4 hover:underline">
+                      {ed.publisher}
+                    </Link>
+                  ) : (
+                    <span className="text-ink">{ed.publisher}</span>
+                  )}
+                  {ed.self_published && <span className="text-ink-soft"> · {t("Self-published", "লেখক নিজে প্রকাশিত")}</span>}
+                </dd>
+              </>
+            )}
+            {ed.pub_year && (
+              <>
+                <dt>{t("Published", "প্রকাশ")}</dt>
+                <dd className="text-ink">
+                  {num(ed.pub_year)}
+                  {ed.edition_stmt ? <span className="text-ink-soft"> · {ed.edition_stmt}</span> : null}
+                </dd>
+              </>
+            )}
+            {norm(ed.title) !== norm(work.title) && (
+              <>
+                <dt>{t("Title", "নাম")}</dt>
+                <dd className="text-ink">{ed.title}</dd>
+              </>
+            )}
+            {ed.lang && (
+              <>
+                <dt>{t("Language", "ভাষা")}</dt>
+                <dd className="text-ink">{langName(ed.lang)}</dd>
+              </>
+            )}
+            {ed.pages && (
+              <>
+                <dt>{t("Pages", "পৃষ্ঠা")}</dt>
+                <dd className="text-ink">{num(ed.pages)}</dd>
+              </>
+            )}
+            {(ed.isbn13 || ed.claimed_isbns.length > 0) && (
+              <>
+                <dt>ISBN</dt>
+                <dd className="font-mono text-ink">{ed.isbn13 ?? ed.claimed_isbns.join(", ")}</dd>
+              </>
+            )}
+            {ed.price_bdt && (
+              <>
+                <dt>{t("List price", "মুদ্রিত মূল্য")}</dt>
+                <dd className="text-ink">
+                  {taka(ed.price_bdt)}
+                  {asOf(ed.price_date) && <span className="text-ink-soft"> · {asOf(ed.price_date)}</span>}
+                </dd>
+              </>
+            )}
+          </dl>
+        </div>
+        {credits.length > 0 && (
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-semibold text-ink-soft">{t("Credits for this edition", "এই সংস্করণে")}</p>
+            <Credits people={credits} current={[]} />
+          </div>
+        )}
+        {others.length > 0 && (
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-ink-soft">
+              {t(`Credited on other editions · ${num(others.length)}`, `অন্য সংস্করণে · ${num(others.length)} জন`)}
+            </summary>
+            <div className="mt-2">
+              <Credits people={others} current={[]} />
+            </div>
+          </details>
+        )}
+        {many && (
+          <button
+            type="button"
+            onClick={onPick}
+            aria-haspopup="dialog"
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-line-strong/60 px-4 text-sm font-medium text-forest hover:bg-surface-2"
+          >
+            <ChevronsUpDown size={16} aria-hidden />
+            {t(`Other editions and translations · ${num(work.editions.length - 1)}`, `অন্য সংস্করণ ও অনুবাদ · ${num(work.editions.length - 1)}টি`)}
+          </button>
+        )}
+      </Accordion>
+    </Card>
   );
 }

@@ -316,6 +316,37 @@ A **piece** is a poem, short story, novella or essay. It is **not** a catalog wo
 - **Revoking**: every row carries its run tag (`wd:trivia-<n>`); `trivia revoke --tag <tag>` sets `revoked_at`. Persistent: build never touches `catalog.trivia`; work ids are followed through `catalog.redirect` (view `catalog.trivia_live`). Re-run `trivia plan` / `apply` after a build: ids are stable, counts refresh, facts no longer made are revoked (`superseded`).
 - Measured 2026-12-11 (`wd:trivia-1`): 31,131 works in scope (874 QID authors' listed books + the top 3,000); 1,928 matched to a Wikidata item (471 by build, 1,457 by author + title; skipped: 193 items matching two works, 47 works matching two items, 17 items already on another work; 15,912 author items not book-like). 3,068 facts stored on 1,703 works; **890 shown on 504 works** (adaptation 642, award 108, best-books list 37, inspired 29, first appearance 25, serialised 24, translated into 10+ languages 20, inspired by 5; banned: none in Wikidata). 1,199 works have only routine facts and show no block. Classic Bangla works shown: পথের পাঁচালী, দেবদাস (17+ films), চোখের বালি, তিতাস একটি নদীর নাম, লালসালু, আরোগ্য নিকেতন (Rabindra Puraskar 1955) … Three random samples of 30 shown facts read against Wikidata: the first two found wrong kinds of fact (lists and person-level prizes as "won", an illustrated edition's medal, concepts as characters, stub labels such as a director "বি", English text falling back to Bangla when the English label is Wikidata's "mul"), all fixed by rule; the final sample: 0 wrong. 30 random title matches: 0 wrong.
 
+## Editions
+
+Which edition a reader sees (D-034). An edition is a printing *or* a translation, so the language
+comes first:
+
+1. **The reader's own edition:** the one picked on the page (`?edition=`), else the one they tagged
+   when they logged or reviewed the book.
+2. **Language:** Bangla editions if the work has any (the original or a translation, every
+   translator alike); else the original language; else all.
+3. **Data level** within that language: cover and ISBN, then cover only, then ISBN only, then
+   neither.
+4. **Daily rotation** among the editions tied at the best level, ordered by edition id:
+   `serving.daily_pick(work id, n)` hashes the work and today's date (Asia/Dhaka), so everyone
+   sees the same edition that day and every tied edition gets its turn.
+
+Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serving.daily_cover`).
+A work whose chosen language has no cover gets the generated cloth cover, not another language's.
+
+Never used to pick: publisher, partner status, payment, sales, or how often an edition is read on
+Boi-O (it would feed itself).
+
+The page shows store links and seller prices only for partner sellers (`PARTNER_SELLERS` in
+`src/server/catalog/db.ts`, empty for now). The registry list price shows with its year.
+
+Credits are per edition (`catalog.contribution`). The page lists this edition's credits, and the
+work's other credits folded under "Credited on other editions".
+
+Readers may tag the edition they read and give it one optional 1–5 rating for how well it is made
+(print, binding, editing). Star ratings and reviews stay with the book. Publishers see quality totals only once there are
+5 or more ratings, with no names.
+
 ## Decisions
 
 People's decisions (`/admin/catalog/review`, reader reports, owner edits) are stored in `catalog.override` and `catalog.decision` and must survive every build. README "Decisions" lists each kind and exactly what build does with it.

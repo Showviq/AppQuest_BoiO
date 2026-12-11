@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { inReadingList, isNotFinished, isOwned, isRead, isReading, useLibrary } from "@/components/library-store";
 import { shelfColors, useShelves } from "@/components/library/shelves-store";
-import { LogSheet } from "@/components/log/log-sheet";
+import { type EditionChoice, LogSheet } from "@/components/log/log-sheet";
 import { Sheet } from "@/components/sheet";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -24,7 +24,19 @@ type ShelvesApi = ReturnType<typeof useShelves>;
  * The actions card on the book page. Owns its sheets. `caps` (lib/book-types.ts) hides what the
  * book's type does not allow: a report or a magazine issue can only be shelved.
  */
-export function BookActions({ book, caps = BOOK_CAPS.book }: { book: Book; caps?: BookCaps }) {
+export function BookActions({
+  book,
+  caps = BOOK_CAPS.book,
+  editions,
+  edition,
+}: {
+  book: Book;
+  caps?: BookCaps;
+  /** Catalog editions for the log sheet's optional "Edition you read" (D-034). */
+  editions?: EditionChoice[];
+  /** The edition on screen: the tag's preset when the reader has not tagged one. */
+  edition?: string;
+}) {
   const t = useT();
   const num = useNum();
   const toast = useToast();
@@ -191,7 +203,7 @@ export function BookActions({ book, caps = BOOK_CAPS.book }: { book: Book; caps?
       )}
 
       <ShelvesSheet book={book} api={shelvesApi} open={sheet === "shelves"} onClose={() => setSheet(null)} />
-      <LogSheet open={sheet === "log"} onClose={() => setSheet(null)} bookId={book.id} />
+      <LogSheet open={sheet === "log"} onClose={() => setSheet(null)} bookId={book.id} editions={editions} edition={edition} />
       {sheet === "progress" && <ProgressSheet book={book} open onClose={() => setSheet(null)} onFinish={() => setSheet("log")} />}
     </section>
   );

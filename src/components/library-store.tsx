@@ -57,6 +57,8 @@ export type Entry = {
   progressAt?: number;
   /** Set when the app moved the book to Not finished by itself (for the notice and undo). */
   autoNotFinishedAt?: number;
+  /** The edition the reader read (optional tag, D-034): the book page shows it to them. */
+  editionId?: string;
   updated: number;
 };
 type Library = Record<string, Entry>;

@@ -76,6 +76,10 @@ export type Edition = {
   price_date: string | null;
   cover_url: string | null;
   offers: Offer[];
+  /** Who this edition credits (catalog.contribution): person ids and roles, in credit order. */
+  credits: { id: string; role: string }[];
+  /** Data level for the edition rule (D-034): 1 cover + ISBN, 2 cover, 3 ISBN, 4 neither. */
+  level: number;
 };
 
 /**
@@ -113,6 +117,8 @@ export type Work = {
   authors: { id: string; slug: string | null; name: string; alt: string | null; role: string }[];
   subjects: string[];
   editions: Edition[];
+  /** The edition shown when the reader has not chosen one (D-034): today's pick among the best-level editions. */
+  default_edition_id: string | null;
   /** In display order. Empty on builds without serving.work_translation. */
   translations: Translation[];
   adaptations: RelatedWork[];
@@ -306,7 +312,7 @@ export async function resolveKey(type: EntityType, key: string): Promise<{ id: s
 
 const HIT_COLS = (cols: Set<string>) =>
   `b.work_id, b.title, b.title_rom, b.authors, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
-   b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, b.cover_url,
+   b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, ${COVER()} AS cover_url,
    ${slugSql(cols.has(SLUGS) ? "work" : null, "b.work_id")} AS slug,
    ${
      cols.has(KINDS)
@@ -939,7 +945,12 @@ export async function getWork(id: string): Promise<Work | null> {
               ${slugOf("publisher", pubId)} AS publisher_slug,
               coalesce(e.extra->>'publisher_status' IN ('confirmed_self', 'likely_self'), false) AS self_published,
               e.pub_year, e.pages, e.lang, e.format, e.edition_stmt, e.price_bdt::text, e.price_date::text,
-              (SELECT url FROM catalog.cover cv WHERE cv.edition_id = e.id LIMIT 1) AS cover_url,
+              (SELECT url FROM catalog.cover cv WHERE cv.edition_id = e.id ORDER BY url LIMIT 1) AS cover_url,
+              coalesce((SELECT json_agg(json_build_object('id', c.person_id, 'role', c.role) ORDER BY c.role, c.position)
+                        FROM catalog.contribution c WHERE c.edition_id = e.id), '[]') AS credits,
+              CASE WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id)
+                   THEN CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END
+                   ELSE CASE WHEN e.isbn13 IS NOT NULL THEN 3 ELSE 4 END END AS level,
               coalesce((SELECT array_agg(i.value) FROM catalog.identifier i
                         WHERE i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'isbn_claimed'), '{}') AS claimed_isbns
        FROM catalog.edition e LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
@@ -961,7 +972,7 @@ export async function getWork(id: string): Promise<Work | null> {
     pool
       .query<RelatedWork & { dir: "adaptation" | "source" }>(
         `SELECT CASE WHEN r.related_work_id = $1 THEN 'adaptation' ELSE 'source' END AS dir,
-                o.id, ${slugOf("work", "o.id")} AS slug, o.title, r.detail, b.cover_url, b.authors
+                o.id, ${slugOf("work", "o.id")} AS slug, o.title, r.detail, ${COVER()} AS cover_url, b.authors
          FROM catalog.work_relation r
          JOIN catalog.work o ON o.id = CASE WHEN r.related_work_id = $1 THEN r.work_id ELSE r.related_work_id END
          LEFT JOIN serving.book_search b ON b.work_id = o.id
@@ -974,19 +985,20 @@ export async function getWork(id: string): Promise<Work | null> {
       .catch(() => []),
   ]);
 
-  // Offers are optional: the table may be empty or mid-rebuild.
+  // Seller offers (D-034): only partner sellers are shown, and there are none yet, so Rokomari's
+  // stored offers stay for matching only. Add a seller key here when a store partners.
   const offers = new Map<string, Offer[]>();
-  try {
+  if (PARTNER_SELLERS.length) try {
     const { rows } = await pool.query<Offer & { edition_id: string }>(
       `SELECT edition_id, seller, url, price_bdt::text, seen_at::text FROM catalog.offer
-       WHERE edition_id = ANY($1::uuid[]) ORDER BY price_bdt NULLS LAST`,
-      [editions.rows.map((e) => e.id)],
+       WHERE edition_id = ANY($1::uuid[]) AND seller = ANY($2) ORDER BY seller`,
+      [editions.rows.map((e) => e.id), PARTNER_SELLERS],
     );
     for (const { edition_id, ...o } of rows) offers.set(edition_id, [...(offers.get(edition_id) ?? []), o]);
   } catch {}
 
   const work = w.rows[0];
-  const [structure, inBook] = await Promise.all([workStructure(wid, slugs), workPieces(wid)]);
+  const [structure, inBook, defaultEdition] = await Promise.all([workStructure(wid, slugs), workPieces(wid), todaysEdition(wid, editions.rows, w.rows[0].orig_lang ?? null)]);
   // Notable pieces: on their Contents line when the link came from the Contents, else listed apart.
   const onLine = new Map(inBook.filter((p) => p.evidence === "contents" && p.detail).map((p) => [p.detail!, p]));
   const contents = structure.contents.map((c) => {
@@ -1004,6 +1016,7 @@ export async function getWork(id: string): Promise<Work | null> {
     ...work,
     authors: authors.rows,
     editions: editions.rows.map((e) => ({ ...e, offers: offers.get(e.id) ?? [] })),
+    default_edition_id: defaultEdition,
     subjects: subjects.rows.map((s) => s.subject),
     translations,
     adaptations: related.filter((r) => r.dir === "adaptation").map(relatedWork),
@@ -1015,6 +1028,40 @@ export async function getWork(id: string): Promise<Work | null> {
     pieces: inBook.filter((p) => !shown.has(p.id)).map(({ evidence, ...p }) => (void evidence, p)),
   };
 }
+
+/** Sellers whose links and prices are shown (D-034): none until a store partners. */
+const PARTNER_SELLERS: string[] = [];
+
+/**
+ * The edition a reader sees when they haven't chosen one (D-034, catalog/RULES.md "Editions"):
+ * today's pick among the editions at the best data level, ordered by id. Same function as the
+ * Discover cover (serving.daily_pick), so both show the same edition on a given day. Never by
+ * publisher, partner status or popularity.
+ */
+async function todaysEdition(
+  workId: string,
+  all: { id: string; level: number; lang: string | null }[],
+  origLang: string | null,
+): Promise<string | null> {
+  if (!all.length) return null;
+  // Language first (editions are also translations): Bangla text if any (the original or any Bangla
+  // translation, all translators alike), else the original language, else every edition.
+  const bn = all.filter((e) => e.lang === "bn");
+  const orig = origLang ? all.filter((e) => e.lang === origLang) : [];
+  const eds = bn.length ? bn : orig.length ? orig : all;
+  const best = Math.min(...eds.map((e) => e.level));
+  const tied = eds.filter((e) => e.level === best).map((e) => e.id).sort();
+  if (tied.length === 1) return tied[0];
+  try {
+    const { rows } = await pool.query<{ i: number }>(`SELECT serving.daily_pick($1, $2) AS i`, [workId, tied.length]);
+    return tied[(rows[0]?.i ?? 1) - 1] ?? tied[0];
+  } catch {
+    return tied[0]; // a database without the serving functions
+  }
+}
+
+/** Today's cover of a work among its best editions' covers (serving.daily_cover, 002_serving.sql). */
+const COVER = (a = "b") => `serving.daily_cover(${a}.work_id, ${a}.cover_urls, ${a}.cover_url)`;
 
 // ───────────── notable pieces (catalog/sql/010_pieces.sql, catalog/RULES.md "Pieces") ─────────────
 const PIECE_COLS = (p: string) => `${p}.id, ${p}.slug, ${p}.title_bn AS title, ${p}.title_en, ${p}.kind, ${p}.year`;
@@ -1156,7 +1203,7 @@ export async function getPiece(key: string): Promise<{ piece: Piece; book: { id:
       [r.person_id],
     ),
     pool.query<Piece["books"][number]>(
-      `SELECT o.id, ${slugSql(slugs ? "work" : null, "o.id")} AS slug, o.title, i.detail, b.cover_url, b.authors, i.evidence
+      `SELECT o.id, ${slugSql(slugs ? "work" : null, "o.id")} AS slug, o.title, i.detail, ${COVER()} AS cover_url, b.authors, i.evidence
        FROM catalog.piece_in_live i
        JOIN catalog.work o ON o.id = i.work_id AND o.visibility <> 'hidden'
        LEFT JOIN serving.book_search b ON b.work_id = o.id
@@ -1222,7 +1269,7 @@ const NO_STRUCTURE: Structure = { kind: "single", contents: [], contained_in: []
 async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
   const slugOf = (expr: string) => slugSql(slugs ? "work" : null, expr);
   const rel = (alias: string) =>
-    `${alias}.id, ${slugOf(`${alias}.id`)} AS slug, ${alias}.title, b.cover_url, b.authors`;
+    `${alias}.id, ${slugOf(`${alias}.id`)} AS slug, ${alias}.title, ${COVER()} AS cover_url, b.authors`;
   try {
     const [k, contents, within, series] = await Promise.all([
       // extra.contents: lines an owner or librarian set (override 'contents'): shown at once; the
@@ -1265,7 +1312,7 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
          nb AS (
            SELECT e.series_id, e.is_collection, e.n, e.position,
                   json_build_object('id', o.id, 'slug', ${slugOf("o.id")}, 'title', o.title, 'detail', NULL,
-                                    'cover_url', b.cover_url, 'authors', b.authors, 'position', e.position) AS j
+                                    'cover_url', ${COVER()}, 'authors', b.authors, 'position', e.position) AS j
            FROM e JOIN catalog.work o ON o.id = e.work_id LEFT JOIN serving.book_search b ON b.work_id = o.id)
          SELECT s.id, ${slugSql(slugs ? "series" : null, "s.id")} AS slug, s.title, me.position, me.is_collection,
                 (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.n = me.n - 1) AS prev,
@@ -1399,7 +1446,7 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
        SELECT count(*) FILTER (WHERE NOT se.is_collection)::int AS books,
               count(*) FILTER (WHERE se.is_collection)::int AS collections,
               (SELECT json_agg(x) FROM (
-                 SELECT b2.work_id AS id, b2.title, b2.cover_url AS url
+                 SELECT b2.work_id AS id, b2.title, ${COVER("b2")} AS url
                  FROM catalog.series_entry s2 JOIN serving.book_search b2 ON b2.work_id = s2.work_id
                  WHERE s2.series_id = s.id AND ${NOT_HIDDEN(cols).replace("b.", "b2.")}
                  ORDER BY (b2.cover_url IS NOT NULL) DESC, s2.is_collection, s2.sort_key NULLS LAST LIMIT 3) x) AS covers,

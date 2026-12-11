@@ -131,10 +131,31 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
 ), wal AS (
   SELECT entity_id AS work_id, string_agg(text, ' ') AS alias_text
   FROM catalog.alias WHERE entity_type = 'work' GROUP BY entity_id
+), wl AS (
+  -- The edition language a work shows (D-034; editions are also translations), from ALL its
+  -- editions as on the book page: 1 Bangla text, 2 the original language, 3 any other.
+  SELECT e.work_id, min(CASE WHEN e.lang = 'bn' THEN 1 WHEN e.lang = w.orig_lang THEN 2 ELSE 3 END) AS lr
+  FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id
+  GROUP BY e.work_id
+), cvl AS (
+  -- Covered editions in that language, with their data level (1 = cover and ISBN, 2 = cover only).
+  -- A work whose shown language has no cover gets the generated cover, not another language's.
+  SELECT DISTINCT ON (e.id) e.work_id, e.id AS edition_id, c.url,
+         CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END AS lvl
+  FROM catalog.edition e
+  JOIN catalog.work w ON w.id = e.work_id
+  JOIN wl ON wl.work_id = e.work_id
+  JOIN catalog.cover c ON c.edition_id = e.id
+  WHERE (CASE WHEN e.lang = 'bn' THEN 1 WHEN e.lang = w.orig_lang THEN 2 ELSE 3 END) = wl.lr
+  ORDER BY e.id, c.url
+), cvb AS (
+  SELECT work_id, min(lvl) AS lvl FROM cvl GROUP BY work_id
 ), cv AS (
-  SELECT DISTINCT ON (e.work_id) e.work_id, c.url
-  FROM catalog.edition e JOIN catalog.cover c ON c.edition_id = e.id
-  ORDER BY e.work_id, (c.source = 'publisher') DESC, e.pub_year DESC NULLS LAST
+  -- The covers of the best level, in a fixed order; the app rotates among them daily (never by
+  -- publisher, partner status or popularity). cover_url = the first, for old readers.
+  SELECT cvl.work_id, (array_agg(cvl.url ORDER BY cvl.edition_id))[1] AS url, array_agg(cvl.url ORDER BY cvl.edition_id) AS urls
+  FROM cvl JOIN cvb ON cvb.work_id = cvl.work_id AND cvb.lvl = cvl.lvl
+  GROUP BY cvl.work_id
 )
 SELECT w.id                                  AS work_id,
        w.title,
@@ -156,6 +177,7 @@ SELECT w.id                                  AS work_id,
        pb.name_bn                             AS publisher_bn,
        pb.name_en                             AS publisher_en,
        cv.url                                 AS cover_url,
+       cv.urls                                AS cover_urls,    -- rotate daily: lib/edition-rule.ts
        catalog.norm(concat_ws(' ',
          w.title, w.title_rom, w.orig_title, w.subtitle, ed.edition_titles, ed.edition_titles_rom,
          au.author_text, pal.alias_text, co.contributor_text, wal.alias_text, pb.name_bn, pb.name_en)) AS search_text,
@@ -194,3 +216,18 @@ CREATE INDEX book_search_authors       ON serving.book_search USING gin (author_
 CREATE INDEX book_search_subjects      ON serving.book_search USING gin (subjects);
 
 -- The app's search query lives in catalog/boio_catalog/search.py (SEARCH_SQL).
+
+-- The edition rule's daily rotation (D-034, catalog/RULES.md "Editions"): 1-based index into n
+-- tied items, from a key and today's date in Dhaka. The same for everyone on a given day, so the
+-- book page (src/server/catalog/db.ts todaysEdition) and Discover covers agree.
+CREATE OR REPLACE FUNCTION serving.daily_pick(key text, n int) RETURNS int
+LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN n IS NULL OR n < 1 THEN NULL
+              ELSE 1 + ((hashtext(key || ':' || to_char((now() AT TIME ZONE 'Asia/Dhaka')::date, 'YYYY-MM-DD')) % n) + n) % n END
+$$;
+
+-- Today's cover of a work: book_search.cover_urls (best-level editions' covers, by edition id).
+CREATE OR REPLACE FUNCTION serving.daily_cover(w uuid, urls text[], fallback text) RETURNS text
+LANGUAGE sql STABLE AS $$
+  SELECT coalesce(urls[serving.daily_pick(w::text, cardinality(urls))], fallback)
+$$;
