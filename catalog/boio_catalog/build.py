@@ -343,15 +343,16 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
 
 
 def _fix_credits(c: "Cand", moved: Counter) -> None:
-    """Credits that name no person (RULES.md "Merging people"): a publishing house as author
-    (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
+    """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
+    translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
     Statistics") and a publisher's editorial group ("GENESIS Expert Panel") are dropped, the
     office's organisation becoming the publisher when the record names none."""
-    houses = [a for a in c.authors if is_house_credit(a)]
-    if houses:
-        c.authors = [a for a in c.authors if a not in houses]
-        c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
-        moved["house credited as author"] += 1
+    for role in ("authors", "translators", "editors"):
+        houses = [a for a in getattr(c, role) if is_house_credit(a)]
+        if houses:
+            setattr(c, role, [a for a in getattr(c, role) if a not in houses])
+            c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
+            moved[f"house credited as {role[:-1]}"] += 1
     for role in ("authors", "translators", "editors"):
         names = getattr(c, role)
         kept, orgs = office_credits(names)
