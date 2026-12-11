@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-034 | 2026-12-12 | Editions and sellers: the reader's own edition, else a daily rotation among the most complete editions; no store links until stores are partners; publishers partner for free | Accepted |
+| D-033 | 2026-12-11 | Trivia ("জানেন কি?"): facts made only from data, and only interesting ones shown | Accepted |
+| D-032 | 2026-12-11 | Anthologies (4+ authors) and pieces (poems, stories, essays) with their own pages, read in Boi-O when public domain; hearts on pieces | Accepted |
 | D-031 | 2026-12-11 | Book types: book, academic, reference, report, periodical; one capability map decides listing and reader actions; reports and magazines can only be shelved | Accepted |
 | D-030 | 2026-12-11 | Publisher identity and profile: merges only on proof, names split into fields, kind and country, self-published status per edition with evidence | Accepted |
 | D-029 | 2026-12-11 | Author profiles and Boi-O summaries, tier by tier: AI-written from facts, then open data, credited sources only after a credit line is approved | Accepted |
@@ -37,6 +40,20 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-034 · Editions and sellers (2026-12-12)
+- **Which edition shows** (book page and Discover cover): the reader's own choice (shelved or tagged in a review); otherwise a **daily rotation** among the editions at the top data level (A: cover and ISBN; B: one of them; C: neither). The pick comes from the work and the date, so it is the same for everyone that day. Never partner status, payment, sales or "most read on Boi-O" (a feedback loop). Rules: catalog/RULES.md "Editions".
+- **Sellers:** no store links for now, Rokomari included; Rokomari prices are not shown. Prices shown: the registry price with its year, and prices publishers give us. Stores and e-book apps are added when they partner, all under one neutral rule.
+- **Publishers:** partnership is free and open to all: a claimed page lets the publisher keep its profile, links, covers and edition data (checked by Boi-O) and see basic totals. Boi-O keeps identity, merges, rankings and reader content. Paid extras are labelled and never change order.
+- **Edition quality:** a review can name the edition read (optional); ratings and reviews stay with the book; an optional edition-quality panel (print, translation, errors) feeds totals for the publisher (5+ ratings, no names).
+
+### D-033 · Trivia (2026-12-11)
+- **Decision:** Book pages may show "জানেন কি? / Did you know?": template sentences in Bangla and English made only from Wikidata claims or catalog counts; no free AI text, opinions, quotes or plot facts. Each fact has an interest score; only interesting ones show (adaptations, awards won by the work, a famous character's first appearance, first published in a magazine, best-books lists, influence, translated into 10+ languages). A book with only routine facts shows none. Facts are stored per run and can be revoked. Rules: catalog/RULES.md "Trivia".
+
+### D-032 · Anthologies and pieces (2026-12-11)
+- **Anthologies:** a work with 4+ main authors (or a non-series collection whose contents name 2+ authors). It credits its editors, else "X, Y and N others" with a contributors list; writers see it under "Appears in", outside their own books and counts.
+- **Pieces:** poems, short stories, novellas and essays are not catalog works: no logs, ratings or reviews; readers can heart them. A notable piece gets a page only when it is not already a book; if it becomes one, its page redirects. "Appears in" links come only from sources that list contents or editions, never from a title alone.
+- **Reading:** a public-domain text (author died before 1955) is stored once and read in Boi-O; free recordings may play on the page. Rules: catalog/RULES.md "Anthologies", "Pieces".
 
 ### D-031 · Book types (2026-12-11)
 - **Decision:** Every catalog work has a type (`work.kind_hint`): book, academic (exam guides, textbooks), reference (dictionaries, encyclopedias, atlases), report (government and NGO reports, census and survey volumes, proceedings) or periodical (magazine issues). One map, `src/lib/book-types.ts`, decides where a type is listed and what readers can do with it. The book page hides what a type does not allow, and the app API refuses those writes.

@@ -14,6 +14,12 @@
 
 **Authors and publishers:** verification is free and can't be bought (D-013).
 
+## Publisher partners (D-034)
+- **Free and open to every publisher:** claim the page, keep the profile and links, upload covers, correct edition data (checked by Boi-O), add new releases, and see basic totals (views, shelves, ratings, edition quality from readers).
+- **Neutral:** which edition opens, which cover shows and every list are decided by readers and by how complete the data is, with ties rotating daily. Partnership and payment never change them.
+- **Paid extras later**, always labelled: deeper analytics, announcements to followers, sponsored spots (Book Boost, Boi Mela Spotlight) kept apart from organic lists.
+- **Stores:** no store links for now; stores and e-book apps are added when they partner, all under one rule.
+
 **Free forever:** search, library, ratings, reviews, Boi Mela guide in the app. Free features drive growth; Pro adds depth.
 
 **Pro includes:** advanced reading stats, unlimited shelves, Boi Mela wishlist + budget, ad-free, Pro badge.
