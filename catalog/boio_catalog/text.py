@@ -1004,9 +1004,9 @@ _JUNK_CREDIT = re.compile(
 # Editor: Vishal Kumar Taunk.", "Author: A Author: B Language Editor: C", "Illustrated by: D Editor: E".
 _ROLE_LABEL = re.compile(
     r"(?:\b(?:language|consultant|chief|associate|general)\s+)?\b(editor|edited|author|written|translator|translated|compiler|compiled"
-    r"|standardi[sz]ed|reviewed|illustrated|illustrator|designed|executed)(?:\s+by)?\s*:", re.I)
+    r"|standardi[sz](?:ed|ation)|reviewed|review|illustrated|illustration|illustrator|designed|executed)(?:\s+by)?\s*:", re.I)
 _LABEL_ROLE = {"author": "authors", "written": "authors", "translator": "translators", "translated": "translators",
-               "illustrated": None, "illustrator": None, "designed": None, "executed": None}
+               "illustrated": None, "illustration": None, "illustrator": None, "designed": None, "executed": None}
 
 
 def labelled_credits(name: str, role: str) -> list[tuple[str | None, str]] | None:

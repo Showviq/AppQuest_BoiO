@@ -123,6 +123,8 @@ class EntryTest(unittest.TestCase):
         assert labelled_credits("Author: A. Karim Author: B. Rahman Language Editor: C. Das", "authors") == [
             ("authors", "A. Karim"), ("authors", "B. Rahman"), ("editors", "C. Das")]
         assert labelled_credits("Translator : Abdul Karim", "authors") == [("translators", "Abdul Karim")]
+        assert labelled_credits("Professor Mesbah-us-Saleheen; Standardisation: Mozibur Rahman.", "authors") == [
+            ("authors", "Professor Mesbah-us-Saleheen"), ("editors", "Mozibur Rahman")]
         assert labelled_credits("Humayun Ahmed", "authors") is None
 
     def test_junk_credit(self):
