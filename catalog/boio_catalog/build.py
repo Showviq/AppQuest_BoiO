@@ -342,6 +342,27 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
     )
 
 
+def _fix_credits(c: "Cand", moved: Counter) -> None:
+    """Credits that name no person (RULES.md "Merging people"): a publishing house as author
+    (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
+    Statistics") and a publisher's editorial group ("GENESIS Expert Panel") are dropped, the
+    office's organisation becoming the publisher when the record names none."""
+    houses = [a for a in c.authors if is_house_credit(a)]
+    if houses:
+        c.authors = [a for a in c.authors if a not in houses]
+        c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
+        moved["house credited as author"] += 1
+    for role in ("authors", "translators", "editors"):
+        names = getattr(c, role)
+        kept, orgs = office_credits(names)
+        kept = [n for n in kept if not is_group_credit(n)]
+        if len(kept) != len(names):
+            setattr(c, role, kept)
+            moved[f"office or editorial group credited as {role[:-1]}"] += 1
+            if orgs:
+                c.publisher = c.publisher or orgs[0]
+
+
 def extract(conn) -> tuple[list[Cand], dict]:
     works, authors = {}, {}
     for key, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'ol_work'"):
@@ -380,28 +401,7 @@ def extract(conn) -> tuple[list[Cand], dict]:
                 c = _from_ol(sid, d, fetched, works, authors)
             if not c.title:
                 continue
-            # A publishing house credited as author (এমদাদিয়া লাইব্রেরী, সেবা প্রকাশনী): it is the
-            # publisher, not a person (Open Library credits carry author keys: left alone).
-            houses = [a for a in c.authors if is_house_credit(a)] if source != "ol_edition" else []
-            if houses:
-                c.authors = [a for a in c.authors if a not in houses]
-                c.publisher = c.publisher or next((h for h in houses if publisher_core(h)), None)
-                moved["house credited as author"] += 1
-            if source != "ol_edition":   # an office credited instead of a person (Director General BBS)
-                offices = []
-                for role in ("authors", "translators", "editors"):
-                    kept, orgs = office_credits(getattr(c, role))
-                    if len(kept) != len(getattr(c, role)):
-                        setattr(c, role, kept)
-                        offices += orgs
-                        moved[f"office credited as {role[:-1]}"] += 1
-                if offices:
-                    c.publisher = c.publisher or offices[0]
-                for role in ("authors", "translators", "editors"):   # GENESIS Expert Panel, সম্পাদনা পর্ষদ
-                    names = getattr(c, role)
-                    if any(is_group_credit(n) for n in names):
-                        setattr(c, role, [n for n in names if not is_group_credit(n)])
-                        moved[f"editorial group credited as {role[:-1]}"] += 1
+            _fix_credits(c, moved)
             if bundle_marker(c.title, bool(c.isbns)):
                 c.flags |= 1
             if c.flags & 2:

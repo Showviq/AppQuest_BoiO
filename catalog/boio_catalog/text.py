@@ -55,12 +55,30 @@ _HONORIFICS = re.compile(
 )
 
 
+_NAME_SEP = re.compile(r"\s*(?:,|;|&|\band\b|\s+ও\s+|\s+এবং\s+|/)\s*")
+
+
 def split_names(s: str | None) -> list[str]:
-    """'A, B ও C' / 'A & B' → [A, B, C]."""
+    """'A, B ও C' / 'A & B' → [A, B, C]. Separators inside brackets do not split:
+    'সমরেশ বসু (ছদ্মনাম- কালকূট,ভ্রমর)' is one name."""
     if not s:
         return []
-    parts = re.split(r"\s*(?:,|;|&|\band\b|\s+ও\s+|\s+এবং\s+|/)\s*", s)
-    return [p for p in (clean(x) for x in parts) if p and len(p) > 1]
+    parts, start, depth = [], 0, 0
+    for m in re.finditer(r"[(\[]|[)\]]|" + _NAME_SEP.pattern, s):
+        t = m.group()
+        if t in "([":
+            depth += 1
+        elif t in ")]":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            parts.append(s[start:m.start()])
+            start = m.end()
+    parts.append(s[start:])
+    return [p for p in (clean(_PEN_NAME_NOTE.sub(" ", x)) for x in parts) if p and len(p) > 1]
+
+
+# A pen-name note in a credit: 'সমরেশ বসু (ছদ্মনাম- কালকূট, ভ্রমর)' (77 Rokomari records) is সমরেশ বসু.
+_PEN_NAME_NOTE = re.compile(r"\s*[(\[]\s*(?:ছদ্মনাম|ছদ্ম নাম|pen\s*-?\s*names?|pseudonyms?)\b[^)\]]*[)\]]", re.I)
 
 
 class Normalizer:
@@ -1007,6 +1025,12 @@ _ORG_WORD = _nfc_re(
     r"|ব্যাংক|বিভাগ|একাডেমি|কর্তৃপক্ষ|করপোরেশন|সংস্থা|বাংলাদেশ|^[A-Z]{2,6}$")
 
 
+# A library catalogue heading for a government body (Open Library): "Bangladesh.", "Bangladesh.
+# Parisaṃkhyāna Byuro", "India. Ministry of Education", "West Bengal (India). Education Directorate".
+_JURISDICTION_HEADING = re.compile(
+    r"^(?:Bangladesh|East Pakistan|Pakistan|India|West Bengal(?: \(India\))?|Bengal(?: \(India\))?|Great Britain|United States)\.(?:\s+(.*))?$")
+
+
 def _bare_office(name: str) -> bool:
     m = _OFFICE_TITLE.search(name)
     return bool(m) and not re.search(r"[\wঀ-৿]", name[m.end():])
@@ -1026,6 +1050,11 @@ def office_credits(names: list[str]) -> tuple[list[str], list[str]]:
             if _ORG_WORD.search(n):
                 orgs.append(n)
                 continue
+        j = _JURISDICTION_HEADING.match(n)
+        if j:
+            if j.group(1) and clean(j.group(1)):
+                orgs.append(clean(j.group(1)).rstrip("."))
+            continue
         m = _OFFICE_TITLE.search(n)
         if m and _bare_office(n):
             skip = True

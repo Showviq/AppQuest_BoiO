@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from boio_catalog import dups  # noqa: E402
 from boio_catalog.series import bundle_links, parse_title  # noqa: E402
 from boio_catalog.text import (bundle_marker, entry_kind, is_generic_title, is_group_credit, is_house_credit, is_junk_credit, office_credits,  # noqa: E402
-                               is_selection_title, rokomari_flags, strip_bundle_marker)
+                               is_selection_title, rokomari_flags, split_names, strip_bundle_marker)
 
 
 class EntryTest(unittest.TestCase):
@@ -95,9 +95,17 @@ class EntryTest(unittest.TestCase):
         assert office_credits(["মহাপরিচালক বাংলাদেশ পরিসংখ্যান ব্যুরো"]) == ([], ["বাংলাদেশ পরিসংখ্যান ব্যুরো"])
         assert office_credits(["Dr. Iftekharuzzaman", "Executive Director", "TIB"]) == (["Dr. Iftekharuzzaman"], ["TIB"])
         assert office_credits(["Director Nazrul Research Centre"]) == ([], ["Nazrul Research Centre"])
+        assert office_credits(["Bangladesh."]) == ([], [])
+        assert office_credits(["Bangladesh. Parisaṃkhyāna Byuro"]) == ([], ["Parisaṃkhyāna Byuro"])
+        assert office_credits(["Bangladesh Bureau of Statistics"]) == (["Bangladesh Bureau of Statistics"], [])
         # people are never office credits
         for names in (["হুমায়ূন আহমেদ"], ["Chiefy Rahman"], ["Satyajit Ray", "Directorate Smith"], ["পরিচালকের ডায়েরি"]):
             assert office_credits(names) == (names, []), names
+
+    def test_split_names(self):
+        assert split_names("সমরেশ বসু (ছদ্মনাম- কালকূট, ভ্রমর)") == ["সমরেশ বসু"]
+        assert split_names("A. Rahman (ed.), B. Karim") == ["A. Rahman (ed.)", "B. Karim"]
+        assert split_names("রবীন্দ্রনাথ ঠাকুর, কাজী নজরুল ইসলাম ও জসীম উদদীন") == ["রবীন্দ্রনাথ ঠাকুর", "কাজী নজরুল ইসলাম", "জসীম উদদীন"]
 
     def test_group_credit(self):
         for n in ["GENESIS Expert Panel", "Genesis Editor Panel", "পাঞ্জেরী সম্পাদনা পর্ষদ", "নিয়োগ সম্পাদনা পরিষদ", "MN Editorial Team",
