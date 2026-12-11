@@ -484,6 +484,9 @@ export function motionOK() {
 /**
  * Horizontal scroller. Touch: native swipe. Mouse: drag, or the arrow buttons
  * that appear on hover. Edges fade only where there is more to see.
+ * `step="card"` (D-028): discrete, one card at a time: mandatory snap that can't skip cards,
+ * arrows that move exactly one card, and ←/→ keys while focus is inside; the arrows can be
+ * reached with Tab too.
  */
 export function Rail({
   children,
@@ -492,6 +495,7 @@ export function Rail({
   label,
   role,
   bleed = true,
+  step = "page",
 }: {
   children: React.ReactNode;
   className?: string;
@@ -499,6 +503,7 @@ export function Rail({
   label?: string;
   role?: string;
   bleed?: boolean;
+  step?: "page" | "card";
 }) {
   const t = useT();
   const ref = useRef<HTMLElement | null>(null);
@@ -525,8 +530,18 @@ export function Rail({
 
   const go = (dir: 1 | -1) => {
     const el = ref.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: motionOK() ? "smooth" : "auto" });
+    if (!el) return;
+    const behavior = motionOK() ? "smooth" : "auto";
+    if (step === "page") return el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior });
+    // One card: the next (or previous) child's snap position, in scroll coordinates.
+    const pad = parseFloat(getComputedStyle(el).scrollPaddingLeft) || 0;
+    const box = el.getBoundingClientRect().left;
+    const stops = [...el.children].map((c) => c.getBoundingClientRect().left - box + el.scrollLeft - pad);
+    const at = el.scrollLeft;
+    const to = dir === 1 ? stops.find((x) => x > at + 4) : stops.filter((x) => x < at - 4).at(-1);
+    if (to !== undefined) el.scrollTo({ left: Math.max(0, to), behavior });
   };
+  const card = step === "card";
 
   const fade = 28;
   const mask = `linear-gradient(to right, ${edge.l ? "transparent" : "#000"} 0, #000 ${fade}px, #000 calc(100% - ${fade}px), ${
@@ -541,7 +556,9 @@ export function Rail({
         ref={ref as React.Ref<never>}
         aria-label={label}
         role={role}
-        className={`no-scrollbar flex snap-x snap-proximity overflow-x-auto overscroll-x-contain [&>*]:snap-start ${
+        className={`no-scrollbar flex snap-x overflow-x-auto overscroll-x-contain [&>*]:snap-start ${
+          card ? "snap-mandatory [&>*]:snap-always" : "snap-proximity"
+        } ${
           bleed ? "scroll-px-4 px-4 lg:scroll-px-8 lg:px-8" : ""
         } ${className}`}
         style={{ maskImage: mask, WebkitMaskImage: mask }}
@@ -584,16 +601,26 @@ export function Rail({
           }
         }}
         onDragStart={(e: React.DragEvent) => e.preventDefault()}
+        onKeyDown={
+          card
+            ? (e: React.KeyboardEvent) => {
+                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                if ((e.target as HTMLElement).closest("input, textarea, select, [role=slider]")) return;
+                e.preventDefault();
+                go(e.key === "ArrowRight" ? 1 : -1);
+              }
+            : undefined
+        }
       >
         {children}
       </Tag>
       {edge.l && (
-        <button type="button" tabIndex={-1} aria-label={t("Scroll left", "বাঁয়ে সরান")} onClick={() => go(-1)} className={`${arrow} left-2`}>
+        <button type="button" tabIndex={card ? 0 : -1} aria-label={card ? t("Previous", "আগেরটি") : t("Scroll left", "বাঁয়ে সরান")} onClick={() => go(-1)} className={`${arrow} left-2 ${card ? "focus-visible:grid" : ""}`}>
           <ChevronLeft size={18} />
         </button>
       )}
       {edge.r && (
-        <button type="button" tabIndex={-1} aria-label={t("Scroll right", "ডানে সরান")} onClick={() => go(1)} className={`${arrow} right-2`}>
+        <button type="button" tabIndex={card ? 0 : -1} aria-label={card ? t("Next", "পরেরটি") : t("Scroll right", "ডানে সরান")} onClick={() => go(1)} className={`${arrow} right-2 ${card ? "focus-visible:grid" : ""}`}>
           <ChevronRight size={18} />
         </button>
       )}

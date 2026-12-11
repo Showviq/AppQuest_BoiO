@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  Check, ChevronDown, ChevronsUpDown, Drama, ExternalLink, Search, Star, Tag, UsersRound,
+  Check, ChevronsUpDown, Drama, ExternalLink, Search, Star, Tag, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookActions } from "@/components/book-actions";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 
@@ -17,7 +17,7 @@ import { type AnyLog, nameOf } from "@/components/log/review-card";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { Sheet } from "@/components/sheet";
-import { Accordion, Avatar, BackButton, Badge, Button, Card, motionOK, searchField } from "@/components/ui";
+import { Accordion, Avatar, BackButton, Badge, Card, Chip, Rail, motionOK, searchField } from "@/components/ui";
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { subjectTitle } from "@/lib/catalog-subjects";
@@ -83,8 +83,6 @@ const DESC_BY: Record<string, [string, string]> = {
 };
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_BN = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
-const SHOWN_EDITIONS = 5;
-const SHOWN_TRANSLATIONS = 5;
 /** The edition picker gets a filter box from this many editions. */
 const PICKER_SEARCH = 8;
 /** Credit roles, in the order the Credits section lists them. */
@@ -209,32 +207,6 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
     if (!m) return null;
     const i = Number(m[2]) - 1;
     return t(`as of ${MONTHS_EN[i]} ${m[1]}`, `${MONTHS_BN[i]} ${num(m[1])} অনুযায়ী`);
-  };
-
-  const row = (e: Edition) => {
-    const current = e.id === ed.id;
-    return (
-      <li key={e.id}>
-        <Link
-          href={`${workHref}?edition=${e.id}`}
-          replace
-          scroll={false}
-          aria-current={current ? "true" : undefined}
-          className={`flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2 ${current ? "bg-forest-soft/60" : ""}`}
-        >
-          <CatalogCover id={work.id} title={e.title} author={authorLine} url={e.cover_url} size="sm" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-serif text-ink">{e.title}</p>
-            <p className="truncate text-xs text-ink-soft">{fmt(e) || t("Details unknown", "তথ্য অজানা")}</p>
-            <p className="truncate font-mono text-2xs text-ink-soft">
-              {e.isbn13 ?? e.claimed_isbns[0] ?? t("no ISBN", "ISBN নেই")}
-              {e.pages ? ` · ${num(e.pages)} ${t("pages", "পৃষ্ঠা")}` : ""}
-            </p>
-          </div>
-          {current && <Check size={18} className="text-forest" aria-label={t("Showing", "দেখানো হচ্ছে")} />}
-        </Link>
-      </li>
-    );
   };
 
   return (
@@ -526,17 +498,13 @@ export function WorkView({ work, editionId }: { work: Work; editionId?: string }
       </Card>
 
       {many && (
-        <div id="w-ed" className="mt-4 scroll-mt-20">
-          <Card className="px-4">
-            <Accordion title={t("All editions", "সব সংস্করণ")} meta={num(work.editions.length)}>
-              {grouped ? (
-                <TranslationGroups work={work} ed={ed} row={row} />
-              ) : (
-                <EditionList editions={work.editions} ed={ed} row={row} />
-              )}
-            </Accordion>
-          </Card>
-        </div>
+        <EditionRail
+          work={work}
+          ed={ed}
+          grouped={grouped}
+          href={(e) => `${workHref}?edition=${e.id}`}
+          onAll={() => setPickerOpen(true)}
+        />
       )}
 
       <WorkStructure work={work} />
@@ -781,93 +749,108 @@ function EditionPicker({
   );
 }
 
-/** A list of editions: the first few, always including the selected one, then "Show all". */
-function EditionList({ editions, ed, row }: { editions: Edition[]; ed: Edition; row: (e: Edition) => React.ReactNode }) {
-  const t = useT();
-  const num = useNum();
-  const [all, setAll] = useState(false);
-  const head = editions.slice(0, SHOWN_EDITIONS);
-  const shown = all ? editions : head.includes(ed) || !editions.includes(ed) ? head : [...head, ed];
-  return (
-    <>
-      <ul className="divide-y divide-line">{shown.map(row)}</ul>
-      {editions.length > SHOWN_EDITIONS && (
-        <div className="mt-2 flex justify-center">
-          <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? t("Show fewer", "কম দেখান") : t(`Show all ${num(editions.length)} editions`, `সব ${num(editions.length)}টি সংস্করণ দেখুন`)}
-            <ChevronDown size={16} aria-hidden className={all ? "rotate-180" : ""} />
-          </Button>
-        </div>
-      )}
-    </>
-  );
-}
-
 /**
- * Editions grouped by translation (language + translators), Goodreads-style. The largest group
- * starts open, as does the one holding the edition shown in the header. Only the first few groups
- * show; the selected edition's group is always among them.
+ * Editions as a sideways rail of cards that moves one card at a time (D-028): cover, publisher,
+ * year, format, language. The edition being viewed is marked and scrolled into view; tapping a
+ * card shows it (same ?edition= URL as the picker). Several translations: a chip per translation
+ * filters the rail. "All" opens the searchable picker.
  */
-function TranslationGroups({
+function EditionRail({
   work,
   ed,
-  row,
+  grouped,
+  href,
+  onAll,
 }: {
   work: Work;
   ed: Edition;
-  row: (e: Edition) => React.ReactNode;
+  grouped: boolean;
+  href: (e: Edition) => string;
+  onAll: () => void;
 }) {
   const t = useT();
   const num = useNum();
-  const [all, setAll] = useState(false);
-  const byId = new Map(work.editions.map((e) => [e.id, e]));
-  const groups = work.translations;
-  const largest = groups.reduce((a, g) => (g.edition_count > a.edition_count ? g : a), groups[0]);
-  const edGroup = groups.find((g) => g.edition_ids.includes(ed.id));
-  const head = groups.slice(0, SHOWN_TRANSLATIONS);
-  const shown = all ? groups : edGroup && !head.includes(edGroup) ? [...head, edGroup] : head;
-  const hidden = groups.length - shown.length;
-
+  const langName = useLangName();
   const label = useGroupLabel(work);
+  const groups = grouped ? work.translations : [];
+  const keyOf = (g: Translation) => `${g.lang}-${g.translator_ids.join(",")}`;
+  const edGroup = groups.find((g) => g.edition_ids.includes(ed.id));
+  const [pick, setPick] = useState<string | null>(edGroup ? keyOf(edGroup) : null);
+  const group = groups.find((g) => keyOf(g) === pick);
+  const list = group ? work.editions.filter((e) => group.edition_ids.includes(e.id)) : work.editions;
+  const box = useRef<HTMLDivElement>(null);
+
+  // Bring the edition being viewed into view inside the rail (not the page).
+  useEffect(() => {
+    const card = box.current?.querySelector<HTMLElement>('[aria-current="true"]')?.parentElement;
+    const rail = card?.parentElement;
+    if (!card || !rail) return;
+    const pad = parseFloat(getComputedStyle(rail).scrollPaddingLeft) || 0;
+    rail.scrollLeft += card.getBoundingClientRect().left - rail.getBoundingClientRect().left - pad;
+  }, [ed.id, pick]);
 
   return (
-    <>
-      <div className="-mt-2">
-        {shown.map((g) => {
-          const eds = g.edition_ids.map((id) => byId.get(id)).filter((e): e is Edition => Boolean(e));
-          if (eds.length === 0) return null;
-          return (
-            <Accordion
-              key={`${g.lang}-${g.translator_ids.join(",")}`}
-              title={label(g)}
-              defaultOpen={g === largest || g === edGroup}
-              meta={
-                <span className="whitespace-nowrap">
-                  {g.first_year && g.last_year && g.first_year !== g.last_year
-                    ? `${num(g.first_year)}–${num(g.last_year)} · `
-                    : g.first_year
-                      ? `${num(g.first_year)} · `
-                      : ""}
-                  {t(`${num(eds.length)} ${eds.length === 1 ? "edition" : "editions"}`, `${num(eds.length)}টি`)}
-                </span>
-              }
-            >
-              <EditionList editions={eds} ed={ed} row={row} />
-            </Accordion>
-          );
-        })}
+    <section aria-labelledby="w-ed" id="w-editions" className="mt-8 scroll-mt-20">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 id="w-ed" className="font-display text-lg font-semibold tracking-tight">
+          {t("Editions", "সংস্করণ")} <span className="text-sm font-normal tabular-nums text-ink-soft">{num(work.editions.length)}</span>
+        </h2>
+        <button type="button" onClick={onAll} aria-haspopup="dialog" className="min-h-9 rounded-full text-sm font-semibold text-forest underline-offset-4 hover:underline">
+          {t("All", "সব")}
+        </button>
       </div>
-      {groups.length > SHOWN_TRANSLATIONS && (
-        <div className="mt-2 flex justify-center">
-          <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all
-              ? t("Show fewer translations", "কম দেখান")
-              : t(`Show ${num(hidden)} more ${hidden === 1 ? "translation" : "translations"}`, `আরও ${num(hidden)}টি অনুবাদ দেখুন`)}
-            <ChevronDown size={16} aria-hidden className={all ? "rotate-180" : ""} />
-          </Button>
-        </div>
+      {groups.length > 1 && (
+        <Rail as="div" role="group" label={t("Translations", "অনুবাদ")} className="mb-3 gap-2 pb-1">
+          <Chip active={!group} onClick={() => setPick(null)}>
+            {t("All", "সব")} <span className="tabular-nums opacity-70">{num(work.editions.length)}</span>
+          </Chip>
+          {groups.map((g) => (
+            <Chip key={keyOf(g)} active={pick === keyOf(g)} onClick={() => setPick(keyOf(g))}>
+              <span className="max-w-56 truncate">{label(g)}</span> <span className="tabular-nums opacity-70">{num(g.edition_ids.length)}</span>
+            </Chip>
+          ))}
+        </Rail>
       )}
-    </>
+      <div ref={box}>
+        <Rail step="card" label={t("Editions", "সংস্করণ")} className="gap-3 pb-2 pt-1">
+          {list.map((e) => {
+            const current = e.id === ed.id;
+            return (
+              <li key={e.id} className="w-36 shrink-0">
+                <Link
+                  href={href(e)}
+                  replace
+                  scroll={false}
+                  aria-current={current ? "true" : undefined}
+                  className={`group flex h-full flex-col gap-2 rounded-2xl border p-2.5 transition-colors ${
+                    current ? "border-forest bg-forest-soft/60" : "border-line bg-surface hover:border-line-strong hover:bg-surface-2"
+                  }`}
+                >
+                  <span className="relative block">
+                    <CatalogCover id={work.id} title={e.title} author={work.authors[0]?.name ?? ""} url={e.cover_url} fill />
+                    {current && (
+                      <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-forest px-2 py-0.5 text-2xs font-semibold text-on-forest shadow">
+                        <Check size={11} aria-hidden /> {t("Viewing", "দেখছেন")}
+                      </span>
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="line-clamp-2 block text-sm font-medium leading-snug text-ink">
+                      {e.publisher ?? t("Publisher unknown", "প্রকাশক অজানা")}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-ink-soft">
+                      {[e.pub_year ? num(e.pub_year) : null, e.format && FORMAT[e.format] ? t(...FORMAT[e.format]) : null].filter(Boolean).join(" · ") ||
+                        t("Year unknown", "সাল অজানা")}
+                    </span>
+                    {e.lang && <span className="block truncate text-xs text-ink-soft">{langName(e.lang)}</span>}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </Rail>
+      </div>
+    </section>
   );
 }
 
