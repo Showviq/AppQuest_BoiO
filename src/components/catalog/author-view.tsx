@@ -24,7 +24,7 @@ import { popularReviews } from "@/lib/mock/logs";
 import { getPerson as getReader } from "@/lib/mock/people";
 import { getBook } from "@/lib/mock-data";
 import { authorRating, getAuthorEntry } from "@/lib/search";
-import type { PieceRef, Person, WorkHit } from "@/server/catalog/db";
+import type { PieceRef, Person, SeriesHit, WorkHit } from "@/server/catalog/db";
 
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n));
 const monthsBn: Record<string, string> = {
@@ -44,6 +44,7 @@ export function AuthorView({
   appearsIn,
   pieces = [],
   verified,
+  sets,
 }: {
   person: Person;
   filters: CatalogFilters;
@@ -55,6 +56,8 @@ export function AuthorView({
   pieces?: PieceRef[];
   /** Claimed and verified (catalog.owner). */
   verified?: boolean;
+  /** Their sets, one card each; the volumes are out of `hits`. */
+  sets?: SeriesHit[];
 }) {
   const t = useT();
   const n = useNum();
@@ -251,6 +254,7 @@ export function AuthorView({
       filters={filters}
       hits={hits}
       hasMore={hasMore}
+      sets={sets}
       layer={{
         avatar: person.profile?.photo ? <AuthorPhoto person={person} size={80} /> : undefined,
         badge: (pro || verified) && <BadgeCheck size={20} className="shrink-0 text-forest" role="img" aria-label={t("Verified author", "যাচাই করা লেখক")} />,

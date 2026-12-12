@@ -3,13 +3,13 @@
 import { BookX, Search as SearchIcon, SearchX, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { SkeletonWorkRows } from "@/components/catalog/parts";
+import { SeriesCard, SkeletonWorkRows } from "@/components/catalog/parts";
 import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
 import { Avatar, BackButton, Button, Card, Chip, EmptyState, Rail, Spinner, Stat, Tabs } from "@/components/ui";
 import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
-import type { Person, Publisher, WorkHit } from "@/server/catalog/db";
+import type { Person, Publisher, SeriesHit, WorkHit } from "@/server/catalog/db";
 import { groupNum } from "@/lib/dates";
 
 /** A publisher's country (catalog.publisher.country); "other" is not shown. */
@@ -42,7 +42,14 @@ export type EntityLayer = {
  * their works from the catalog (Popular / Newest, Load more), plus an optional Boi-O layer.
  */
 export function EntityView(
-  props: { filters: CatalogFilters; hits: WorkHit[]; hasMore: boolean; layer?: EntityLayer } & (
+  props: {
+    filters: CatalogFilters;
+    hits: WorkHit[];
+    hasMore: boolean;
+    layer?: EntityLayer;
+    /** An author's sets (volumes and boxed sets), one card each above the list; not while searching. */
+    sets?: SeriesHit[];
+  } & (
     | { kind: "author"; person: Person }
     | { kind: "publisher"; publisher: Publisher }
   ),
@@ -52,7 +59,7 @@ export function EntityView(
   const router = useRouter();
   const path = usePathname();
   const [pending, start] = useTransition();
-  const { filters, hits, hasMore, layer } = props;
+  const { filters, hits, hasMore, layer, sets = [] } = props;
   const [tab, setTab] = useState("books");
 
   const [name, alt] =
@@ -205,6 +212,21 @@ export function EntityView(
           </Chip>
         ))}
       </Rail>
+
+      {!q && sets.length > 0 && !pending && (
+        <section aria-labelledby="g-sets" className="mt-3">
+          <h2 id="g-sets" className="mb-2 font-display text-lg font-bold tracking-tight">
+            {t("Sets and volumes", "খণ্ড ও সেট")} <span className="text-sm font-normal text-ink-soft tabular-nums">{num(sets.length)}</span>
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {sets.map((s) => (
+              <li key={s.id}>
+                <SeriesCard s={s} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mt-3" aria-busy={pending}>
         {pending ? (

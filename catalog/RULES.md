@@ -113,6 +113,8 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 - Book ranking: exact title, then strong-series member, then (2+ word queries) every word in the title or its romanization, then text score.
 - Header author: per person over the larger section (books, or volumes and collections), everyone on ≥ 1/3 of the entries, at most two, earliest first (তিন গোয়েন্দা: রকিব হাসান · শামসুদ্দীন নওয়াব). The page opens on the larger section.
 
+**Author pages: sets** (`src/server/catalog/db.ts` `AUTHOR_SETS`, `authorSets`): a series holding 2 or more of an author's listed volumes or boxed sets (the author a main author) is one card under "খণ্ড ও সেট" / "Sets and volumes" on their page, and those volumes leave their book list and book count; the set counts as one book. A volume is a collection or part (`work.kind`), or a book its series numbers as a খণ্ড: each স্বরবিতান volume is its own book (a `single`, see "Part vs volume of a set") but folds into the set here (decided 2026-12-12; it is the only such series). Novels of a series, numbered ১, ২ … (হিমু, মিসির আলি), stay in the list. A search on the page finds the volumes again. The book count is of listed works only, as the list shows. Measured 2026-12-12: 980 authors, 1,347 sets, 4,934 volumes folded; রবীন্দ্রনাথ ঠাকুর 5 sets (রবীন্দ্র-রচনাবলি, রবীন্দ্রসমগ্র, চিঠিপত্র, সহজ পাঠ, স্বরবিতান), his count 815 credited works → 590.
+
 **Part of** (`work_relation 'part_of'`, detail = the part's position): a part's base title matches exactly one unnumbered work by a shared author (শ্রীকান্ত ৩য় পর্ব → শ্রীকান্ত). Several matches → review (`part_of`).
 
 **Contains** (`catalog.work_content`: position, listed title and author, `contained_work_id` when linked):

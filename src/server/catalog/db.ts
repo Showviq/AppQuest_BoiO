@@ -366,6 +366,24 @@ const ANTHOLOGY = (cols: Set<string>) =>
     : cols.has("author_ids")
       ? `coalesce(cardinality(b.author_ids), 0) >= ${ANTHOLOGY_MIN_AUTHORS}`
       : "false";
+/**
+ * An author's sets (catalog/RULES.md "Author pages: sets"): series holding 2+ of their listed volumes
+ * or boxed sets where they are a main author. A volume is a collection or part (work.kind), or a book
+ * the series numbers as a খণ্ড (স্বরবিতান's volumes, each its own book). Their page shows each set as
+ * one card and leaves those volumes out of the list (not while searching); novels of a series (হিমু,
+ * numbered ১, ২ …) stay in the list.
+ */
+export const SET_MIN_VOLUMES = 2;
+const AUTHOR_SETS = (person: string) =>
+  `SELECT s3.series_id FROM catalog.series_entry s3 JOIN catalog.work k3 ON k3.id = s3.work_id
+   JOIN serving.book_search b3 ON b3.work_id = s3.work_id
+   WHERE (k3.kind IN ('collection', 'part') OR s3.position LIKE '%খণ্ড%') AND b3.visibility = 'listed' AND ${person} = ANY(b3.author_ids)
+   GROUP BY s3.series_id HAVING count(*) >= ${SET_MIN_VOLUMES}`;
+/** This work (b) is a volume or boxed set of one of the person's sets. */
+const SET_VOLUME = (person: string) =>
+  `EXISTS (SELECT 1 FROM catalog.series_entry sv JOIN catalog.work kv ON kv.id = sv.work_id
+           WHERE sv.work_id = b.work_id AND (kv.kind IN ('collection', 'part') OR sv.position LIKE '%খণ্ড%') AND sv.series_id IN (${AUTHOR_SETS(person)}))`;
+const HAS_SETS = (cols: Set<string>) => cols.has(KINDS) && cols.has("visibility") && cols.has("author_ids");
 /** Works where this person (SQL expression) is credited as editor: their own anthologies stay in their list. */
 const EDITS = (person: string) =>
   `EXISTS (SELECT 1 FROM catalog.edition ee JOIN catalog.contribution ce ON ce.edition_id = ee.id
@@ -603,6 +621,7 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
     // Anthologies they wrote for (not edited) go to "Appears in", not their own books.
     const inAnthology = `(${ANTHOLOGY(cols)} AND NOT ${EDITS(a)})`;
     where.push(p.anthology === "only" ? inAnthology : `NOT ${inAnthology}`);
+    if (!q && p.anthology !== "only" && HAS_SETS(cols)) where.push(`NOT ${SET_VOLUME(a)}`);
   }
   if (isUuid(p.publisher)) {
     where.push(`b.work_id IN (SELECT work_id FROM catalog.edition WHERE publisher_id = ${arg(p.publisher)})`);
@@ -794,13 +813,15 @@ export async function getPerson(id: string): Promise<Person | null> {
   const prof = cols.has(PROFILES) ? ", bio_bn, bio_en, bio_source, nullif(profile, '{}'::jsonb) AS profile" : "";
   const [p, roles, subjects] = await Promise.all([
     pool.query(`SELECT id, ${slug} AS slug, name_bn, name_rom, born, died${prof} FROM catalog.person WHERE id = $1`, [pid]),
-    // Book counts per role; anthologies they wrote for (not edited) count apart ("Appears in").
+    // Book counts per role, of the works their page lists (listed only, as listWorks shows them);
+    // anthologies they wrote for (not edited) count apart ("Appears in").
     pool.query<{ role: string; works: number }>(
       `WITH r AS (
          SELECT c.role, e.work_id, coalesce(${ANTHOLOGY(cols)}, false) AND c.role = 'author' AND NOT ${EDITS("$1::uuid")} AS anth
          FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
-         LEFT JOIN serving.book_search b ON b.work_id = e.work_id
-         WHERE c.person_id = $1)
+         JOIN serving.book_search b ON b.work_id = e.work_id
+         WHERE c.person_id = $1 AND ${LISTED(cols)}
+           ${HAS_SETS(cols) ? `AND NOT (c.role = 'author' AND ${SET_VOLUME("$1::uuid")})` : ""})
        SELECT CASE WHEN anth THEN 'anthology' ELSE role END AS role, count(DISTINCT work_id)::int AS works
        FROM r GROUP BY 1 ORDER BY works DESC`,
       [pid],
@@ -817,7 +838,16 @@ export async function getPerson(id: string): Promise<Person | null> {
       : Promise.resolve([]),
   ]);
   if (!p.rows[0]) return null;
-  return { ...p.rows[0], roles: roles.rows, genres: personGenres(subjects.map((r) => r.subjects)) };
+  // A set counts as one book (its volumes left the count above).
+  const sets = HAS_SETS(cols)
+    ? await pool
+        .query<{ n: number }>(`SELECT count(*)::int AS n FROM (${AUTHOR_SETS("$1::uuid")}) x`, [pid])
+        .then((r) => r.rows[0]?.n ?? 0)
+        .catch(() => 0)
+    : 0;
+  const counted = roles.rows.map((r) => (r.role === "author" ? { ...r, works: r.works + sets } : r));
+  if (sets && !counted.some((r) => r.role === "author")) counted.unshift({ role: "author", works: sets });
+  return { ...p.rows[0], roles: counted, genres: personGenres(subjects.map((r) => r.subjects)) };
 }
 
 /** Top-level genres that cover at least 2 books and a fifth of the author's books with subjects (max 3). */
@@ -856,7 +886,7 @@ export async function getPublisher(id: string): Promise<Publisher | null> {
   const profile = cols.has(PUB_PROFILE) ? ", p.city, p.country, p.kind, p.website, p.visibility" : "";
   const { rows } = await pool.query<Publisher>(
     `SELECT p.id, ${slug} AS slug, p.name_bn, p.name_en${profile},
-            (SELECT count(DISTINCT work_id) FROM catalog.edition WHERE publisher_id = p.id)::int AS works,
+            ${cols.has(PUB_PROFILE) ? "coalesce(p.listed_works, 0)" : "(SELECT count(DISTINCT work_id) FROM catalog.edition WHERE publisher_id = p.id)"}::int AS works,
             (SELECT count(*) FROM catalog.edition WHERE publisher_id = p.id)::int AS editions
      FROM catalog.publisher p WHERE p.id = $1`,
     [pid],
@@ -1531,6 +1561,31 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
     ...r,
     authors: majorAuthors((entries ?? []).map(([authors, is_collection]) => ({ authors, is_collection }))),
   }));
+}
+
+/** An author's sets (AUTHOR_SETS) as series cards, largest first. Empty on builds without series. */
+export async function authorSets(personId: string): Promise<SeriesHit[]> {
+  if (!isUuid(personId)) return [];
+  const cols = await servingCols();
+  if (!HAS_SETS(cols)) return [];
+  const { rows } = await pool.query<SeriesHit>(
+    `SELECT s.id, ${slugSql(cols.has(SLUGS) ? "series" : null, "s.id")} AS slug, s.title, s.title_rom, false AS strong,
+            e.books, e.collections, coalesce(e.covers, '[]') AS covers, NULL::text AS authors
+     FROM catalog.series s CROSS JOIN LATERAL (
+       SELECT count(*) FILTER (WHERE NOT se.is_collection)::int AS books,
+              count(*) FILTER (WHERE se.is_collection)::int AS collections,
+              (SELECT json_agg(x) FROM (
+                 SELECT b2.work_id AS id, b2.title, ${COVER("b2")} AS url
+                 FROM catalog.series_entry s2 JOIN serving.book_search b2 ON b2.work_id = s2.work_id
+                 WHERE s2.series_id = s.id AND b2.visibility = 'listed'
+                 ORDER BY (b2.cover_url IS NOT NULL) DESC, s2.sort_key NULLS LAST LIMIT 3) x) AS covers
+       FROM catalog.series_entry se JOIN serving.book_search b ON b.work_id = se.work_id
+       WHERE se.series_id = s.id AND ${LISTED(cols)}) e
+     WHERE s.id IN (${AUTHOR_SETS("$1::uuid")})
+     ORDER BY e.books + e.collections DESC, s.title`,
+    [personId],
+  );
+  return rows;
 }
 
 /** The same pool, for the review/claims module (src/server/catalog/review.ts), which also writes. */
