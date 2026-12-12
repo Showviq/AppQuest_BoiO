@@ -446,32 +446,43 @@ async function subjectNames(subject: string): Promise<string[]> {
   return names.length ? names : [subject];
 }
 
-/** Book counts per genre (listed works), cached an hour. Discover tiles, genre pages. */
+/**
+ * Book counts per genre (listed works), cached an hour. Discover tiles, genre pages.
+ * One count can read 100 MB on a cold 1 GB server: they run one after another (in parallel they
+ * fought for the cache and hit the 8 s statement timeout, so nothing was ever cached), one run is
+ * shared by everyone who asks meanwhile, and a stale copy is served while a fresh one is counted.
+ */
 let genreCountCache: { at: number; counts: Record<string, number> } | null = null;
-export async function genreCounts(): Promise<Record<string, number>> {
-  if (genreCountCache && Date.now() - genreCountCache.at < 60 * 60_000) return genreCountCache.counts;
-  try {
-    const cols = await servingCols();
-    if (!cols.has("subjects")) return {};
-    const subjects = await subjectList();
-    const counts: Record<string, number> = {};
-    // One query per genre, each an index scan on book_search_subjects (GIN).
-    await Promise.all(
-      GENRES.map(async (g) => {
-        const names = subjects.filter((s) => genreHas(g, s));
-        if (!names.length) return void (counts[g.slug] = 0);
-        const { rows } = await pool.query<{ n: number }>(
-          `SELECT count(*)::int AS n FROM serving.book_search b WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)}`,
-          [names],
-        );
-        counts[g.slug] = rows[0]?.n ?? 0;
-      }),
+let genreCountRun: Promise<Record<string, number>> | null = null;
+async function countGenres(): Promise<Record<string, number>> {
+  const cols = await servingCols();
+  if (!cols.has("subjects")) return {};
+  const subjects = await subjectList();
+  const counts: Record<string, number> = {};
+  for (const g of GENRES) {
+    const names = subjects.filter((s) => genreHas(g, s));
+    if (!names.length) {
+      counts[g.slug] = 0;
+      continue;
+    }
+    const { rows } = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM serving.book_search b WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)}`,
+      [names],
     );
-    genreCountCache = { at: Date.now(), counts };
-  } catch (e) {
-    if (!genreCountCache) throw e;
+    counts[g.slug] = rows[0]?.n ?? 0;
   }
-  return genreCountCache!.counts;
+  genreCountCache = { at: Date.now(), counts };
+  return counts;
+}
+export async function genreCounts(): Promise<Record<string, number>> {
+  const fresh = genreCountCache && Date.now() - genreCountCache.at < 60 * 60_000;
+  if (fresh) return genreCountCache!.counts;
+  genreCountRun ??= countGenres().finally(() => (genreCountRun = null));
+  if (genreCountCache) {
+    genreCountRun.catch(() => {}); // stale copy now; the run refreshes it
+    return genreCountCache.counts;
+  }
+  return genreCountRun;
 }
 
 export type TopAuthor = { id: string; slug: string | null; name: string; alt: string | null; works: number };

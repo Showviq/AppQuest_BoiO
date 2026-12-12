@@ -27,4 +27,6 @@ ssh -i "$KEY" "$HOST" 'set -e
   sudo systemctl stop boio
   NODE_OPTIONS=--max-old-space-size=1536 npm run build >/dev/null || { sudo systemctl start boio; echo "build failed"; exit 1; }
   sudo systemctl start boio && sleep 5 && systemctl is-active boio'
+# Warm the catalog caches (genre counts, Discover rails) so the first visitor doesn't wait for them.
+ssh -i "$KEY" "$HOST" 'curl -s -o /dev/null -m 120 http://127.0.0.1:3000/discover || true'
 echo "Deployed: https://65-0-242-101.sslip.io"

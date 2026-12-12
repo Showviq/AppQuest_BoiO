@@ -201,9 +201,11 @@ def retarget_index(defn: str, target: dict[str, str]) -> str:
     return re.sub(r" ON (ONLY )?(catalog|serving)\.", lambda m: f" ON {m.group(1) or ''}{target[m.group(2)]}.", defn, count=1)
 
 
-def retarget_function(defn: str, schema: str) -> str:
-    """pg_get_functiondef text with every catalog.<name> pointed at the snapshot schema."""
-    return re.sub(r"\bcatalog\.", f"{schema}.", defn)
+def retarget_function(defn: str, schema: str, serving: str | None = None) -> str:
+    """pg_get_functiondef text with every catalog.<name> (and serving.<name>, when given) pointed at
+    the snapshot's schemas."""
+    defn = re.sub(r"\bcatalog\.", f"{schema}.", defn)
+    return re.sub(r"\bserving\.", f"{serving}.", defn) if serving else defn
 
 
 def column_sql(c: dict, with_default: bool = True) -> str:
@@ -312,7 +314,8 @@ def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
             """SELECT p.proname, pg_get_function_arguments(p.oid), pg_get_function_identity_arguments(p.oid),
                       pg_get_function_result(p.oid), p.pronargs, p.provolatile::text, p.proisstrict, p.proparallel::text,
                       pg_get_functiondef(p.oid)
-               FROM pg_proc p WHERE p.pronamespace = 'catalog'::regnamespace AND p.prokind = 'f' ORDER BY p.oid"""
+               FROM pg_proc p WHERE p.pronamespace IN ('catalog'::regnamespace, 'serving'::regnamespace) AND p.prokind = 'f'
+               ORDER BY p.pronamespace = 'serving'::regnamespace, p.oid"""   # serving.daily_cover: the app's covers
         )
     ]
 
@@ -657,7 +660,7 @@ def load(path: Path, url: str, swap: bool = True, keep: int = 1, mwm: str = "64M
         conn.execute(f"SET search_path = {cs}, {ss}, public")   # view bodies and index expressions are unqualified
         conn.execute("SET check_function_bodies = off")         # functions may reference each other
         for f in manifest["functions"]:
-            conn.execute(retarget_function(f["def"], cs))      # activate() points the bodies back at catalog.
+            conn.execute(retarget_function(f["def"], cs, ss))  # activate() points the bodies back at catalog./serving.
         conn.execute("RESET check_function_bodies")
 
         t0 = time.perf_counter()

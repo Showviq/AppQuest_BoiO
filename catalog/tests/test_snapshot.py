@@ -94,6 +94,8 @@ class Ddl(unittest.TestCase):
         d = "CREATE OR REPLACE FUNCTION catalog.norm(t text)\n AS $f$ SELECT catalog.unaccent_imm(lower(t)) $f$"
         self.assertEqual(retarget_function(d, "catalog__s"),
                          "CREATE OR REPLACE FUNCTION catalog__s.norm(t text)\n AS $f$ SELECT catalog__s.unaccent_imm(lower(t)) $f$")
+        self.assertEqual(retarget_function("CREATE FUNCTION serving.daily_cover() AS $$ SELECT serving.daily_pick(catalog.norm(x)) $$", "catalog__s", "serving__s"),
+                         "CREATE FUNCTION serving__s.daily_cover() AS $$ SELECT serving__s.daily_pick(catalog__s.norm(x)) $$")
         self.assertIn("public.unaccent('public.unaccent'", retarget_function("SELECT public.unaccent('public.unaccent'::regdictionary, t)", "x"))
 
     def test_columns(self):
