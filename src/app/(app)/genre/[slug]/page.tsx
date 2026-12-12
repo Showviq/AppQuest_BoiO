@@ -4,7 +4,7 @@ import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { GenreView } from "@/components/catalog/genre-view";
 import { PAGE, parseFilters } from "@/lib/catalog-params";
 import { getGenre } from "@/lib/genres";
-import { genreCounts, genreRails, isCatalogUnavailable, listWorks, topAuthors } from "@/server/catalog/db";
+import { genreCounts, genreFirstPage, genreRails, isCatalogUnavailable, listWorks, topAuthors } from "@/server/catalog/db";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export default async function GenrePage({ params, searchParams }: Props) {
       genreRails(g.slug).catch(() => []),
       topAuthors([g.slug]).catch(() => []),
       genreCounts().catch((): Record<string, number> => ({})),
-      listWorks({ ...filters, limit: PAGE, count: Boolean(lang || period) }),
+      lang || period ? listWorks({ ...filters, limit: PAGE, count: true }) : genreFirstPage(g.slug, sort, PAGE),
     ]);
     return (
       <GenreView

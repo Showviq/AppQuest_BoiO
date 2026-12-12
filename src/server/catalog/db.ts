@@ -789,6 +789,11 @@ export async function discoverRails(genres: string[] = []): Promise<Rail[]> {
   return rails.filter((r) => r.hits.length >= 4);
 }
 
+/** A genre page's book list with no filters, first page: the same for everyone, so kept like the rails. */
+export async function genreFirstPage(slug: string, sort: Sort | undefined, limit: number) {
+  return lasting(`genre-list:${slug}:${sort ?? ""}:${limit}`, () => listWorks({ genre: [slug], sort, limit }));
+}
+
 /** A genre page's rails: Popular, New and Classics within the genre (cached like Discover). */
 export async function genreRails(slug: string): Promise<Rail[]> {
   const g = getGenre(slug);
