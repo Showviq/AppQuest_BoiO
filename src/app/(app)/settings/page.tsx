@@ -75,6 +75,8 @@ export default function Settings() {
   const num = useNum();
   const toast = useToast();
   const [me, setMe] = useState<Me | null>(null);
+  const [offers, setOffers] = useState<{ on: boolean; price: number; available: boolean } | null>(null);
+  const [offerAsk, setOfferAsk] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
@@ -103,10 +105,15 @@ export default function Settings() {
       .then((d) => {
         setMe(d.user);
         // Signed in: the people I really blocked (signed out, the sample list stays).
-        if (d.user)
+        if (d.user) {
+          fetch("/api/me/offers")
+            .then((r) => (r.ok ? r.json() : null))
+            .then(setOffers)
+            .catch(() => {});
           return fetch("/api/me/follows")
             .then((r) => r.json())
             .then((b) => setBlocked(Array.isArray(b.blocked) ? b.blocked : []));
+        }
       })
       .catch(() => {});
   }, []);
@@ -275,6 +282,41 @@ export default function Settings() {
             )}
           </Accordion>
         )}
+
+        {me && offers?.available && (
+          <Accordion title={t("Offers by SMS", "SMS-এ অফার")} meta={offers.on ? <Badge tone="forest">{t("On", "চালু")}</Badge> : undefined}>
+            <Switch
+              label={t(`Book offers by SMS · ৳${num(offers.price)} each`, `SMS-এ বইয়ের অফার · প্রতিটি ৳${num(offers.price)}`)}
+              checked={offers.on}
+              onChange={async (on) => {
+                if (on) return setOfferAsk(true); // the price is confirmed first
+                const r = await meApi("POST", "/api/me/offers", { on: false });
+                if (r.ok) setOffers({ ...offers, on: false });
+                else toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
+              }}
+            />
+          </Accordion>
+        )}
+
+        <Sheet open={offerAsk} onClose={() => setOfferAsk(false)} title={t("Offers by SMS", "SMS-এ অফার")}>
+          <p className="text-ink">
+            {t(
+              `Each offer SMS costs ৳${num(offers?.price ?? 2)} from your mobile balance. Turn off any time.`,
+              `প্রতিটি অফার SMS-এর জন্য মোবাইল ব্যালেন্স থেকে ৳${num(offers?.price ?? 2)} কাটা হবে। যেকোনো সময় বন্ধ করা যাবে।`,
+            )}
+          </p>
+          <Button
+            className="mt-5 w-full"
+            onClick={async () => {
+              const r = await meApi("POST", "/api/me/offers", { on: true });
+              setOfferAsk(false);
+              if (r.ok && offers) setOffers({ ...offers, on: true });
+              else toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
+            }}
+          >
+            {t("Turn on", "চালু করুন")}
+          </Button>
+        </Sheet>
 
         <Accordion title={t("Blocked users", "ব্লক করা ব্যবহারকারী")} meta={blocked.length || undefined}>
           {blocked.length === 0 ? (

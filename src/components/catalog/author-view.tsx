@@ -7,15 +7,15 @@ import { BookCover } from "@/components/book-cover";
 import { AuthorBio, AuthorFacts, AuthorPhoto, useAwardLine } from "@/components/catalog/author-profile";
 import { EntityView } from "@/components/catalog/entity-view";
 import { FamousPieces } from "@/components/catalog/piece-ui";
+import { TipSheet } from "@/components/catalog/tip-sheet";
 import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
-import { Sheet } from "@/components/sheet";
 import { useAgo } from "@/components/social/community-format";
 import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Accordion, Button, DemoBadge, Card, EmptyState } from "@/components/ui";
+import { Accordion, Button, Card, EmptyState } from "@/components/ui";
 import type { CatalogFilters } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
 import { bookHref } from "@/lib/links";
@@ -230,18 +230,7 @@ export function AuthorView({
               <p>{pro.bio}</p>
             </Accordion>
           </Card>
-          <Sheet open={tip} onClose={() => setTip(false)} title={t(`Tip ${nameAlt}`, `${name}-কে টিপ`)}>
-            <div className="grid grid-cols-3 gap-3">
-              {[2, 5, 10].map((v) => (
-                <button key={v} disabled className="h-14 cursor-not-allowed rounded-2xl border border-dashed border-line-strong/60 text-lg font-semibold text-ink-soft">
-                  ৳{n(v)}
-                </button>
-              ))}
-            </div>
-            <p className="mt-4 flex justify-center">
-              <DemoBadge />
-            </p>
-          </Sheet>
+          <TipSheet open={tip} onClose={() => setTip(false)} personId={person.id} name={t(nameAlt, name)} />
         </>
       )}
     </>

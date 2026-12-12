@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-042 | 2026-12-12 | Author tips by CaaS (two-step OTP, settled only by the charging notification) and offers by SMS (opt-in with the ৳2 price, admin send); password reset keeps its own switch | Proposed |
 | D-041 | 2026-12-12 | Checks over comments, round 2: every API write knows its caller, TODOs name what they wait for, a pre-commit hook; dead settings switches removed, status page cut to pointers | Accepted |
 | D-040 | 2026-12-12 | Highlights on the database: public or private, the app's limits enforced by the server and the table, hearts with a notification | Accepted |
 | D-039 | 2026-12-12 | Review talk on the database: hearts, two-level comments the reviewer can turn off, saved shelves, notifications in Incoming, Block from a profile | Accepted |
@@ -47,6 +48,16 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-042 · Author tips and offers by SMS (2026-12-12, proposed)
+- **Tips:** ৳2, ৳5 or ৳10 from the author page (D-013, D-036). Amounts are fixed on the server. The reader sees the amount and "once, confirmed by a code", gets Applink's CaaS code by SMS and types it in. A tip is **paid only when Applink's charging notification says so**; P1003 (code sent) and a good code are not payment.
+- **Money rules:** `externalTrxId` is written before the first call and never re-rolled; a retry is a new tip. No answer or a duplicate (E1337) leaves the tip `unknown` for the notification to settle. A repeat notification counts once; a settled tip never moves back. Wrong codes: 5 tries on the same charge.
+- **Trust:** charging notifications may come without our password (subscription ones do, D-020). One matches a tip only by its `externalTrxId`, a random id that never leaves the server, and must cover the amount with nothing due to count as charged. A notification with a wrong password is ignored.
+- **Limits:** 5 tips started an hour, 10 a day, ৳50 a day per reader.
+- **Who gets the money:** Boi-O collects it (CaaS pays the app). Tips are recorded per author and **held until the author claims the page** (D-013); payout and the 15% fee need an author agreement first. Open: confirm with Applink that tips are allowed and the per-transaction limits.
+- **Offers by SMS (D-022):** Settings → Offers by SMS, off by default; turning it on shows "৳2 per SMS" first. Every change is a consent row. Admins send one message (70 characters, one Bangla part) to opted-in active members at `/admin/offers`, at most once an hour; the form shows the total readers will pay.
+- **Password reset by SMS** now needs `BOIO_SMS_RESET=1` as well as the SMS URL, so turning SMS on for offers doesn't turn reset on (D-021).
+- **Live switch-on:** set `APPLINK_CAAS_DEBIT_URL`, `APPLINK_CAAS_VERIFY_URL` (and `APPLINK_SMS_SEND_URL` for offers) on the server. The charging notification URL is already set in the portal. Test with a team number first: each test spends real balance.
 
 ### D-041 · Checks over comments, round 2 (2026-12-12)
 Review question 4: rules written in comments and status tables drift; checks that run do not.
