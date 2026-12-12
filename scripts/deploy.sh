@@ -2,6 +2,7 @@
 # Redeploy the working tree to the Boi-O OTP server (AWS ap-south-1, see docs/01-decisions.md D-014).
 # Usage (Git Bash): bash scripts/deploy.sh
 # Ships committed (tracked) files only. Never ships .env* or .data/ (server keeps its own).
+# Runs the app database migrations (APP_DATABASE_URL in the server's .env.production) before the build.
 # Host and key come from the environment or internal/deploy.env (git-ignored).
 set -euo pipefail
 
@@ -21,6 +22,9 @@ ssh -i "$KEY" "$HOST" 'set -e
   rm -rf src public docs scripts
   tar -xzf /tmp/boio.tgz && rm /tmp/boio.tgz
   npm ci --no-audit --no-fund >/dev/null
-  NODE_OPTIONS=--max-old-space-size=1536 npm run build >/dev/null
-  sudo systemctl restart boio && sleep 3 && systemctl is-active boio'
+  npm run --silent db:migrate
+  # The 1 GB box also runs PostgreSQL: stop the app so the build has the memory (a minute or two offline).
+  sudo systemctl stop boio
+  NODE_OPTIONS=--max-old-space-size=1536 npm run build >/dev/null || { sudo systemctl start boio; echo "build failed"; exit 1; }
+  sudo systemctl start boio && sleep 5 && systemctl is-active boio'
 echo "Deployed: https://65-0-242-101.sslip.io"
