@@ -94,7 +94,7 @@ export const TERMS: Record<string, string> = {
   Other: "অন্যান্য",
   "Boi Mela": "বইমেলা",
   "Boi Mela launch": "বইমেলায় প্রকাশ",
-  "Pre-order soon": "শীঘ্রই প্রি-অর্ডার",
+  "Pre-order": "প্রি-অর্ডার",
   Announced: "ঘোষিত",
 
   // Publisher storefronts (sections / offers)

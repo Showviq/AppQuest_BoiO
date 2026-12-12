@@ -95,7 +95,7 @@ export function WhereToBuy({ editions, current, editionHref }: { editions: Editi
                 <button
                   type="button"
                   disabled={out}
-                  onClick={() => toast(t("Demo partner: ordering isn’t live yet", "ডেমো পার্টনার: অর্ডার এখনো চালু হয়নি"), "info")}
+                  onClick={() => toast(t("Demo partner: no real orders.", "ডেমো পার্টনার: আসল অর্ডার হয় না।"), "info")}
                   className={btn}
                 >
                   {t("Buy", "কিনুন")}

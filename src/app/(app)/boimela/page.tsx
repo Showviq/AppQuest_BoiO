@@ -1,6 +1,6 @@
 "use client";
 
-import { BookPlus, Clock, MapPin, Minus, Phone, Plus, Search, SearchX, Store, Trash2, UsersRound } from "lucide-react";
+import { BookPlus, Clock, MapPin, Minus, Plus, Search, SearchX, Store, Trash2, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -50,16 +50,6 @@ export default function BoiMela() {
     <>
       <BackButton href="/more" />
       <PageTitle>{t("Boi Mela", "বইমেলা")}</PageTitle>
-
-      <div className="mb-4 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-forest-soft text-forest">
-          <Phone size={18} aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">{t("No internet? Dial *XXX#", "ইন্টারনেট নেই? ডায়াল করুন *XXX#")}</p>
-          <p className="text-sm text-ink-soft">{t("Any Banglalink phone", "যেকোনো বাংলালিংক ফোন")}</p>
-        </div>
-      </div>
 
       <div className="relative mb-4">
         <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
@@ -197,7 +187,6 @@ export default function BoiMela() {
           </Rail>
         </Accordion>
       </div>
-      <p className="mt-4 text-center text-xs text-ink-soft">{t("Demo stall data", "ডেমো স্টল তথ্য")}</p>
 
       <Sheet open={!!stall} onClose={() => setStall(null)} title={stall?.publisher ?? ""}>
         {stall && (

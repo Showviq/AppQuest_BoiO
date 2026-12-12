@@ -19,7 +19,7 @@ import { FavouriteTen } from "@/components/profile/favourite-ten";
 import { type ProfileTab, ProfileTabs, readAt } from "@/components/profile/profile-tabs";
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
-import { Accordion, Avatar, Badge, Button, Skeleton, buttonClass } from "@/components/ui";
+import { Accordion, Avatar, Badge, Button, DemoBadge, Skeleton, buttonClass } from "@/components/ui";
 import { getPerson } from "@/lib/mock/people";
 
 const partnerStatus = {
@@ -269,8 +269,11 @@ export default function Profile() {
         </p>
         <p className="mt-1 text-sm text-ink-soft">{t("From your mobile balance. Cancel anytime.", "মোবাইল ব্যালেন্স থেকে। যেকোনো সময় বাতিল করুন।")}</p>
         <Button className="mt-5 w-full" disabled>
-          {t("Coming soon", "শীঘ্রই আসছে")}
+          {t("Join Pro", "প্রো নিন")}
         </Button>
+        <p className="mt-3 flex justify-center">
+          <DemoBadge />
+        </p>
       </Sheet>
     </div>
   );

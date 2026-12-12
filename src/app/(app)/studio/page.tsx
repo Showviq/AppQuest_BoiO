@@ -223,9 +223,6 @@ export default function Studio() {
       )}
 
       {tab === "insights" && <Analytics />}
-      {(tab === "overview" || tab === "events" || tab === "promotions" || tab === "insights") && (
-        <p className="mt-6 text-center text-xs text-ink-soft">{t("Demo data", "ডেমো তথ্য")}</p>
-      )}
 
       <Sheet open={plan !== null} onClose={() => setPlan(null)} title={chosen ? t(chosen.name, chosen.nameBn ?? chosen.name) : ""}>
         {chosen && (

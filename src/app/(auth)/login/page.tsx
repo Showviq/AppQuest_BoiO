@@ -34,8 +34,8 @@ export default function Login() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !canSubmit) return;
-    // Email sign-in is a UI mockup only; the phone + password path is real.
-    if (method === "email") return toast(t("Email sign-in is coming soon", "ইমেইল দিয়ে সাইন ইন শিগগিরই আসছে"));
+    // Email sign-in is a UI demo only; the phone + password path is real.
+    if (method === "email") return toast(t("Email sign-in is a demo. Use your phone number.", "ইমেইলে সাইন ইন ডেমো। ফোন নম্বর ব্যবহার করুন।"));
     setBusy(true);
     setError("");
     try {

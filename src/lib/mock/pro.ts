@@ -25,7 +25,7 @@ export const authors: AuthorProfile[] = [
     books: [W.himu, W["misir-ali"]],
     upcoming: [
       { title: "Himu collection — new edition", date: "Feb 2027", note: "Boi Mela launch" },
-      { title: "Misir Ali omnibus", date: "Jun 2027", note: "Pre-order soon" },
+      { title: "Misir Ali omnibus", date: "Jun 2027", note: "Pre-order" },
     ],
     posts: [
       { text: "New illustrated edition of the Himu series arrives at the fair. (Estate account · demo)", ago: "2d", likes: 1240 },

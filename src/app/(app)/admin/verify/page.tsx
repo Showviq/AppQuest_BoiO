@@ -30,7 +30,7 @@ export default function AdminVerify() {
   return (
     <>
       <BackButton href="/partner" />
-      <PageTitle action={<Badge>{t("Demo admin", "ডেমো অ্যাডমিন")}</Badge>}>{t("Verification", "যাচাই")}</PageTitle>
+      <PageTitle>{t("Verification", "যাচাই")}</PageTitle>
 
       {!pending ? (
         <EmptyState

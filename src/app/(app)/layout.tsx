@@ -5,6 +5,7 @@ import { AuthorPostsProvider } from "@/components/social/author-posts";
 import { NotFinishedNotice } from "@/components/library/not-finished-notice";
 import { LibraryProvider } from "@/components/library-store";
 import { SocialProvider } from "@/components/social/social-store";
+import { DemoPageLabel } from "@/components/demo-page-label";
 import { BottomNav, OfflineBanner, RightRail, SideNav } from "@/components/nav";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -25,6 +26,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             tabIndex={-1}
             className="min-h-dvh w-full min-w-0 max-w-2xl px-4 pb-28 pt-4 outline-none lg:border-x lg:border-line lg:px-8 lg:pb-12"
           >
+            <DemoPageLabel />
             {children}
             <AudioSpacer />
           </main>

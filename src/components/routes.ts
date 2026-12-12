@@ -90,3 +90,20 @@ export function crumbsFor(path: string): Crumb[] {
   }
   return trail;
 }
+
+/**
+ * Pages that are only a UI today (D-036): sample data, nothing saved to the reader's account. The app
+ * layout shows the shared Demo label on them. Remove a path here in the same change that makes it real.
+ */
+const demoPaths = [
+  // Later layers (D-035): marketplace, reading, play, partners, events.
+  "/market", "/audio", "/classics", "/characters", "/magazine", "/quiz", "/achievements", "/leaderboard",
+  "/events", "/boimela", "/studio", "/partner", "/admin/verify", "/goals", "/stats", "/year",
+  // Review and discussion: real once the app database is live (D-036 chunk B).
+  "/library", "/diary", "/shelves", "/shelf", "/highlights", "/activity", "/compose", "/review", "/u",
+  "/community", "/clubs",
+];
+
+export function isDemoPath(path: string) {
+  return demoPaths.some((p) => path === p || path.startsWith(`${p}/`));
+}

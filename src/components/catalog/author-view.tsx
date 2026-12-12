@@ -15,7 +15,7 @@ import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Accordion, Badge, Button, Card, EmptyState } from "@/components/ui";
+import { Accordion, Button, DemoBadge, Card, EmptyState } from "@/components/ui";
 import type { CatalogFilters } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
 import { bookHref } from "@/lib/links";
@@ -239,7 +239,7 @@ export function AuthorView({
               ))}
             </div>
             <p className="mt-4 flex justify-center">
-              <Badge tone="gold">{t("Soon", "শীঘ্রই")}</Badge>
+              <DemoBadge />
             </p>
           </Sheet>
         </>

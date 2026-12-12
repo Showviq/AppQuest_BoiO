@@ -162,6 +162,19 @@ export function Badge({
 }
 
 /** Shimmering placeholder block. Size it with className. */
+/**
+ * The one Demo label (D-036): a page or control that is only a UI (sample data, nothing saved to the
+ * account) says so with this, never with "coming soon". Whole pages are marked in components/routes.ts.
+ */
+export function DemoBadge({ className = "" }: { className?: string }) {
+  const t = useT();
+  return (
+    <span title={t("Sample data. Nothing here is saved or charged.", "নমুনা তথ্য। এখানে কিছু সংরক্ষণ বা চার্জ হয় না।")} className={className}>
+      <Badge tone="gold">{t("Demo", "ডেমো")}</Badge>
+    </span>
+  );
+}
+
 export function Skeleton({ className = "" }: { className?: string }) {
   return <span aria-hidden className={`skeleton block rounded-xl ${className}`} />;
 }
