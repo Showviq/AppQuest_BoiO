@@ -1,6 +1,14 @@
 # Boi-O — Product Brief
 
-**One line:** A social reading app for Bangladesh: track, rate and discover Bangla and English books.
+**One line:** The home of Bangla books: find any book, rate and review it, and talk about it with other readers.
+
+## Four layers (D-035)
+| Layer | What it is | Priority |
+|---|---|---|
+| 1. Catalog | Every Bangla book, author, publisher and series, searchable in Bangla and Banglish | First |
+| 2. Marketplace | Buying and selling books | Later |
+| 3. Reading | Reading in the app: public-domain texts, audiobooks, progress | Later |
+| 4. Review and discussion | Ratings, reviews, logs, shelves, comments, follows, Activity, groups and clubs | First |
 
 ## Problem
 - Bangla readers have no home for tracking, reviewing and discovering Bangla books. Global apps (Goodreads etc.) have poor Bangla catalogs and search (হিমু ≠ Himu).

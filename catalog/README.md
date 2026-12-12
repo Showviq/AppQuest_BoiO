@@ -89,7 +89,7 @@ RULES.md "Publishers" has the rules; `boio_catalog/publishers.py` the code; `tes
 ```bash
 docker compose -f catalog/docker-compose.yml up -d     # Postgres 17 on 127.0.0.1:5433 (~768 MB RAM cap)
 cd catalog
-python -m venv .venv && .venv/Scripts/pip install "psycopg[binary]" pyarrow selectolax httpx
+python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 .venv/Scripts/python -m boio_catalog migrate
 
 # sources (any order, each resumable / idempotent)

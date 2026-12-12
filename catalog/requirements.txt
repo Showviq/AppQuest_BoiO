@@ -1,0 +1,6 @@
+# Catalog pipeline dependencies (pinned). Install: python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
+# The server only loads snapshots and needs psycopg alone (docs/deploy-catalog.md).
+psycopg[binary]==3.3.10
+pyarrow==26.0.1
+selectolax==1.0.2
+httpx==0.29.0

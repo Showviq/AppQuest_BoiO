@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Redeploy the working tree to the Boi-O OTP server (AWS ap-south-1, see docs/01-decisions.md D-014).
 # Usage (Git Bash): bash scripts/deploy.sh
-# Ships tracked + untracked, non-ignored files. Never ships .env* or .data/ (server keeps its own).
+# Ships committed (tracked) files only. Never ships .env* or .data/ (server keeps its own).
+# Host and key come from the environment or internal/deploy.env (git-ignored).
 set -euo pipefail
 
-HOST="${BOIO_HOST:-ubuntu@65.0.242.101}"
-KEY="${BOIO_KEY:-$HOME/.ssh/boio-otp.pem}"
+cd "$(dirname "$0")/.."
+if [ -f internal/deploy.env ]; then set -a; . internal/deploy.env; set +a; fi
+HOST="${BOIO_HOST:?set BOIO_HOST (user@host) or create internal/deploy.env}"
+KEY="${BOIO_KEY:?set BOIO_KEY (path to the SSH key) or create internal/deploy.env}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-cd "$(dirname "$0")/.."
-git ls-files -co --exclude-standard | grep -vE '^~\$|\.(docx|xlsx|pptx)$' > "$TMP/files.txt"
+git ls-files | grep -vE '^~\$|\.(docx|xlsx|pptx)$' > "$TMP/files.txt"
 tar -czf "$TMP/boio.tgz" -T "$TMP/files.txt"
 scp -i "$KEY" -q "$TMP/boio.tgz" "$HOST:/tmp/boio.tgz"
 ssh -i "$KEY" "$HOST" 'set -e

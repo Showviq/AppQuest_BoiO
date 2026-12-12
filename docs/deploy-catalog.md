@@ -159,7 +159,7 @@ CATALOG_DATABASE_URL=postgresql://boio:<password>@127.0.0.1:5432/boio_catalog
 
 ```bash
 sudo apt-get install -y python3-venv
-cd /opt/boio/catalog && python3 -m venv .venv && .venv/bin/pip install "psycopg[binary]"
+cd /opt/boio/catalog && python3 -m venv .venv && .venv/bin/pip install "psycopg[binary]==3.3.10"
 ```
 
 **Never run `migrate` or `build` in production.** They create the build machine's layout. `load` refuses a database that has `raw.record`, or that has a `catalog.work` no snapshot put there.

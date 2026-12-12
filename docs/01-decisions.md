@@ -4,6 +4,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-036 | 2026-12-12 | Engineering review: database built in chunks (identity, library, social, ops first), no localStorage import, keyed phone hash from day one, app built off the server, unbuilt features labelled Demo in place, CaaS demo = author tips | Accepted |
+| D-035 | 2026-12-12 | Boi-O has four layers (catalog, marketplace, reading, review and discussion); catalog and review + discussion come first | Accepted |
 | D-034 | 2026-12-12 | Editions and sellers: the reader's own edition, else a daily rotation among the most complete editions; no store links until stores are partners; publishers partner for free | Accepted |
 | D-033 | 2026-12-11 | Trivia ("জানেন কি?"): facts made only from data, and only interesting ones shown | Accepted |
 | D-032 | 2026-12-11 | Anthologies (4+ authors) and pieces (poems, stories, essays) with their own pages, read in Boi-O when public domain; hearts on pieces | Accepted |
@@ -14,7 +16,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-027 | 2026-12-11 | Product adjustments: Highlights, + Progress/Review/Highlight, Not finished, daily quiz, Illustrated Classics, Magazine (সাময়িকী), author posts, Studio works, no moods, home and navigation | Accepted |
 | D-026 | 2026-12-11 | Trust and safety: one registry of limits and anti-spam rules, enforced on client, server and database | Accepted |
 | D-025 | 2026-12-11 | Open data questions answered: private ratings count, age band + district for partner aggregates, managed DB at launch | Accepted |
-| D-024 | 2026-12-10 | Data architecture: one PostgreSQL, a schema per domain, no FKs into the swapped catalog, stored counters; demo first, scale by measured triggers | Proposed |
+| D-024 | 2026-12-10 | Data architecture: one PostgreSQL, a schema per domain, no FKs into the swapped catalog, stored counters; demo first, scale by measured triggers | Accepted (scope: D-036) |
 | D-023 | 2026-12-09 | Own book catalog: NANL first, Open Library, Wikipedia; Rokomari secondary; one page per book, author, publisher | Proposed |
 | D-022 | 2026-11-30 | SMS is receive-only and opt-in (৳2 each); USSD not available | Accepted |
 | D-021 | 2026-11-29 | Accounts: change and reset password, temporary store hardened | Accepted |
@@ -40,6 +42,19 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-036 · Engineering review (2026-12-12)
+- **Database (D-024, now accepted):** built in three chunks. A: migrations, typed queries (Kysely), accounts and sign-up state in PostgreSQL. B: the review-and-discussion data (D-035). C: tests, backups, restore drill. Only the schemas a feature uses are migrated (identity, library, social, ops first); the full draft stays the map.
+- **No localStorage import:** only the team holds browser data, and it is sample data. Seeded demo readers fill the demo instead (scripted, labelled Demo, kept out of partner data, removed with one command).
+- **Phone numbers** are stored as a keyed hash (HMAC, key in the server environment) from the first migration.
+- **Builds** run on the PC or in CI, never on the 1 GB server, which only runs the finished build.
+- **Unbuilt features** stay in navigation. Inside, a page or control that is only a UI (sample data, no saving) carries one shared **Demo** label; no "coming soon" wording.
+- **CaaS in the demo:** author tips (৳2, 5, 10), one-time charges. Pro stays Demo until features can be gated.
+- **Checks over comments:** rules that can be checked run in `npm run check` and in CI.
+
+### D-035 · Four layers (2026-12-12)
+- **Decision:** Boi-O is not primarily an app for reading books. It has four layers: **catalog** (every Bangla book, author, publisher), **marketplace** (buying and selling books), **reading** (reading in the app: public-domain texts, audiobooks, progress) and **review and discussion** (ratings, reviews, logs, shelves as lists, comments, follows, Activity, groups and clubs).
+- **Priority:** layers 1 and 4 come first; 2 and 3 stay secondary. Data work, polish and the demo journey follow this order. Reading features (sessions, streaks, goals, in-app reading) are kept but not deepened until layers 1 and 4 are real.
 
 ### D-034 · Editions and sellers (2026-12-12)
 - **Which edition shows** (book page and Discover cover): the reader's own choice (shelved or tagged in a review); otherwise, within the reader's language first (Bangla editions, original or translated, else the original language), a **daily rotation** among the editions at the top data level (A: cover and ISBN; B: one of them; C: neither). The pick comes from the work and the date, so it is the same for everyone that day. Never partner status, payment, sales or "most read on Boi-O" (a feedback loop). Rules: catalog/RULES.md "Editions".
@@ -207,11 +222,11 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ### D-014 · Minimal deploy (real OTP)
 - **Why:** Applink only accepts calls from allow-listed IPs (`E1303`). Home IPs rotate (seen: .31 → .21 in minutes), so calls must come from a fixed IP.
-- **Where:** AWS account 8151… (CLI profile `infoinlet-deploy`), `ap-south-1`, `t4g.micro` Ubuntu 24.04 + 2 GB swap, instance `boio-otp`.
+- **Where:** AWS `ap-south-1`, one `t4g.micro` (Ubuntu 24.04, 1 GB RAM + 2 GB swap). Account, instance and access details are kept outside the repo.
 - **Fixed IP (Applink allowed host):** `65.0.242.101` (Elastic IP).
 - **URL:** https://65-0-242-101.sslip.io (Caddy, automatic HTTPS; no domain needed).
 - **Runs as:** systemd `boio` (`next start` on 127.0.0.1:3000) behind Caddy. Env in `/opt/boio/.env.production` (600, live Applink URLs, mock off). Users in `/opt/boio/.data/` (single process, fits D-010).
-- **SSH:** key `~/.ssh/boio-otp.pem`; port 22 open only to 103.187.95.0/24 (home ISP).
+- **SSH:** key-based only, port 22 restricted to the team's network.
 - **Redeploy:** `bash scripts/deploy.sh`.
 - **Cost:** free tier if eligible, else ~$9–10/month. Delete the instance + release the Elastic IP when done.
 
