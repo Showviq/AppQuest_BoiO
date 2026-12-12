@@ -1,38 +1,20 @@
 # Project Status
 
-_Updated: 2026-11-30_
+_Updated: 2026-12-12._ Short on purpose: the details live where they are checked.
 
-| Area | Status |
+| Question | Where the answer is |
 |---|---|
-| Docs & decisions | ✅ |
-| App skeleton (Next.js 15, design system, light/dark) | ✅ |
-| **Applink OTP sign-up** | ✅ local mock and real Applink |
-| Login / logout / session | ✅ |
-| Home, Discover, Library, Community, Profile, Book, Boi Mela | 🎨 UI mockups (demo data, localStorage) |
-| Subscription: notifications, status lookup | ✅ real Applink |
-| SMS (opt-in offers), CaaS | ⬜ receive URLs set in portal, no code |
-| ~~USSD~~ | Not available (D-022) |
-| Database (PostgreSQL) | 🟨 catalog live; app schema designed ([plan](docs/08-data-architecture.md), D-024), users still in a JSON file |
-| Deploy | ✅ minimal, AWS fixed IP (D-014) |
+| What is real and what is a Demo page? | `demoPaths` / `guestDemoPaths` in [routes.ts](src/components/routes.ts): every page listed there carries the Demo label |
+| Why is it built this way? | [Decision log](docs/01-decisions.md), newest first |
+| Does it work? | `npm run check` (types, lint, guard scripts), `npm run smoke` (sign-up), `npm run smoke:reader` (reader journey), catalog tests ([catalog/README.md](catalog/README.md)) |
+| What is the database? | [db/README.md](db/README.md) and `db/migrations/` |
 
-## Tests run (manual, 2026-11-26)
-`npm run build` and `tsc` pass. API checks against the mock:
-- Non-Banglalink number → rejected · missing consent → rejected
-- Request → wrong code (E1850) → correct code → user created, session set
-- Reused flow → "expired" · 4th request in 15 min → 429
-- Mock rejects wrong credentials (E1313)
-- Profile save, `/me`, login wrong/right password
-- All pages return 200; unknown book → 404
-- Browser: join flow end to end; book page and home render in dark theme
-
-No automated test suite yet.
+## Now
+- **Real:** sign-up and sign-in (Applink OTP), subscription status, the Bangla catalog, and for signed-in readers: library, logs, reviews, follows, blocks, shelves, hearts, comments, highlights, notifications (PostgreSQL).
+- **Demo:** marketplace, reading, play, events, groups and clubs (D-035, D-036); every page for signed-out visitors.
+- **Not built:** CaaS (Pro, tips) and SMS opt-in offers.
 
 ## Known limitations
-- Users stored in `.data/users.json`; OTP flows in memory (single process only).
-- Library, ratings, likes, communities are per-browser (localStorage).
-- Pro and tips are visible but disabled ("Coming soon").
-- Boi Mela stall numbers are illustrative demo data.
-
-## Dependencies
-- Applink, through the fixed-IP server.
-- Decision on the Applink app's subscription charge (D-004 / D-009).
+- The live server still runs the 29 November build, with no database, until the next deploy.
+- One request loads every reader a viewer can see (up to 300 readers, 600 reviews): fine for the demo, needs paging before launch.
+- No CI yet: checks run by hand before each commit.

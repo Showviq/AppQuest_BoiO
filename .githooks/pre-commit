@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fast checks before each commit (the full set is npm run check; CI runs it all).
+# Installed by `npm install` (package.json "prepare" sets git's core.hooksPath to .githooks).
+npm run --silent guard && npm run --silent typecheck

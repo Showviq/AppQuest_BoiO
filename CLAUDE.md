@@ -8,7 +8,7 @@ and the decision log [docs/01-decisions.md](docs/01-decisions.md) (newest first)
 | Task | Command |
 |---|---|
 | Run the app | `npm run dev` (http://localhost:3000; OTP mock code 123456) |
-| All checks (run before calling work done) | `npm run check` = typecheck + lint (0 warnings) + guard scripts |
+| All checks (run before calling work done) | `npm run check` = typecheck + lint (0 warnings) + guard scripts; a git hook runs guard + typecheck before each commit |
 | Catalog database | `docker compose -f catalog/docker-compose.yml up -d` (Postgres 17 on 127.0.0.1:5433) |
 | Catalog tests | `cd catalog && .venv/Scripts/python -m unittest discover -s tests` |
 
@@ -28,7 +28,10 @@ and the decision log [docs/01-decisions.md](docs/01-decisions.md) (newest first)
 - The repo is public. Never commit secrets, `.env*`, `.data/`, `internal/`, server or account details.
 - Applink credentials and calls are server-side only (`src/server/applink/`). HTTP 200 is not success: check `statusCode`.
 - API routes that change data read bodies with `jsonBody()` / `readJson()` from `src/server/http.ts`
-  (same-origin check and size limit); bodiless writes call `crossSiteResponse()`.
+  (same-origin check and size limit); bodiless writes call `crossSiteResponse()`. Every write checks the session
+  or is listed in `PUBLIC_WRITES` (scripts/guards/run.mjs) with the reason.
+- Comments say why, not status: a TODO names what it waits for (`TODO(app DB): …`). Status lives in checks,
+  `routes.ts` (Demo pages) and the decision log, not in comments.
 - Pages or controls that are only a UI carry the shared Demo label (`DemoBadge`, or the route list in
   `src/components/routes.ts`). Never "coming soon".
 - UI: minimal text, labels and icons over sentences, accordions and sheets for secondary things, Bangla and English

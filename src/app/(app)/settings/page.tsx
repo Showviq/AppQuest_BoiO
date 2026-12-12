@@ -30,8 +30,6 @@ const FREQ: Record<string, readonly [string, string]> = {
   monthly: ["month", "মাস"],
   yearly: ["year", "বছর"],
 };
-type Privacy = { privateHistory: boolean; showActivity: boolean };
-const PRIVACY_KEY = "boio-privacy";
 const sizes: { id: TextSize; label: string; bn: string }[] = [
   { id: "sm", label: "S", bn: "ছোট" },
   { id: "md", label: "M", bn: "মাঝারি" },
@@ -82,7 +80,6 @@ export default function Settings() {
   const [cancelError, setCancelError] = useState("");
   const social = useSocial();
   const { library } = useLibrary();
-  const [privacy, setPrivacy] = useState<Privacy>({ privateHistory: false, showActivity: true });
   const [a11y, setA11y] = useState<A11y>(a11yDefaults);
   const [theme, setTheme] = useState<Theme>("system");
   const [blocked, setBlocked] = useState(blockedDemo);
@@ -97,8 +94,6 @@ export default function Settings() {
     setA11y(loadA11y());
     try {
       setTheme((localStorage.getItem("boio-theme") as Theme) || "system");
-      const raw = localStorage.getItem(PRIVACY_KEY);
-      if (raw) setPrivacy((p) => ({ ...p, ...JSON.parse(raw) }));
     } catch {}
   }, []);
 
@@ -173,14 +168,6 @@ export default function Settings() {
     return `৳${num(c.amount)} / ${t(f[0], f[1])}`;
   };
 
-  const updatePrivacy = (patch: Partial<Privacy>) => {
-    const next = { ...privacy, ...patch };
-    setPrivacy(next);
-    try {
-      localStorage.setItem(PRIVACY_KEY, JSON.stringify(next));
-    } catch {}
-  };
-
   const updateA11y = (patch: Partial<A11y>) => {
     const next = { ...a11y, ...patch };
     setA11y(next);
@@ -201,7 +188,7 @@ export default function Settings() {
   };
 
   const exportData = () => {
-    const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), library, privacy, privateAccount: social.isPrivate, logs: social.logs }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), library, privateAccount: social.isPrivate, logs: social.logs }, null, 2)], {
       type: "application/json",
     });
     const a = document.createElement("a");
@@ -288,17 +275,6 @@ export default function Settings() {
             )}
           </Accordion>
         )}
-
-        <Accordion title={t("Privacy", "গোপনীয়তা")}>
-          <div className="text-ink">
-            <Switch
-              label={t("Private reading history", "পড়ার ইতিহাস গোপন রাখুন")}
-              checked={privacy.privateHistory}
-              onChange={(v) => updatePrivacy({ privateHistory: v })}
-            />
-            <Switch label={t("Show activity in feed", "ফিডে অ্যাক্টিভিটি দেখান")} checked={privacy.showActivity} onChange={(v) => updatePrivacy({ showActivity: v })} />
-          </div>
-        </Accordion>
 
         <Accordion title={t("Blocked users", "ব্লক করা ব্যবহারকারী")} meta={blocked.length || undefined}>
           {blocked.length === 0 ? (

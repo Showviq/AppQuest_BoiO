@@ -15,7 +15,8 @@
     "db:import-users": "node scripts/db/import-users.mjs",
     "smoke": "node scripts/smoke/auth.mjs",
     "smoke:reader": "node scripts/smoke/reader.mjs",
-    "db:seed-demo": "tsx scripts/db/seed-demo.mts"
+    "db:seed-demo": "tsx scripts/db/seed-demo.mts",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "kysely": "^0.28.20",

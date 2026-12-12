@@ -70,6 +70,56 @@ function apiWritesAreChecked() {
   return found;
 }
 
+/**
+ * Every API write knows who is calling: a session check (readerWrite, getSession, getSessionUserId,
+ * getStaff) or an entry here saying why it is open. An entry that no longer matches a public route fails too,
+ * so this list can't go stale.
+ */
+const PUBLIC_WRITES = {
+  "auth/login": "signs in; rate limited",
+  "auth/logout": "clears the caller's own session cookie",
+  "auth/otp/request": "starts sign-up; rate limited in otp-flow by phone and IP",
+  "auth/otp/verify": "finishes sign-up; attempts limited in otp-flow",
+  "auth/password/forgot": "starts a password reset; rate limited in otp-flow",
+  "applink/subscription/notify": "Applink's server callback; only a hint, the status is read back from Applink",
+  "catalog/link-issue": "anonymous wrong-link report; rate limited",
+  "dev/applink/[...path]": "local Applink mock; 404 in production",
+};
+function apiWritesKnowTheCaller() {
+  const found = [];
+  const open = new Set();
+  for (const f of SRC.filter((f) => /[\\/]app[\\/]api[\\/].*route\.ts$/.test(f))) {
+    const text = read(f);
+    if (!/export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b/.test(text)) continue;
+    const route = rel(f).replace(/^src\/app\/api\//, "").replace(/\/route\.ts$/, "");
+    const checked = /\b(readerWrite|getSession|getSessionUserId|getStaff)\(/.test(text);
+    if (checked) continue;
+    if (PUBLIC_WRITES[route]) open.add(route);
+    else found.push(`${rel(f)} write handler with no session check (add one, or list it in PUBLIC_WRITES with the reason)`);
+  }
+  for (const r of Object.keys(PUBLIC_WRITES)) if (!open.has(r)) found.push(`scripts/guards/run.mjs PUBLIC_WRITES lists ${r}, which is gone or now checks the session: remove it`);
+  return found;
+}
+
+/**
+ * Comments that go stale: a TODO names what it waits for (TODO(app DB): …), and code that already
+ * talks to the database (imports me-data) doesn't say it stays on the device "until the backend".
+ */
+function commentsStayTrue() {
+  const found = [];
+  for (const f of SRC) {
+    const text = read(f);
+    const usesDb = /@\/components\/me-data|@\/server\/db\b/.test(text);
+    lines(f).forEach((l, i) => {
+      const c = l.match(/(\/\/|\/\*|^\s*\*)(.*)$/)?.[2] ?? "";
+      if (/\b(TODO|FIXME|XXX)\b(?!\()/.test(c)) found.push(`${rel(f)}:${i + 1} TODO without what it waits for: TODO(<what>): …`);
+      if (usesDb && /until the backend|until there is a backend|backend (does not|doesn't) exist/i.test(c))
+        found.push(`${rel(f)}:${i + 1} says "until the backend" but this file already uses the database`);
+    });
+  }
+  return found;
+}
+
 /** Relative links in the docs point to files that exist. */
 function docLinksResolve() {
   const docs = [
@@ -89,7 +139,7 @@ function docLinksResolve() {
   return found;
 }
 
-const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, docLinksResolve };
+const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, commentsStayTrue, docLinksResolve };
 
 let failed = 0;
 for (const [name, guard] of Object.entries(GUARDS)) {

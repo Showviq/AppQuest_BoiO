@@ -4,6 +4,10 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-041 | 2026-12-12 | Checks over comments, round 2: every API write knows its caller, TODOs name what they wait for, a pre-commit hook; dead settings switches removed, status page cut to pointers | Accepted |
+| D-040 | 2026-12-12 | Highlights on the database: public or private, the app's limits enforced by the server and the table, hearts with a notification | Accepted |
+| D-039 | 2026-12-12 | Review talk on the database: hearts, two-level comments the reviewer can turn off, saved shelves, notifications in Incoming, Block from a profile | Accepted |
+| D-038 | 2026-12-12 | Book descriptions: a person's text, then the Boi-O summary, then Wikipedia only where there is no summary; summaries for the books Wikipedia described | Accepted |
 | D-037 | 2026-12-12 | Review and discussion on the database: handles, real ratings, privacy and blocks in SQL, one reader snapshot sized for the demo, Demo label for guests, merged books follow the catalog | Accepted |
 | D-036 | 2026-12-12 | Engineering review: database built in chunks (identity, library, social, ops first), no localStorage import, keyed phone hash from day one, app built off the server, unbuilt features labelled Demo in place, CaaS demo = author tips | Accepted |
 | D-035 | 2026-12-12 | Boi-O has four layers (catalog, marketplace, reading, review and discussion); catalog and review + discussion come first | Accepted |
@@ -43,6 +47,39 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-041 · Checks over comments, round 2 (2026-12-12)
+Review question 4: rules written in comments and status tables drift; checks that run do not.
+- Guard `apiWritesKnowTheCaller`: a write route checks the session (readerWrite, getSession, getSessionUserId,
+  getStaff) or is listed in `PUBLIC_WRITES` with the reason (sign-in, Applink's callback, rate-limited reports).
+  A listed route that is gone or now checks the session fails too, so the list can't go stale.
+- Guard `commentsStayTrue`: a TODO names what it waits for; a file that uses the database does not say it waits
+  "until the backend".
+- `.githooks/pre-commit` runs guard + typecheck (about 5 s); `npm install` turns it on (`prepare`).
+- Removed two Settings switches (private reading history, show activity in feed) that saved to the browser
+  and were never read: a privacy promise the app did not keep. Private account (real) covers them.
+- `PROJECT_STATUS.md` cut to short lines that point at the checked sources (routes.ts, the decision log, the tests).
+
+### D-040 · Highlights on the database (2026-12-12)
+Signed-in readers' highlights live in `library.highlight` (migration 0006); signed out they stay sample data in
+the browser with the Demo label, as for the library.
+- Same limits as `src/lib/limits.ts`: 400 characters and 60 words, a 500-character note, 50 per book, 30 an hour
+  (deleted ones still count toward the hour). The table checks length and words too.
+- Client-made ids, so a retried save is one highlight; edit is the same PUT on my own id.
+- Public ones reach other readers through the reader snapshot, under account privacy and blocks; private ones
+  only the owner sees. Hearts only on someone else's public highlight, one `highlight_heart` notification.
+- Merged books: `ops.reconcile_catalog_ids()` moves highlights to the surviving work too.
+
+### D-039 · Review talk on the database (2026-12-12)
+- **Real when signed in:** hearts on reviews (one per reader, never your own), comments and one level of replies (≤ 1,000 characters; the reviewer can turn them off and delete any comment on their review), saved shelves (a bookmark, counted), notifications for hearts, comments, replies, follows and saves in Activity → Incoming (opening it marks them read), and Block from a reader's profile (⋯ menu; undo in Settings).
+- **Privacy:** every read and write checks `social.can_view` and blocks both ways, the same rules as reviews; a blocked reader's comments and notifications are not shown.
+- **One notification** per reader per heart or save, however often it is toggled. Comment ids are made by the client, so a retried send is one comment.
+- **Still sample data (Demo):** hearts on highlights and famous pieces, comments on threads, clubs and author posts.
+
+### D-038 · Boi-O summaries before Wikipedia (2026-12-12)
+- **Order on a book page:** an owner's or librarian's text, then the Boi-O summary (Bangla and English), then Wikipedia's text with its source link only where there is no summary. Revoking a summary brings the Wikipedia text back.
+- **Why:** the most-read books had Wikipedia text only, because the summary run skipped any book with a description. Our own short, checked summaries in both languages are the product; Wikipedia remains a fact source.
+- **How:** `enrich select --works-only --only-source wikipedia`, then the usual facts → write → quote check (`enrich quotes`, new) → independent check → load → apply, run on the PC, never on the server. Rules: catalog/RULES.md "Precedence".
 
 ### D-037 · Review and discussion on the database (2026-12-12)
 - **What is real when signed in:** library (shelves, progress, sessions, notes, ratings, Favourite 10, Owned), reviews and logs, follows with requests for private accounts, blocks, custom shelves, Activity, book-page ratings and "reading now". Guests see the sample data with the Demo label on Library, Diary, Shelves, Activity, Compose and Profile.
