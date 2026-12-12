@@ -358,6 +358,8 @@ CREATE INDEX IF NOT EXISTS work_relation_related ON catalog.work_relation (relat
 -- kind_hint: 'academic' for exam guides / textbooks / test prep (NULL otherwise).
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'listed';
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS kind_hint  text;
+-- Also in 009_publisher_profile.sql; here because 002_serving.sql (run before 009) reads it.
+ALTER TABLE catalog.publisher ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT false;
 
 -- ───────────────────────── serving ─────────────────────────
 -- Defined in 002_serving.sql so it can be dropped/recreated freely.

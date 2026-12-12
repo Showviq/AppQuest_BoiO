@@ -939,10 +939,36 @@ def is_periodical_category(subject: str | None) -> bool:
 ENTRY_KINDS = ("periodical",)   # catalog rows that are not works (work.kind_hint → work.kind)
 
 
-def entry_kind(*, has_isbn: bool, rokomari_only: bool, subjects=()) -> str | None:
-    """'periodical' (a magazine issue: Rokomari-only, no ISBN, filed under a magazine category) or
-    None (a work). Bundles and non-book products never reach a work: build drops them at extract."""
+# A magazine issue named as one, from any source (the ISBN registry gives journals ISBNs):
+# a volume and an issue number (৫ম বর্ষ, ৫ম সংখ্যা · বর্ষ ৯ সংখ্যা ১ · Vol. 16 No. 2), or a festival
+# issue (ঈদ সংখ্যা, শারদীয় সংখ্যা, পূজা সংখ্যা, বৈশাখী সংখ্যা). "বিশেষ সংখ্যা" (special issue) counts only
+# with a year: a book can be about one (মুজিব বর্ষের বিশেষ সংখ্যার অভিসন্দর্ভ). সংখ্যা must end the word.
+_NUM = r"[0-9০-৯]+"
+_ORD = r"(?:ম|য়|য়|র্থ|তম|ষ্ঠ|শ)?"
+_ISSUE_END = r"(?![ঀ-৿])"
+_VOLUME = _nfc_re(r"বর্ষ\s*[-:,(]?\s*" + _NUM + r"|" + _NUM + r"\s*" + _ORD + r"\s*বর্ষ")
+_ISSUE = _nfc_re(r"সংখ্যা\s*[-:(]?\s*" + _NUM + r"|" + _NUM + r"\s*" + _ORD + r"\s*সংখ্যা" + _ISSUE_END)
+_FESTIVAL_ISSUE = _nfc_re(r"(?:ঈদ|শারদীয়|শারদীয়|পূজা|পুজো|বৈশাখী)\s*সংখ্যা" + _ISSUE_END)
+_SPECIAL_ISSUE = _nfc_re(r"বিশেষ\s*সংখ্যা" + _ISSUE_END)
+_EN_VOL_ISSUE = re.compile(r"\bvol(?:ume)?\.?\s*(?:[0-9]+|[ivxlc]+)\b.{0,12}?\b(?:no|issue|number)\.?\s*[0-9]+", re.I)
+
+
+def is_periodical_title(title: str | None) -> bool:
+    """A title that names a magazine or journal issue (see the patterns above)."""
+    if not title:
+        return False
+    t = unicodedata.normalize("NFC", title)
+    return bool((_VOLUME.search(t) and _ISSUE.search(t)) or _FESTIVAL_ISSUE.search(t)
+                or (_SPECIAL_ISSUE.search(t) and _TITLE_YEAR.search(t)) or _EN_VOL_ISSUE.search(t))
+
+
+def entry_kind(*, has_isbn: bool, rokomari_only: bool, subjects=(), title: str | None = None) -> str | None:
+    """'periodical' (a magazine issue) or None (a work): a Rokomari-only record with no ISBN filed
+    under a magazine category, or any record titled as an issue (is_periodical_title). Bundles and
+    non-book products never reach a work: build drops them at extract."""
     if rokomari_only and not has_isbn and any(is_periodical_category(s) for s in subjects or ()):
+        return "periodical"
+    if is_periodical_title(title):
         return "periodical"
     return None
 

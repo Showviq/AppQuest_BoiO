@@ -10,7 +10,7 @@ A catalog entry (`catalog.work`) is **one original work**: a novel, a poem colle
 |---|---|
 | **Retail bundle** (a store's combo of separate books): Rokomari publisher "রকমারি কালেকশন", a price list in the record (`No.` = "Current Price", `01`, `02` …, 2+ items), or a title saying "(রকমারি কালেকশন)" / রকমারি প্যাকেজ / কম্বো. Without an ISBN also: কম্বো, combo, বান্ডেল, bundle (not "bundle of"), "৪টি বই", সকল/সব বই, বই সমূহ, বইয়ের সেট/কালেকশন/প্যাকেজ, খণ্ডের সেট, "set of N", "N books set" (`text.bundle_marker`, `text.rokomari_flags`) | **excluded**: no `work`, `edition`, slug or serving row. With an ISBN it goes to `catalog.bundle` (below) |
 | **Not a book** (`text.is_non_book_product`): a Rokomari product with no Publisher, Author, Translator, Editor and no ISBN (stickers, notebooks, pens, T-shirts, attar, routers …); any record credited to a seller of products only (Sports World: jerseys, balls, boots; Games World: console games; Matador Group: pens); and, without an ISBN, a CD / DVD sold on its own ("(Video CD)", "-সিডি", "(ডিভিডি)", the "Multimedia CD/DVD" category; not a book that comes with one: সিডিসহ, with CD, বই ও সিডি), a sticker sheet (not "স্টিকারসহ"), or stationery filed under "Stationary" (খাতা, নোট বুক, flashcards, puzzles, charts, dominoes, learning pens) | **excluded**, counted only |
-| **Periodical** (a magazine issue: a Rokomari magazine category, no ISBN, Rokomari only; `text.entry_kind`) | a work with `kind = 'periodical'`, always `unlisted`; never a member of a series, list or omnibus |
+| **Periodical** (a magazine issue; `text.entry_kind`): a Rokomari magazine category, no ISBN, Rokomari only; or, from any source and with an ISBN too (the registry gives journals ISBNs), a title naming an issue (`text.is_periodical_title`): a volume and an issue number (৫ম বর্ষ, ৫ম সংখ্যা · বর্ষ ৯ সংখ্যা ১ · Vol. 16 No. 2), a festival issue (ঈদ, শারদীয়, পূজা/পুজো, বৈশাখী সংখ্যা), or বিশেষ সংখ্যা with a year; সংখ্যা ends the word (বিশেষ সংখ্যার অভিসন্দর্ভ is a book); never an academic work (an exam guide's বিশেষ সংখ্যা stays academic). Measured 2026-12-13: 53 listed works newly periodical, all 53 read, 0 wrong (রোকেয়া পাঠ ৫ম বর্ষ, ৫ম সংখ্যা; সমকাল : ঈদ সংখ্যা ২০১২; Bangladesh Journal of Law : Vol. 16 No. 2) | a work with `kind = 'periodical'`, always `unlisted`; never a member of a series, list or omnibus |
 | everything else | a work (`kind` single / collection / part) |
 
 - Raw records are never edited: exclusion happens in build `extract`, and the counts are printed (`extract: … excluded {bundle, non_book, bundle with an ISBN}`) and stored in the `build:` stats.
@@ -214,9 +214,25 @@ Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (mer
   - a seller category for them (Class N, SSC/HSC/JSC, BCS, Admission, Job Preparation, Dakhil, Open University …), or
   - a title marker: an ordinal + শ্রেণি (নবম-দশম শ্রেণি, but not শাসক শ্রেণীর), "- ক্লাস সেভেন", এসএসসি/এইচএসসি/বিসিএস/এমসিকিউ, সাজেশন, মডেল টেস্ট, টেস্ট পেপার, প্রশ্নব্যাংক, ভর্তি/নিয়োগ গাইড, ১ম/২য় পত্র, Class 10, SSC/HSC/BCS/JEE, Question Bank, Model Test, MCQ …;
   - a title marker counts only if no seller category says fiction or poetry (ক্লাস সেভেন ১৯৭৮ is a novel). "গাইড" or "ক্লাস" alone is not enough (হজ ও ওমরাহ গাইড, ক্লাস ক্যাপটেন).
-- `unlisted` works are found by an ISBN scan, and by search only when the query is their title (normalized, romanized or `title_key`). Discover, rails, browse, "popular" and author/publisher lists use `listed` only.
+- `unlisted` works are found by an ISBN scan, and by search only when the query is their title (normalized, romanized or `title_key`). Discover, rails, browse, "popular" and author/publisher lists use `listed` only (Discover and its kin also need "Backed", below).
 - `hidden` works appear nowhere; their book page is a 404.
 - Visibility is computed in every build. Overrides on `visibility` (and `kind_hint`) always win.
+
+### Backed
+
+A listed work is **backed** (`serving.book_search.backed`) when a second source vouches for it: an edition in the ISBN registry (NANL) or Open Library; 2 or more editions; a Wikidata item for the work or for a main author; or an edition from a claimed publisher (`catalog.publisher.verified`). Any language counts the same: an English book is backed by the same evidence as a Bangla one.
+
+- **Discover, rails, browse, "popular", genre pages and a genre's top authors show backed works only** (`DISCOVERABLE` in `src/server/catalog/db.ts`).
+- A work that is not backed stays `listed`: on its author's and publisher's pages, in their book counts, in search and by ISBN. Nothing is unlisted or hidden by this rule.
+- Why: 246k of 264k listed works have one edition, and 154k come from one store listing alone (mostly the 2010–2019 backlist, before the registry went online). They are real books, but one store's listing is not enough to put a work in front of every visitor.
+- Next: a verified-works registry of Boi-O's own (staff and partner publishers checking a record) will back a work too, so the rule loosens as the registry grows.
+- Measured 2026-12-13: 130,908 of 264,009 listed works backed; 130,688 discoverable (reference works excluded); 123.3k with a Bangla edition, 6k in other languages. Every work linked to Wikidata or printed by 2+ publishers is backed by definition.
+
+### Popularity
+
+Until there is reading data, `serving.book_search.popularity` uses catalog facts only: the number of publishers that print the work (each counted once, so a store listing the same book twice adds nothing), +3 if the work has a Wikidata item, +1 if a main author has one. Being in the ISBN registry adds nothing: the registry starts in 2020, so it ranked new books above older classics. It orders "popular", rails, author top works, new slugs' tie-breaks and the curation and enrichment targets.
+
+- Measured 2026-12-13: the top 30 are unchanged in kind (পথের পাঁচালী, শেষের কবিতা, বিষাদ সিন্ধু …); 2,184 of the old top 5,000 stay; registry-only two-edition books (exam guides, recent titles) leave the top 5,000; works by authors on Wikidata come in (author on Wikidata in the top 5,000: 1,740 → 3,940).
 
 ## Author profiles and AI summaries
 

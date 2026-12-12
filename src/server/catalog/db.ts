@@ -386,10 +386,13 @@ const NOT_HIDDEN = (cols: Set<string>) => (cols.has("visibility") ? "b.visibilit
 /**
  * Discovery surfaces (browse, rails, popular, genre pages): listed works whose type is discoverable
  * (lib/book-types.ts: reference works are listed, so authors and publishers show them, but stay out
- * of Discover).
+ * of Discover), and backed by a second source (catalog/RULES.md "Backed"): a work known only from one
+ * store listing stays on its author's and publisher's pages and in search, not in Discover.
  */
 const DISCOVERABLE = (cols: Set<string>) =>
-  cols.has("kind_hint") ? `${LISTED(cols)} AND b.kind_hint IS DISTINCT FROM 'reference'` : LISTED(cols);
+  [LISTED(cols), cols.has("kind_hint") ? "b.kind_hint IS DISTINCT FROM 'reference'" : null, cols.has("backed") ? "b.backed" : null]
+    .filter(Boolean)
+    .join(" AND ");
 
 /**
  * An anthology in lists (catalog/RULES.md "Anthologies"): 4+ main authors (book_search.author_ids

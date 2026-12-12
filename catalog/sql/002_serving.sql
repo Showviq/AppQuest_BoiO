@@ -95,13 +95,27 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
          mode() WITHIN GROUP (ORDER BY e.publisher_id)      AS publisher_id,
          string_agg(DISTINCT e.title, ' ')                  AS edition_titles,
          string_agg(DISTINCT e.title_rom, ' ')              AS edition_titles_rom,
-         max((e.extra->>'isbn_registered')::date)           AS registered
+         max((e.extra->>'isbn_registered')::date)           AS registered,
+         -- a publisher counted once: a store listing one book several times adds nothing
+         count(DISTINCT coalesce(e.publisher_id::text, e.id::text)) AS publisher_count,
+         bool_or(pb.verified)                               AS partner     -- a claimed publisher (catalog.owner)
   FROM catalog.edition e
+  LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
   GROUP BY e.work_id
 ), ver AS (     -- works with at least one edition in the national ISBN registry (NANL)
   SELECT DISTINCT e.work_id
   FROM catalog.edition e
   JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'nanl'
+), lib AS (     -- works with an edition in the registry or a library catalog (NANL, Open Library)
+  SELECT DISTINCT e.work_id
+  FROM catalog.edition e
+  JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'ol_edition')
+), wd AS (      -- works with a Wikidata item
+  SELECT DISTINCT entity_id AS work_id FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
+), aqid AS (    -- works whose main author has a Wikidata item
+  SELECT DISTINCT wa.work_id
+  FROM wa JOIN catalog.person p ON p.id = wa.person_id
+  WHERE wa.main AND p.wikidata_qid IS NOT NULL
 ), sub AS (
   SELECT work_id, array_agg(DISTINCT subject ORDER BY subject) AS subjects
   FROM catalog.subject GROUP BY work_id
@@ -168,8 +182,15 @@ SELECT w.id                                  AS work_id,
        ed.registered,
        sub.subjects,
        (w.description IS NOT NULL)            AS has_description,
-       -- PLACEHOLDER until real reading data exists: edition count, +2 if in the ISBN registry.
-       (ed.edition_count + CASE WHEN ver.work_id IS NOT NULL THEN 2 ELSE 0 END)::numeric AS popularity,
+       -- Catalog-only stand-in until reading data exists (catalog/RULES.md "Popularity"): publishers
+       -- that print the work, +3 if it has a Wikidata item, +1 if a main author has one. Being in
+       -- the ISBN registry adds nothing: the registry is 2020 onwards, so it favoured new books.
+       (ed.publisher_count + CASE WHEN wd.work_id IS NOT NULL THEN 3 ELSE 0 END
+                           + CASE WHEN aqid.work_id IS NOT NULL THEN 1 ELSE 0 END)::numeric AS popularity,
+       -- Backed by a second source (catalog/RULES.md "Backed"): only backed works are discoverable.
+       -- TODO(verified-works registry): a registry record backs a work too.
+       (lib.work_id IS NOT NULL OR ed.edition_count >= 2 OR wd.work_id IS NOT NULL
+        OR aqid.work_id IS NOT NULL OR coalesce(ed.partner, false)) AS backed,
        isb.isbns,
        au.author_ids,
        au.authors,
@@ -194,6 +215,9 @@ SELECT w.id                                  AS work_id,
 FROM catalog.work w
 JOIN ed       ON ed.work_id = w.id
 LEFT JOIN ver ON ver.work_id = w.id
+LEFT JOIN lib ON lib.work_id = w.id
+LEFT JOIN wd  ON wd.work_id = w.id
+LEFT JOIN aqid ON aqid.work_id = w.id
 LEFT JOIN sub ON sub.work_id = w.id
 LEFT JOIN isb ON isb.work_id = w.id
 LEFT JOIN au  ON au.work_id = w.id

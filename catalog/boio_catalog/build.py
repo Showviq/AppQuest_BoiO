@@ -2617,7 +2617,8 @@ def build(conn, refresh: bool = True) -> dict:
         # (series.py copies kind_hint into kind), unlisted. Bundles and products never got here
         # (dropped at extract).
         entry = entry_kind(has_isbn=any(editions[i][2] for i in g), rokomari_only=all(m[16] & 7 == 4 for m in metas),
-                           subjects=[x[1] for m in metas for x in m[10] if x[0] == "rokomari"])
+                           subjects=[x[1] for m in metas for x in m[10] if x[0] == "rokomari"],
+                           title=None if academic else title)   # an exam guide's "বিশেষ সংখ্যা" stays academic
         if entry == "periodical" and vis == "listed":
             vis = "unlisted"
         # Book type (RULES.md "Book types"): report (institution publisher + a report title) and

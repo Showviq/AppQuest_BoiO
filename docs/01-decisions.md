@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-043 | 2026-12-13 | Discover shows backed works only (a second source vouches for them, any language); popularity from publishers and Wikidata, no registry bonus; magazine issues found by title; romanized author names not guessed; a verified-works registry will back works later | Accepted |
 | D-042 | 2026-12-12 | Author tips by CaaS (two-step OTP, settled only by the charging notification) and offers by SMS (opt-in with the ৳2 price, admin send); password reset keeps its own switch | Proposed |
 | D-041 | 2026-12-12 | Checks over comments, round 2: every API write knows its caller, TODOs name what they wait for, a pre-commit hook; dead settings switches removed, status page cut to pointers | Accepted |
 | D-040 | 2026-12-12 | Highlights on the database: public or private, the app's limits enforced by the server and the table, hearts with a notification | Accepted |
@@ -48,6 +49,31 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-043 · Backed works in Discover; popularity without the registry bonus (2026-12-13)
+A catalog review found 246k of 264k listed works have one edition and 154k come from one store listing alone.
+They are mostly real books (the 2010–2019 backlist, before the ISBN registry went online in 2020), so nothing is
+unlisted; but one listing is not enough to put a work in front of every visitor.
+- **Backed** (`serving.book_search.backed`, catalog/RULES.md "Backed"): an edition in NANL or Open Library, 2+
+  editions, a Wikidata item for the work or a main author, or a claimed publisher. Discover, rails, browse,
+  "popular" and genre pages show backed works only: 130.7k. Author and publisher pages, search and ISBN scan keep
+  every listed work. The whole catalog, not a demo switch.
+- **English stays** (user): an English book is backed by the same evidence as a Bangla one; foreign-language
+  works are not unlisted for their language.
+- **Popularity** (catalog-only until reading data): publishers printing the work + 3 for a Wikidata work + 1 for a
+  main author on Wikidata. The +2 for being in the ISBN registry is gone: it ranked 2020-onwards books (exam
+  guides among them) above older classics.
+- **Magazine issues by title**, from any source: registry journals carry ISBNs, so the Rokomari-category rule
+  missed them (রোকেয়া পাঠ ৫ম বর্ষ, ৫ম সংখ্যা was in Newest). A volume and issue number, a festival issue (ঈদ
+  সংখ্যা …) or বিশেষ সংখ্যা with a year make a periodical: 53 more works, all 53 right.
+- **Romanized author names are not guessed into Bangla.** 66.8k discoverable works (37.6k people) have a main
+  author known only by the registry's or a library's Latin spelling. The build already links spellings on
+  evidence (a shared ISBN, title or publisher); the rest have no Bangla spelling in any source, and a
+  transliteration would be wrong often enough to break precision over recall. The Bangla names come from the
+  review queue (`person_link`, `person_dup`), author claims and partner publishers.
+- **Next:** Boi-O's own verified-works registry (staff and partner publishers checking a record) becomes one more
+  way to be backed, and the rule loosens as it grows. Rokomari stays a source, treated as a hint until another
+  source or a partner confirms.
 
 ### D-042 · Author tips and offers by SMS (2026-12-12, proposed)
 - **Tips:** ৳2, ৳5 or ৳10 from the author page (D-013, D-036). Amounts are fixed on the server. The reader sees the amount and "once, confirmed by a code", gets Applink's CaaS code by SMS and types it in. A tip is **paid only when Applink's charging notification says so**; P1003 (code sent) and a good code are not payment.

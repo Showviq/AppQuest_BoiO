@@ -175,6 +175,19 @@ class EntryTest(unittest.TestCase):
         assert entry_kind(has_isbn=False, rokomari_only=True, subjects=["Children & Teen Magazine: Special Edition"]) is None
         assert entry_kind(has_isbn=False, rokomari_only=True, subjects=["Contemporary Novel"]) is None
 
+    def test_periodical_title(self):
+        # any source, ISBN or not: the title names an issue
+        for t in ["রোকেয়া পাঠ ৫ম বর্ষ, ৫ম সংখ্যা", "রাষ্ট্রচিন্তা জার্নাল বর্ষ ৯ সংখ্যা ১", "বাংলা একাডেমী পত্রিকা ৫১ বর্ষ ৩য়-৪র্থ সংখ্যা",
+                  "কচিপতা -(বর্ষ -২, সংখ্যা -১) -২০১৮", "সমকাল : ঈদ সংখ্যা ২০১২", "বাবুই ঈদসংখ্যা ২০২৩", "পতাকা : ঈদ সংখ্যা",
+                  "খেরোখাতা (গল্প কবিতা স্মৃতিকথা ভ্রমণ সংকলন) পূজা সংখ্যা", "এডিটোরিয়াল নিউজ বিশেষ সংখ্যা - ২০২১",
+                  "Bangladesh Journal of Law : Vol. 16 No. 2", "The Bangladesh Development Studies, Volume XXII, Number 4, December 1994"]:
+            assert entry_kind(has_isbn=True, rokomari_only=False, title=t) == "periodical", t
+        # books: a number of years (৫০ বর্ষ) without an issue, a book about special issues, special issue without a year,
+        # a volume of a book, a numbered chapter
+        for t in ["মুক্তিযুদ্ধের ৫০ বর্ষ", "মুজিব বর্ষের বিশেষ সংখ্যার অভিসন্দর্ভ ২০২১", "তবু একলব্য ছোট গল্পকার (বিশেষ সংখ্যা)",
+                  "সংখ্যা ও গণিত", "মৌলিক সংখ্যার রহস্য ২০২০", "রবীন্দ্র-রচনাবলী ভলিউম ৩", "Harry Potter Vol. 2", "ঈদের দিনে", None]:
+            assert entry_kind(has_isbn=True, rokomari_only=False, title=t) is None, t
+
     def test_bundle_links(self):
         works = {"v1": "মিসির আলি অমনিবাস-১", "v2": "মিসির আলি অমনিবাস-২", "v3": "মিসির আলি অমনিবাস-৩",
                  "s1": "মিসির আলি সমগ্র ১", "s2": "মিসির আলি সমগ্র ২", "o": "ওমর", "x": "অন্য বই অমনিবাস-২"}
