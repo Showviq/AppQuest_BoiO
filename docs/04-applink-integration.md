@@ -12,7 +12,7 @@ Applink runs on the **Banglalink** network (numbers starting 014 / 019). Every c
 | Server with fixed IP deployed (65.0.242.101, D-014) | ✅ 2026-11-27 |
 | OTP tested on real Applink | ✅ 2026-11-29 |
 | Subscription notification on real Applink | ✅ 2026-11-30 |
-| SMS, CaaS | Receive URLs set 2026-11-30 · ⬜ code |
+| SMS, CaaS | Receive URLs set 2026-11-30 · code built and tested on the mock (D-042) · ⬜ live test |
 | ~~USSD~~ | Not available for now |
 
 ## API roles
@@ -59,18 +59,18 @@ Base: `https://65-0-242-101.sslip.io`. One receive URL per API, set once; it cha
 | Subscription | Notification URL | `https://65-0-242-101.sslip.io/api/applink/subscription/notify` | Set | Live |
 | SMS | MO / receive URL | `https://65-0-242-101.sslip.io/api/applink/sms/receive` | Set 2026-11-30 | Not built (404), unused: send only |
 | SMS | Delivery report URL | blank | - | Not planned now |
-| CaaS | Charging notification URL | `https://65-0-242-101.sslip.io/api/applink/caas/charging-notification` | Set 2026-11-30 | Not built (404) |
+| CaaS | Charging notification URL | `https://65-0-242-101.sslip.io/api/applink/caas/charging-notification` | Set 2026-11-30 | Built (D-042) |
 | ~~USSD~~ | ~~Receive URL~~ | ~~`https://65-0-242-101.sslip.io/api/applink/ussd/receive`~~ | Not available | - |
 
 - **Before any CaaS charge:** the charging notification route must be live. It is the final result of a charge (`paidAmount`, `balanceDue`).
-- The sending URL is separate, in our server env: `APPLINK_SMS_SEND_URL` = `https://api.applink.com.bd/sms/send`. **Keep it unset for now:** in today's code, setting it also turns on password reset by SMS, which anyone can request for someone else's number (D-021, D-022). Separate the two before offer SMS goes live.
+- Sending URLs are in our server env: `APPLINK_SMS_SEND_URL` (offers), `APPLINK_CAAS_DEBIT_URL` and `APPLINK_CAAS_VERIFY_URL` (tips). Each unset = that feature off. Password reset by SMS also needs `BOIO_SMS_RESET=1` and stays off (D-021, D-022).
 - All sending needs `65.0.242.101` in allowed hosts.
 
-## Use cases (none built)
+## Use cases
 ### SMS: readers only receive, ৳2 per SMS, opt-in only (D-022)
 | Use | Who gets it | Status |
 |---|---|---|
-| Promotional offers: book discounts, publisher and Boi Mela offers | Opted in to offers | Planned |
+| Promotional offers: book discounts, publisher and Boi Mela offers | Opted in to offers | Built (D-042): Settings opt-in, `/admin/offers` |
 | Event reminder | Opted in for that event | Idea |
 | New book by a followed author | Opted in for that author | Idea |
 
@@ -78,8 +78,7 @@ Base: `https://65-0-242-101.sslip.io`. One receive URL per API, set once; it cha
 - Off by default. A separate opt-in from sign-up, showing **৳2 per SMS** before the reader agrees; consent saved with time and price.
 - Opt-out any time in Settings. Readers can't text us, so the app must offer it.
 - Send only to a list of opted-in `subscriberId`s. **Never `tel:all`**: it would reach readers who didn't agree.
-- One part only, so the price stays ৳2: 160 characters in English, 70 in Bangla.
-- **Required first, not built:** opt-in setting, saved consent, sending to a list.
+- One part only, so the price stays ৳2: the send form allows 70 characters (one Bangla part).
 - **Demand is unproven:** few readers may pay ৳2 for an ad. Ask Applink whether the publisher can pay instead.
 
 **Dropped:** `LOG` / `STREAK` / `QUOTE` / `TRENDING` / `STOP` texts (readers can't text us), Daily Boi quote, streak nudges, marketplace alerts (use in-app). **Off:** password reset by SMS.
@@ -94,5 +93,5 @@ No USSD service is available for our app, so nothing is planned on it. Kept only
 - ~~Unsubscribe~~
 
 ### CaaS
-Where to charge is still to be decided (Pro pass and author tips are the candidates, D-004).
+**Author tips (built, D-042):** ৳2, 5 or 10 on an author page. Pro pass stays Demo (D-036).
 Flow: `/caas/direct/debit` (P1003, OTP sent, nothing charged) → `/caas/otp/verify` (money moves) → charging notification (final result). Idempotent `externalTrxId`.

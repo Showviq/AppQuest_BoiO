@@ -66,7 +66,19 @@ export const RATE = {
   reports: { max: 20, windowMs: DAY },
   marketListings: { max: 10, windowMs: DAY },
   shelvesCreated: { max: 20, windowMs: DAY },
+  /** Each start sends a CaaS OTP SMS: started tips, paid or not. */
+  tipsStarted: { max: 5, windowMs: HOUR },
+  tipsStartedPerDay: { max: 10, windowMs: DAY },
 } as const satisfies Record<string, Rate>;
+
+/** Author tips (D-013): the only amounts the server charges, in BDT. */
+export const TIP_AMOUNTS_BDT = [2, 5, 10] as const;
+/** Paid tips per account per day, in BDT: a slip of the thumb can't empty a balance. */
+export const TIP_DAILY_MAX_BDT = 50;
+/** Wrong CaaS codes before the tip is closed. */
+export const TIP_OTP_TRIES = 5;
+/** Price of one offer SMS to the reader (D-022), shown before they opt in. */
+export const OFFER_SMS_PRICE_BDT = 2;
 
 /** Marketplace caps that are counts, not windows. */
 export const MARKET_ACTIVE_LISTINGS = 20;

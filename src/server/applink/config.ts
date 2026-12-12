@@ -38,9 +38,20 @@ export const endpoints = {
   get smsSend() {
     return optional("APPLINK_SMS_SEND_URL");
   },
+  /** CaaS step 1: reserves a charge and SMSes the subscriber a code. Unset = no tips. */
+  get caasDebit() {
+    return optional("APPLINK_CAAS_DEBIT_URL");
+  },
+  /** CaaS step 2: the code is checked and the money moves. */
+  get caasVerify() {
+    return optional("APPLINK_CAAS_VERIFY_URL");
+  },
 };
 
 export type Endpoint = keyof typeof endpoints;
+
+/** Password reset by SMS (D-021) needs its own switch: turning SMS on for offers must not turn it on. */
+export const smsResetOn = () => Boolean(endpoints.smsSend) && process.env.BOIO_SMS_RESET?.trim() === "1";
 
 export function requireEndpoint(name: Endpoint): string {
   const url = endpoints[name];

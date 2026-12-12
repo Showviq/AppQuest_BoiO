@@ -27,6 +27,39 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface BillingChargingEvent {
+  balance_due: string | null;
+  external_trx_id: string;
+  id: Generated<Int8>;
+  internal_trx_id: string | null;
+  matched: boolean;
+  paid_amount: string | null;
+  provider_ts: string | null;
+  received_at: Generated<Timestamp>;
+  status_code: string;
+  total_amount: string | null;
+}
+
+export interface BillingTip {
+  amount: Numeric;
+  balance_due: Numeric | null;
+  created_at: Generated<Timestamp>;
+  currency: Generated<string>;
+  external_trx_id: Generated<string>;
+  id: Generated<string>;
+  internal_trx_id: string | null;
+  otp_tries: Generated<number>;
+  paid_amount: Numeric | null;
+  person_id: string;
+  request_correlator: string | null;
+  settled_at: Timestamp | null;
+  shown: string;
+  state: Generated<string>;
+  status_code: string | null;
+  updated_at: Generated<Timestamp>;
+  user_id: string | null;
+}
+
 export interface CommunityComment {
   author_id: string | null;
   body: string;
@@ -284,6 +317,8 @@ export interface SocialShelfSave {
 }
 
 export interface DB {
+  "billing.charging_event": BillingChargingEvent;
+  "billing.tip": BillingTip;
   "community.comment": CommunityComment;
   "identity.app_user": IdentityAppUser;
   "identity.consent": IdentityConsent;

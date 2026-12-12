@@ -82,6 +82,7 @@ const PUBLIC_WRITES = {
   "auth/otp/verify": "finishes sign-up; attempts limited in otp-flow",
   "auth/password/forgot": "starts a password reset; rate limited in otp-flow",
   "applink/subscription/notify": "Applink's server callback; only a hint, the status is read back from Applink",
+  "applink/caas/charging-notification": "Applink's charging callback; matches a tip only by its server-only externalTrxId",
   "catalog/link-issue": "anonymous wrong-link report; rate limited",
   "dev/applink/[...path]": "local Applink mock; 404 in production",
 };

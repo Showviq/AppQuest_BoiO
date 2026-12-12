@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { NextResponse } from "next/server";
 import { ApplinkError, requestOtp, sendSms, toTel, verifyOtp } from "@/server/applink/client";
-import { endpoints, planDisclosure } from "@/server/applink/config";
+import { planDisclosure, smsResetOn } from "@/server/applink/config";
 import { refreshAfterJoin } from "@/server/applink/refresh";
 import { membershipOf } from "@/server/applink/status";
 import { sql } from "kysely";
@@ -97,7 +97,7 @@ const sameHash = (hex: string, code: string) => {
  */
 export async function startReset(phone: string, ip: string) {
   const msisdn880 = normalizeBdPhone(phone);
-  if (!endpoints.smsSend) throw new FlowError(503, "Password reset isn't available yet.");
+  if (!smsResetOn()) throw new FlowError(503, "Password reset isn't available yet.");
   await checkLimits(msisdn880, ip, "reset");
   const user = await findByPhone(msisdn880);
   if (!user || membershipOf(user.subscriptionStatus) === "inactive") return open(msisdn880, "reset", {});
