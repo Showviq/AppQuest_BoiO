@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { jsonBody } from "@/server/http";
 
 /**
  * Local Applink contract mock — OTP, subscription/send (unregister) and sms/send.
@@ -20,7 +21,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pat
     return new NextResponse(null, { status: 404 });
   }
   const route = (await params).path.join("/");
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const parsed = await jsonBody(req, { crossSite: true });
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body as Record<string, unknown> | null;
   if (!body || Object.entries(body).some(([k, v]) => !["destinationAddresses", "subscriberIds"].includes(k) && typeof v !== "string")) {
     return fail("E1312", "Invalid request: every value must be a string");
   }

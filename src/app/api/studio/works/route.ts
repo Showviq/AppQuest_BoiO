@@ -4,6 +4,7 @@ import { clientIp, limited } from "@/server/auth/rate-limit";
 import { getSessionUserId } from "@/server/auth/session";
 import { isCatalogUnavailable, listWorks } from "@/server/catalog/db";
 import { createOwnerRequest, errorJson, ownedEntities, ownerRequests } from "@/server/catalog/review";
+import { jsonBody } from "@/server/http";
 
 /**
  * Studio → Works (D-027): the catalog works of the page(s) this user owns (catalog.owner), and
@@ -46,9 +47,11 @@ export async function POST(req: NextRequest) {
   if (!w) return NextResponse.json({ error: "Catalog is busy. Try again soon." }, { status: 503 });
   if (!w.uid) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   const key = `owner-req:${w.uid ?? clientIp(req)}`;
-  if (limited(key, { max: 10, windowMs: 10 * 60 * 1000 }) || limited(`${key}:day`, { max: 30, windowMs: 24 * 3600 * 1000 }))
+  if (await limited(key, { max: 10, windowMs: 10 * 60 * 1000 }) || await limited(`${key}:day`, { max: 30, windowMs: 24 * 3600 * 1000 }))
     return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
-  const b = await req.json().catch(() => ({}));
+  const parsed = await jsonBody(req);
+  if (!parsed.ok) return parsed.response;
+  const b = parsed.body;
   const entity = w.owned.find((e) => e.id === b.entity);
   if (!entity) return NextResponse.json({ error: "not your page" }, { status: 403 });
   if (b.kind !== "add" && b.kind !== "remove") return NextResponse.json({ error: "bad kind" }, { status: 400 });

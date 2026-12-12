@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { clientIp, limited } from "@/server/auth/rate-limit";
 import { catalogPool as pool } from "@/server/catalog/db";
+import { jsonBody } from "@/server/http";
 
 const KINDS = ["cover", "photo", "audio", "text", "link"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,8 +13,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export async function POST(req: NextRequest) {
   const none = new NextResponse(null, { status: 204 });
-  if (limited(`link:${clientIp(req)}`, { max: 30, windowMs: 10 * 60 * 1000 })) return none;
-  const b = await req.json().catch(() => ({}));
+  if (await limited(`link:${clientIp(req)}`, { max: 30, windowMs: 10 * 60 * 1000 })) return none;
+  const parsed = await jsonBody(req);
+  if (!parsed.ok) return parsed.response;
+  const b = parsed.body;
   const url = typeof b.url === "string" ? b.url.slice(0, 2000) : "";
   const kind = KINDS.includes(b.kind) ? b.kind : null;
   if (!/^https:\/\//.test(url) || !kind) return none;

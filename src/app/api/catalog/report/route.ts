@@ -4,6 +4,7 @@ import { clientIp, limited } from "@/server/auth/rate-limit";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { createSuggestion, errorJson } from "@/server/catalog/review";
+import { jsonBody } from "@/server/http";
 
 const TYPES: NoteKind[] = ["work", "person", "publisher", "series"];
 
@@ -16,9 +17,11 @@ export async function POST(req: NextRequest) {
   const uid = staff?.user.id ?? (await getSessionUserId());
   const who = uid ? `u:${uid}` : `ip:${clientIp(req)}`;
   const [max, day] = staff ? [60, 500] : [5, 30];
-  if (limited(`report:${who}`, { max, windowMs: 10 * 60 * 1000 }) || limited(`report-day:${who}`, { max: day, windowMs: 24 * 3600 * 1000 }))
+  if (await limited(`report:${who}`, { max, windowMs: 10 * 60 * 1000 }) || await limited(`report-day:${who}`, { max: day, windowMs: 24 * 3600 * 1000 }))
     return NextResponse.json({ error: "Too many reports. Try again later." }, { status: 429 });
-  const b = await req.json().catch(() => ({}));
+  const parsed = await jsonBody(req);
+  if (!parsed.ok) return parsed.response;
+  const b = parsed.body;
   if (!TYPES.includes(b.type)) return NextResponse.json({ error: "bad type" }, { status: 400 });
   try {
     await createSuggestion({
