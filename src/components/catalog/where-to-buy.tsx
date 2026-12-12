@@ -28,8 +28,6 @@ export function WhereToBuy({ editions, current, editionHref }: { editions: Editi
   if (!rows.length) return null;
   rows.sort((a, b) => Number(a.o.price_bdt) - Number(b.o.price_bdt));
   const taka = (p: string | number) => `৳${num(Number(p).toFixed(0))}`;
-  const inStock = rows.filter((r) => r.o.in_stock !== false).map((r) => Number(r.o.price_bdt));
-  const best = inStock.length ? Math.min(...inStock) : null;
   const btn = "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-forest px-4 text-sm font-semibold text-on-forest transition-colors hover:bg-forest/90 disabled:opacity-50";
 
   return (
@@ -63,7 +61,6 @@ export function WhereToBuy({ editions, current, editionHref }: { editions: Editi
                     <span className="truncate">{name}</span>
                   )}
                   {o.demo && <Badge>{t("Demo", "ডেমো")}</Badge>}
-                  {!out && best !== null && price === best && rows.length > 1 && <Badge tone="forest">{t("Best price", "সেরা দাম")}</Badge>}
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-soft">
                   {out ? (
