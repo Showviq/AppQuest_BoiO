@@ -350,6 +350,13 @@ Boi-O (it would feed itself).
 The page shows store links and seller prices only for partner sellers (`PARTNER_SELLERS` in
 `src/server/catalog/db.ts`, empty for now). The registry list price shows with its year.
 
+**NANL dates** (`build._reg_date`): the registry's "Year" is a typed registration date and is
+believed only when it is ISO, 1970 or later, and not after the record was read. Slips (9999-08-09,
+0024-01-12, 12024-01-12, 2123-02-01, a future 2027-01-01) leave the edition with no registration
+date, and its list price is dated by when the record was read. A publication year from NANL is
+dropped past the year after it was read. Measured 2026-12-12: about 1,900 editions had a price date
+outside that range.
+
 Format (paperback, hardcover, e-book, audiobook) shows as a badge only when a source states it
 (Rokomari title, Open Library). The national registry has no binding field, so about half the
 editions have none. Never inferred from price or pages: "Suggest an edit" and librarians fill it in.

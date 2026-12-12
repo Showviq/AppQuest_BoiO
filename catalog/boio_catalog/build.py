@@ -267,10 +267,23 @@ def person_key_text(name: str) -> str:
 # ───────────────────────── 1. extract ─────────────────────────
 
 
+def _reg_date(s, fetched) -> str | None:
+    """NANL's "Year" when it is a real registration date: ISO, 1970 or later (ISBNs began then), and not
+    after the record was read. Typists' slips run 9999-08-09, 0024-01-12, 2123-02-01, and 2027-01-01 in
+    December 2026 (a date the book fair is planned for, not one that has happened)."""
+    if not (s and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s)) or s < "1970":
+        return None
+    return None if fetched and s > fetched.date().isoformat() else s
+
+
 def _from_nanl(sid: str, d: dict, fetched) -> Cand:
     bn, en = clean(d.get("Book Name (BN)")), clean(d.get("Book Name (EN)"))
     title = bn if is_bangla(bn) else (bn or en)
-    date = d.get("Year")
+    raw = d.get("Year")
+    date = _reg_date(raw, fetched)
+    year = _year(raw)
+    if year and fetched and year > fetched.year + 1:   # next year's fair is planned already; later is a slip
+        year = None
     return Cand(
         "nanl", sid,
         isbns=[x for x in [isbn13(d.get("ISBN") or sid)] if x],
@@ -279,10 +292,11 @@ def _from_nanl(sid: str, d: dict, fetched) -> Cand:
         authors=split_names(clean(d.get("Author"))),
         translators=split_names(clean(d.get("Translator"))),
         publisher=clean(d.get("Publisher Name")),
-        year=_year(date),
-        date=date if date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) else None,  # ISBN registration date
+        year=year,
+        date=date,  # ISBN registration date
         price=_num(d.get("Price")),
-        price_date=date if date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) else None,
+        # The registry's price as of registration; with no believable date, as of when it was read.
+        price_date=date or (fetched.date().isoformat() if fetched else None),
         lang="bn" if is_bangla(title) else None,
     )
 
