@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { PublisherView } from "@/components/catalog/publisher-view";
-import { PAGE, parseFilters } from "@/lib/catalog-params";
+import { PAGE, filterQuery, parseFilters } from "@/lib/catalog-params";
 import { MOCK_PUBLISHERS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
 import { getPublisher, getWorkHits, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
@@ -22,12 +22,14 @@ export default async function PublisherPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const { sort } = parseFilters(sp);
+  // A search within the page's books (shown from 70 works) and its sort; both kept through redirects.
+  const { q, sort } = parseFilters(sp);
+  const own = filterQuery({ q, sort });
   try {
-    const pid = await canonicalId("publisher", "/publisher", id, MOCK_PUBLISHERS, sort === "newest" ? "?sort=newest" : "");
+    const pid = await canonicalId("publisher", "/publisher", id, MOCK_PUBLISHERS, own ? `?${own}` : "");
     const publisher = await getPublisher(pid);
     if (!publisher) notFound();
-    const filters = { publisher: publisher.id, sort: sort === "newest" ? sort : undefined };
+    const filters = { publisher: publisher.id, q, sort };
     const uid = await getSessionUserId();
     const seed = picksFor(publisher.id);
     const reportFilters = { publisher: publisher.id, type: "report" as const };

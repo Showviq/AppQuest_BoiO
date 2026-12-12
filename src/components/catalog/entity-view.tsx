@@ -1,13 +1,13 @@
 "use client";
 
-import { BookX } from "lucide-react";
+import { BookX, Search as SearchIcon, SearchX, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { SkeletonWorkRows } from "@/components/catalog/parts";
 import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
-import { Avatar, BackButton, Card, Chip, EmptyState, Rail, Stat, Tabs } from "@/components/ui";
+import { Avatar, BackButton, Button, Card, Chip, EmptyState, Rail, Spinner, Stat, Tabs } from "@/components/ui";
 import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
 import type { Person, Publisher, WorkHit } from "@/server/catalog/db";
 import { groupNum } from "@/lib/dates";
@@ -21,6 +21,9 @@ const ROLE: Record<string, [string, string]> = {
   editor: ["Edited", "সম্পাদিত"],
   illustrator: ["Illustrated", "চিত্রিত"],
 };
+
+/** Works from which a page offers "Search these books". */
+const SEARCH_FROM = 70;
 
 /** Boi-O layer on an author / publisher page (verified profile, storefront …). All optional. */
 export type EntityLayer = {
@@ -73,7 +76,40 @@ export function EntityView(
           { value: props.publisher.works, label: t("Books", "বই") },
           { value: props.publisher.editions, label: t("Editions", "সংস্করণ") },
         ];
-  const sort = filters.sort ?? "popular";
+  const q = filters.q ?? "";
+  const sort = filters.sort ?? (q ? "relevance" : "popular");
+  const total = props.kind === "author" ? Math.max(0, ...props.person.roles.map((r) => r.works)) : props.publisher.works;
+  const searchable = total >= SEARCH_FROM || Boolean(q);
+  const [term, setTerm] = useState(q);
+  // Follow the URL when it changes from outside (Back), not when it catches up with typing.
+  const sent = useRef(q);
+  useEffect(() => {
+    if (q !== sent.current) setTerm(q);
+    sent.current = q;
+  }, [q]);
+  // The URL holds the search and sort: shareable, and Back works. A sort left at its default is dropped.
+  const go = (nq: string, ns?: string) => {
+    const sp = new URLSearchParams();
+    if (nq) sp.set("q", nq);
+    if (ns && ns !== (nq ? "relevance" : "popular")) sp.set("sort", ns);
+    sent.current = nq;
+    const qs = sp.toString();
+    start(() => router.replace(qs ? `${path}?${qs}` : path, { scroll: false }));
+  };
+  // Search as you type, after a short pause; a new term starts at Best match.
+  useEffect(() => {
+    const v = term.trim();
+    if (v === q) return;
+    const timer = setTimeout(() => go(v), 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term]);
+  const sorts = [...(q ? (["relevance"] as const) : []), "popular", "newest"] as const;
+  const SORT_LABEL: Record<string, [string, string]> = {
+    relevance: ["Best match", "সেরা মিল"],
+    popular: ["Popular", "জনপ্রিয়"],
+    newest: ["Newest", "নতুন"],
+  };
 
   return (
     <>
@@ -127,15 +163,45 @@ export function EntityView(
       ) : null}
       {tab !== "books" && layer?.tabs?.find((x) => x.id === tab)?.content}
 
-      <div hidden={tab !== "books"}>
-      <Rail as="div" role="group" label={t("Sort", "সাজান")} className={`${layer?.tabs?.length ? "" : "mt-6 "}gap-2 pb-1`}>
-        {(["popular", "newest"] as const).map((s) => (
-          <Chip
-            key={s}
-            active={sort === s}
-            onClick={() => start(() => router.replace(s === "newest" ? `${path}?sort=newest` : path, { scroll: false }))}
-          >
-            {s === "popular" ? t("Popular", "জনপ্রিয়") : t("Newest", "নতুন")}
+      <div hidden={tab !== "books"} className={layer?.tabs?.length ? "" : "mt-6"}>
+      {searchable && (
+        <form
+          role="search"
+          className="relative mb-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            go(term.trim());
+          }}
+        >
+          <SearchIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
+          <input
+            type="search"
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            enterKeyHint="search"
+            placeholder={t("Search these books", "এই বইগুলোতে খুঁজুন")}
+            aria-label={props.kind === "author" ? t("Search this author’s books", "এই লেখকের বই খুঁজুন") : t("Search this publisher’s books", "এই প্রকাশকের বই খুঁজুন")}
+            className="h-11 w-full rounded-full border border-line-strong/50 bg-surface pl-11 pr-12 shadow-xs outline-none placeholder:text-ink-soft/70 hover:border-line-strong [&::-webkit-search-cancel-button]:hidden"
+          />
+          <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
+            {pending && <Spinner size={16} className="mr-1 text-ink-soft" />}
+            {term && (
+              <button
+                type="button"
+                onClick={() => setTerm("")}
+                aria-label={t("Clear search", "মুছুন")}
+                className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
+              >
+                <X size={16} aria-hidden />
+              </button>
+            )}
+          </span>
+        </form>
+      )}
+      <Rail as="div" role="group" label={t("Sort", "সাজান")} className="gap-2 pb-1">
+        {sorts.map((s) => (
+          <Chip key={s} active={sort === s} onClick={() => go(q, s)}>
+            {t(...SORT_LABEL[s])}
           </Chip>
         ))}
       </Rail>
@@ -151,7 +217,21 @@ export function EntityView(
             initial={hits}
             hasMore={hasMore}
             filters={filters}
-            empty={<EmptyState icon={BookX} title={t("No books listed yet", "এখনো কোনো বই তালিকায় নেই")} />}
+            empty={
+              q ? (
+                <EmptyState
+                  icon={SearchX}
+                  title={t("No books match", "কোনো বই মেলেনি")}
+                  action={
+                    <Button variant="outline" onClick={() => setTerm("")}>
+                      {t("Clear search", "খোঁজা মুছুন")}
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState icon={BookX} title={t("No books listed yet", "এখনো কোনো বই তালিকায় নেই")} />
+              )
+            }
           />
         )}
       </div>

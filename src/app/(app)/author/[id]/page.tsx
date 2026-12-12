@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { AuthorView } from "@/components/catalog/author-view";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
-import { PAGE, parseFilters } from "@/lib/catalog-params";
+import { PAGE, filterQuery, parseFilters } from "@/lib/catalog-params";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
 import { authorPieces, getPerson, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
@@ -21,12 +21,14 @@ export default async function AuthorPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const { sort } = parseFilters(sp);
+  // A search within the page's books (shown from 70 works) and its sort; both kept through redirects.
+  const { q, sort } = parseFilters(sp);
+  const own = filterQuery({ q, sort });
   try {
-    const pid = await canonicalId("person", "/author", id, MOCK_PEOPLE, sort === "newest" ? "?sort=newest" : "");
+    const pid = await canonicalId("person", "/author", id, MOCK_PEOPLE, own ? `?${own}` : "");
     const person = await getPerson(pid);
     if (!person) notFound();
-    const filters = { author: person.id, sort: sort === "newest" ? sort : undefined };
+    const filters = { author: person.id, q, sort };
     const uid = await getSessionUserId();
     // Anthologies they wrote for go to "Appears in" (catalog/RULES.md "Anthologies").
     const anthologies = { author: person.id, anthology: "only" as const };
