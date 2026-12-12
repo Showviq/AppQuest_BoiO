@@ -3,6 +3,7 @@
 // The pipeline adds serving columns over time (popularity, registered, subjects …):
 // queries check which exist and fall back, so the app works on any build.
 import "server-only";
+import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-offers";
 import { Pool } from "pg";
 import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Period } from "@/lib/genres";
 import { majorAuthors } from "@/lib/catalog-series";
@@ -53,7 +54,20 @@ export type WorkHit = {
   volume?: string | null;
 };
 
-export type Offer = { seller: string; url: string | null; price_bdt: string | null; seen_at: string | null };
+export type Offer = {
+  seller: string;
+  url: string | null;
+  price_bdt: string | null;
+  seen_at: string | null;
+  /** Display name [en, bn]; demo shops carry it, partner sellers will too. */
+  seller_name?: [string, string];
+  /** The price before the shop's discount (taka), when known. */
+  list_bdt?: string | null;
+  delivery_days?: number | null;
+  in_stock?: boolean;
+  /** A fictional demo shop (demo-offers.ts): labelled Demo, never a real link. */
+  demo?: boolean;
+};
 
 export type Edition = {
   id: string;
@@ -1026,6 +1040,26 @@ export async function getWork(id: string): Promise<Work | null> {
     );
     for (const { edition_id, ...o } of rows) offers.set(edition_id, [...(offers.get(edition_id) ?? []), o]);
   } catch {}
+  // Demo partner publishers (demo-offers.ts, DEMO_OFFERS=off removes them) sell their own editions,
+  // after any real partner offer. Base: the list price, else a stored seller price used only as a
+  // reference (never shown as that seller's).
+  if (demoOffersOn()) {
+    const ref = new Map<string, number>();
+    const unpriced = editions.rows.filter((e) => !e.price_bdt && isDemoPartner(e.publisher_id)).map((e) => e.id);
+    if (unpriced.length)
+      await pool
+        .query<{ edition_id: string; p: string }>(
+          `SELECT edition_id, min(price_bdt)::text AS p FROM catalog.offer
+           WHERE edition_id = ANY($1::uuid[]) AND price_bdt IS NOT NULL GROUP BY 1`,
+          [unpriced],
+        )
+        .then((r) => r.rows.forEach((x) => ref.set(x.edition_id, Number(x.p))))
+        .catch(() => {});
+    for (const e of editions.rows) {
+      const demo = demoOffer(e, e.price_bdt ? Number(e.price_bdt) : (ref.get(e.id) ?? null));
+      if (demo) offers.set(e.id, [...(offers.get(e.id) ?? []), demo]);
+    }
+  }
 
   const work = w.rows[0];
   const [structure, inBook, defaultEdition] = await Promise.all([workStructure(wid, slugs), workPieces(wid), todaysEdition(wid, editions.rows, w.rows[0].orig_lang ?? null)]);

@@ -34,6 +34,7 @@ import { friendLogs, reviewsFor } from "@/lib/mock/logs";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, RelatedWork, Translation, Trivia, Work } from "@/server/catalog/db";
 import { WorkTrivia } from "@/components/catalog/trivia";
+import { WhereToBuy } from "@/components/catalog/where-to-buy";
 import { AboutAuthor } from "@/components/catalog/about-author";
 import { BookPieces } from "@/components/catalog/piece-ui";
 import { groupNum } from "@/lib/dates";
@@ -373,6 +374,8 @@ export function WorkView({
       <div className="mt-4">
         <BookActions book={book} caps={caps} editions={editionChoices} edition={ed.id} />
       </div>
+
+      <WhereToBuy key={ed.id} editions={work.editions} current={ed.id} editionHref={(e) => `${workHref}?edition=${e.id}`} />
 
       {many && (
         <EditionPicker
