@@ -48,6 +48,14 @@ async function isStaff(req: NextRequest) {
   }
 }
 
+/**
+ * A permanent redirect to a path on this site, sent as a relative Location. Behind the proxy
+ * (Caddy → 127.0.0.1:3000) req.nextUrl's host is the internal one, so an absolute URL built from it
+ * sent visitors to https://localhost:3000.
+ */
+const redirectTo = (req: NextRequest, pathname: string) =>
+  new NextResponse(null, { status: 308, headers: { Location: pathname + req.nextUrl.search } });
+
 export async function middleware(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith("/admin/")) return (await isStaff(req)) ? NextResponse.next() : notFound(req);
   let [, base, raw] = req.nextUrl.pathname.split("/");
@@ -55,11 +63,7 @@ export async function middleware(req: NextRequest) {
   const legacyUrl = base === "catalog";
   if (legacyUrl) {
     const rest = req.nextUrl.pathname.split("/").slice(2).filter(Boolean);
-    if (rest.length === 0) {
-      const url = req.nextUrl.clone();
-      url.pathname = "/browse";
-      return NextResponse.redirect(url, 308);
-    }
+    if (rest.length === 0) return redirectTo(req, "/browse");
     [base, raw] = rest.length === 1 ? ["book", rest[0]] : rest[0] === "author" || rest[0] === "publisher" ? [rest[0], rest[1]] : ["", ""];
   }
   if (base === "piece" && raw) return piece(req, raw);
@@ -71,11 +75,7 @@ export async function middleware(req: NextRequest) {
     key = decodeURIComponent(raw);
   } catch {}
 
-  const to = (slug: string) => {
-    const url = req.nextUrl.clone();
-    url.pathname = `/${base}/${encodeURIComponent(slug)}`;
-    return NextResponse.redirect(url, 308);
-  };
+  const to = (slug: string) => redirectTo(req, `/${base}/${encodeURIComponent(slug)}`);
   let found: { id: string; slug: string | null } | undefined;
   try {
     // Same resolution as resolveKey() in server/catalog/db.ts: slug or UUID, merges followed.
@@ -112,11 +112,7 @@ async function piece(req: NextRequest, raw: string) {
   try {
     key = decodeURIComponent(raw);
   } catch {}
-  const go = (path: string) => {
-    const url = req.nextUrl.clone();
-    url.pathname = path;
-    return NextResponse.redirect(url, 308);
-  };
+  const go = (path: string) => redirectTo(req, path);
   try {
     const { rows } = await pool.query<{ slug: string | null; book: string | null; book_slug: string | null }>(
       `SELECT p.slug, w.id AS book,
