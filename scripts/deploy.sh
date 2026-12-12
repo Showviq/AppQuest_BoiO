@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Redeploy the working tree to the Boi-O OTP server (AWS ap-south-1, see docs/01-decisions.md D-014).
 # Usage (Git Bash): bash scripts/deploy.sh
-# Ships committed (tracked) files only. Never ships .env* or .data/ (server keeps its own).
+# Ships the last commit (HEAD), never uncommitted edits. Never ships .env* or .data/ (server keeps its own).
 # Runs the app database migrations (APP_DATABASE_URL in the server's .env.production) before the build.
 # Host and key come from the environment or internal/deploy.env (git-ignored).
 set -euo pipefail
@@ -13,8 +13,9 @@ KEY="${BOIO_KEY:?set BOIO_KEY (path to the SSH key) or create internal/deploy.en
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-git ls-files | grep -vE '^~\$|\.(docx|xlsx|pptx)$' > "$TMP/files.txt"
-tar -czf "$TMP/boio.tgz" -T "$TMP/files.txt"
+git diff --quiet HEAD -- || echo "Note: uncommitted changes are not deployed (shipping $(git rev-parse --short HEAD))."
+git ls-tree -r --name-only HEAD | grep -vE '^~\$|\.(docx|xlsx|pptx)$' > "$TMP/files.txt"
+git archive --format=tar.gz -o "$TMP/boio.tgz" HEAD $(cat "$TMP/files.txt")
 scp -i "$KEY" -q "$TMP/boio.tgz" "$HOST:/tmp/boio.tgz"
 ssh -i "$KEY" "$HOST" 'set -e
   cd /opt/boio
@@ -27,6 +28,7 @@ ssh -i "$KEY" "$HOST" 'set -e
   sudo systemctl stop boio
   NODE_OPTIONS=--max-old-space-size=1536 npm run build >/dev/null || { sudo systemctl start boio; echo "build failed"; exit 1; }
   sudo systemctl start boio && sleep 5 && systemctl is-active boio'
-# Warm the catalog caches (genre counts, Discover rails) so the first visitor doesn't wait for them.
-ssh -i "$KEY" "$HOST" 'curl -s -o /dev/null -m 120 http://127.0.0.1:3000/discover || true'
+# Warm the catalog caches (genre counts, Discover and genre rails, kept on disk per catalog
+# snapshot) so no visitor waits for them. Run again after `snapshot load`.
+ssh -i "$KEY" "$HOST" 'for p in discover genre/novel genre/short-stories genre/poetry genre/classics genre/thriller-mystery genre/sf-fantasy genre/romance genre/historical-fiction; do curl -s -o /dev/null -m 120 "http://127.0.0.1:3000/$p" || true; done'
 echo "Deployed: https://65-0-242-101.sslip.io"

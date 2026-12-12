@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Period } from "@/lib/genres";
 import { majorAuthors } from "@/lib/catalog-series";
 import { type BookType, bookType } from "@/lib/book-types";
+import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
 
 const g = globalThis as unknown as { catalogPool2?: Pool };
@@ -31,6 +32,29 @@ if (process.env.NODE_ENV !== "production") g.catalogPool2 = pool;
 export function isCatalogUnavailable(e: unknown): boolean {
   const code = (e as { code?: string } | null)?.code;
   return code === "55P03" || code === "57014" || code === "ECONNREFUSED" || code === "57P03";
+}
+
+/** The live catalog snapshot (snap_meta, catalog/boio_catalog/snapshot.py), "local" on a build DB. Checked once a minute. */
+let catalogVer: { at: number; v: string } | null = null;
+async function catalogVersion(): Promise<string> {
+  if (catalogVer && Date.now() - catalogVer.at < 60_000) return catalogVer.v;
+  let v = "local";
+  try {
+    const { rows } = await pool.query<{ name: string }>("SELECT name FROM snap_meta.version WHERE state = 'live' LIMIT 1");
+    v = rows[0]?.name ?? "local";
+  } catch {}
+  catalogVer = { at: Date.now(), v };
+  return v;
+}
+
+/**
+ * Results shared by every visitor (Discover and genre rails, genre counts, top authors), kept on
+ * disk by Next's data cache: they survive restarts, a stale copy is served while a fresh one is
+ * computed in the background, and a new catalog snapshot starts a new key. A cold query here
+ * takes seconds on the 1 GB server; a cached one, milliseconds.
+ */
+async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
+  return unstable_cache(compute, ["catalog", await catalogVersion(), key], { revalidate: 6 * 60 * 60 })();
 }
 
 export type WorkHit = {
@@ -447,13 +471,9 @@ async function subjectNames(subject: string): Promise<string[]> {
 }
 
 /**
- * Book counts per genre (listed works), cached an hour. Discover tiles, genre pages.
- * One count can read 100 MB on a cold 1 GB server: they run one after another (in parallel they
- * fought for the cache and hit the 8 s statement timeout, so nothing was ever cached), one run is
- * shared by everyone who asks meanwhile, and a stale copy is served while a fresh one is counted.
+ * Book counts per genre (listed works). Discover tiles, genre pages. The counts run one after
+ * another: in parallel they fought for the server's small cache and hit the statement timeout.
  */
-let genreCountCache: { at: number; counts: Record<string, number> } | null = null;
-let genreCountRun: Promise<Record<string, number>> | null = null;
 async function countGenres(): Promise<Record<string, number>> {
   const cols = await servingCols();
   if (!cols.has("subjects")) return {};
@@ -471,28 +491,25 @@ async function countGenres(): Promise<Record<string, number>> {
     );
     counts[g.slug] = rows[0]?.n ?? 0;
   }
-  genreCountCache = { at: Date.now(), counts };
   return counts;
 }
+let genreCountMem: Record<string, number> | null = null;
 export async function genreCounts(): Promise<Record<string, number>> {
-  const fresh = genreCountCache && Date.now() - genreCountCache.at < 60 * 60_000;
-  if (fresh) return genreCountCache!.counts;
-  genreCountRun ??= countGenres().finally(() => (genreCountRun = null));
-  if (genreCountCache) {
-    genreCountRun.catch(() => {}); // stale copy now; the run refreshes it
-    return genreCountCache.counts;
+  try {
+    return (genreCountMem = await lasting("genre-counts", countGenres));
+  } catch (e) {
+    if (genreCountMem) return genreCountMem;
+    throw e;
   }
-  return genreCountRun;
 }
 
 export type TopAuthor = { id: string; slug: string | null; name: string; alt: string | null; works: number };
 
-/** People with the most listed works in these genres (popular ones first on ties). Cached an hour. */
-const topAuthorCache = new Map<string, { at: number; rows: TopAuthor[] }>();
+/** People with the most listed works in these genres (popular ones first on ties). */
 export async function topAuthors(slugs: string[], limit = 12): Promise<TopAuthor[]> {
-  const key = `${slugs.join(",")}:${limit}`;
-  const c = topAuthorCache.get(key);
-  if (c && Date.now() - c.at < 60 * 60_000) return c.rows;
+  return lasting(`top-authors:${slugs.join(",")}:${limit}`, () => queryTopAuthors(slugs, limit));
+}
+async function queryTopAuthors(slugs: string[], limit: number): Promise<TopAuthor[]> {
   const cols = await servingCols();
   if (!cols.has("subjects") || !cols.has("author_ids")) return [];
   const names = await genreSubjects(slugs);
@@ -511,7 +528,6 @@ export async function topAuthors(slugs: string[], limit = 12): Promise<TopAuthor
      ORDER BY a.works DESC, a.pop DESC`,
     [names, limit],
   );
-  topAuthorCache.set(key, { at: Date.now(), rows });
   return rows;
 }
 
@@ -748,16 +764,14 @@ export async function suggestWorks(q: string) {
 
 // ───────────── Discover rails (cached; stale copy served if the DB is rebuilding) ─────────────
 export type Rail = { id: string; title: [string, string]; href: string; hits: WorkHit[] };
-const railCache = new Map<string, { at: number; hits: WorkHit[] }>();
+const railMem = new Map<string, WorkHit[]>();
 async function cachedList(key: string, p: ListParams) {
-  const c = railCache.get(key);
-  if (c && Date.now() - c.at < 5 * 60_000) return c.hits;
   try {
-    const { hits } = await listWorks(p);
-    railCache.set(key, { at: Date.now(), hits });
+    const hits = await lasting(`rail:${key}`, async () => (await listWorks(p)).hits);
+    railMem.set(key, hits);
     return hits;
   } catch {
-    return c?.hits ?? [];
+    return railMem.get(key) ?? [];
   }
 }
 
