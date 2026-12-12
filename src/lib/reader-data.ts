@@ -1,0 +1,70 @@
+// The shapes the reader API sends to the browser (D-036 chunk B). The screens were built on sample
+// data (src/lib/mock), so the API answers in those same shapes: Person, Log and PublicShelf.
+
+import type { Log } from "@/lib/mock/logs";
+import type { Person } from "@/lib/mock/people";
+import type { PublicShelf } from "@/lib/mock/public-shelves";
+
+export type { Log, Person, PublicShelf };
+
+export type FollowState = "none" | "requested" | "following";
+
+export type Session = { date: number; pages: number; minutes: number };
+export type Note = { date: number; text: string; page?: number };
+/** Reading status; "dnf" = Not finished, "none" = owned/notes only. */
+export type EntryStatus = "want" | "reading" | "read" | "dnf" | "none";
+
+/** One book in my library (library.entry + its sessions and notes). Ratings are 0.5–5. */
+export type Entry = {
+  shelf: EntryStatus;
+  page: number;
+  rating?: number;
+  review?: string;
+  favourite?: boolean;
+  owned?: boolean;
+  forSale?: boolean;
+  notes?: Note[];
+  sessions?: Session[];
+  progressAt?: number;
+  autoNotFinishedAt?: number;
+  editionId?: string;
+  updated: number;
+};
+
+export type MyLog = Omit<Log, "handle" | "ago"> & { created: number };
+
+export type CustomShelf = {
+  id: string;
+  name: string;
+  description?: string;
+  isPublic: boolean;
+  color: string;
+  coverBookId?: string;
+  bookIds: string[];
+};
+
+/** Everything that is mine, loaded once after sign-in (GET /api/me/state). */
+export type MyState = {
+  handle: string;
+  isPrivate: boolean;
+  library: Record<string, Entry>;
+  logs: MyLog[];
+  follows: Record<string, FollowState>;
+  requests: { handle: string; at: number }[];
+  followers: string[];
+  shelves: CustomShelf[];
+};
+
+/**
+ * Other readers' public data as this viewer may see it (GET /api/readers): privacy and blocks applied
+ * on the server. The viewer is "me" in followers lists. Sized for the demo (a few hundred readers):
+ * paged per-screen endpoints replace it when Activity or reviews outgrow one response (docs/08 §6).
+ */
+export type ReaderSnapshot = {
+  people: Person[];
+  logs: (Log & { created: number })[];
+  listAdds: { handle: string; bookId: string; ago: string; created: number }[];
+  shelves: PublicShelf[];
+};
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

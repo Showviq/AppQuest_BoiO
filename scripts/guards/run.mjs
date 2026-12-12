@@ -55,7 +55,7 @@ function noComingSoonWording() {
 
 /**
  * API routes that change data go through src/server/http.ts: jsonBody/readJson (same-origin check + size limit)
- * or crossSiteResponse (no body). Never req.json() directly.
+ * or crossSiteResponse (no body), or readerWrite (src/server/reader/route.ts, which calls them). Never req.json() directly.
  */
 function apiWritesAreChecked() {
   const found = [];
@@ -64,8 +64,8 @@ function apiWritesAreChecked() {
     lines(f).forEach((l, i) => {
       if (/\breq(uest)?\.json\(\)/.test(l)) found.push(`${rel(f)}:${i + 1} use jsonBody() from @/server/http`);
     });
-    if (/export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b/.test(text) && !/\b(jsonBody|readJson|crossSiteResponse)\(/.test(text))
-      found.push(`${rel(f)} write handler without a same-origin check (jsonBody / crossSiteResponse)`);
+    if (/export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b/.test(text) && !/\b(jsonBody|readJson|crossSiteResponse|readerWrite)\(/.test(text))
+      found.push(`${rel(f)} write handler without a same-origin check (jsonBody / crossSiteResponse / readerWrite)`);
   }
   return found;
 }

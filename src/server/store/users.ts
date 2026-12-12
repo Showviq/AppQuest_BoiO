@@ -22,8 +22,12 @@ export type User = {
   id: string;
   subscriberId: string; // opaque Applink identity — may be masked
   phoneLast3: string;
+  /** Public address /u/<handle>; every account gets one (reader123456) and can change it. */
+  handle: string;
   name?: string;
   bio?: string;
+  /** Private account: others request to follow; books and reviews show to approved followers only. */
+  isPrivate: boolean;
   /** Profile picture version (absent = no picture). File: .data/avatars/<id>.<ext>. */
   avatar?: { v: number; type: "image/webp" | "image/jpeg" };
   passwordHash?: string;
@@ -52,6 +56,8 @@ function userQuery() {
     .leftJoin("identity.membership as m", (j) => j.onRef("m.user_id", "=", "u.id").on("m.provider", "=", PROVIDER))
     .select([
       "u.id",
+      "u.handle",
+      "u.is_private",
       "u.display_name",
       "u.bio",
       "u.avatar_key",
@@ -97,6 +103,8 @@ function toUser(r: Row): User {
     id: r.id,
     subscriberId: r.subscriber_ref ?? "",
     phoneLast3: r.phone_last3,
+    handle: r.handle ?? "",
+    isPrivate: r.is_private,
     name: r.display_name ?? undefined,
     bio: r.bio ?? undefined,
     avatar: r.avatar_key && ext && AVATAR_TYPES[ext] ? { v: r.avatar_version, type: AVATAR_TYPES[ext] } : undefined,
@@ -180,7 +188,7 @@ export async function upsertVerified(input: {
     const existing = await trx.selectFrom("identity.credential").select("user_id").where("phone_hash", "=", key).forUpdate().executeTakeFirst();
     let userId = existing?.user_id;
     if (!userId) {
-      userId = (await trx.insertInto("identity.app_user").defaultValues().returning("id").executeTakeFirstOrThrow()).id;
+      userId = (await trx.insertInto("identity.app_user").values({ handle: await freeHandle(trx) }).returning("id").executeTakeFirstOrThrow()).id;
       await trx.insertInto("identity.credential").values({ user_id: userId, phone_hash: key, phone_last3: input.msisdn880.slice(-3) }).execute();
     }
     await writeMembership(trx, userId, input.subscriberId, status, source);
@@ -234,13 +242,55 @@ export async function updateProfile(id: string, name: string, password: string) 
   return findById(id);
 }
 
-/** Edit profile: display name and/or bio (already validated by the caller). */
-export async function updateDetails(id: string, patch: { name?: string; bio?: string }) {
+/** Handles: 3–30 of a–z, 0–9, "_" and "." (the database checks the same). */
+export const HANDLE_RE = /^[a-z0-9_.]{3,30}$/;
+/** Words a reader may not take as a handle (routes and roles). */
+const RESERVED = new Set(["me", "admin", "boio", "staff", "support", "help", "settings", "api"]);
+export const handleProblem = (h: string) =>
+  !HANDLE_RE.test(h) ? "Handle: 3–30 letters a–z, digits, _ or ." : RESERVED.has(h) ? "That handle is reserved." : null;
+
+/** A free "reader123456" handle for a new account. */
+async function freeHandle(trx: Transaction<DB> | typeof db): Promise<string> {
+  for (let i = 0; i < 20; i++) {
+    const h = `reader${100000 + (randomBytes(4).readUInt32BE() % 900000)}`;
+    if (!(await trx.selectFrom("identity.app_user").select("id").where("handle", "=", h).executeTakeFirst())) return h;
+  }
+  throw new Error("no free handle");
+}
+
+/** Accounts made before handles existed get one the first time it is needed. */
+export async function ensureHandle(u: User): Promise<string> {
+  if (u.handle) return u.handle;
+  const h = await freeHandle(db);
+  await db.updateTable("identity.app_user").set({ handle: h }).where("id", "=", u.id).where("handle", "is", null).execute();
+  return (await findById(u.id))?.handle || h;
+}
+
+/** Edit profile: display name, bio, handle, private account (already validated by the caller). */
+export async function updateDetails(id: string, patch: { name?: string; bio?: string; handle?: string; isPrivate?: boolean }): Promise<User | "handle_taken" | undefined> {
   if (!SAFE_ID.test(id)) return undefined;
-  const set: { display_name?: string; bio?: string | null; updated_at: Date } = { updated_at: new Date() };
+  const set: { display_name?: string; bio?: string | null; handle?: string; is_private?: boolean; updated_at: Date } = { updated_at: new Date() };
   if (patch.name !== undefined) set.display_name = patch.name;
   if (patch.bio !== undefined) set.bio = patch.bio || null;
-  await db.updateTable("identity.app_user").set(set).where("id", "=", id).execute();
+  if (patch.handle !== undefined) set.handle = patch.handle;
+  if (patch.isPrivate !== undefined) set.is_private = patch.isPrivate;
+  try {
+    await db.transaction().execute(async (trx) => {
+      await trx.updateTable("identity.app_user").set(set).where("id", "=", id).execute();
+      // Going public: pending follow requests are accepted, as Instagram does.
+      if (patch.isPrivate === false) {
+        await trx
+          .updateTable("social.follow")
+          .set({ status: "accepted", accepted_at: new Date() })
+          .where("followee_id", "=", id)
+          .where("status", "=", "pending")
+          .execute();
+      }
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "23505") return "handle_taken";
+    throw e;
+  }
   return findById(id);
 }
 
@@ -309,6 +359,8 @@ export function checkPassword(pw: string, stored?: string) {
 export function publicUser(u: User) {
   return {
     id: u.id,
+    handle: u.handle,
+    isPrivate: u.isPrivate,
     name: u.name ?? null,
     bio: u.bio ?? null,
     /** Cache-busting URL of the picture, or null. */

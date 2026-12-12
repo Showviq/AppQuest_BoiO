@@ -3,7 +3,7 @@
 
 import { clothFor } from "@/components/catalog/catalog-cover";
 import { type Book, getBook } from "@/lib/mock-data";
-import type { RelatedWork, Work } from "@/server/catalog/db";
+import type { RelatedWork, Work, WorkHit } from "@/server/catalog/db";
 
 export function bookFromWork(w: Work): Book {
   const demo = getBook(w.id);
@@ -54,6 +54,31 @@ export function bookFromRelated(r: RelatedWork): Book {
     aliases: [],
     cover: clothFor(r.id),
     coverUrl: r.cover_url,
+    blurb: "",
+  };
+}
+
+/** A search/list hit as a Book (GET /api/books fills the device's book list with these). */
+export function bookFromHit(h: WorkHit): Book {
+  const demo = getBook(h.work_id);
+  if (demo?.enriched) return demo;
+  return {
+    id: h.work_id,
+    slug: h.slug ?? h.work_id,
+    title: h.title,
+    titleAlt: h.title_rom ?? h.title,
+    author: h.authors ?? "",
+    authorAlt: h.authors ?? "",
+    year: h.year ?? 0,
+    pages: 0,
+    lang: h.lang === "en" ? "en" : "bn",
+    genres: [],
+    rating: 0,
+    ratings: 0,
+    readingNow: 0,
+    aliases: [],
+    cover: clothFor(h.work_id),
+    coverUrl: h.cover_url,
     blurb: "",
   };
 }

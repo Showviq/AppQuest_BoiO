@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/server/auth/session";
-import { passwordProblem, publicUser, updateDetails, updateProfile } from "@/server/store/users";
+import { handleProblem, passwordProblem, publicUser, updateDetails, updateProfile } from "@/server/store/users";
 import { BIO_MAX, DISPLAY_NAME, countChars } from "@/lib/limits";
 import { jsonBody } from "@/server/http";
 
@@ -24,14 +24,14 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, user: publicUser(user) });
 }
 
-/** Edit profile (D-028): display name and bio. The picture has its own route (/api/profile/avatar). */
+/** Edit profile (D-028): display name, bio, handle, private account. The picture has its own route (/api/profile/avatar). */
 export async function PATCH(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   const parsed2 = await jsonBody(req);
   if (!parsed2.ok) return parsed2.response;
   const body = parsed2.body;
-  const patch: { name?: string; bio?: string } = {};
+  const patch: { name?: string; bio?: string; handle?: string; isPrivate?: boolean } = {};
   if (body.name !== undefined) {
     const name = String(body.name).trim();
     const n = countChars(name);
@@ -44,7 +44,15 @@ export async function PATCH(req: NextRequest) {
     if (countChars(bio) > BIO_MAX) return NextResponse.json({ error: `Bio: at most ${BIO_MAX} characters.`, code: "bio" }, { status: 400 });
     patch.bio = bio;
   }
+  if (body.handle !== undefined) {
+    const handle = String(body.handle).trim().toLowerCase().replace(/^@/, "");
+    const problem = handleProblem(handle);
+    if (problem) return NextResponse.json({ error: problem, code: "handle" }, { status: 400 });
+    patch.handle = handle;
+  }
+  if (body.isPrivate !== undefined) patch.isPrivate = body.isPrivate === true;
   const user = await updateDetails(session.user.id, patch);
+  if (user === "handle_taken") return NextResponse.json({ error: "That handle is taken.", code: "handle" }, { status: 409 });
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   return NextResponse.json({ ok: true, user: publicUser(user) });
 }

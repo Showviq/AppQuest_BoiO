@@ -8,6 +8,9 @@ import { useEffect, useSyncExternalStore } from "react";
 
 export type MeUser = {
   id: string;
+  /** /u/<handle>. */
+  handle: string;
+  isPrivate: boolean;
   name: string | null;
   bio: string | null;
   /** Picture URL (versioned), or null. */
