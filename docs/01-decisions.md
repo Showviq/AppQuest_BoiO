@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-037 | 2026-12-12 | Review and discussion on the database: handles, real ratings, privacy and blocks in SQL, one reader snapshot sized for the demo, Demo label for guests, merged books follow the catalog | Accepted |
 | D-036 | 2026-12-12 | Engineering review: database built in chunks (identity, library, social, ops first), no localStorage import, keyed phone hash from day one, app built off the server, unbuilt features labelled Demo in place, CaaS demo = author tips | Accepted |
 | D-035 | 2026-12-12 | Boi-O has four layers (catalog, marketplace, reading, review and discussion); catalog and review + discussion come first | Accepted |
 | D-034 | 2026-12-12 | Editions and sellers: the reader's own edition, else a daily rotation among the most complete editions; no store links until stores are partners; publishers partner for free | Accepted |
@@ -42,6 +43,15 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-037 · Review and discussion on the database (2026-12-12)
+- **What is real when signed in:** library (shelves, progress, sessions, notes, ratings, Favourite 10, Owned), reviews and logs, follows with requests for private accounts, blocks, custom shelves, Activity, book-page ratings and "reading now". Guests see the sample data with the Demo label on Library, Diary, Shelves, Activity, Compose and Profile.
+- **Handles:** every account has one (`reader123456` until changed); unique, lower case, reserved words refused.
+- **Privacy in one place:** the SQL function `social.can_view` decides what a viewer sees; blocks hide both readers from each other and end their follows.
+- **Reader snapshot:** `/api/readers` returns the readers, reviews and public shelves a viewer may see in one response (up to 300 readers, 600 logs). Enough for the demo; paged endpoints replace it before launch.
+- **Demo readers** are seeded into the database (`npm run db:seed-demo`, removed with `-- --remove`), marked `is_demo`.
+- **Merged books:** writes store the surviving id (`catalog.redirect`); `ops.reconcile_catalog_ids()` moves existing rows and rebuilds the per-book counters after each catalog load.
+- **Not yet on the database:** hearts and comments, saved shelves, highlights, notifications screen. These keep the Demo label.
 
 ### D-036 · Engineering review (2026-12-12)
 - **Database (D-024, now accepted):** built in three chunks. A: migrations, typed queries (Kysely), accounts and sign-up state in PostgreSQL. B: the review-and-discussion data (D-035). C: tests, backups, restore drill. Only the schemas a feature uses are migrated (identity, library, social, ops first); the full draft stays the map.

@@ -1,0 +1,151 @@
+// Demo readers (D-036): the sample readers in src/lib/mock become real accounts marked is_demo, with no
+// credentials (nobody can sign in as them). Their logs, ratings, shelves and follows are real rows, so
+// book pages show real averages and Activity has something in it. Removed in one command.
+//
+//   npm run db:seed-demo              add them (refuses if they are already there)
+//   npm run db:seed-demo -- --remove  delete every demo reader and everything they wrote
+//
+// Runs with tsx (TypeScript, the app's @/ paths). Uses pg directly: server-only modules can't load here.
+
+import pg from "pg";
+import { logs as allLogs, type DemoLog } from "./seed-demo-data.ts";
+import { friendListAdds } from "@/lib/mock/logs";
+import { people } from "@/lib/mock/people";
+import { publicShelves } from "@/lib/mock/public-shelves";
+import { databaseUrl, loadEnv } from "./migrate.mjs";
+
+loadEnv();
+const remove = process.argv.includes("--remove");
+const client = new pg.Client({ connectionString: databaseUrl() });
+await client.connect();
+
+const q = (text: string, values: unknown[] = []) => client.query(text, values);
+const AGO: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 7 * 86_400_000, mo: 30 * 86_400_000, y: 365 * 86_400_000 };
+/** "2h", "3w", "2mo" → a time that long ago. */
+const ago = (s: string) => {
+  const m = /^(\d+)(mo|m|h|d|w|y)$/.exec(s);
+  return new Date(Date.now() - (m ? Number(m[1]) * AGO[m[2]] : 0));
+};
+const COLORS = ["#2e3192", "#b4235a", "#0f766e", "#9a6500", "#5e2a84", "#c4672f"];
+
+try {
+  await q("BEGIN");
+  if (remove) {
+    const r = await q("DELETE FROM identity.app_user WHERE is_demo");
+    await q("COMMIT");
+    console.log(`  removed ${r.rowCount} demo readers and everything they wrote`);
+    process.exit(0);
+  }
+  const existing = await q("SELECT count(*)::int AS n FROM identity.app_user WHERE is_demo");
+  if (existing.rows[0].n > 0) {
+    console.log(`  ${existing.rows[0].n} demo readers already there (remove first: npm run db:seed-demo -- --remove)`);
+    await q("ROLLBACK");
+    process.exit(0);
+  }
+
+  // Readers (the mock's "me" is the signed-in reader, not a demo reader; blocked spammers are left out).
+  const readers = people.filter((p) => p.handle !== "me");
+  const id = new Map<string, string>();
+  for (const p of readers) {
+    const profile = { location: p.location, cover: p.cover, genres: p.genres, languages: p.languages, authors: p.authors, badges: p.badges, streak: p.stats.streak };
+    const r = await q(
+      `INSERT INTO identity.app_user (handle, display_name, bio, is_private, is_demo, profile) VALUES ($1, $2, $3, $4, true, $5) RETURNING id`,
+      [p.handle, p.name, p.bio || null, !!p.private, JSON.stringify(profile)],
+    );
+    id.set(p.handle, r.rows[0].id);
+  }
+  const uid = (h: string) => id.get(h);
+
+  // Logs and reviews, oldest first so "newest" reads right; the entry takes the newest rating.
+  const logs = allLogs().filter((l) => uid(l.handle)).sort((a, b) => ago(b.ago).getTime() - ago(a.ago).getTime());
+  const latest = new Map<string, DemoLog>();
+  for (const l of logs) {
+    const at = ago(l.ago);
+    const r = await q(
+      `INSERT INTO library.log (user_id, work_id, rating, review, has_spoiler, is_reread, finished_on, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [uid(l.handle), l.bookId, l.rating ? Math.round(l.rating * 2) : null, l.review ?? null, !!l.spoiler && !!l.review, !!l.reread, l.date || null, at],
+    );
+    await q(`INSERT INTO social.activity (actor_id, verb, work_id, object_id, created_at) VALUES ($1, $2, $3, $4, $5)`, [
+      uid(l.handle),
+      l.review ? "reviewed" : "logged",
+      l.bookId,
+      r.rows[0].id,
+      at,
+    ]);
+    latest.set(`${l.handle} ${l.bookId}`, l);
+  }
+
+  // Library: Favourite 10, read books, owned copies, and the ratings from their logs.
+  for (const p of readers) {
+    const books = new Map<string, { read: boolean; fav?: number; owned: boolean }>();
+    p.featured.slice(0, 10).forEach((b, i) => books.set(b, { read: true, fav: i + 1, owned: false }));
+    for (const b of p.shelf) books.set(b, { ...(books.get(b) ?? { owned: false }), read: true });
+    for (const b of p.owned) books.set(b, { ...(books.get(b) ?? { read: false }), owned: true });
+    for (const l of logs.filter((x) => x.handle === p.handle)) books.set(l.bookId, { ...(books.get(l.bookId) ?? { owned: false }), read: true });
+    const per = Math.min(1000, Math.max(1, Math.round(p.stats.pages / Math.max(1, p.shelf.length))));
+    for (const [work, b] of books) {
+      const rating = latest.get(`${p.handle} ${work}`)?.rating;
+      await q(
+        `INSERT INTO library.entry (user_id, work_id, status, rating, favourite_pos, is_owned) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [uid(p.handle), work, b.read ? "read" : null, rating ? Math.round(rating * 2) : null, b.fav ?? null, b.owned],
+      );
+      if (b.read && p.shelf.includes(work)) {
+        await q(`INSERT INTO library.reading_session (user_id, work_id, read_at, pages, minutes) VALUES ($1, $2, now() - interval '30 days', $3, $4)`, [
+          uid(p.handle),
+          work,
+          per,
+          Math.min(1440, Math.round(per * 1.5)),
+        ]);
+      }
+    }
+  }
+
+  // Reading-list adds (Activity "added to Reading list").
+  for (const a of friendListAdds.filter((x) => uid(x.handle))) {
+    const r = await q(
+      `INSERT INTO library.entry (user_id, work_id, status) VALUES ($1, $2, 'want') ON CONFLICT DO NOTHING RETURNING work_id`,
+      [uid(a.handle), a.bookId],
+    );
+    if (r.rowCount) await q(`INSERT INTO social.activity (actor_id, verb, work_id, created_at) VALUES ($1, 'want', $2, $3)`, [uid(a.handle), a.bookId, ago(a.ago)]);
+  }
+
+  // Follows among demo readers (a private reader's followers are already approved).
+  for (const p of readers) {
+    for (const h of p.following) {
+      if (!uid(h) || h === p.handle) continue;
+      await q(`INSERT INTO social.follow (follower_id, followee_id, status, accepted_at) VALUES ($1, $2, 'accepted', now()) ON CONFLICT DO NOTHING`, [uid(p.handle), uid(h)]);
+    }
+  }
+
+  // Public shelves; saves come from the other demo readers (real rows, not a made-up number).
+  for (const [i, s] of publicShelves.entries()) {
+    if (!uid(s.owner)) continue;
+    const r = await q(
+      `INSERT INTO social.shelf (owner_id, name, description, is_public, color, created_at) VALUES ($1, $2, $3, true, $4, now() - ($5 || ' days')::interval) RETURNING id`,
+      [uid(s.owner), s.name, s.description ?? null, COLORS[i % COLORS.length], String(10 + i * 3)],
+    );
+    const shelfId = r.rows[0].id;
+    for (const [pos, work] of s.bookIds.entries()) await q(`INSERT INTO social.shelf_item (shelf_id, work_id, position) VALUES ($1, $2, $3)`, [shelfId, work, pos + 1]);
+    const savers = readers.filter((p, j) => p.handle !== s.owner && (i + j) % 3 !== 0).slice(0, Math.max(1, publicShelves.length - i));
+    for (const p of savers) await q(`INSERT INTO social.shelf_save (user_id, shelf_id) VALUES ($1, $2)`, [uid(p.handle), shelfId]);
+    await q(`INSERT INTO social.activity (actor_id, verb, object_id, created_at) VALUES ($1, 'shelf_created', $2, now() - ($3 || ' days')::interval)`, [
+      uid(s.owner),
+      shelfId,
+      String(10 + i * 3),
+    ]);
+  }
+
+  // The sample data names some books by ids the catalog has since merged: move them to the survivors.
+  await q("SELECT ops.reconcile_catalog_ids()");
+  await q("COMMIT");
+  const n = await q(`SELECT (SELECT count(*) FROM library.log l JOIN identity.app_user u ON u.id = l.user_id WHERE u.is_demo)::int AS logs,
+                            (SELECT count(*) FROM social.shelf s JOIN identity.app_user u ON u.id = s.owner_id WHERE u.is_demo)::int AS shelves`);
+  console.log(`  ${readers.length} demo readers, ${n.rows[0].logs} logs and reviews, ${n.rows[0].shelves} shelves`);
+} catch (e) {
+  await q("ROLLBACK");
+  console.error(`✗ seed failed, nothing written: ${(e as Error).message}`);
+  process.exitCode = 1;
+} finally {
+  await client.end();
+}
