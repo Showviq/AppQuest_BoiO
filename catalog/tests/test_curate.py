@@ -36,6 +36,8 @@ class Pure(unittest.TestCase):
                     line(action="merge_work", **{"from": U + "1"}),                     # missing into
                     line(action="merge_work", **{"from": "x", "into": U + "2"}),        # not a uuid
                     line(action="work_wikidata", work=U + "1", qid="X1"),               # bad QID
+                    line(action="not_work_wikidata", work=U + "1", qid="X1"),           # bad QID
+                    line(action="not_work_wikidata", work=U + "1"),                     # no QID
                     line(action="explode"),                                             # unknown action
                     {"action": "note", "confidence": "high"},                           # no reason
                     line(action="note", reason="two\nlines"),                           # not one line

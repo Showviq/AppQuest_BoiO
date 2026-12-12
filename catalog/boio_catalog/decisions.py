@@ -27,6 +27,7 @@ class Decisions:
     isbn_same: set = field(default_factory=set)            # {(isbn, source, source_id)}
     work_relation: list = field(default_factory=list)      # [(work, related work, kind, detail)]
     work_wikidata: dict = field(default_factory=dict)      # work → QID (newest decision wins)
+    not_work_wikidata: list = field(default_factory=list)  # [(work, QID)]: a wrong item, never matched again
     person_wikidata: list = field(default_factory=list)    # [(person keys, QID)]
     drop_credit: list = field(default_factory=list)        # [(work, person, role)]
     cover_block: set = field(default_factory=set)          # cover URLs never stored (a confirmed wrong cover)
@@ -40,6 +41,7 @@ class Decisions:
         n.update(merge_work=len(self.merge_work), not_same_work=len(self.not_same_work),
                  translator_credit=len(self.translator_credit), isbn_same_edition=len(self.isbn_same),
                  work_relation=len(self.work_relation), work_wikidata=len(self.work_wikidata),
+                 not_work_wikidata=len(self.not_work_wikidata),
                  not_person=len(self.not_person),
                  person_wikidata=len(self.person_wikidata), drop_credit=len(self.drop_credit),
                  cover_block=len(self.cover_block))
@@ -121,6 +123,11 @@ def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
                 d.work_wikidata[s] = data["qid"]
             else:
                 d.skipped[kind] += 1
+        elif kind == "not_work_wikidata":
+            if s and data.get("qid"):
+                d.not_work_wikidata.append((s, data["qid"]))
+            else:
+                d.skipped[kind] += 1
         elif kind == "person_wikidata":
             ks = side("person", s, None) | ({data["key"]} if data.get("key") else set())
             if ks and data.get("qid"):
@@ -151,7 +158,7 @@ def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
             d.skipped[kind] += 1
     works = {w for f, t, _ in d.merge_work for w in (f, t)} | {w for a, b, _ in d.not_same_work for w in (a, b)}
     works |= {w for s, t, _, _ in d.translator_credit for w in (s, t)} | {w for a, b, _, _ in d.work_relation for w in (a, b)}
-    works |= set(d.work_wikidata) | {w for w, _, _ in d.drop_credit}
+    works |= set(d.work_wikidata) | {w for w, _ in d.not_work_wikidata} | {w for w, _, _ in d.drop_credit}
     for w in works:
         d.work_eds[w] = sorted(k[3:] for k in keys.get(("work", w), ()) if k.startswith("ed:"))
     people = {p for _, _, ps, _ in d.translator_credit for p in ps} | {p for _, p, _ in d.drop_credit}

@@ -5,6 +5,7 @@
     python -m boio_catalog enrich fetch                                  profiles, intros, award lists (Wikimedia)
     python -m boio_catalog enrich facts --out DIR                        fact lists for the writers (JSON)
     python -m boio_catalog enrich boxes --tag open:enrich-1              tier-2 facts boxes + photos → catalog.enrichment
+    python -m boio_catalog enrich quotes DRAFTS --facts DIR --out FILE   drop facts whose quote is not in its source
     python -m boio_catalog enrich load FILE --tag ai:enrich-1            checked texts → catalog.enrichment
     python -m boio_catalog enrich apply                                  enrichment (+ overrides) → catalog.person / work
     python -m boio_catalog enrich revoke --tag TAG                       undo one run (texts, boxes, Wikidata links)
@@ -14,7 +15,8 @@ Storage (sql/008_profiles.sql): `catalog.enrichment` keeps every text, facts box
 tier, fact list, check result and run tag (`source`); it is persistent (never truncated) and rows
 are revoked, never deleted. `apply` (and every `build`, on its staging tables) copies the live
 tier-1/2 rows into catalog.person (bio_bn, bio_en, bio_source 'boio', profile) and catalog.work
-(description, description_en, description_source 'boio' where nothing else is displayed); field
+(description, description_en, description_source 'boio' unless a person's text is there: a Boi-O
+summary replaces a Wikipedia description, D-038); field
 overrides (people's edits, owners' bios) are applied after it and always win. Tier 3 rows are
 stored only. Wikidata links made here are `catalog.override` rows on person.wikidata_qid with
 source = the run tag, so `revoke` reverts them like any other undo.
@@ -71,11 +73,16 @@ FROM cand JOIN score s USING (pid) JOIN catalog.person p ON p.id = s.pid
 ORDER BY s.pop DESC, s.works DESC, p.id
 """
 
+# Work descriptions a Boi-O summary may replace (D-038): its own earlier text and Wikipedia's.
+# People's texts (owner, librarian: catalog.override) always win and are never replaced.
+SUMMARY_REPLACES = ("boio", "wikipedia")
+
 WORKS_SQL = """
 SELECT b.work_id::text, b.title, b.authors, b.popularity::float
 FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
 WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL
-  AND (w.description IS NULL OR w.description_source = 'boio')
+  AND (w.description IS NULL OR w.description_source = ANY(%(replaceable)s))
+  AND (%(only)s::text IS NULL OR w.description_source = %(only)s)
 ORDER BY b.popularity DESC NULLS LAST, b.edition_count DESC, b.work_id
 LIMIT %(n)s
 """
@@ -90,8 +97,18 @@ def split_flagged(conn) -> set[str]:
     return {r[0] for r in rows}
 
 
-def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000) -> dict:
+def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000, works_only: bool = False,
+               only_source: str | None = None) -> dict:
+    """works_only keeps the selected authors (a works-only run); only_source picks works whose
+    displayed description comes from that source (e.g. wikipedia)."""
     state = get_state(conn, STATE)
+    if works_only:
+        works = [{"id": w, "title": t, "authors": a, "pop": p} for w, t, a, p in conn.execute(
+            WORKS_SQL, {"n": n_works, "replaceable": list(SUMMARY_REPLACES), "only": only_source})]
+        state["works"] = works
+        set_state(conn, STATE, state)
+        print(f"select: {len(works)} works" + (f" (description from {only_source})" if only_source else "") + "; authors kept")
+        return {"works": len(works)}
     flagged = split_flagged(conn)
     rows = conn.execute(AUTHORS_SQL, {"top": top}).fetchall()
     authors = []
@@ -104,7 +121,8 @@ def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000) -> dict:
     # classics: award winners (wikipedia_award_list, fetched by `enrich fetch --awards`) whose
     # Wikidata label spells a catalog author with 3+ listed works (popularity 10+); linking still needs work evidence
     extra = classic_candidates(conn, {a["id"] for a in authors})
-    works = [{"id": w, "title": t, "authors": a, "pop": p} for w, t, a, p in conn.execute(WORKS_SQL, {"n": n_works})]
+    works = [{"id": w, "title": t, "authors": a, "pop": p} for w, t, a, p in conn.execute(
+        WORKS_SQL, {"n": n_works, "replaceable": list(SUMMARY_REPLACES), "only": only_source})]
     state["authors"] = authors + extra
     state["works"] = works
     set_state(conn, STATE, state)
@@ -423,14 +441,14 @@ def selected_qids(conn) -> dict[str, str]:
     return dict(rows)
 
 
-def cmd_fetch(conn, awards: bool = True, works: bool = True) -> dict:
+def cmd_fetch(conn, awards: bool = True, works: bool = True, profiles: bool = True) -> dict:
     from .sources import wikiprofile as wp
     from .sources.wikipedia import Client
     client = Client()
     res = {}
     if awards:
         res["awards"] = wp.fetch_awards(conn, client)
-    qmap = selected_qids(conn)
+    qmap = selected_qids(conn) if profiles else {}
     if qmap:
         res["profiles"] = wp.fetch_profiles(conn, client, sorted(set(qmap.values())))
         sl = {q: d.get("sitelinks") or {} for q, d in conn.execute(
@@ -802,7 +820,7 @@ def cmd_facts(conn, out: str) -> dict:
         if not r:
             continue
         title, rom, ot, ol_, kind, auth, subj, cur = r
-        if cur and conn.execute("SELECT description_source FROM catalog.work WHERE id = %s", (wid,)).fetchone()[0] != "boio":
+        if cur and conn.execute("SELECT description_source FROM catalog.work WHERE id = %s", (wid,)).fetchone()[0] not in SUMMARY_REPLACES:
             continue
         facts = []
 
@@ -816,10 +834,8 @@ def cmd_facts(conn, out: str) -> dict:
             add(f"Original title: {ot} (language {ol_}); the Bangla editions are translations", "catalog / wikidata")
         if kind and kind != "single":
             add(f"Kind: {kind}", "catalog")
-        tr = conn.execute("""SELECT translators FROM serving.work_translation WHERE work_id = %s AND translators <> ''
-                             ORDER BY edition_count DESC LIMIT 3""", (wid,)).fetchall()
-        if tr:
-            add("Bangla translators (catalog): " + "; ".join(t[0] for t in tr), "catalog")
+        # Translators are not stated (RULES.md): the book page lists every translation with its
+        # language and translator, and this list covers every language, not only Bangla.
         ser = conn.execute("""SELECT s.title, se.position FROM catalog.series_entry se JOIN catalog.series s ON s.id = se.series_id
                               WHERE se.work_id = %s LIMIT 2""", (wid,)).fetchall()
         for s, pos in ser:
@@ -845,6 +861,11 @@ def cmd_facts(conn, out: str) -> dict:
             for k in ("bn", "en"):
                 if it.get(k):
                     texts[f"wikipedia_{k}"] = it[k]["extract"]
+        # the Wikipedia text the build matched (fact source only, never copied: RULES "Writing")
+        if not any(k.startswith("wikipedia_") for k in texts):
+            wd = conn.execute("SELECT lang, text FROM catalog.description WHERE work_id = %s AND source = 'wikipedia'", (wid,)).fetchone()
+            if wd:
+                texts[f"wikipedia_{wd[0] or 'bn'}"] = wd[1]
         old = conn.execute("SELECT text FROM catalog.description WHERE work_id = %s AND source = 'openlibrary'", (wid,)).fetchone()
         if old:
             texts["openlibrary"] = old[0][:1500]
@@ -924,6 +945,48 @@ def cmd_boxes(conn, facts_dir: str, tag: str) -> dict:
     return dict(n)
 
 
+def _fold(t: str) -> str:
+    """Quote matching: Unicode NFC, any run of whitespace as one space."""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", t or "")).strip()
+
+
+def cmd_quotes(drafts_path: str, facts_dir: str, out: str) -> dict:
+    """Writers' drafts → the same drafts with every source fact (one with a "quote") kept only when
+    its quote appears word for word in the source text it names (works.json / authors.json "sources").
+    Texts are untouched: the independent checker, given only the kept facts, drops claims that rested
+    on a withheld one (RULES "Writing (tier 1)")."""
+    src = {}
+    for name in ("works.json", "authors.json"):
+        f = Path(facts_dir, name)
+        if f.exists():
+            for it in json.loads(f.read_text(encoding="utf-8")):
+                src[it["id"]] = ({x["id"]: x for x in it["facts"]}, {k: _fold(v) for k, v in (it.get("sources") or {}).items()})
+    drafts = json.loads(Path(drafts_path).read_text(encoding="utf-8"))
+    n: Counter = Counter()
+    for d in drafts:
+        listed, texts = src.get(d["id"], ({}, {}))
+        kept = []
+        for f in d.get("facts") or []:
+            if "quote" not in f:
+                if f.get("id") in listed:   # a listed fact: take the list's wording, never the writer's
+                    kept.append(listed[f["id"]])
+                    n["listed facts"] += 1
+                else:
+                    n["unlisted fact without a quote (withheld)"] += 1
+                continue
+            q = _fold(f.get("quote"))
+            where = [texts[f["src"]]] if f.get("src") in texts else list(texts.values())
+            if len(q) >= 12 and any(q in t for t in where):
+                kept.append(f)
+                n["quotes found"] += 1
+            else:
+                n["quotes not in the source (withheld)"] += 1
+        d["facts"] = kept
+    Path(out).write_text(json.dumps(drafts, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"quotes: {len(drafts)} drafts;", dict(n), "→", out)
+    return dict(n)
+
+
 def cmd_load(conn, path: str, tag: str) -> dict:
     """Checked texts (JSON list): {"type": "person"|"work", "id", "bn", "en", "facts": [...], "check": {...}}.
     Only items whose check passed ("ok": true) are loaded; lengths are capped."""
@@ -972,6 +1035,9 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
                  "WHERE bio_source = 'boio' OR profile <> '{}'::jsonb")
     conn.execute(f"UPDATE {schema}.work SET description = NULL, description_en = NULL, description_source = NULL, "
                  "description_url = NULL WHERE description_source = 'boio'")
+    # the Wikipedia text a summary had replaced comes back when that summary is gone (revoked)
+    conn.execute(f"""UPDATE {schema}.work w SET description = d.text, description_source = 'wikipedia', description_url = d.url
+                     FROM {schema}.description d WHERE d.work_id = w.id AND d.source = 'wikipedia' AND w.description IS NULL""")
     # a profile belongs to one Wikidata item: show it only while the person still carries that QID
     # (newest override, else the column), so reverting a wrong link hides the profile at once
     cur = dict(conn.execute(f"SELECT id::text, wikidata_qid FROM {schema}.person WHERE wikidata_qid IS NOT NULL").fetchall())
@@ -1012,7 +1078,8 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
     for wid, d in descs.items():
         main = d.get("bn") or d.get("en")
         r = conn.execute(f"UPDATE {schema}.work SET description = %s, description_en = %s, description_source = 'boio', "
-                         "description_url = NULL WHERE id = %s AND description IS NULL", (main, d.get("en"), wid))
+                         "description_url = NULL WHERE id = %s AND (description IS NULL OR description_source = ANY(%s))",
+                         (main, d.get("en"), wid, list(SUMMARY_REPLACES)))
         n["description"] += r.rowcount
     if schema == "catalog":
         from .build import apply_overrides
@@ -1054,17 +1121,24 @@ def main(argv=None) -> None:
     s = sub.add_parser("select")
     s.add_argument("--authors", type=int, default=700)
     s.add_argument("--works", type=int, default=500)
+    s.add_argument("--works-only", action="store_true", help="keep the selected authors; select works only")
+    s.add_argument("--only-source", help="works whose shown description comes from this source (wikipedia)")
     s = sub.add_parser("link")
     s.add_argument("--tag", default="ai:enrich-1")
     s.add_argument("--limit", type=int)
     s = sub.add_parser("fetch")
     s.add_argument("--no-awards", action="store_true")
     s.add_argument("--no-works", action="store_true")
+    s.add_argument("--works-only", action="store_true", help="work items and intros only (no awards, no profiles)")
     s = sub.add_parser("facts")
     s.add_argument("--out", required=True)
     s = sub.add_parser("boxes")
     s.add_argument("--facts", required=True, help="directory with authors.json (enrich facts)")
     s.add_argument("--tag", default="open:enrich-1")
+    s = sub.add_parser("quotes")
+    s.add_argument("drafts")
+    s.add_argument("--facts", required=True, help="directory with works.json / authors.json (enrich facts)")
+    s.add_argument("--out", required=True)
     s = sub.add_parser("load")
     s.add_argument("file")
     s.add_argument("--tag", default="ai:enrich-1")
@@ -1076,15 +1150,17 @@ def main(argv=None) -> None:
     a = p.parse_args(argv)
     conn = connect()
     if a.cmd == "select":
-        cmd_select(conn, a.authors, a.works)
+        cmd_select(conn, a.authors, a.works, works_only=a.works_only, only_source=a.only_source)
     elif a.cmd == "link":
         cmd_link(conn, a.tag, a.limit)
     elif a.cmd == "fetch":
-        cmd_fetch(conn, not a.no_awards, not a.no_works)
+        cmd_fetch(conn, not (a.no_awards or a.works_only), not a.no_works, profiles=not a.works_only)
     elif a.cmd == "facts":
         cmd_facts(conn, a.out)
     elif a.cmd == "boxes":
         cmd_boxes(conn, a.facts, a.tag)
+    elif a.cmd == "quotes":
+        cmd_quotes(a.drafts, a.facts, a.out)
     elif a.cmd == "load":
         cmd_load(conn, a.file, a.tag)
     elif a.cmd == "apply":

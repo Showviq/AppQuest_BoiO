@@ -2426,6 +2426,16 @@ def build(conn, refresh: bool = True) -> dict:
             wd_seed[q].add(idx)
         else:
             n_amb += 1
+    # not_work_wikidata decisions: a person found the item is another work (চিত্রা the 1896 poems
+    # matched to Chitra the 1913 English play): its editions never take that item, nor its article.
+    rej_q: dict[int, set] = defaultdict(set)
+    for w, q in dec.not_work_wikidata:
+        for i in work_idxs(w):
+            rej_q[i].add(q)
+    for i, qs in rej_q.items():
+        if ed_wd.get(i) in qs:
+            wd_seed[ed_wd.pop(i)].discard(i)
+            dstats["not_work_wikidata editions"] += 1
     for q, idxs in wd_seed.items():
         join(sorted(idxs), "wikidata work (titles + author)")
     if n_amb:
@@ -2548,12 +2558,15 @@ def build(conn, refresh: bool = True) -> dict:
                 years.append(oly)
         subtitle = next((m[9] for m in metas if m[9]), None)
         orig_title, orig_lang, wq = _work_original(metas, g, title, translated_author, ed_wd, wd, wd_stats)
+        rej = {q for i in g for q in rej_q.get(i, ())}
         dq = {dec_q[i] for i in g if i in dec_q}
         if len(dq) == 1 and wq not in dq:   # work_wikidata decision: its item, even if not fetched
             wq = dq.pop()
             o = wd_original(wd["works"][wq], title) if wq in wd["works"] else None
             if o and o[1]:
                 orig_title, orig_lang = o[0] or (orig_title if orig_lang == o[1] else None), o[1]
+        if wq in rej:   # an edition that joined after the decision still carried the item
+            wq = None
         if wq:
             idents.append(("work", wid, "wikidata", wq))
         # Descriptions: keep every source's candidate (catalog.description); display the first
@@ -2572,6 +2585,8 @@ def build(conn, refresh: bool = True) -> dict:
                     found[h[0]["qid"]] = h[0]
             if len(found) == 1:
                 wk = next(iter(found.values()))
+        if wk and wk.get("qid") in rej:   # not_work_wikidata: that item's article is about another work
+            wk = None
         if wk:
             if not wq:
                 idents.append(("work", wid, "wikidata", wk["qid"]))

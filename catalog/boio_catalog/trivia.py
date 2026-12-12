@@ -336,6 +336,13 @@ def match(conn, works: list[dict]) -> dict:
     for wid, q in conn.execute("""SELECT entity_id::text, min(value) FROM catalog.identifier
                                   WHERE entity_type = 'work' AND scheme = 'wikidata' GROUP BY 1 HAVING count(*) = 1"""):
         have[wid] = q
+    # not_work_wikidata decisions: a person found the item is another work; never matched again
+    rej: dict[str, set] = defaultdict(set)
+    for wid, q in conn.execute("""SELECT coalesce(r.new_id, d.subject_id)::text, d.data->>'qid' FROM catalog.decision d
+                                  LEFT JOIN catalog.redirect r ON r.entity_type = 'work' AND r.old_id = d.subject_id
+                                  WHERE d.kind = 'not_work_wikidata' AND d.revoked_at IS NULL"""):
+        rej[wid].add(q)
+    have = {w: q for w, q in have.items() if q not in rej.get(w, ())}
     cands = {q: d for q, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = %s", (SRC_CAND,))}
     tk = Normalizer(conn, "catalog.title_key")
     tk.prime([x for w in works for x in (w["title"], w["rom"], w["orig"]) if x])
@@ -362,6 +369,7 @@ def match(conn, works: list[dict]) -> dict:
             if aq:
                 for k in keys:
                     hits |= idx.get((aq, k), set())
+        hits -= rej.get(w["id"], set())
         if hits:
             work_items[w["id"]] = hits
     item_works: dict[str, set] = defaultdict(set)

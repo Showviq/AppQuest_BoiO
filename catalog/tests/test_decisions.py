@@ -102,13 +102,16 @@ class ParseTest(unittest.TestCase):
         d = D.parse([row("isbn_same_edition", U[20], data={"isbn": "9789840000001", "source": "rokomari", "source_id": 77}),
                      row("work_relation", U[10], U[11], {"kind": "adaptation_of", "detail": "comic"}),
                      row("work_wikidata", U[10], data={"qid": "Q1"}),
+                     row("not_work_wikidata", U[11], data={"qid": "Q2"}),
+                     row("not_work_wikidata", U[11]),   # no QID: skipped
                      row("person_wikidata", U[2], data={"qid": "Q9", "key": "n:istiak hasan"}),
                      row("split_edition", U[20], U[10])], {}, self.keys)
         assert d.isbn_same == {("9789840000001", "rokomari", "77")}
         assert d.work_relation == [(U[10], U[11], "adaptation_of", "comic")]
         assert d.work_wikidata == {U[10]: "Q1"}
         assert d.person_wikidata == [({"n:istiak hasan"}, "Q9")]
-        assert d.skipped == Counter({"split_edition": 1})   # reserved
+        assert d.not_work_wikidata == [(U[11], "Q2")] and U[11] in d.work_eds
+        assert d.skipped == Counter({"split_edition": 1, "not_work_wikidata": 1})   # reserved; no QID
 
     def test_merge_targets_follow_chains(self):
         d = D.parse([row("merge_work", U[10], U[11]), row("merge_work", U[11], U[12])], {}, {})
@@ -297,7 +300,8 @@ class DbTest(unittest.TestCase):
     def test_description_and_contents_overrides(self):
         from boio_catalog.build import apply_contents, apply_overrides
         c, w = self.conn, uuid.uuid4()
-        for t in ("work", "field_source", "work_content", "work_relation"):
+        # every table an override in the live database may name (the test sees all of catalog.override)
+        for t in ("work", "edition", "person", "publisher", "field_source", "work_content", "work_relation"):
             c.execute(f"CREATE TEMP TABLE {t} (LIKE catalog.{t} INCLUDING DEFAULTS) ON COMMIT DROP")
         c.execute("INSERT INTO pg_temp.work (id, title, description, description_source, description_url) "
                   "VALUES (%s, 'বই', 'wiki text', 'wikipedia', 'https://bn.wikipedia.org/x')", (w,))

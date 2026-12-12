@@ -27,6 +27,8 @@ apply input, one JSON object per line (README "apply"):
   {"action": "translator_credit", "work": S, "into": T [, "people": [ids]]}   drop_credit {work, person, role}
   {"action": "work_relation", "work": A, "original": O, "detail": "..."}
   {"action": "work_wikidata", "work": W, "qid": Q}         person_wikidata {person, qid}
+  {"action": "not_work_wikidata", "work": W, "qid": Q}     a wrong item (another work of that name): build never
+      matches it again; at once its identifier, Wikipedia text and facts leave the work
   {"action": "cover_block", "work": W, "url": U}           a confirmed wrong cover: never stored again
   {"action": "patch", "source": "rokomari", "source_id": "123", "op": "set|drop", "field": "title", "value": ...}
       one correction to one source record (clean.patch; `clean show <source> <id>` shows the fields)
@@ -81,7 +83,7 @@ FIX_FIELDS = {  # src/lib/catalog-review.ts: what a report's approval may set
 INTS = {"first_year", "born", "died"}
 KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
-          "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "person_wikidata", "set",
+          "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "not_work_wikidata", "person_wikidata", "set",
           "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch"}
 
 # Confidence policy (playbook): which effects each confidence may have. Effects not listed under
@@ -1090,7 +1092,7 @@ def parse_line(obj) -> dict:
     need = {"merge_work": ("from", "into"), "not_same_work": ("a", "b"), "same_person": ("a", "b"), "not_same_person": ("a", "b"),
             "same_publisher": ("a", "b"), "not_same_publisher": ("a", "b"), "translator_credit": ("work", "into"),
             "drop_credit": ("work", "person"), "cover_block": ("work", "url"), "work_relation": ("work", "original"), "work_wikidata": ("work", "qid"),
-            "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id"),
+            "not_work_wikidata": ("work", "qid"), "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id"),
             "patch": ("source", "source_id", "op", "field")}
     if o["action"] in ("not_same_person", "not_same_publisher") and o.get("a_key"):
         # a name variant (key_map node, "n:<norm>") wrongly inside the cluster b: split it out
@@ -1573,6 +1575,24 @@ def _direct(conn, o, by, aid) -> dict:
             return res
         res["decisions"].append(write_decision(conn, a, "work", w, "work", orig, {"kind": "adaptation_of", "detail": o.get("detail")},
                                                source=src, by=by, note=note))
+        return res
+    if a == "not_work_wikidata":
+        w = fw(conn, o["work"])
+        if not exists(conn, "work", w):
+            raise CurateError("work not found")
+        res["entities"] = [("work", w)]
+        res["effects"].append(a)
+        if _same_live(conn, a, w, None, {"qid": o["qid"]}):
+            res["noop"] = "same decision already live"
+            return res
+        res["decisions"].append(write_decision(conn, a, "work", w, data={"qid": o["qid"]}, source=src, by=by, note=note))
+        # At once, as the next build will: the item, its article's text and the facts built on it go.
+        q(conn, "DELETE FROM catalog.identifier WHERE entity_type = 'work' AND entity_id = %s AND scheme = 'wikidata' AND value = %s", (w, o["qid"]))
+        q(conn, """UPDATE catalog.work SET description = NULL, description_source = NULL, description_url = NULL
+                   WHERE id = %s AND description_source = 'wikipedia'""", (w,))
+        q(conn, "DELETE FROM catalog.description WHERE work_id = %s AND source = 'wikipedia'", (w,))
+        q(conn, """UPDATE catalog.trivia SET revoked_at = now(), revoked_by = %s
+                   WHERE work_id = %s AND wikidata_qid = %s AND revoked_at IS NULL""", (src, w, o["qid"]))
         return res
     if a in ("work_wikidata", "person_wikidata"):
         t = "work" if a == "work_wikidata" else "person"
