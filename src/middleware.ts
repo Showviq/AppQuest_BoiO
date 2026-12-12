@@ -49,12 +49,22 @@ async function isStaff(req: NextRequest) {
 }
 
 /**
- * A permanent redirect to a path on this site, sent as a relative Location. Behind the proxy
- * (Caddy → 127.0.0.1:3000) req.nextUrl's host is the internal one, so an absolute URL built from it
- * sent visitors to https://localhost:3000.
+ * A permanent redirect to a path on this site. Behind the proxy (Caddy → 127.0.0.1:3000)
+ * req.nextUrl's host is the internal one, which sent visitors to https://localhost:3000, and Next
+ * refuses a relative Location here: the host comes from the proxy's X-Forwarded-Host / Host.
  */
-const redirectTo = (req: NextRequest, pathname: string) =>
-  new NextResponse(null, { status: 308, headers: { Location: pathname + req.nextUrl.search } });
+function redirectTo(req: NextRequest, pathname: string) {
+  const url = req.nextUrl.clone();
+  url.pathname = pathname;
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))?.split(",")[0].trim();
+  if (host && /^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
+    const [name, port] = host.split(":");
+    url.hostname = name;
+    url.port = port ?? "";
+    url.protocol = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() === "http" ? "http:" : url.protocol;
+  }
+  return NextResponse.redirect(url, 308);
+}
 
 export async function middleware(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith("/admin/")) return (await isStaff(req)) ? NextResponse.next() : notFound(req);
