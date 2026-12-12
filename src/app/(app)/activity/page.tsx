@@ -9,13 +9,16 @@ import { LogRow, ReviewCard } from "@/components/social/log-items";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Button, EmptyState, IconButton, PageTitle, SkeletonList, Tabs, buttonClass } from "@/components/ui";
-import { friendHighlights } from "@/lib/mock/highlights";
+import type { Highlight } from "@/lib/mock/highlights";
+import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
 import type { AuthorPost } from "@/lib/mock/author-posts";
 import { allLogs, getPerson, listAdds, useReaders } from "@/components/social/readers-store";
 import { useNow, useStableNow } from "@/components/clock";
 import { useMe } from "@/components/me-store";
+import { NotificationList } from "@/components/social/notifications";
+import { useTalk } from "@/components/social/talk-store";
 import { dayKey, daysBetween } from "@/lib/dates";
 
 type Tab = "friends" | "you" | "incoming";
@@ -25,7 +28,7 @@ const daysAgo = (iso: string) => Math.max(0, daysBetween(iso, dayKey()));
 type Item =
   | { kind: "log"; key: string; day: number; hours: number; log: ReturnType<typeof allLogs>[number] }
   | { kind: "list"; key: string; day: number; hours: number; handle: string; bookId: string; ago: string }
-  | { kind: "highlight"; key: string; day: number; hours: number; h: (typeof friendHighlights)[number] }
+  | { kind: "highlight"; key: string; day: number; hours: number; h: Highlight }
   | { kind: "post"; key: string; day: number; hours: number; post: AuthorPost };
 
 export default function Activity() {
@@ -41,6 +44,7 @@ export default function Activity() {
   const following = (h: string) => social.follows[h] === "following";
   const clock = useNow(60_000);
   const now = useStableNow(60_000);
+  const othersHighlights = useVisibleHighlights().others;
   const since = (ts: number) => {
     if (clock === null) return "";
     const m = Math.floor((clock - ts) / 60000);
@@ -63,8 +67,8 @@ export default function Activity() {
         const hours = Math.max(0, (now - a.created) / 3_600_000);
         return { kind: "list" as const, key: `add-${a.handle}-${a.bookId}`, day: Math.floor(hours / 24), hours, ...a };
       }),
-    ...friendHighlights
-      .filter((h) => !signedIn && following(h.handle) && h.visibility === "public")
+    ...othersHighlights
+      .filter((h) => following(h.handle) && h.visibility === "public")
       .map((h) => {
         const hours = Math.round((now - h.created) / 3_600_000);
         return { kind: "highlight" as const, key: h.id, day: Math.floor(hours / 24), hours, h };
@@ -81,6 +85,9 @@ export default function Activity() {
 
   const who = (h: string) => ({ handle: h, name: getPerson(h)?.name ?? h });
   const pending = social.requests.length;
+  const talk = useTalk();
+  // Signed in: unread notifications (follow requests included); signed out: sample requests.
+  const badge = talk.server ? Math.max(talk.unread, pending) : pending;
 
   return (
     <>
@@ -99,10 +106,10 @@ export default function Activity() {
             label: (
               <span className="flex items-center gap-1.5">
                 {t("Incoming", "আপনার জন্য")}
-                {social.ready && pending > 0 && (
+                {social.ready && badge > 0 && (
                   <span className="grid h-5 min-w-5 place-items-center rounded-full bg-lime px-1 text-2xs font-semibold text-on-lime">
-                    {num(pending)}
-                    <span className="sr-only"> {t("pending", "অপেক্ষমাণ")}</span>
+                    {num(badge)}
+                    <span className="sr-only"> {t("new", "নতুন")}</span>
                   </span>
                 )}
               </span>
@@ -235,8 +242,12 @@ export default function Activity() {
           </section>
 
           <section>
-            <h2 className="mb-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">{t("Earlier", "আগে")}</h2>
-            {social.followers.length === 0 ? (
+            <h2 className="mb-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">
+              {talk.server ? t("Notifications", "নোটিফিকেশন") : t("Earlier", "আগে")}
+            </h2>
+            {talk.server ? (
+              <NotificationList />
+            ) : social.followers.length === 0 ? (
               <EmptyState compact icon={UsersRound} title={t("No followers yet", "এখনো কোনো ফলোয়ার নেই")} />
             ) : (
               <ul className="divide-y divide-line">

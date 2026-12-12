@@ -1,6 +1,6 @@
 // Demo highlights by other readers (D-027): short passages with a page, a note and a spoiler
-// switch. Mine live in the highlights store. Shape follows library.highlight in
-// db/schema/app-v0-draft.sql. Every passage is short (limits in src/lib/limits.ts).
+// switch, shown to signed-out visitors (signed in, readers' highlights come from library.highlight,
+// db/migrations/0006_highlights.sql). Every passage is short (limits in src/lib/limits.ts).
 //
 // Visibility (library.highlight.visibility): "public" (default) shows on the reader's profile,
 // the book page, Browse and Activity, still subject to account privacy and blocks; "private"

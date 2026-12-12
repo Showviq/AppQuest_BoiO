@@ -102,7 +102,8 @@ expect("follow public demo reader → following", r.json?.state === "following",
 // B reviews; A (approved follower) sees it.
 r = await B(`/api/me/library/${FELUDA}`, { shelf: "read", page: 0, rating: 4 }, { method: "PUT" });
 expect("B rates a book", r.status === 200, r);
-r = await B("/api/me/logs", { id: randomUUID(), bookId: FELUDA, rating: 4, review: "B's private review." });
+const bLog = randomUUID();
+r = await B("/api/me/logs", { id: bLog, bookId: FELUDA, rating: 4, review: "B's private review." });
 expect("B reviews it", r.status === 200, r);
 let logs = (await A("/api/readers")).json?.logs ?? [];
 expect("follower sees private B's review", logs.some((l) => l.handle === b.handle && l.review === "B's private review."), logs.slice(0, 3));
@@ -118,12 +119,103 @@ expect("create a shelf", r.status === 200, r);
 const shelf = (await B("/api/readers")).json?.shelves?.find((s) => s.id === shelfId);
 // FELUDA is an id the catalog merged: the shelf holds the surviving id, still first.
 expect("B sees A's public shelf in order", shelf?.bookIds?.length === 2 && shelf.bookIds[1] === HIMU && shelf.owner === a.handle, shelf);
+r = await B("/api/me/shelf-saves", { shelfId, on: true });
+expect("B saves A's shelf", r.json?.saves === 1, r);
+r = await A("/api/me/shelf-saves", { shelfId, on: true });
+expect("own shelf can't be saved", r.status === 400, r);
+st = await B("/api/me/state");
+expect("B's state lists the saved shelf", st.json?.savedShelves?.includes(shelfId), st.json?.savedShelves);
+expect("A notified of the save", ((await A("/api/me/notifications")).json ?? []).some((n) => n.kind === "shelf_saved" && n.objectId === shelfId));
+
+// Talk (D-039): hearts, comments, replies, comments off, saved shelves, notifications.
+r = await A("/api/me/hearts", { logId: bLog, on: true });
+expect("A hearts B's review", r.json?.hearts === 1, r);
+r = await A("/api/me/hearts", { logId: bLog, on: true });
+expect("heart twice is one heart", r.json?.hearts === 1, r);
+r = await B("/api/me/hearts", { logId: bLog, on: true });
+expect("own review can't be hearted", r.status === 400, r);
+r = await guest("/api/me/hearts", { logId: bLog, on: true });
+expect("signed-out heart refused", r.status === 401, r);
+const c1 = randomUUID();
+r = await A("/api/me/comments", { id: c1, logId: bLog, text: "Smoke comment" });
+expect("A comments", r.status === 200, r);
+await A("/api/me/comments", { id: c1, logId: bLog, text: "Smoke comment" });
+r = await B("/api/me/comments", { id: randomUUID(), logId: bLog, parentId: c1, text: "Smoke reply" });
+expect("B replies", r.status === 200, r);
+r = await A(`/api/reviews/${bLog}/comments`);
+expect("thread: one comment, one reply (retry not doubled)", r.json?.comments?.length === 1 && r.json.comments[0].replies?.length === 1 && r.json.comments[0].mine, r.json);
+r = await guest(`/api/reviews/${bLog}/comments`);
+expect("signed out can't read a private review's comments", r.status === 404, r);
+r = await A("/api/me/comments", { id: randomUUID(), logId: bLog, text: "x".repeat(1001) });
+expect("too-long comment refused", r.status === 400, r);
+r = await B(`/api/me/logs/${bLog}`, { commentsOff: true }, { method: "PATCH" });
+expect("B turns comments off", r.status === 200, r);
+r = await A("/api/me/comments", { id: randomUUID(), logId: bLog, text: "after off" });
+expect("comment refused when off", r.status === 403, r);
+r = await A(`/api/me/logs/${bLog}`, { commentsOff: false }, { method: "PATCH" });
+expect("only the reviewer can turn comments on", r.status === 404, r);
+let rl = (await A("/api/readers")).json?.logs?.find((l) => l.id === bLog);
+expect("counts on the review", rl?.hearts === 1 && rl.comments === 2 && rl.commentsOff === true, rl);
+r = await B("/api/me/notifications");
+const kinds = (r.json ?? []).map((n) => n.kind);
+expect("B notified: request, heart, comment", ["follow_request", "heart", "comment"].every((k) => kinds.includes(k)), kinds);
+st = await B("/api/me/state");
+expect("B has unread notifications", st.json?.unread >= 3, st.json?.unread);
+await B("/api/me/notifications", undefined, { method: "POST" });
+st = await B("/api/me/state");
+expect("mark all read", st.json?.unread === 0, st.json?.unread);
+r = await A(`/api/me/comments/${c1}`, undefined, { method: "DELETE" });
+rl = (await A("/api/readers")).json?.logs?.find((l) => l.id === bLog);
+expect("delete comment takes its reply", r.status === 200 && rl?.comments === 0, rl);
+st = await A("/api/me/state");
+expect("A's state lists the heart", st.json?.hearts?.includes(bLog), st.json?.hearts);
+r = await A("/api/me/hearts", { logId: bLog, on: false });
+expect("unheart", r.json?.hearts === 0, r);
 
 // Handle rules
 r = await A("/api/auth/profile", { handle: "nusrat.reads" }, { method: "PATCH" });
 expect("taken handle refused", r.status === 409, r);
 r = await A("/api/auth/profile", { handle: "me" }, { method: "PATCH" });
 expect("reserved handle refused", r.status === 400, r);
+
+// Highlights (D-040): public and private, limits, hearts, privacy.
+const hPub = randomUUID();
+const hPriv = randomUUID();
+r = await B(`/api/me/highlights/${hPub}`, { bookId: HIMU, text: "  রাতের ঢাকা অন্য রকম।  ", page: 12, spoiler: false, source: "typed", visibility: "public" }, { method: "PUT" });
+expect("B adds a public highlight", r.status === 200, r);
+r = await B(`/api/me/highlights/${hPub}`, { bookId: HIMU, text: "রাতের ঢাকা অন্য রকম।", visibility: "public" }, { method: "PUT" });
+await B(`/api/me/highlights/${hPriv}`, { bookId: HIMU, text: "শুধু আমার জন্য।", visibility: "private" }, { method: "PUT" });
+st = await B("/api/me/state");
+const myH = st.json?.highlights ?? [];
+expect("B's state: both highlights, trimmed, retry is one", myH.length === 2 && myH.some((h) => h.id === hPub && h.text === "রাতের ঢাকা অন্য রকম।" && h.page === undefined), myH);
+r = await B(`/api/me/highlights/${randomUUID()}`, { bookId: HIMU, text: "শব্দ ".repeat(61) }, { method: "PUT" });
+expect("over 60 words refused", r.status === 400, r);
+r = await B(`/api/me/highlights/${randomUUID()}`, { bookId: HIMU, text: "ok", note: "n".repeat(501) }, { method: "PUT" });
+expect("long note refused", r.status === 400, r);
+r = await A(`/api/me/highlights/${hPub}`, { bookId: HIMU, text: "taken over" }, { method: "PUT" });
+expect("A can't edit B's highlight", r.status === 404, r);
+let seen = (await A("/api/readers")).json?.highlights ?? [];
+expect("A sees B's public highlight only", seen.some((h) => h.id === hPub && h.handle === b.handle) && !seen.some((h) => h.id === hPriv), seen.map((h) => h.id));
+seen = (await guest("/api/readers")).json?.highlights ?? [];
+expect("guest snapshot has no database highlights", !seen.some((h) => h.id === hPub));
+r = await A("/api/me/highlight-hearts", { highlightId: hPub, on: true });
+expect("A hearts B's highlight", r.json?.hearts === 1, r);
+r = await A("/api/me/highlight-hearts", { highlightId: hPub, on: true });
+expect("heart twice is one", r.json?.hearts === 1, r);
+r = await A("/api/me/highlight-hearts", { highlightId: hPriv, on: true });
+expect("private highlight can't be hearted", r.status === 404, r);
+r = await B("/api/me/highlight-hearts", { highlightId: hPub, on: true });
+expect("own highlight can't be hearted", r.status === 400, r);
+expect("B notified of the highlight heart", ((await B("/api/me/notifications")).json ?? []).some((n) => n.kind === "highlight_heart" && n.objectId === hPub));
+st = await A("/api/me/state");
+expect("A's state lists the hearted highlight", st.json?.highlightHearts?.includes(hPub), st.json?.highlightHearts);
+r = await B(`/api/me/highlights/${hPub}`, { bookId: HIMU, text: "রাতের ঢাকা অন্য রকম।", visibility: "private" }, { method: "PUT" });
+seen = (await A("/api/readers")).json?.highlights ?? [];
+expect("made private: gone for A", r.status === 200 && !seen.some((h) => h.id === hPub), r);
+await B(`/api/me/highlights/${hPub}`, { bookId: HIMU, text: "রাতের ঢাকা অন্য রকম।", visibility: "public" }, { method: "PUT" });
+r = await B(`/api/me/highlights/${hPriv}`, undefined, { method: "DELETE" });
+st = await B("/api/me/state");
+expect("delete highlight", r.status === 200 && !(st.json?.highlights ?? []).some((h) => h.id === hPriv), r);
 
 // Block: B blocks A → they vanish from each other, follow gone.
 r = await B("/api/me/follows", { action: "block", handle: a.handle });
@@ -134,6 +226,9 @@ st = await A("/api/me/state");
 expect("block ended the follow", !st.json?.follows?.[b.handle], st.json?.follows);
 r = await A("/api/me/follows", { action: "follow", handle: b.handle });
 expect("A can't follow B again", r.status === 404, r);
+expect("A can't see B's highlights", !((await A("/api/readers")).json?.highlights ?? []).some((h) => h.id === hPub));
+r = await A("/api/me/highlight-hearts", { highlightId: hPub, on: true });
+expect("A can't heart B's highlight after the block", r.status === 404, r);
 
 // Delete
 r = await A(`/api/me/logs/${logId}`, undefined, { method: "DELETE" });

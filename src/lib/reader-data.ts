@@ -1,11 +1,12 @@
 // The shapes the reader API sends to the browser (D-036 chunk B). The screens were built on sample
 // data (src/lib/mock), so the API answers in those same shapes: Person, Log and PublicShelf.
 
+import type { Highlight } from "@/lib/mock/highlights";
 import type { Log } from "@/lib/mock/logs";
 import type { Person } from "@/lib/mock/people";
 import type { PublicShelf } from "@/lib/mock/public-shelves";
 
-export type { Log, Person, PublicShelf };
+export type { Highlight, Log, Person, PublicShelf };
 
 export type FollowState = "none" | "requested" | "following";
 
@@ -53,6 +54,39 @@ export type MyState = {
   requests: { handle: string; at: number }[];
   followers: string[];
   shelves: CustomShelf[];
+  highlights: MyHighlight[];
+  /** Reviews and highlights I hearted, other readers' shelves I saved, unread notifications. */
+  hearts: string[];
+  highlightHearts: string[];
+  savedShelves: string[];
+  unread: number;
+};
+
+/** A comment on a review, as the viewer may see it (two levels). */
+export type ReviewComment = {
+  id: string;
+  handle: string;
+  name: string;
+  text: string;
+  created: number;
+  mine?: boolean;
+  replies?: ReviewComment[];
+};
+
+export type NotificationKind = "follow_request" | "follow_accepted" | "new_follower" | "heart" | "comment" | "reply" | "shelf_saved" | "highlight_heart";
+
+/** A highlight with its heart count (mine: handle "me"). */
+export type MyHighlight = Highlight & { hearts: number };
+export type Notification = {
+  id: string;
+  kind: NotificationKind;
+  handle?: string;
+  name?: string;
+  /** Review (heart, comment, reply) or shelf (shelf_saved) it is about. */
+  objectId?: string;
+  bookId?: string;
+  created: number;
+  read: boolean;
 };
 
 /**
@@ -62,6 +96,8 @@ export type MyState = {
  */
 export type ReaderSnapshot = {
   people: Person[];
+  /** Other readers' public highlights I may see, newest first. */
+  highlights: (Highlight & { hearts: number })[];
   logs: (Log & { created: number })[];
   listAdds: { handle: string; bookId: string; ago: string; created: number }[];
   shelves: PublicShelf[];

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { databaseUrl, loadEnv } from "./migrate.mjs";
 
 loadEnv();
-const SCHEMAS = ["identity", "library", "social", "ops"]; // add each app schema as its migration lands
+const SCHEMAS = ["identity", "library", "social", "ops", "community"]; // add each app schema as its migration lands
 // Run the CLI with node directly (no shell): the pattern's "|" must not reach cmd.exe.
 const r = spawnSync(
   process.execPath,

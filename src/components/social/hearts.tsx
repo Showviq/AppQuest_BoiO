@@ -1,14 +1,18 @@
 "use client";
 
 // Hearts on reviews, highlights and famous pieces (poems, stories: never books): one per reader per
-// item, never your own. The demo reader's hearts live on this device (localStorage); counts = seed +
-// mine. Optimistic toggle. TODO(app DB): server tables, see lib/mock/hearts.ts.
+// item, never your own. Signed in, hearts on reviews and highlights are in the database (talk-store:
+// count from the item, my hearts from my state). Sample items (pieces, and reviews and highlights
+// signed out) keep this device's hearts in localStorage; counts = seed + mine. Optimistic toggle.
 
 import { Heart } from "lucide-react";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { cn } from "@/components/ui";
 import { type HeartKind, baseHearts } from "@/lib/mock/hearts";
+import { findHighlight, findLog } from "@/components/social/readers-store";
+import { isServerItem, toggleHeart, useTalk } from "@/components/social/talk-store";
+import { useToast } from "@/components/toast";
 
 const KEY = "boio-hearts-v1";
 type Mine = Record<HeartKind, string[]>;
@@ -41,13 +45,26 @@ const subscribe = (l: () => void) => {
 /** My hearts (empty on the server and during hydration) and the counts they imply. */
 export function useHearts() {
   const mine = useSyncExternalStore(subscribe, read, () => EMPTY);
-  const has = useCallback((kind: HeartKind, id: string) => mine[kind].includes(id), [mine]);
-  const count = useCallback((kind: HeartKind, id: string) => baseHearts(kind, id) + (mine[kind].includes(id) ? 1 : 0), [mine]);
-  const toggle = useCallback((kind: HeartKind, id: string) => {
-    const cur = read();
-    const on = cur[kind].includes(id);
-    write({ ...cur, [kind]: on ? cur[kind].filter((x) => x !== id) : [...cur[kind], id] });
-  }, []);
+  const talk = useTalk();
+  const toast = useToast();
+  const db = useCallback((kind: HeartKind, id: string) => (kind === "log" || kind === "highlight") && talk.server && isServerItem(id), [talk]);
+  const has = useCallback((kind: HeartKind, id: string) => (db(kind, id) ? talk.hearts.has(id) : mine[kind].includes(id)), [mine, talk, db]);
+  const count = useCallback(
+    (kind: HeartKind, id: string) => (db(kind, id) ? (talk.heartCount[id] ?? (kind === "highlight" ? findHighlight(id)?.hearts : findLog(id)?.hearts) ?? talk.own[id]?.hearts ?? 0) : baseHearts(kind, id) + (mine[kind].includes(id) ? 1 : 0)),
+    [mine, talk, db],
+  );
+  const toggle = useCallback(
+    (kind: HeartKind, id: string) => {
+      if (db(kind, id)) {
+        void toggleHeart(id, count(kind, id), kind === "highlight" ? "highlight" : "log").then((r) => !r.ok && r.error && toast(r.error, "error"));
+        return;
+      }
+      const cur = read();
+      const on = cur[kind].includes(id);
+      write({ ...cur, [kind]: on ? cur[kind].filter((x) => x !== id) : [...cur[kind], id] });
+    },
+    [db, count, toast],
+  );
   return { has, count, toggle };
 }
 

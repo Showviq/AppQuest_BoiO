@@ -14,27 +14,38 @@ import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Button, IconButton, Rail, SkeletonCovers } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson, getPublicShelf, publicShelves, useReaders } from "@/components/social/readers-store";
+import { isServerItem, toggleShelfSave, useTalk } from "@/components/social/talk-store";
 import { bookHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
 
-// Saved shelves are a bookmark, not a like (D-018): per browser until the backend exists.
+// Saved shelves are a bookmark, not a like (D-018). Signed in: social.shelf_save (the count from
+// the server already includes mine). Signed out: per browser, on top of the sample count.
 const SAVED = "boio-saved-shelves";
 
 function useSavedShelves() {
-  const [saved, setSaved] = useState<string[]>([]);
+  const talk = useTalk();
+  const toast = useToast();
+  const [local, setLocal] = useState<string[]>([]);
   useEffect(() => {
     try {
-      setSaved(JSON.parse(localStorage.getItem(SAVED) ?? "[]"));
+      setLocal(JSON.parse(localStorage.getItem(SAVED) ?? "[]"));
     } catch {}
   }, []);
-  const toggle = (id: string) => {
-    const next = saved.includes(id) ? saved.filter((x) => x !== id) : [...saved, id];
-    setSaved(next);
+  const db = (id: string) => talk.server && isServerItem(id);
+  const isSaved = (id: string) => (db(id) ? talk.saved.has(id) : local.includes(id));
+  const count = (id: string, base: number) => (db(id) ? (talk.saveCount[id] ?? base) : base + (local.includes(id) ? 1 : 0));
+  const toggle = (id: string, base: number) => {
+    if (db(id)) {
+      void toggleShelfSave(id, count(id, base)).then((r) => !r.ok && r.error && toast(r.error, "error"));
+      return;
+    }
+    const next = local.includes(id) ? local.filter((x) => x !== id) : [...local, id];
+    setLocal(next);
     try {
       localStorage.setItem(SAVED, JSON.stringify(next));
     } catch {}
   };
-  return { saved, toggle };
+  return { isSaved, count, toggle };
 }
 
 export default function ShelfPage() {
@@ -62,10 +73,10 @@ function PublicShelfView({ id }: { id: string }) {
   const t = useT();
   const n = useNum();
   const toast = useToast();
-  const { saved, toggle } = useSavedShelves();
+  const saves = useSavedShelves();
   const shelf = getPublicShelf(id)!;
   const owner = getPerson(shelf.owner);
-  const isSaved = saved.includes(shelf.id);
+  const isSaved = saves.isSaved(shelf.id);
   const bookList = shelf.bookIds.map(getBook).filter((b): b is Book => Boolean(b));
   const more = publicShelves().filter((s) => s.id !== shelf.id && s.owner === shelf.owner);
   const others = more.length ? more : publicShelves().filter((s) => s.id !== shelf.id).slice(0, 4);
@@ -86,14 +97,14 @@ function PublicShelfView({ id }: { id: string }) {
         </Link>
         {shelf.description && <p className="mt-2 text-body leading-relaxed text-ink-soft">{shelf.description}</p>}
         <p className="mt-3 text-sm tabular-nums text-ink-soft">
-          {n(shelf.bookIds.length)} {t("books", "বই")} · {n(groupNum(shelf.saves + (isSaved ? 1 : 0)))} {t("saves", "সেভ")}
+          {n(shelf.bookIds.length)} {t("books", "বই")} · {n(groupNum(saves.count(shelf.id, shelf.saves)))} {t("saves", "সেভ")}
         </p>
         <div className="mt-4 flex gap-2">
           <Button
             variant={isSaved ? "outline" : "primary"}
             aria-pressed={isSaved}
             onClick={() => {
-              toggle(shelf.id);
+              saves.toggle(shelf.id, shelf.saves);
               toast(isSaved ? t("Removed from saved", "সেভ থেকে সরানো হলো") : t("Shelf saved", "শেলফ সেভ হলো"), isSaved ? "info" : "success");
             }}
           >

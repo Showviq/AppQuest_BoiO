@@ -30,6 +30,9 @@ export async function myLogs(userId: string): Promise<MyLog[]> {
     editionId: r.edition_id ?? undefined,
     editionRating: r.edition_rating ?? undefined,
     date: iso(r.finished_on ?? r.created_at),
+    hearts: r.heart_count,
+    comments: r.comment_count,
+    commentsOff: r.comments_off || undefined,
     created: new Date(r.created_at).getTime(),
   }));
 }

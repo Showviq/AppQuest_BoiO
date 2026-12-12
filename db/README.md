@@ -18,7 +18,7 @@ schemas. Plan and reasons: [docs/08-data-architecture.md](../docs/08-data-archit
 | Add or remove the demo readers | `npm run db:seed-demo` / `npm run db:seed-demo -- --remove` |
 | After a catalog load (merged books) | `SELECT ops.reconcile_catalog_ids();` |
 | Account journey test (dev server running, Applink mock on) | `npm run smoke` |
-| Reader journey test (needs demo readers) | `npm run smoke:reader` |
+| Reader journey test: library, reviews, follows, blocks, shelves, hearts, comments, notifications, highlights (needs demo readers) | `npm run smoke:reader` |
 
 ## Rules
 - Never edit a migration that has been applied anywhere: the runner stops on a changed checksum. Add a new file.

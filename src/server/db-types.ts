@@ -27,6 +27,18 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface CommunityComment {
+  author_id: string | null;
+  body: string;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  hidden_at: Timestamp | null;
+  id: string;
+  parent_id: string | null;
+  target_id: string;
+  target_type: string;
+}
+
 export interface IdentityAppUser {
   avatar_key: string | null;
   avatar_version: Generated<number>;
@@ -113,6 +125,29 @@ export interface LibraryEntry {
   work_id: string;
 }
 
+export interface LibraryHighlight {
+  body: string;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  has_spoiler: Generated<boolean>;
+  heart_count: Generated<number>;
+  hidden_at: Timestamp | null;
+  id: string;
+  note: string | null;
+  page: number | null;
+  source: Generated<string>;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+  visibility: Generated<string>;
+  work_id: string;
+}
+
+export interface LibraryHighlightHeart {
+  created_at: Generated<Timestamp>;
+  highlight_id: string;
+  user_id: string;
+}
+
 export interface LibraryLog {
   comment_count: Generated<number>;
   comments_off: Generated<boolean>;
@@ -184,6 +219,7 @@ export interface OpsNotification {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   kind: string;
+  object_id: string | null;
   read_at: Timestamp | null;
   user_id: string;
 }
@@ -248,6 +284,7 @@ export interface SocialShelfSave {
 }
 
 export interface DB {
+  "community.comment": CommunityComment;
   "identity.app_user": IdentityAppUser;
   "identity.consent": IdentityConsent;
   "identity.credential": IdentityCredential;
@@ -256,6 +293,8 @@ export interface DB {
   "identity.provider_event": IdentityProviderEvent;
   "identity.user_role": IdentityUserRole;
   "library.entry": LibraryEntry;
+  "library.highlight": LibraryHighlight;
+  "library.highlight_heart": LibraryHighlightHeart;
   "library.log": LibraryLog;
   "library.log_heart": LibraryLogHeart;
   "library.note": LibraryNote;

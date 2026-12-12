@@ -18,6 +18,10 @@ export type Log = {
   editionRating?: number;
   date: string; // finished on, ISO date
   ago: string; // display, mock
+  /** From the database (signed-in data): hearts and live comments, and whether the reviewer turned comments off. */
+  hearts?: number;
+  comments?: number;
+  commentsOff?: boolean;
 };
 
 export const friendLogs: Log[] = [

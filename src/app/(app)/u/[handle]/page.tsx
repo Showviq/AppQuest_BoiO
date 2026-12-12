@@ -12,6 +12,7 @@ import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { OwnedSection, ShelfGrid } from "@/components/profile/bookshelf";
 import { DiaryList } from "@/components/profile/diary-list";
 import { Sheet } from "@/components/sheet";
+import { ProfileMenu } from "@/components/social/block-button";
 import { FollowButton } from "@/components/social/follow-button";
 import { ReviewCard } from "@/components/social/log-items";
 import { useSocial } from "@/components/social/social-store";
@@ -20,7 +21,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
 import { getPerson, logsBy, shelvesBy, useReaders } from "@/components/social/readers-store";
 import { useMe } from "@/components/me-store";
-import { friendHighlights } from "@/lib/mock/highlights";
+import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { bookHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
 
@@ -33,6 +34,7 @@ export default function PublicProfile() {
   const t = useT();
   const num = useNum();
   const social = useSocial();
+  const othersHighlights = useVisibleHighlights().others;
   const [tab, setTab] = useState<Tab>("diary");
   const term = useTerm();
   const agoText = useAgo();
@@ -66,7 +68,7 @@ export default function PublicProfile() {
   const logs = logsBy(p.handle);
   const diary = logs.map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
   // Public only; a private account shows nothing until I am an approved follower (locked).
-  const theirHighlights = friendHighlights.filter((h) => h.handle === p.handle && h.visibility === "public");
+  const theirHighlights = othersHighlights.filter((h) => h.handle === p.handle && h.visibility === "public");
   const reviews = logs.filter((r) => r.review);
   const extraReviews = p.reviews.filter((r) => !reviews.some((x) => x.bookId === r.bookId));
   const shelves = shelvesBy(p.handle);
@@ -118,7 +120,10 @@ export default function PublicProfile() {
           {count(p.following.length, t("Following", "ফলো করছেন"), "following")}
         </div>
 
-        <FollowButton handle={p.handle} size="md" className="mt-4 min-w-40" />
+        <div className="mt-4 flex items-center gap-2">
+          <FollowButton handle={p.handle} size="md" className="min-w-40" />
+          <ProfileMenu handle={p.handle} name={p.name} />
+        </div>
         {mutuals.length > 0 && (
           <p className="mt-2 text-sm text-ink-soft">
             {t("Followed by", "ফলো করেন")} {mutuals.slice(0, 2).join(", ")}

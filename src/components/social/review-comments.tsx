@@ -1,11 +1,19 @@
 "use client";
 
 // Comments on reviews (D-028; community.comment with target_type 'log'). Two levels, ≤ COMMENT_MAX
-// characters each; the reviewer can turn them off (log.comments_off). Demo: seed comments for a few
-// reviews plus what this browser added, in localStorage.
+// characters each; the reviewer can turn them off (log.comments_off). Signed in, a review in the
+// database reads and writes GET /api/reviews/[id]/comments and /api/me/comments (D-039). Sample
+// reviews (signed out): seed comments for a few plus what this browser added, in localStorage.
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { meApi, newId } from "@/components/me-data";
+import { findLog } from "@/components/social/readers-store";
+import { isServerItem, useTalk } from "@/components/social/talk-store";
+import { useToast } from "@/components/toast";
+import { shortAgo } from "@/lib/dates";
+import { reviewComments as SEED } from "@/lib/mock/review-comments";
 import type { Comment } from "@/lib/mock/social";
+import type { ReviewComment } from "@/lib/reader-data";
 
 type Added = { c: Comment; parent?: string };
 type Store = { added: Record<string, Added[]>; off: Record<string, boolean> };
@@ -13,23 +21,6 @@ type Store = { added: Record<string, Added[]>; off: Record<string, boolean> };
 const KEY = "boio-review-comments-v1";
 const EMPTY: Store = { added: {}, off: {} };
 
-/** Seeded demo threads (review id → comments). */
-const SEED: Record<string, Comment[]> = {
-  l1: [
-    { id: "rc1", user: "Tanvir", handle: "tanvir", text: "দুর্গার অংশটা আমিও ভুলতে পারি না।", ago: "1h", replies: [
-      { id: "rc1r1", user: "Nusrat", handle: "nusrat.reads", text: "কাশবনের দৃশ্যটা!", ago: "45m" },
-    ] },
-    { id: "rc2", user: "Ayesha", handle: "ayesha_k", text: "Film or book first?", ago: "30m" },
-  ],
-  l4: [{ id: "rc3", user: "Imran", handle: "imran.h", text: "Animal Farm next?", ago: "20h" }],
-  r2: [
-    { id: "rc4", user: "Nusrat", handle: "nusrat.reads", text: "A mood! ঠিক বলেছ।", ago: "2mo" },
-    { id: "rc5", user: "Sadia", handle: "sadia.islam", text: "মিসির আলি না হিমু? চিরকালের প্রশ্ন।", ago: "2mo", replies: [
-      { id: "rc5r1", user: "Rafi", handle: "rafi.bd", text: "হিমু, সবসময়।", ago: "2mo" },
-    ] },
-  ],
-  "c-himu-1": [{ id: "rc6", user: "Anika", handle: "anika.r", text: "হলুদ পাঞ্জাবি কিনে ফেলো 😄", ago: "6d" }],
-};
 
 let cache: Store | null = null;
 const listeners = new Set<() => void>();
@@ -74,9 +65,81 @@ function merge(id: string, s: Store): Comment[] {
 
 const total = (list: Comment[]) => list.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
 
+// ── database threads (signed in) ──────────────────────────────────────────
+type Thread = { comments: Comment[]; off: boolean; loaded: boolean };
+const threads = new Map<string, Thread>();
+const threadSubs = new Set<() => void>();
+let threadsVersion = 0;
+const bump = () => {
+  threadsVersion++;
+  threadSubs.forEach((f) => f());
+};
+const subscribeThreads = (f: () => void) => {
+  threadSubs.add(f);
+  return () => void threadSubs.delete(f);
+};
+const shape = (c: ReviewComment): Comment => ({
+  id: c.id,
+  user: c.name,
+  handle: c.handle,
+  text: c.text,
+  ago: shortAgo(c.created),
+  replies: c.replies?.map(shape),
+});
+
+async function loadThread(id: string) {
+  const r = await fetch(`/api/reviews/${id}/comments`, { cache: "no-store" }).catch(() => null);
+  const data = r?.ok ? ((await r.json()) as { comments: ReviewComment[]; off: boolean }) : { comments: [], off: false };
+  threads.set(id, { comments: data.comments.map(shape), off: data.off, loaded: true });
+  bump();
+}
+
+function useServerThread(id: string, on: boolean) {
+  useSyncExternalStore(subscribeThreads, () => threadsVersion, () => 0);
+  useEffect(() => {
+    if (on && !threads.has(id)) {
+      threads.set(id, { comments: [], off: false, loaded: false });
+      void loadThread(id);
+    }
+  }, [id, on]);
+  return threads.get(id) ?? { comments: [], off: false, loaded: false };
+}
+
 /** One review's thread: comments, count, whether comments are off, and actions. */
 export function useReviewThread(id: string) {
   const s = useStore();
+  const talk = useTalk();
+  const toast = useToast();
+  const db = talk.server && isServerItem(id);
+  const th = useServerThread(id, db);
+  if (db) {
+    return {
+      comments: th.comments,
+      count: total(th.comments),
+      off: th.off,
+      setOff: (v: boolean) => {
+        threads.set(id, { ...th, off: v });
+        bump();
+        void meApi("PATCH", `/api/me/logs/${id}`, { commentsOff: v }).then((r) => {
+          if (!r.ok) {
+            toast(r.error ?? "Not saved.", "error");
+            void loadThread(id);
+          }
+        });
+      },
+      add: (c: Comment, parent?: string) => {
+        const cid = newId();
+        const mine = { ...c, id: cid, ago: "now" };
+        const list = parent ? th.comments.map((x) => (x.id === parent ? { ...x, replies: [...(x.replies ?? []), mine] } : x)) : [...th.comments, mine];
+        threads.set(id, { ...th, comments: list });
+        bump();
+        void meApi("POST", "/api/me/comments", { id: cid, logId: id, parentId: parent ?? null, text: c.text }).then((r) => {
+          if (!r.ok) toast(r.error ?? "Not sent.", "error");
+          void loadThread(id);
+        });
+      },
+    };
+  }
   const comments = merge(id, s);
   return {
     comments,
@@ -90,5 +153,14 @@ export function useReviewThread(id: string) {
 /** Comment counts for cards (no actions). */
 export function useReviewCommentCount(id: string) {
   const s = useStore();
+  const talk = useTalk();
+  useSyncExternalStore(subscribeThreads, () => threadsVersion, () => 0);
+  if (talk.server && isServerItem(id)) {
+    const th = threads.get(id);
+    if (th?.loaded) return { count: total(th.comments), off: th.off };
+    const l = findLog(id);
+    const own = talk.own[id];
+    return { count: l?.comments ?? own?.comments ?? 0, off: Boolean(l?.commentsOff ?? own?.off) };
+  }
   return { count: total(merge(id, s)), off: Boolean(s.off[id]) };
 }

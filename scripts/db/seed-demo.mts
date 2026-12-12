@@ -12,6 +12,8 @@ import { logs as allLogs, type DemoLog } from "./seed-demo-data.ts";
 import { friendListAdds } from "@/lib/mock/logs";
 import { people } from "@/lib/mock/people";
 import { publicShelves } from "@/lib/mock/public-shelves";
+import { friendHighlights } from "@/lib/mock/highlights";
+import { reviewComments } from "@/lib/mock/review-comments";
 import { databaseUrl, loadEnv } from "./migrate.mjs";
 
 loadEnv();
@@ -31,6 +33,9 @@ const COLORS = ["#2e3192", "#b4235a", "#0f766e", "#9a6500", "#5e2a84", "#c4672f"
 try {
   await q("BEGIN");
   if (remove) {
+    // Comments point at reviews by id (no foreign key): take theirs and those on their reviews first.
+    await q(`DELETE FROM community.comment c USING identity.app_user u
+             WHERE u.is_demo AND (c.author_id = u.id OR c.target_id IN (SELECT id FROM library.log WHERE user_id = u.id))`);
     const r = await q("DELETE FROM identity.app_user WHERE is_demo");
     await q("COMMIT");
     console.log(`  removed ${r.rowCount} demo readers and everything they wrote`);
@@ -59,6 +64,7 @@ try {
   // Logs and reviews, oldest first so "newest" reads right; the entry takes the newest rating.
   const logs = allLogs().filter((l) => uid(l.handle)).sort((a, b) => ago(b.ago).getTime() - ago(a.ago).getTime());
   const latest = new Map<string, DemoLog>();
+  const reviewIds: { id: string; owner: string; sampleId?: string; at: Date }[] = [];
   for (const l of logs) {
     const at = ago(l.ago);
     const r = await q(
@@ -74,6 +80,7 @@ try {
       at,
     ]);
     latest.set(`${l.handle} ${l.bookId}`, l);
+    if (l.review) reviewIds.push({ id: r.rows[0].id, owner: l.handle, sampleId: (l as DemoLog & { id?: string }).id, at });
   }
 
   // Library: Favourite 10, read books, owned copies, and the ratings from their logs.
@@ -136,12 +143,56 @@ try {
     ]);
   }
 
+  // Hearts: each review gets hearts from some of the other demo readers (real rows, a fixed pattern).
+  for (const [i, rv] of reviewIds.entries()) {
+    for (const [j, p] of readers.entries()) {
+      if (p.handle === rv.owner || (i * 7 + j * 3) % 5 > 1) continue;
+      await q(`INSERT INTO library.log_heart (user_id, log_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [uid(p.handle), rv.id]);
+    }
+  }
+  // Comments: the sample threads, on the reviews they were written for, by the demo readers who wrote them.
+  let comments = 0;
+  for (const rv of reviewIds) {
+    for (const c of (rv.sampleId && reviewComments[rv.sampleId]) || []) {
+      if (!uid(c.handle)) continue;
+      const top = await q(
+        `INSERT INTO community.comment (id, target_type, target_id, author_id, body, created_at) VALUES (gen_random_uuid(), 'log', $1, $2, $3, $4) RETURNING id`,
+        [rv.id, uid(c.handle), c.text, ago(c.ago)],
+      );
+      comments++;
+      for (const rep of c.replies ?? []) {
+        if (!uid(rep.handle)) continue;
+        await q(
+          `INSERT INTO community.comment (id, target_type, target_id, parent_id, author_id, body, created_at) VALUES (gen_random_uuid(), 'log', $1, $2, $3, $4, $5)`,
+          [rv.id, top.rows[0].id, uid(rep.handle), rep.text, ago(rep.ago)],
+        );
+        comments++;
+      }
+    }
+  }
+
+  // Highlights: the sample passages by the demo readers who kept them, with hearts in a fixed pattern.
+  let highlights = 0;
+  for (const [i, h] of friendHighlights.entries()) {
+    if (!uid(h.handle)) continue;
+    const r = await q(
+      `INSERT INTO library.highlight (id, user_id, work_id, page, body, note, has_spoiler, source, visibility, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id`,
+      [uid(h.handle), h.bookId, h.page ?? null, h.text, h.note ?? null, h.spoiler, h.source, h.visibility, new Date(h.created)],
+    );
+    highlights++;
+    if (h.visibility !== "public") continue;
+    for (const [j, p] of readers.entries())
+      if (p.handle !== h.handle && (i * 5 + j * 3) % 4 === 0)
+        await q(`INSERT INTO library.highlight_heart (user_id, highlight_id) VALUES ($1, $2)`, [uid(p.handle), r.rows[0].id]);
+  }
+
   // The sample data names some books by ids the catalog has since merged: move them to the survivors.
   await q("SELECT ops.reconcile_catalog_ids()");
   await q("COMMIT");
   const n = await q(`SELECT (SELECT count(*) FROM library.log l JOIN identity.app_user u ON u.id = l.user_id WHERE u.is_demo)::int AS logs,
                             (SELECT count(*) FROM social.shelf s JOIN identity.app_user u ON u.id = s.owner_id WHERE u.is_demo)::int AS shelves`);
-  console.log(`  ${readers.length} demo readers, ${n.rows[0].logs} logs and reviews, ${n.rows[0].shelves} shelves`);
+  console.log(`  ${readers.length} demo readers, ${n.rows[0].logs} logs and reviews, ${n.rows[0].shelves} shelves, ${comments} comments, ${highlights} highlights`);
 } catch (e) {
   await q("ROLLBACK");
   console.error(`✗ seed failed, nothing written: ${(e as Error).message}`);

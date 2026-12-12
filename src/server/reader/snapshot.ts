@@ -1,4 +1,5 @@
 import "server-only";
+import { shortAgo } from "@/lib/dates";
 import { sql } from "kysely";
 import { db } from "@/server/db";
 import type { Log, Person, PublicShelf, ReaderSnapshot } from "@/lib/reader-data";
@@ -16,16 +17,7 @@ const MAX_READERS = 300;
 const MAX_LOGS = 600;
 
 /** "now", "5m", "2h", "3d", "2w", "3mo", "1y": the short style the screens were built with. */
-export function shortAgo(t: number, now = Date.now()) {
-  const s = Math.max(0, (now - t) / 1000);
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
-  if (s < 30 * 86400) return `${Math.floor(s / (7 * 86400))}w`;
-  if (s < 365 * 86400) return `${Math.floor(s / (30 * 86400))}mo`;
-  return `${Math.floor(s / (365 * 86400))}y`;
-}
+export { shortAgo };
 
 // Kantha-thread banner pairs; a reader without a chosen banner gets one from their handle.
 const BANNERS = [
@@ -80,7 +72,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
   const open = users.filter((u) => u.visible).map((u) => u.id);
   const none = ["00000000-0000-0000-0000-000000000000"]; // `IN ()` is not valid SQL
 
-  const [entries, logs, follows, shelves, adds] = await Promise.all([
+  const [entries, logs, follows, shelves, adds, highlights] = await Promise.all([
     db
       .selectFrom("library.entry")
       .select(["user_id", "work_id", "status", "favourite_pos", "is_owned", "updated_at"])
@@ -128,6 +120,16 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       .orderBy("a.created_at", "desc")
       .limit(100)
       .execute(),
+    db
+      .selectFrom("library.highlight")
+      .select(["id", "user_id", "work_id", "page", "body", "note", "has_spoiler", "source", "heart_count", "created_at"])
+      .where("user_id", "in", open.length ? open : none)
+      .where("visibility", "=", "public")
+      .where("deleted_at", "is", null)
+      .where("hidden_at", "is", null)
+      .orderBy("created_at", "desc")
+      .limit(MAX_LOGS)
+      .execute(),
   ]);
 
   const now = Date.now();
@@ -145,6 +147,9 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       editionRating: r.edition_rating ?? undefined,
       date: new Date(r.finished_on ?? r.created_at).toISOString().slice(0, 10),
       ago: shortAgo(created, now),
+      hearts: r.heart_count,
+      comments: r.comment_count,
+      commentsOff: r.comments_off || undefined,
       created,
     };
     return l;
@@ -205,5 +210,18 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       return { handle: handleOf(a.actor_id)!, bookId: a.work_id!, ago: shortAgo(created, now), created };
     }),
     shelves: shelvesOut.map((s) => ({ id: s.id, name: s.name, owner: s.owner, description: s.description, bookIds: s.bookIds, saves: s.saves })),
+    highlights: highlights.map((h) => ({
+      id: h.id,
+      handle: handleOf(h.user_id)!,
+      bookId: h.work_id,
+      page: h.page ?? undefined,
+      text: h.body,
+      note: h.note ?? undefined,
+      spoiler: h.has_spoiler,
+      source: h.source === "scan" ? ("scan" as const) : ("typed" as const),
+      visibility: "public" as const,
+      created: new Date(h.created_at).getTime(),
+      hearts: h.heart_count,
+    })),
   };
 }

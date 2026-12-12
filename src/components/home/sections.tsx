@@ -8,7 +8,7 @@ import { CalendarDays, Clock, Highlighter, MapPin, MessageSquare, PenLine, Star,
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
-import { useHighlights } from "@/components/highlights/highlights-store";
+import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { useMyAvatar } from "@/components/me-store";
 import { HeartButton } from "@/components/social/hearts";
@@ -25,7 +25,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
 import { type Club } from "@/lib/mock/clubs";
 import { daysUntil, events, fairIsOn, fairsNow, todayIso } from "@/lib/mock/events";
-import { type Highlight, friendHighlights } from "@/lib/mock/highlights";
+import type { Highlight } from "@/lib/mock/highlights";
 import { seasonNow } from "@/lib/mock/home-editorial";
 import { articles } from "@/lib/mock/magazine";
 import { allLogs, getPerson, useReaders } from "@/components/social/readers-store";
@@ -40,11 +40,12 @@ export function FriendsStrip() {
   const { stateOf } = useSocial();
   const now = useStableNow(60_000);
   useReaders();
+  const { others } = useVisibleHighlights();
   const items = [
     ...allLogs()
       .filter((l) => stateOf(l.handle) === "following")
       .map((l) => ({ key: l.id, handle: l.handle, bookId: l.bookId, kind: l.review ? ("review" as const) : ("read" as const), rating: l.rating, h: (now - l.created) / 3_600_000, href: l.review ? `/review/${l.id}` : "/activity" })),
-    ...friendHighlights
+    ...others
       .filter((h) => stateOf(h.handle) === "following" && h.visibility === "public")
       .map((h) => ({ key: h.id, handle: h.handle, bookId: h.bookId, kind: "highlight" as const, rating: undefined, h: (now - h.created) / 3_600_000, href: `/highlights/${h.id}` })),
   ]
@@ -97,10 +98,10 @@ export function ClassicsFeature() {
  */
 export function ReadersHighlightsRail() {
   const t = useT();
-  const { highlights } = useHighlights();
+  const { mine: highlights, others } = useVisibleHighlights();
   const [start, setStart] = useState(0);
   const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && h.handle !== "me" && !getPerson(h.handle)?.private;
-  const pool = [...new Map([...friendHighlights, ...highlights].filter(ok).map((h) => [h.id, h])).values()]
+  const pool = [...new Map([...others, ...highlights].filter(ok).map((h) => [h.id, h])).values()]
     .sort((a, b) => baseHearts("highlight", b.id) - baseHearts("highlight", a.id) || a.id.localeCompare(b.id))
     .slice(0, 10);
   const n = pool.length;

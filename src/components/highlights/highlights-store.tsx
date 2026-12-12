@@ -1,11 +1,14 @@
 "use client";
 
-// My highlights (D-027), kept on this device until the backend (library.highlight). Every
-// write is checked against src/lib/limits.ts: 400 characters and 60 words, a 500-character
-// note, 50 per book, 30 an hour. The server will run the same checks.
+// My highlights (D-027, D-040). Signed in: library.highlight through /api/me/highlights (the screen
+// updates first and goes back if the server refuses). Signed out: this device, sample data with the
+// Demo label. Every write is checked against src/lib/limits.ts: 400 characters and 60 words, a
+// 500-character note, 50 per book, 30 an hour; the server runs the same checks.
 // Each highlight is public (default) or private; the last choice is remembered per device.
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { meApi, newId, onMyState } from "@/components/me-data";
+import { allHighlights, useReaders } from "@/components/social/readers-store";
 import { useSocial } from "@/components/social/social-store";
 import {
   HIGHLIGHT_MAX_CHARS,
@@ -117,6 +120,8 @@ export function checkHighlight(h: NewHighlight, mine: Highlight[], editing?: str
 type Ctx = {
   highlights: Highlight[];
   ready: boolean;
+  /** Signed in: highlights live in the database. */
+  server: boolean;
   add: (h: NewHighlight) => HighlightError | Highlight;
   update: (id: string, patch: Partial<NewHighlight>) => HighlightError | null;
   remove: (id: string) => void;
@@ -130,19 +135,39 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
   const [highlights, setHighlights] = useState<Highlight[]>(seed);
   const [ready, setReady] = useState(false);
   const [lastVisibility, setLast] = useState<HighlightVisibility>("public");
+  const [server, setServer] = useState(false);
+
+  useEffect(
+    () =>
+      onMyState((s) => {
+        setServer(true);
+        setHighlights(s.highlights);
+        setReady(true);
+      }),
+    [],
+  );
 
   useEffect(() => {
+    try {
+      if (localStorage.getItem(VIS_KEY) === "private") setLast("private");
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (server) return;
     try {
       migrateBookIds();
       const raw = localStorage.getItem(KEY);
       // Highlights saved before visibility existed are public (the database default).
       if (raw) setHighlights((JSON.parse(raw) as Highlight[]).map((h) => ({ ...h, visibility: h.visibility ?? "public" })));
-      if (localStorage.getItem(VIS_KEY) === "private") setLast("private");
     } catch {}
-    setReady(true);
-  }, []);
+    // Signed in, my state arrives shortly and replaces the device copy; ready waits for it only briefly.
+    const t = setTimeout(() => setReady(true), 400);
+    return () => clearTimeout(t);
+  }, [server]);
 
   const persist = (next: Highlight[]) => {
+    if (server) return next;
     try {
       localStorage.setItem(KEY, JSON.stringify(next));
     } catch {}
@@ -161,12 +186,14 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
       const clean: NewHighlight = { ...h, text: h.text.trim(), note: h.note?.trim() || undefined };
       const err = checkHighlight(clean, highlights);
       if (err) return err;
-      const made: Highlight = { ...clean, id: `my-${Date.now().toString(36)}`, handle: "me", created: Date.now() };
+      const made: Highlight = { ...clean, id: server ? newId() : `my-${Date.now().toString(36)}`, handle: "me", created: Date.now() };
       setHighlights((cur) => persist([made, ...cur]));
       remember(made.visibility);
+      if (server) void meApi("PUT", `/api/me/highlights/${made.id}`, made);
       return made;
     },
-    [highlights],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [highlights, server],
   );
 
   const update = useCallback(
@@ -177,19 +204,33 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
       const err = checkHighlight(next, highlights, id);
       if (err) return err;
       setHighlights((all) => persist(all.map((x) => (x.id === id ? next : x))));
+      if (server) void meApi("PUT", `/api/me/highlights/${id}`, next);
       return null;
     },
-    [highlights],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [highlights, server],
   );
 
-  const remove = useCallback((id: string) => setHighlights((cur) => persist(cur.filter((x) => x.id !== id))), []);
+  const remove = useCallback(
+    (id: string) => {
+      setHighlights((cur) => persist(cur.filter((x) => x.id !== id)));
+      if (server) void meApi("DELETE", `/api/me/highlights/${id}`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [server],
+  );
   const setVisibility = useCallback(
-    (id: string, v: HighlightVisibility) => setHighlights((cur) => persist(cur.map((x) => (x.id === id ? { ...x, visibility: v } : x)))),
-    [],
+    (id: string, v: HighlightVisibility) => {
+      setHighlights((cur) => persist(cur.map((x) => (x.id === id ? { ...x, visibility: v } : x))));
+      const h = highlights.find((x) => x.id === id);
+      if (server && h) void meApi("PUT", `/api/me/highlights/${id}`, { ...h, visibility: v });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [highlights, server],
   );
 
   return (
-    <HighlightsCtx.Provider value={{ highlights, ready, add, update, remove, setVisibility, lastVisibility }}>{children}</HighlightsCtx.Provider>
+    <HighlightsCtx.Provider value={{ highlights, ready, server, add, update, remove, setVisibility, lastVisibility }}>{children}</HighlightsCtx.Provider>
   );
 }
 
@@ -207,9 +248,11 @@ export const isPublic = (h: Highlight) => h.visibility === "public";
  * canSeeHighlight (public; a private account's only when I follow them).
  */
 export function useVisibleHighlights() {
-  const { highlights, ready } = useHighlights();
+  const { highlights, ready, server } = useHighlights();
   const { stateOf } = useSocial();
-  const others = friendHighlights.filter((h) => canSeeHighlight(h, stateOf));
+  useReaders();
+  // Signed in: other readers' public highlights from the database (privacy and blocks applied there).
+  const others = server ? allHighlights() : friendHighlights.filter((h) => canSeeHighlight(h, stateOf));
   return { mine: highlights, others, ready };
 }
 
