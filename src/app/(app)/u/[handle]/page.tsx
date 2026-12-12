@@ -15,13 +15,12 @@ import { Sheet } from "@/components/sheet";
 import { FollowButton } from "@/components/social/follow-button";
 import { ReviewCard } from "@/components/social/log-items";
 import { useSocial } from "@/components/social/social-store";
-import { Avatar, BackButton, Badge, EmptyState, Tabs } from "@/components/ui";
+import { Avatar, BackButton, Badge, EmptyState, SkeletonList, Tabs } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
-import { friendLogs, popularReviews } from "@/lib/mock/logs";
-import { getPerson } from "@/lib/mock/people";
+import { getPerson, logsBy, shelvesBy, useReaders } from "@/components/social/readers-store";
+import { useMe } from "@/components/me-store";
 import { friendHighlights } from "@/lib/mock/highlights";
-import { shelvesBy } from "@/lib/mock/public-shelves";
 import { bookHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
 
@@ -39,16 +38,24 @@ export default function PublicProfile() {
   const agoText = useAgo();
   const [list, setList] = useState<"followers" | "following" | null>(null);
   const [ownedOpen, setOwnedOpen] = useState(false);
+  const readers = useReaders();
+  const me = useMe();
   const p = getPerson(handle);
-  const isMe = p?.handle === "me";
+  const isMe = handle === "me" || (!!me?.handle && decodeURIComponent(handle).toLowerCase() === me.handle);
 
   // Your own profile lives at /profile.
   useEffect(() => {
     if (isMe) router.replace("/profile");
   }, [isMe, router]);
 
-  if (!p) notFound();
   if (isMe) return null;
+  if (!readers.ready)
+    return (
+      <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
+        <SkeletonList rows={4} />
+      </div>
+    );
+  if (!p) notFound();
 
   const st = social.stateOf(p.handle);
   const locked = !!p.private && st !== "following";
@@ -56,11 +63,11 @@ export default function PublicProfile() {
   const mutuals = p.followers.filter((h) => h !== "me" && social.follows[h] === "following").map((h) => getPerson(h)?.name ?? h);
 
   // Read = their logs first (with ratings), then the rest of their public shelf.
-  const logs = friendLogs.filter((l) => l.handle === p.handle);
+  const logs = logsBy(p.handle);
   const diary = logs.map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
   // Public only; a private account shows nothing until I am an approved follower (locked).
   const theirHighlights = friendHighlights.filter((h) => h.handle === p.handle && h.visibility === "public");
-  const reviews = popularReviews.filter((r) => r.handle === p.handle);
+  const reviews = logs.filter((r) => r.review);
   const extraReviews = p.reviews.filter((r) => !reviews.some((x) => x.bookId === r.bookId));
   const shelves = shelvesBy(p.handle);
   const reviewCount = reviews.length + extraReviews.length;

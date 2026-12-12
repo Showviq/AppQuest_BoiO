@@ -5,7 +5,7 @@ import { useT } from "@/components/i18n";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
 import { Button, type ButtonSize } from "@/components/ui";
-import { getPerson } from "@/lib/mock/people";
+import { getPerson, useReaders } from "@/components/social/readers-store";
 
 /**
  * Instagram-model follow toggle (D-018).
@@ -16,6 +16,7 @@ export function FollowButton({ handle, size = "sm", className = "" }: { handle: 
   const t = useT();
   const toast = useToast();
   const { stateOf, follow, unfollow } = useSocial();
+  useReaders();
   const person = getPerson(handle);
   const st = stateOf(handle);
   const name = person?.name ?? handle;

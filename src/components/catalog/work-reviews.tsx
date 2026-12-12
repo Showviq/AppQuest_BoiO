@@ -11,7 +11,7 @@ import { useNum, useT } from "@/components/i18n";
 import { type AnyLog, ReviewCard } from "@/components/log/review-card";
 import { useSocial } from "@/components/social/social-store";
 import { BackButton, Button, EmptyState, PageTitle } from "@/components/ui";
-import { reviewsFor } from "@/lib/mock/logs";
+import { reviewsFor, useReaders } from "@/components/social/readers-store";
 
 const PAGE = 10;
 
@@ -21,6 +21,7 @@ export function WorkReviews({ workId, title, href }: { workId: string; title: st
   const q = useQueryState();
   const sorted = useSorted();
   const { logs } = useSocial();
+  useReaders();
   const [shown, setShown] = useState(PAGE);
   const sort: SaySort = q.get("sort") === "recent" ? "recent" : "popular";
   const mine: AnyLog[] = logs.filter((l) => l.bookId === workId && l.review).map((l) => ({ ...l, handle: "me" }));

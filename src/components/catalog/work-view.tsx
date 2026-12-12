@@ -30,7 +30,8 @@ import { AudioRow } from "@/components/audio/audio-row";
 import { ReadersSay } from "@/components/catalog/readers-say";
 import { clubs } from "@/lib/mock/clubs";
 import { characters } from "@/lib/mock/fandom";
-import { friendLogs, reviewsFor } from "@/lib/mock/logs";
+import { allLogs, reviewsFor, useReaders } from "@/components/social/readers-store";
+import type { WorkStats } from "@/server/reader/library";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, RelatedWork, Translation, Trivia, Work } from "@/server/catalog/db";
 import { WorkTrivia } from "@/components/catalog/trivia";
@@ -131,11 +132,10 @@ function Heading({ id, children, meta }: { id: string; children: React.ReactNode
 const personHref = (a: { id: string; slug: string | null }) => authorHref(a.slug ?? a.id);
 const external = { target: "_blank", rel: "noopener nofollow" } as const;
 
-/** Demo half-star distribution (0.5 … 5) shaped around the average. */
-function histogram(avg: number) {
-  const w = Array.from({ length: 10 }, (_, i) => Math.exp(-(((i + 1) / 2 - avg) ** 2) / 0.9));
-  const max = Math.max(...w);
-  return w.map((x) => Math.max(4, Math.round((x / max) * 100)));
+/** Bar heights (%) for the half-star counts 0.5 … 5; an empty bar keeps a sliver so the scale reads. */
+function histogram(counts: number[]) {
+  const max = Math.max(1, ...counts);
+  return counts.map((x) => Math.max(4, Math.round((x / max) * 100)));
 }
 const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(n));
 
@@ -153,10 +153,15 @@ export function WorkView({
   editionId,
   about = [],
   trivia = [],
-}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[] }) {
+  stats,
+}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; stats?: WorkStats }) {
   const t = useT();
   const num = useNum();
-  const book = useMemo(() => bookFromWork(work), [work]);
+  // Ratings and "reading now" are the stored counters (library.work_stats), not demo enrichment.
+  const book = useMemo(() => {
+    const b = bookFromWork(work);
+    return stats ? { ...b, rating: stats.rating, ratings: stats.ratings, readingNow: stats.readingNow } : b;
+  }, [work, stats]);
   // Lists elsewhere (library, diary, profile) can show this work once the reader has used it.
   useEffect(() => rememberBook(book), [book]);
   // A collection: the log sheet offers to mark the linked books inside as read too.
@@ -165,6 +170,7 @@ export function WorkView({
     [work.id, work.contents],
   );
   const { follows, logs } = useSocial();
+  useReaders();
   const { library } = useLibrary();
   const [logOpen, setLogOpen] = useState(false);
   const caps = capsOf(work.type);
@@ -232,11 +238,12 @@ export function WorkView({
   const workHref = bookHref(work.slug ?? work.id);
   const authorLine = authors.map((a) => a.name).join(", ");
   const friends = [
-    ...new Map(friendLogs.filter((l) => l.bookId === work.id && follows[l.handle] === "following").map((l) => [l.handle, l])).values(),
+    ...new Map(allLogs().filter((l) => l.bookId === work.id && follows[l.handle] === "following").map((l) => [l.handle, l])).values(),
   ];
   const mine: AnyLog[] = logs.filter((l) => l.bookId === work.id && l.review).map((l) => ({ ...l, handle: "me" }));
   const reviews: AnyLog[] = [...mine, ...reviewsFor(work.id)];
-  const readingNow = book.readingNow + (isReading(library[work.id]) ? 1 : 0);
+  // The counter already includes me if I was reading when the page loaded.
+  const readingNow = stats ? book.readingNow : book.readingNow + (isReading(library[work.id]) ? 1 : 0);
   const many = work.editions.length > 1;
   const genres = useMemo(() => bookGenres(work.subjects, book.genres), [work.subjects, book.genres]);
   const recordings = audiobooksFor(work.id);
@@ -418,7 +425,7 @@ export function WorkView({
               aria-label={t(`Average ${book.rating.toFixed(1)} out of 5`, `গড় ${num(book.rating.toFixed(1))} / ৫`)}
               className="flex h-14 flex-1 items-end gap-1"
             >
-              {histogram(book.rating).map((h, i) => (
+              {histogram(stats?.hist ?? Array(10).fill(0)).map((h, i) => (
                 <span key={i} className="flex-1 rounded-t-sm bg-gold/70" style={{ height: `${h}%` }} />
               ))}
             </div>

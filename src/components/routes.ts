@@ -99,11 +99,18 @@ const demoPaths = [
   // Later layers (D-035): marketplace, reading, play, partners, events.
   "/market", "/audio", "/classics", "/characters", "/magazine", "/quiz", "/achievements", "/leaderboard",
   "/events", "/boimela", "/studio", "/partner", "/admin/verify", "/goals", "/stats", "/year",
-  // Review and discussion: real once the app database is live (D-036 chunk B).
-  "/library", "/diary", "/shelves", "/shelf", "/highlights", "/activity", "/compose", "/review", "/u",
-  "/community", "/clubs",
+  // Review and discussion still in this browser only: highlights, groups and clubs.
+  "/highlights", "/community", "/clubs",
 ];
 
-export function isDemoPath(path: string) {
-  return demoPaths.some((p) => path === p || path.startsWith(`${p}/`));
+/**
+ * Real for a signed-in reader (PostgreSQL, D-036 chunk B); signed out they show sample data kept in
+ * this browser, so they carry the Demo label then.
+ */
+const guestDemoPaths = ["/library", "/diary", "/shelves", "/activity", "/compose", "/profile"];
+
+const under = (list: string[], path: string) => list.some((p) => path === p || path.startsWith(`${p}/`));
+
+export function isDemoPath(path: string, signedIn = true) {
+  return under(demoPaths, path) || (!signedIn && under(guestDemoPaths, path));
 }

@@ -21,7 +21,7 @@ import { REVIEW_MAX, fits } from "@/lib/limits";
 import { bookHref } from "@/lib/links";
 import { getBook } from "@/lib/mock-data";
 import { audiobooksFor, chapterStarts, fmtDuration, fmtTime, getAudiobook, getNarrator, relationLabel, totalSecs } from "@/lib/mock/audio";
-import { getPerson } from "@/lib/mock/people";
+import { getPerson } from "@/components/social/readers-store";
 
 export default function AudiobookPage() {
   const { id } = useParams<{ id: string }>();

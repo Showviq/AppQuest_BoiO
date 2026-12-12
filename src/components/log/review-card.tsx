@@ -14,8 +14,7 @@ import { useMyAvatar } from "@/components/me-store";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { Avatar, Badge } from "@/components/ui";
-import { friendLogs, popularReviews } from "@/lib/mock/logs";
-import { getPerson } from "@/lib/mock/people";
+import { findLog, getPerson, logsBy, useReaders } from "@/components/social/readers-store";
 import { fmtDate, groupNum } from "@/lib/dates";
 
 /** A log or review from anyone. My own logs use handle "me". */
@@ -33,13 +32,14 @@ export type AnyLog = {
 
 export const nameOf = (handle: string) => getPerson(handle)?.name ?? handle;
 
-/** Find any log/review by id: mock reviews, friends' logs, then mine. */
+/** Find any log/review by id: mine, then other readers' (as I may see them). */
 export function useFindLog(id: string): { log?: AnyLog; ready: boolean } {
   const { logs, ready } = useSocial();
-  const mock = popularReviews.find((l) => l.id === id) ?? friendLogs.find((l) => l.id === id);
-  if (mock) return { log: mock, ready: true };
+  const readers = useReaders();
   const mine = logs.find((l) => l.id === id);
-  return { log: mine ? { ...mine, handle: "me" } : undefined, ready };
+  if (mine) return { log: { ...mine, handle: "me" }, ready: true };
+  const other = findLog(id);
+  return { log: other, ready: ready && readers.ready };
 }
 
 /** "29 Nov 2026" / "২৯ নভে ২০২৬". Same on server and browser (src/lib/dates.ts). */
@@ -85,15 +85,15 @@ export function SpoilerText({ text, spoiler, className = "" }: { text: string; s
   );
 }
 
-/** Demo reader counts: reviews from the profile (or the reviews we have), followers from the handle. */
+/** A reader's review and follower counts (stored counters for readers I may see). */
 function useReaderCounts(handle: string) {
-  const { logs, followers, stateOf } = useSocial();
+  const { logs, followers } = useSocial();
+  useReaders();
   if (handle === "me") return { reviews: logs.filter((l) => l.review).length, followers: followers.length };
   const p = getPerson(handle);
-  const seed = [...handle].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
   return {
-    reviews: p?.stats.reviews ?? popularReviews.filter((r) => r.handle === handle).length,
-    followers: 40 + (seed % 2400) + (p?.followers.length ?? 0) + (stateOf(handle) === "following" ? 1 : 0),
+    reviews: p?.stats.reviews ?? logsBy(handle).filter((r) => r.review).length,
+    followers: p?.followers.length ?? 0,
   };
 }
 

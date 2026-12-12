@@ -7,7 +7,7 @@ import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import { type Book, getBook } from "@/lib/mock-data";
-import { getPerson } from "@/lib/mock/people";
+import { getPerson, useReaders } from "@/components/social/readers-store";
 import { bookHref } from "@/lib/links";
 
 /** Section heading in the display face, with an optional "All" link. */
@@ -56,6 +56,7 @@ export type ShelfTileData = { id: string; name: string; owner: string; bookIds: 
 export function ShelfTile({ shelf, href }: { shelf: ShelfTileData; href: string }) {
   const t = useT();
   const n = useNum();
+  useReaders();
   const owner = getPerson(shelf.owner);
   return (
     <Link href={href} className="group block rounded-2xl border border-line bg-surface p-3 shadow-xs transition-colors hover:border-line-strong">

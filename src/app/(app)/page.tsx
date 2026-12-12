@@ -20,9 +20,8 @@ import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Rail } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
-import { friendLogs } from "@/lib/mock/logs";
 import { seasonNow } from "@/lib/mock/home-editorial";
-import { publicShelves } from "@/lib/mock/public-shelves";
+import { allLogs, publicShelves, useReaders } from "@/components/social/readers-store";
 import { useTerm } from "@/lib/i18n-terms";
 import { bookHref } from "@/lib/links";
 
@@ -131,9 +130,10 @@ function Sections() {
   const toast = useToast();
   const { library } = useLibrary();
   const { stateOf } = useSocial();
+  useReaders();
   const home = useHomePrefs();
   const starter = Object.keys(library).length === 0;
-  const followsSomeone = friendLogs.some((l) => stateOf(l.handle) === "following");
+  const followsSomeone = allLogs().some((l) => stateOf(l.handle) === "following");
   const { fair, weekend } = useFairOrWeekend();
   const season = seasonNow();
 
@@ -327,7 +327,8 @@ function PopularThisWeek() {
 
 function PopularShelves() {
   const t = useT();
-  const shelves = [...publicShelves].sort((a, b) => b.saves - a.saves);
+  useReaders();
+  const shelves = [...publicShelves()].sort((a, b) => b.saves - a.saves);
   return (
       <Rail className="gap-3 pb-2 pt-1" label={t("Popular shelves", "জনপ্রিয় শেলফ")}>
         {shelves.map((s) => (

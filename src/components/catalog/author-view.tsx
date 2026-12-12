@@ -20,8 +20,7 @@ import type { CatalogFilters } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
 import { bookHref } from "@/lib/links";
 import { mockAuthorFor } from "@/lib/mock/catalog-map";
-import { popularReviews } from "@/lib/mock/logs";
-import { getPerson as getReader } from "@/lib/mock/people";
+import { allLogs, getPerson as getReader, useReaders } from "@/components/social/readers-store";
 import { getBook } from "@/lib/mock-data";
 import { authorRating, getAuthorEntry } from "@/lib/search";
 import type { PieceRef, Person, SeriesHit, WorkHit } from "@/server/catalog/db";
@@ -65,6 +64,7 @@ export function AuthorView({
   const ago = useAgo();
   const toast = useToast();
   const { logs } = useSocial();
+  useReaders();
   const ap = useAuthorPosts();
   const [tip, setTip] = useState(false);
   const awards = useAwardLine(person, 3);
@@ -86,7 +86,7 @@ export function AuthorView({
   const workIds = new Set([...(entry?.bookIds ?? []), ...hits.map((h) => h.work_id)]);
   const reviews = [
     ...logs.filter((l) => l.review && workIds.has(l.bookId)).map((l) => ({ ...l, handle: "me", ago: l.date, rating: l.rating, spoiler: false })),
-    ...popularReviews.filter((r) => workIds.has(r.bookId)),
+    ...allLogs().filter((r) => r.review && workIds.has(r.bookId)),
   ];
 
   const reviewsTab = (

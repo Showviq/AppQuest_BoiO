@@ -23,7 +23,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import { useGenreName } from "@/components/catalog/genre-ui";
 import { getBook } from "@/lib/mock-data";
 import { type Club, currentSection, myClubIds } from "@/lib/mock/clubs";
-import { getPerson } from "@/lib/mock/people";
+import { allReaders, getPerson, useReaders } from "@/components/social/readers-store";
 import { type Room, myGroupIds, nameOf, readerFilters, rooms as seedRooms, topics } from "@/lib/mock/social";
 import { groupNum } from "@/lib/dates";
 
@@ -110,7 +110,15 @@ function Readers() {
   const t = useT();
   const num = useNum();
   const [filter, setFilter] = useState<Filter>("popular");
-  const readers = readerFilters[filter].map((h) => getPerson(h)).filter((p) => p !== undefined);
+  useReaders();
+  // Popular: most followers; Reviewers: most reviews; Near: the sample list until readers share a district.
+  const readers =
+    filter === "near"
+      ? readerFilters.near.map((h) => getPerson(h)).filter((p) => p !== undefined)
+      : [...allReaders()]
+          .filter((p) => filter === "popular" || p.stats.reviews > 0)
+          .sort((a, b) => (filter === "popular" ? b.followers.length - a.followers.length : b.stats.reviews - a.stats.reviews))
+          .slice(0, 20);
 
   return (
     <>

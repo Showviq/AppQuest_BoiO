@@ -13,8 +13,7 @@ import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Button, IconButton, Rail, SkeletonCovers } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
-import { getPerson } from "@/lib/mock/people";
-import { getPublicShelf, publicShelves } from "@/lib/mock/public-shelves";
+import { getPerson, getPublicShelf, publicShelves, useReaders } from "@/components/social/readers-store";
 import { bookHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
 
@@ -41,7 +40,9 @@ function useSavedShelves() {
 export default function ShelfPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { shelves, ready } = useShelves();
+  const { shelves, ready: mineReady } = useShelves();
+  const readers = useReaders();
+  const ready = mineReady && readers.ready;
   const shelf = getPublicShelf(id);
   const mine = shelves.find((s) => s.id === id);
 
@@ -66,8 +67,8 @@ function PublicShelfView({ id }: { id: string }) {
   const owner = getPerson(shelf.owner);
   const isSaved = saved.includes(shelf.id);
   const bookList = shelf.bookIds.map(getBook).filter((b): b is Book => Boolean(b));
-  const more = publicShelves.filter((s) => s.id !== shelf.id && s.owner === shelf.owner);
-  const others = more.length ? more : publicShelves.filter((s) => s.id !== shelf.id).slice(0, 4);
+  const more = publicShelves().filter((s) => s.id !== shelf.id && s.owner === shelf.owner);
+  const others = more.length ? more : publicShelves().filter((s) => s.id !== shelf.id).slice(0, 4);
 
   return (
     <>

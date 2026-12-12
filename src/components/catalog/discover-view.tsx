@@ -9,7 +9,7 @@ import { RailHead, ShelfTile } from "@/components/home/parts";
 import { useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { Avatar, PageTitle, Rail } from "@/components/ui";
-import { publicShelves } from "@/lib/mock/public-shelves";
+import { publicShelves, useReaders } from "@/components/social/readers-store";
 import { popularAuthors } from "@/lib/search";
 import type { Rail as CatalogRail } from "@/server/catalog/db";
 import { mockAuthorHref } from "@/lib/links";
@@ -17,7 +17,8 @@ import { topGenres } from "@/lib/genres";
 
 export function DiscoverView({ rails, counts = {} }: { rails: CatalogRail[]; counts?: Record<string, number> }) {
   const t = useT();
-  const shelves = [...publicShelves].sort((a, b) => b.saves - a.saves);
+  useReaders();
+  const shelves = [...publicShelves()].sort((a, b) => b.saves - a.saves);
   const authors = popularAuthors().slice(0, 10);
   const bookRail = (r: CatalogRail) => (
     <section key={r.id} aria-labelledby={`h-d-${r.id}`} className="mt-10">

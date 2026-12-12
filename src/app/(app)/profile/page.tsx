@@ -20,7 +20,7 @@ import { type ProfileTab, ProfileTabs, readAt } from "@/components/profile/profi
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
 import { Accordion, Avatar, Badge, Button, DemoBadge, Skeleton, buttonClass } from "@/components/ui";
-import { getPerson } from "@/lib/mock/people";
+import { getPerson, useReaders } from "@/components/social/readers-store";
 
 const partnerStatus = {
   pending: ["Under review", "যাচাই চলছে"],
@@ -41,7 +41,7 @@ export default function Profile() {
   const social = useSocial();
   const partner = usePartner();
 
-  const demo = getPerson("me")!; // handle/bio are demo data until the profile API stores them
+  useReaders(); // names in the followers / following lists
   const year = new Date().getFullYear();
   const read = Object.entries(library).filter(([, e]) => e.shelf === "read");
   const thisYear = read.filter(([id, e]) => {
@@ -118,7 +118,7 @@ export default function Profile() {
           </span>
           <h1 className="break-words font-display text-2xl font-extrabold tracking-tight">{name}</h1>
           <p className="flex items-center gap-2 text-sm text-ink-soft">
-            @{demo.handle}
+            @{me.handle}
             {social.isPrivate && (
               <Badge className="h-5 px-2 font-medium text-ink">
                 <Lock size={11} strokeWidth={2.6} aria-hidden /> {t("Private", "প্রাইভেট")}
@@ -130,7 +130,7 @@ export default function Profile() {
               {t("Finish sign-up", "সাইন আপ শেষ করুন")}
             </Link>
           )}
-          {(me.bio ?? demo.bio) && <p className="max-w-sm whitespace-pre-line break-words text-ink-soft">{me.bio ?? demo.bio}</p>}
+          {me.bio && <p className="max-w-sm whitespace-pre-line break-words text-ink-soft">{me.bio}</p>}
           <Link href="/settings/profile" className={buttonClass("outline", "sm", "mt-1")}>
             <Pencil size={14} aria-hidden /> {t("Edit profile", "প্রোফাইল সম্পাদনা")}
           </Link>

@@ -26,7 +26,7 @@ import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_WORDS, HIGHLIGHT_NOTE_MAX, fits, hig
 import { bookHref, mockAuthorHref } from "@/lib/links";
 import { authorSlugFor } from "@/lib/search";
 import { type Book, getBook } from "@/lib/mock-data";
-import { getPerson } from "@/lib/mock/people";
+import { getPerson } from "@/components/social/readers-store";
 
 /** A highlight's own page. */
 export const highlightHref = (h: Pick<Highlight, "id">) => `/highlights/${encodeURIComponent(h.id)}`;

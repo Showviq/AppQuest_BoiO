@@ -13,7 +13,6 @@ import { useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { EmptyState, searchField } from "@/components/ui";
 import { books, getBook, searchBooks } from "@/lib/mock-data";
-import { getPerson } from "@/lib/mock/people";
 import { bookHref } from "@/lib/links";
 
 export const FAVOURITE_MAX = 10;
@@ -29,8 +28,7 @@ export function FavouriteTen() {
     .filter(([, e]) => e.favourite)
     .sort(([, a], [, b]) => a.updated - b.updated)
     .map(([id]) => id);
-  const fallback = picked.length === 0;
-  const ids = (fallback ? (getPerson("me")?.featured ?? []) : picked).slice(0, FAVOURITE_MAX);
+  const ids = picked.slice(0, FAVOURITE_MAX);
   const favs = ids.map(getBook).filter((b) => b !== undefined);
   const full = favs.length >= FAVOURITE_MAX;
 
@@ -41,8 +39,6 @@ export function FavouriteTen() {
   const toggle = (id: string) => {
     const on = ids.includes(id);
     if (!on && full) return;
-    // First edit while showing the stand-ins: keep them as real picks.
-    if (fallback) ids.filter((f) => f !== id).forEach((f) => mark(f, true));
     mark(id, !on);
   };
 

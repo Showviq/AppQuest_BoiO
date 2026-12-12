@@ -309,6 +309,21 @@ export function rememberBook(b: Book) {
   } catch {}
 }
 
+/** Remember many at once (one write to storage). */
+export function rememberBooks(list: Book[]) {
+  loadKnown();
+  let changed = false;
+  for (const b of list) {
+    if (b.enriched || known.has(b.id)) continue;
+    known.set(b.id, b);
+    changed = true;
+  }
+  if (!changed) return;
+  try {
+    localStorage.setItem(KNOWN, JSON.stringify([...known.values()].slice(-500)));
+  } catch {}
+}
+
 /** A book by work id, slug or old demo id: demo books first, then remembered catalog works. */
 export function getBook(key: string): Book | undefined {
   const id = workIdFor(key);

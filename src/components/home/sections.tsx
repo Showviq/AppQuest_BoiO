@@ -27,9 +27,8 @@ import { type Club } from "@/lib/mock/clubs";
 import { daysUntil, events, fairIsOn, fairsNow, todayIso } from "@/lib/mock/events";
 import { type Highlight, friendHighlights } from "@/lib/mock/highlights";
 import { seasonNow } from "@/lib/mock/home-editorial";
-import { friendLogs, popularReviews } from "@/lib/mock/logs";
 import { articles } from "@/lib/mock/magazine";
-import { getPerson } from "@/lib/mock/people";
+import { allLogs, getPerson, useReaders } from "@/components/social/readers-store";
 import { topics } from "@/lib/mock/social";
 
 const day = () => dayNumber();
@@ -40,15 +39,11 @@ export function FriendsStrip() {
   const n = useNum();
   const { stateOf } = useSocial();
   const now = useStableNow(60_000);
-  const hours = (ago: string) => {
-    const m = /^(\d+)([mhdw])/.exec(ago);
-    if (!m) return 999;
-    return Number(m[1]) * ({ m: 1 / 60, h: 1, d: 24, w: 168 } as const)[m[2] as "m" | "h" | "d" | "w"];
-  };
+  useReaders();
   const items = [
-    ...friendLogs
+    ...allLogs()
       .filter((l) => stateOf(l.handle) === "following")
-      .map((l) => ({ key: l.id, handle: l.handle, bookId: l.bookId, kind: l.review ? ("review" as const) : ("read" as const), rating: l.rating, h: hours(l.ago), href: l.review ? `/review/${l.id}` : "/activity" })),
+      .map((l) => ({ key: l.id, handle: l.handle, bookId: l.bookId, kind: l.review ? ("review" as const) : ("read" as const), rating: l.rating, h: (now - l.created) / 3_600_000, href: l.review ? `/review/${l.id}` : "/activity" })),
     ...friendHighlights
       .filter((h) => stateOf(h.handle) === "following" && h.visibility === "public")
       .map((h) => ({ key: h.id, handle: h.handle, bookId: h.bookId, kind: "highlight" as const, rating: undefined, h: (now - h.created) / 3_600_000, href: `/highlights/${h.id}` })),
@@ -133,7 +128,8 @@ export function ReadersHighlightsRail() {
 export function ReadersReviewsRail() {
   const t = useT();
   const myAvatar = useMyAvatar();
-  const reviews = popularReviews
+  useReaders();
+  const reviews = allLogs()
     .filter((r) => r.review && !r.spoiler && !getPerson(r.handle)?.private)
     .sort((a, b) => baseHearts("log", b.id) - baseHearts("log", a.id) || a.id.localeCompare(b.id))
     .slice(0, 10);

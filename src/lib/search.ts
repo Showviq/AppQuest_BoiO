@@ -4,9 +4,9 @@
 
 import { type Book, books, getBook, searchBooks } from "@/lib/mock-data";
 import { type Publisher, publishers } from "@/lib/mock/market";
-import { type Person, people } from "@/lib/mock/people";
+import type { Person } from "@/lib/mock/people";
 import { type AuthorProfile, authors as proAuthors } from "@/lib/mock/pro";
-import { type PublicShelf, publicShelves } from "@/lib/mock/public-shelves";
+import type { PublicShelf } from "@/lib/mock/public-shelves";
 import { bookHref, mockAuthorHref, mockPublisherHref } from "@/lib/links";
 
 /* ── Text folding ───────────────────────────────────────────────────────── */
@@ -144,7 +144,12 @@ export type SearchResults = {
   reader: Person[];
 };
 
-export type SearchOptions = { myShelves?: { id: string; name: string; isPublic: boolean; bookIds: string[] }[] };
+export type SearchOptions = {
+  myShelves?: { id: string; name: string; isPublic: boolean; bookIds: string[] }[];
+  /** Other readers and their public shelves, as the viewer may see them (readers-store). */
+  readers?: Person[];
+  shelves?: PublicShelf[];
+};
 
 function ranked<T>(items: T[], fields: (x: T) => (string | undefined)[], q: string, tie: (x: T) => number = () => 0): T[] {
   return items
@@ -158,7 +163,7 @@ export function shelfPool(opts: SearchOptions = {}): ShelfHit[] {
   const mine: ShelfHit[] = (opts.myShelves ?? [])
     .filter((s) => s.isPublic)
     .map((s) => ({ id: s.id, name: s.name, owner: "me", bookIds: s.bookIds, mine: true }));
-  return [...publicShelves.map((s: PublicShelf) => ({ ...s })), ...mine];
+  return [...(opts.shelves ?? []).map((s: PublicShelf) => ({ ...s })), ...mine];
 }
 
 export function searchAll(q: string, opts: SearchOptions = {}): SearchResults {
@@ -170,14 +175,14 @@ export function searchAll(q: string, opts: SearchOptions = {}): SearchResults {
     shelf: ranked(
       shelfPool(opts),
       (s) => {
-        const owner = people.find((p) => p.handle === s.owner);
+        const owner = opts.readers?.find((p) => p.handle === s.owner);
         return [s.name, s.owner, owner?.name, "description" in s ? (s as PublicShelf).description : undefined];
       },
       q,
       (s) => s.saves ?? 0
     ),
     reader: ranked(
-      people.filter((p) => p.handle !== "me"),
+      opts.readers ?? [],
       (p) => [p.name, p.handle, p.location],
       q,
       (p) => p.stats.books

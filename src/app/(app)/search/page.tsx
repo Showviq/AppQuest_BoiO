@@ -15,7 +15,7 @@ import { FollowButton } from "@/components/social/follow-button";
 import { Avatar, BackButton, Badge, Chip, EmptyState, Rail, SkeletonList, buttonClass } from "@/components/ui";
 import { matchCharacters, trendingSearches } from "@/lib/mock/discovery";
 import { type Book, getBook } from "@/lib/mock-data";
-import { getPerson } from "@/lib/mock/people";
+import { getPerson, useReaders } from "@/components/social/readers-store";
 import { useTerm } from "@/lib/i18n-terms";
 import {
   type SearchKind, type Suggestion, authorRating, resultCount, searchAll, searchKinds, shelfHref, suggestAll,
@@ -142,7 +142,8 @@ function SearchInner() {
     return () => ctl.abort();
   }, [submitted]);
 
-  const opts = useMemo(() => ({ myShelves: shelves }), [shelves]);
+  const readers = useReaders();
+  const opts = useMemo(() => ({ myShelves: shelves, readers: readers.people, shelves: readers.shelves }), [shelves, readers.people, readers.shelves]);
   const suggestions: Item[] = useMemo(() => {
     if (!q.trim()) return [];
     const chars = matchCharacters(q)

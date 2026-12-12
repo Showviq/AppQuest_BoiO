@@ -8,19 +8,20 @@ import { useEffect } from "react";
 import { useT } from "@/components/i18n";
 import { useSocial } from "@/components/social/social-store";
 import { SkeletonList } from "@/components/ui";
-import { friendLogs, popularReviews } from "@/lib/mock/logs";
+import { findLog, useReaders } from "@/components/social/readers-store";
 
 export default function PostRedirect() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const t = useT();
   const { logs, ready } = useSocial();
+  const readers = useReaders();
 
   useEffect(() => {
-    if (!ready) return;
-    const isLog = [...friendLogs, ...popularReviews, ...logs].some((l) => l.id === id);
+    if (!ready || !readers.ready) return;
+    const isLog = !!findLog(id) || logs.some((l) => l.id === id);
     router.replace(isLog ? `/review/${id}` : "/");
-  }, [id, logs, ready, router]);
+  }, [id, logs, ready, readers.ready, router]);
 
   return (
     <div role="status" aria-label={t("Loading", "লোড হচ্ছে")} className="mt-14">

@@ -7,7 +7,7 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   const t = useT();
   const n = useNum();
   return (
-    <span className="inline-flex text-gold" role="img" aria-label={t(`${value} out of 5`, `৫-এর মধ্যে ${n(value)}`)}>
+    <span className="inline-flex text-gold" role="img" aria-label={t(`${+value.toFixed(1)} out of 5`, `৫-এর মধ্যে ${n(+value.toFixed(1))}`)}>
       {[1, 2, 3, 4, 5].map((i) =>
         value >= i ? (
           <Star key={i} size={size} fill="currentColor" strokeWidth={0} aria-hidden />

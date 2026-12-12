@@ -10,31 +10,20 @@ import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Button, EmptyState, IconButton, PageTitle, SkeletonList, Tabs, buttonClass } from "@/components/ui";
 import { friendHighlights } from "@/lib/mock/highlights";
-import { friendListAdds, friendLogs } from "@/lib/mock/logs";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
 import type { AuthorPost } from "@/lib/mock/author-posts";
-import { getPerson } from "@/lib/mock/people";
+import { allLogs, getPerson, listAdds, useReaders } from "@/components/social/readers-store";
 import { useNow, useStableNow } from "@/components/clock";
+import { useMe } from "@/components/me-store";
 import { dayKey, daysBetween } from "@/lib/dates";
 
 type Tab = "friends" | "you" | "incoming";
 
-/** "6h" / "2d" / "1w" → hours, for ordering and day grouping of mock items. */
-function hoursOf(ago: string) {
-  const n = parseFloat(ago) || 0;
-  if (ago.endsWith("mo")) return n * 720;
-  if (ago.endsWith("w")) return n * 168;
-  if (ago.endsWith("d")) return n * 24;
-  if (ago.endsWith("m")) return n / 60;
-  return n; // h
-}
-
-
 const daysAgo = (iso: string) => Math.max(0, daysBetween(iso, dayKey()));
 
 type Item =
-  | { kind: "log"; key: string; day: number; hours: number; log: (typeof friendLogs)[number] }
+  | { kind: "log"; key: string; day: number; hours: number; log: ReturnType<typeof allLogs>[number] }
   | { kind: "list"; key: string; day: number; hours: number; handle: string; bookId: string; ago: string }
   | { kind: "highlight"; key: string; day: number; hours: number; h: (typeof friendHighlights)[number] }
   | { kind: "post"; key: string; day: number; hours: number; post: AuthorPost };
@@ -45,6 +34,9 @@ export default function Activity() {
   const toast = useToast();
   const social = useSocial();
   const authors = useAuthorPosts();
+  const readers = useReaders();
+  // Signed in, Activity is real data only; highlights and author posts are still sample data (Demo).
+  const signedIn = useMe() !== null;
   const [tab, setTab] = useState<Tab>("friends");
   const following = (h: string) => social.follows[h] === "following";
   const clock = useNow(60_000);
@@ -62,24 +54,24 @@ export default function Activity() {
     d === 0 ? t("Today", "আজ") : d === 1 ? t("Yesterday", "গতকাল") : d < 7 ? `${num(d)} ${t("days ago", "দিন আগে")}` : t("Earlier", "আগে");
 
   const items: Item[] = [
-    ...friendLogs
+    ...allLogs()
       .filter((l) => following(l.handle))
-      .map((l) => ({ kind: "log" as const, key: l.id, day: daysAgo(l.date), hours: hoursOf(l.ago), log: l })),
-    ...friendListAdds
+      .map((l) => ({ kind: "log" as const, key: l.id, day: daysAgo(l.date), hours: Math.max(0, (now - l.created) / 3_600_000), log: l })),
+    ...listAdds()
       .filter((a) => following(a.handle))
       .map((a) => {
-        const hours = hoursOf(a.ago);
+        const hours = Math.max(0, (now - a.created) / 3_600_000);
         return { kind: "list" as const, key: `add-${a.handle}-${a.bookId}`, day: Math.floor(hours / 24), hours, ...a };
       }),
     ...friendHighlights
-      .filter((h) => following(h.handle) && h.visibility === "public")
+      .filter((h) => !signedIn && following(h.handle) && h.visibility === "public")
       .map((h) => {
         const hours = Math.round((now - h.created) / 3_600_000);
         return { kind: "highlight" as const, key: h.id, day: Math.floor(hours / 24), hours, h };
       }),
     // Posts from authors I follow (D-027).
     ...authors.all
-      .filter((p) => authors.following.includes(p.author) && !p.id.startsWith("mine-"))
+      .filter((p) => !signedIn && authors.following.includes(p.author) && !p.id.startsWith("mine-"))
       .map((post) => {
         const hours = Math.round((now - post.created) / 3_600_000);
         return { kind: "post" as const, key: post.id, day: Math.floor(hours / 24), hours, post };
@@ -119,7 +111,7 @@ export default function Activity() {
         ]}
       />
 
-      {!social.ready ? (
+      {!social.ready || !readers.ready ? (
         <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
           <SkeletonList rows={4} />
         </div>

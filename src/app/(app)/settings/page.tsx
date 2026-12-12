@@ -12,6 +12,8 @@ import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
 import { Accordion, Avatar, BackButton, Badge, Button, EmptyState, Field, PageTitle, PasswordInput, Switch, buttonClass } from "@/components/ui";
 import { blockedDemo } from "@/lib/mock/people";
+import { meApi } from "@/components/me-data";
+import { refreshReaders } from "@/components/social/readers-store";
 
 type Theme = "system" | "light" | "dark";
 type Membership = "active" | "pending" | "blocked" | "inactive";
@@ -103,7 +105,14 @@ export default function Settings() {
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => r.json())
-      .then((d) => setMe(d.user))
+      .then((d) => {
+        setMe(d.user);
+        // Signed in: the people I really blocked (signed out, the sample list stays).
+        if (d.user)
+          return fetch("/api/me/follows")
+            .then((r) => r.json())
+            .then((b) => setBlocked(Array.isArray(b.blocked) ? b.blocked : []));
+      })
       .catch(() => {});
   }, []);
 
@@ -306,7 +315,12 @@ export default function Settings() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => {
+                    onClick={async () => {
+                      if (me) {
+                        const r = await meApi("POST", "/api/me/follows", { action: "unblock", handle: u.handle });
+                        if (!r.ok) return toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
+                        refreshReaders();
+                      }
                       setBlocked(blocked.filter((x) => x.handle !== u.handle));
                       toast(t(`Unblocked ${u.name}`, `${u.name}-কে আনব্লক করা হয়েছে`));
                     }}
