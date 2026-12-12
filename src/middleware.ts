@@ -39,9 +39,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = (req: NextRequest) => NextResponse.rewrite(new URL("/_unknown-entity", req.url), { status: 404 });
 
 /** Catalog staff? The page checks again (getStaff); this only gives everyone else a 404 status. */
-function isStaff(req: NextRequest) {
+async function isStaff(req: NextRequest) {
   try {
-    const s = sessionFromCookie(req.cookies.get(SESSION_COOKIE)?.value);
+    const s = await sessionFromCookie(req.cookies.get(SESSION_COOKIE)?.value);
     return !!s && !!staffRole(s.user);
   } catch {
     return false; // no SESSION_SECRET: nobody is signed in
@@ -49,7 +49,7 @@ function isStaff(req: NextRequest) {
 }
 
 export async function middleware(req: NextRequest) {
-  if (req.nextUrl.pathname.startsWith("/admin/")) return isStaff(req) ? NextResponse.next() : notFound(req);
+  if (req.nextUrl.pathname.startsWith("/admin/")) return (await isStaff(req)) ? NextResponse.next() : notFound(req);
   let [, base, raw] = req.nextUrl.pathname.split("/");
   // Old catalog URLs: /catalog → /browse, /catalog/<id> → /book, /catalog/author|publisher/<id>.
   const legacyUrl = base === "catalog";

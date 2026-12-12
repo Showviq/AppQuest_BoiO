@@ -4,6 +4,6 @@ import { findById, publicUser } from "@/server/store/users";
 
 export async function GET() {
   const uid = await getSessionUserId();
-  const user = uid ? findById(uid) : undefined;
+  const user = uid ? await findById(uid) : undefined;
   return NextResponse.json({ user: user ? publicUser(user) : null });
 }

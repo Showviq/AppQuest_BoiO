@@ -5,20 +5,23 @@ import "server-only";
 import type { CurationAction, CurationRun, Ref, StaffNote } from "@/lib/catalog-review";
 import { catalogPool as pool } from "@/server/catalog/db";
 import { entityRefs, isUuid, queueCounts } from "@/server/catalog/review";
-import { findById } from "@/server/store/users";
+import { displayNames } from "@/server/store/users";
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 
 /** "staff:<user id>" / a user id → a readable name; other actors (ai-curator) as they are. */
-export function actorName(a: string | null): string {
+export function actorName(a: string | null, names: Map<string, string>): string {
   if (!a) return "—";
-  const id = a.startsWith("staff:") ? a.slice(6) : a;
+  const id = actorId(a);
   if (a === "ai-curator" || id.startsWith("demo:")) return a;
-  const u = findById(id);
-  return u?.name ?? (id.length > 12 ? id.slice(0, 8) : id);
+  return names.get(id) ?? (id.length > 12 ? id.slice(0, 8) : id);
 }
+
+const actorId = (a: string) => (a.startsWith("staff:") ? a.slice(6) : a);
+/** Names for every actor column in these rows, in one query. */
+const namesOf = (rows: Row[], cols: string[]) => displayNames(rows.flatMap((r) => cols.map((c) => (r[c] ? actorId(String(r[c])) : null))));
 
 // ───────────────────────── runs and actions ─────────────────────────
 
@@ -29,11 +32,12 @@ export async function recentRuns(limit = 8): Promise<CurationRun[]> {
      FROM catalog.curation_run r ORDER BY r.started_at DESC LIMIT $1`,
     [limit],
   );
+  const names = await namesOf(rows, ["actor"]);
   return rows.map((r) => ({
     id: String(r.id),
     started_at: iso(r.started_at)!,
     finished_at: iso(r.finished_at),
-    actor: actorName(r.actor),
+    actor: actorName(r.actor, names),
     mode: r.mode,
     summary: r.summary ?? {},
     actions: r.actions,
@@ -57,10 +61,11 @@ export async function curationLog(f: LogFilter, offset = 0, limit = 30): Promise
   );
   const page = rows.slice(0, limit);
   const refs = await entityRefs(page.flatMap((r) => [{ type: r.entity_type, id: r.entity_id }, { type: r.entity_type, id: r.object_id }]));
-  return { items: page.map((r) => actionOf(r, refs)), hasMore: rows.length > limit };
+  const names = await namesOf(page, ["revoked_by"]);
+  return { items: page.map((r) => actionOf(r, refs, names)), hasMore: rows.length > limit };
 }
 
-function actionOf(r: Row, refs: Map<string, Ref>): CurationAction {
+function actionOf(r: Row, refs: Map<string, Ref>, names: Map<string, string>): CurationAction {
   const ref = (id: string | null) => (id ? (refs.get(`${r.entity_type}:${id}`) ?? null) : null);
   return {
     id: String(r.id),
@@ -77,7 +82,7 @@ function actionOf(r: Row, refs: Map<string, Ref>): CurationAction {
     override: r.override_id ? { id: String(r.override_id), field: r.o_field ?? "?", value: r.o_value == null ? "—" : JSON.stringify(r.o_value) } : null,
     queue_ref: r.queue_id ? `review:${r.queue_id}` : r.suggestion_id ? `suggestion:${r.suggestion_id}` : null,
     revoked_at: iso(r.revoked_at),
-    revoked_by: r.revoked_by ? actorName(r.revoked_by) : null,
+    revoked_by: r.revoked_by ? actorName(r.revoked_by, names) : null,
   };
 }
 
@@ -105,16 +110,17 @@ export async function staffNotes(status: NoteStatus, limit = 50): Promise<StaffN
     [st, limit],
   );
   const refs = await entityRefs(rows.flatMap((r) => [{ type: r.entity_type, id: r.entity_id }, { type: r.entity_type, id: r.target_id }]));
+  const names = await namesOf(rows, ["reporter_id", "decided_by"]);
   return rows.map((r) => ({
     id: String(r.id),
     ref: `suggestion:${r.id}`,
     status: r.status,
     created_at: iso(r.created_at)!,
-    by: actorName(r.reporter_id),
+    by: actorName(r.reporter_id, names),
     note: r.note,
     entity: refs.get(`${r.entity_type}:${r.entity_id}`) ?? null,
     target: r.target_id ? (refs.get(`${r.entity_type}:${r.target_id}`) ?? null) : null,
-    decided_by: r.decided_by ? actorName(r.decided_by) : null,
+    decided_by: r.decided_by ? actorName(r.decided_by, names) : null,
     decided_at: iso(r.decided_at),
     resolution: r.decision_note,
     pattern: r.pattern,

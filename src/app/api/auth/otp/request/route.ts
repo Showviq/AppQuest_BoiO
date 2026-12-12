@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FlowError, setFlowCookie, startOtp } from "@/server/auth/otp-flow";
 import { clientIp } from "@/server/auth/rate-limit";
+import { jsonBody } from "@/server/http";
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
+  const parsed = await jsonBody(req);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
   try {
     const { flowId, last3 } = await startOtp(String(body.phone ?? ""), clientIp(req), body.consent === true);
     const res = NextResponse.json({ ok: true, last3 });

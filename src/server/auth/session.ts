@@ -41,11 +41,11 @@ export function clearSession(res: NextResponse) {
 }
 
 export async function getSession(): Promise<{ user: User; otpFresh: boolean } | null> {
-  return sessionFromCookie((await cookies()).get(SESSION_COOKIE)?.value);
+  return await sessionFromCookie((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
 /** The session a raw cookie value carries (signature, expiry and session version checked). Also used by src/middleware.ts. */
-export function sessionFromCookie(raw: string | undefined): { user: User; otpFresh: boolean } | null {
+export async function sessionFromCookie(raw: string | undefined): Promise<{ user: User; otpFresh: boolean } | null> {
   if (!raw) return null;
   const [payload, sig] = raw.split(".");
   if (!payload || !sig) return null;
@@ -55,7 +55,7 @@ export function sessionFromCookie(raw: string | undefined): { user: User; otpFre
   try {
     const { uid, exp, v, otp } = JSON.parse(Buffer.from(payload, "base64url").toString());
     if (typeof uid !== "string" || !(exp > Date.now())) return null;
-    const user = findById(uid);
+    const user = await findById(uid);
     if (!user || (v ?? 0) !== (user.sessionVersion ?? 0)) return null;
     return { user, otpFresh: typeof otp === "number" && Date.now() - otp < OTP_FRESH_MS };
   } catch (e) {

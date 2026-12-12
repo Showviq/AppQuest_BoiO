@@ -6,7 +6,7 @@ import { avatarFile, findById } from "@/server/store/users";
 // versioned request can be cached for good; a new upload changes the URL.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = findById(id);
+  const user = await findById(id);
   const f = user && avatarFile(user);
   if (!f) return new NextResponse(null, { status: 404 });
   let bytes: Buffer;

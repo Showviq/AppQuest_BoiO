@@ -1,58 +1,55 @@
 import "server-only";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { sql } from "kysely";
+import { db } from "@/server/db";
+import { subscriberKey } from "./phone";
 
 /**
- * Last subscriber notification per subscriber, kept even when no user matches yet:
- * Applink can notify before /otp/verify has returned and the user is saved.
- * Also drops duplicate and out-of-order deliveries. Keys are hashed; no numbers stored.
+ * Subscriber notifications (identity.provider_event), kept even when no user matches yet: Applink can
+ * notify before /otp/verify has returned and the user is saved. Drops duplicate and out-of-order
+ * deliveries. Keys are keyed hashes (./phone.ts); no numbers stored.
  */
 
-type Entry = { status: string; timeStamp: string; receivedAt: number; seen: string[] };
-type Ledger = Record<string, Entry>;
-
-const FILE = path.join(process.cwd(), ".data", "subscription-events.json");
-const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
-const SEEN_MAX = 20;
-
-function load(): Ledger {
-  try {
-    return JSON.parse(readFileSync(FILE, "utf8"));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw e;
-  }
-}
-
-/** Same digest as hashPhone() when the id is an unmasked tel:880… number. */
-export const subscriberKey = (subscriberId: string) =>
-  createHash("sha256").update(subscriberId.replace(/^tel:\s*/, "")).digest("hex");
+const PROVIDER = "applink";
+const KEEP_DAYS = 30;
 
 /** Returns false when the event is a duplicate or older than one already recorded. */
-export function recordEvent(subscriberId: string, status: string, timeStamp: string): boolean {
-  const ledger = load();
+export async function recordEvent(subscriberId: string, status: string, timeStamp: string): Promise<boolean> {
   const key = subscriberKey(subscriberId);
-  const prev = ledger[key];
-  const id = `${status}|${timeStamp}`;
-  if (prev && timeStamp) {
-    if (prev.seen.includes(id)) return false;
-    // Documented and sample formats differ in length; only compare like with like.
-    if (prev.timeStamp.length === timeStamp.length && timeStamp < prev.timeStamp) return false;
-  }
-  const now = Date.now();
-  ledger[key] = { status, timeStamp, receivedAt: now, seen: [...(prev?.seen ?? []), id].slice(-SEEN_MAX) };
-  for (const k of Object.keys(ledger)) if (now - ledger[k].receivedAt > KEEP_MS) delete ledger[k];
-  mkdirSync(path.dirname(FILE), { recursive: true });
-  writeFileSync(FILE, JSON.stringify(ledger, null, 2));
-  return true;
+  const newest = await db
+    .selectFrom("identity.provider_event")
+    .select("provider_ts")
+    .where("provider", "=", PROVIDER)
+    .where("subscriber_key", "=", key)
+    .orderBy("received_at", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  // Documented and sample formats differ in length; only compare like with like.
+  if (newest && timeStamp && newest.provider_ts.length === timeStamp.length && timeStamp < newest.provider_ts) return false;
+  const r = await db
+    .insertInto("identity.provider_event")
+    .values({ provider: PROVIDER, subscriber_key: key, status, provider_ts: timeStamp })
+    .onConflict((oc) => oc.doNothing())
+    .returning("id")
+    .executeTakeFirst();
+  await db
+    .deleteFrom("identity.provider_event")
+    .where("received_at", "<", sql<Date>`now() - make_interval(days => ${KEEP_DAYS})`)
+    .execute();
+  return r !== undefined;
 }
 
-/** Newest status received at or after `since` (ms) for any of these keys. */
-export function statusSince(keys: string[], since: number): string | undefined {
-  const ledger = load();
-  return keys
-    .map((k) => ledger[k])
-    .filter((e): e is Entry => Boolean(e) && e.receivedAt >= since)
-    .sort((a, b) => b.receivedAt - a.receivedAt)[0]?.status;
+/** Newest status received at or after `since` (ms) for any of these ids (subscriber ids or 8801… numbers). */
+export async function statusSince(ids: string[], since: number): Promise<string | undefined> {
+  const keys = [...new Set(ids.filter(Boolean).map(subscriberKey))];
+  if (!keys.length) return undefined;
+  const r = await db
+    .selectFrom("identity.provider_event")
+    .select("status")
+    .where("provider", "=", PROVIDER)
+    .where("subscriber_key", "in", keys)
+    .where("received_at", ">=", new Date(since))
+    .orderBy("received_at", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return r?.status;
 }

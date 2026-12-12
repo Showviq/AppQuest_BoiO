@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSession } from "@/server/auth/session";
 import { passwordProblem, publicUser, updateDetails, updateProfile } from "@/server/store/users";
 import { BIO_MAX, DISPLAY_NAME, countChars } from "@/lib/limits";
+import { jsonBody } from "@/server/http";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -10,13 +11,15 @@ export async function POST(req: NextRequest) {
   if (session.user.name && session.user.passwordHash) {
     return NextResponse.json({ error: "Profile is already set up." }, { status: 409 });
   }
-  const body = await req.json().catch(() => ({}));
+  const parsed = await jsonBody(req);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body;
   const name = String(body.name ?? "").trim();
   const password = String(body.password ?? "");
   if (name.length < DISPLAY_NAME.min || name.length > DISPLAY_NAME.max) return NextResponse.json({ error: "Name: 2–40 characters." }, { status: 400 });
   const problem = passwordProblem(password);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-  const user = updateProfile(session.user.id, name, password);
+  const user = await updateProfile(session.user.id, name, password);
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   return NextResponse.json({ ok: true, user: publicUser(user) });
 }
@@ -25,7 +28,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  const body = await req.json().catch(() => ({}));
+  const parsed2 = await jsonBody(req);
+  if (!parsed2.ok) return parsed2.response;
+  const body = parsed2.body;
   const patch: { name?: string; bio?: string } = {};
   if (body.name !== undefined) {
     const name = String(body.name).trim();
@@ -39,7 +44,7 @@ export async function PATCH(req: NextRequest) {
     if (countChars(bio) > BIO_MAX) return NextResponse.json({ error: `Bio: at most ${BIO_MAX} characters.`, code: "bio" }, { status: 400 });
     patch.bio = bio;
   }
-  const user = updateDetails(session.user.id, patch);
+  const user = await updateDetails(session.user.id, patch);
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   return NextResponse.json({ ok: true, user: publicUser(user) });
 }

@@ -25,7 +25,7 @@ import {
   type WorkEditable,
 } from "@/lib/catalog-review";
 import { catalogPool as pool } from "@/server/catalog/db";
-import { findById } from "@/server/store/users";
+import { displayNames } from "@/server/store/users";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID.test(s);
@@ -286,12 +286,16 @@ const base = (ref: string, kind: string, r: Row, note: string | null): QueueItem
   reject: ["Reject", "বাতিল"],
 });
 
-const userName = (id: string | null) => {
-  if (!id) return "—";
-  if (id.startsWith("demo:")) return id;
-  const u = findById(id);
-  return u?.name ? `${u.name} (${id.slice(0, 8)})` : id.slice(0, 8);
-};
+/** "Name (1234abcd)" for a user id; demo and missing ids as they are. */
+async function userNames(ids: (string | null)[]): Promise<(id: string | null) => string> {
+  const names = await displayNames(ids);
+  return (id) => {
+    if (!id) return "—";
+    if (id.startsWith("demo:")) return id;
+    const name = names.get(id);
+    return name ? `${name} (${id.slice(0, 8)})` : id.slice(0, 8);
+  };
+}
 
 async function loadItems(refs: string[]): Promise<QueueItem[]> {
   const ids = (src: string) => refs.filter((r) => r.startsWith(src + ":")).map((r) => Number(r.split(":")[1]));
@@ -471,6 +475,7 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
   const reason = REPORT_REASONS.find((x) => x.id === r.reason);
   if (!staffNote) it.facts.push({ k: ["Reason", "কারণ"], v: reason ? reason.label[0] : r.reason });
   if (r.note) it.facts.push({ k: ["Note", "নোট"], v: r.note });
+  const userName = await userNames([r.reporter_id]);
   it.facts.push({ k: ["From", "পাঠিয়েছেন"], v: r.reporter_id ? userName(r.reporter_id) : "signed out" });
   if (r.pattern) it.facts.push({ k: ["Pattern", "প্যাটার্ন"], v: r.pattern });
   if (refs.get(r.entity_id)) it.refs.push({ k: ["Page", "পাতা"], items: [refs.get(r.entity_id)!] });
@@ -518,13 +523,14 @@ async function claimItem(r: Row): Promise<QueueItem> {
   const it = base(`claim:${r.id}`, "claim", r, r.note);
   const refs = await refsOf(r.entity_type)([r.entity_id]);
   if (refs.get(r.entity_id)) it.refs.push({ k: ["Page", "পাতা"], items: [refs.get(r.entity_id)!] });
-  it.facts.push({ k: ["User", "ব্যবহারকারী"], v: userName(r.user_id) });
-  it.facts.push({ k: ["Evidence", "প্রমাণ"], v: r.evidence });
-  if (r.link) it.facts.push({ k: ["Link", "লিংক"], v: r.link });
   const { rows } = await pool.query<{ user_id: string }>(
     `SELECT user_id FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2`,
     [r.entity_type, r.entity_id],
   );
+  const userName = await userNames([r.user_id, ...rows.map((o) => o.user_id)]);
+  it.facts.push({ k: ["User", "ব্যবহারকারী"], v: userName(r.user_id) });
+  it.facts.push({ k: ["Evidence", "প্রমাণ"], v: r.evidence });
+  if (r.link) it.facts.push({ k: ["Link", "লিংক"], v: r.link });
   if (rows.length) it.facts.push({ k: ["Current owners", "বর্তমান মালিক"], v: rows.map((o) => userName(o.user_id)).join(", ") });
   it.approve = ["Verify owner", "মালিক যাচাই"];
   return it;
@@ -534,6 +540,7 @@ async function overrideItem(r: Row): Promise<QueueItem> {
   const it = base(`override:${r.id}`, "owner_edit", r, r.note);
   const refs = await refsOf(r.entity_type)([r.entity_id]);
   if (refs.get(r.entity_id)) it.refs.push({ k: ["Book", "বই"], items: [refs.get(r.entity_id)!] });
+  const userName = await userNames([r.editor]);
   it.facts.push({ k: ["By", "করেছেন"], v: `${userName(r.editor)} · ${r.source ?? ""}` });
   it.facts.push({ k: ["Field", "ঘর"], v: r.field });
   const val = (v: unknown) => (r.field === "description" && v && typeof v === "object" ? show((v as { text?: string }).text) : show(v));

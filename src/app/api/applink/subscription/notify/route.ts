@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { HttpError, readJson } from "@/server/http";
 import { refreshSubscribed, refreshTwice } from "@/server/applink/refresh";
 import { normalizeStatus } from "@/server/applink/status";
 import { applySubscriptionStatus, findBySubscriber } from "@/server/store/users";
@@ -25,9 +26,11 @@ function same(a: string, b: string) {
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ statusCode: "E1312", statusDetail: "Invalid request" }, { status: 400 });
+    // Server-to-server from Applink: no same-origin check; credentials are checked below.
+    body = await readJson(req, { crossSite: true });
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 400;
+    return NextResponse.json({ statusCode: "E1312", statusDetail: "Invalid request" }, { status });
   }
 
   const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : "");
@@ -35,7 +38,7 @@ export async function POST(req: Request) {
   const pw = process.env.APPLINK_PASSWORD?.trim() ?? "";
   if (!appId || !pw || !same(str("applicationId"), appId) || !same(str("password"), pw)) {
     const sid = str("subscriberId");
-    const user = findBySubscriber(sid);
+    const user = await findBySubscriber(sid);
     const ours = Boolean(appId) && same(str("applicationId"), appId);
     // Which check failed, never the values.
     console.warn("[applink/notify] unverified:", {
@@ -56,7 +59,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ statusCode: "E1312", statusDetail: "Invalid request" }, { status: 400 });
   }
 
-  const outcome = applySubscriptionStatus(subscriberId, status, str("timeStamp"));
+  const outcome = await applySubscriptionStatus(subscriberId, status, str("timeStamp"));
   console.info("[applink/notify]", status, outcome, str("timeStamp"));
   return NextResponse.json(ACK);
 }

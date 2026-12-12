@@ -1,179 +1,250 @@
 import "server-only";
-import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { sql, type Transaction } from "kysely";
 import { membershipOf } from "@/server/applink/status";
-import { recordEvent, statusSince, subscriberKey } from "./subscription-events";
+import { db } from "@/server/db";
+import type { DB } from "@/server/db-types";
+import { phoneKey } from "./phone";
+import { recordEvent, statusSince } from "./subscription-events";
 
 /**
- * Temporary user store: a JSON file in .data/ (git-ignored).
- * Replaced by PostgreSQL when the backend phase starts (see docs/01-decisions.md D-010).
+ * Accounts in PostgreSQL (schema identity, db/migrations/0001_identity.sql; D-036 chunk A).
+ * A User is assembled from app_user + credential + the Applink membership + the latest membership consent
+ * + a staff role. Phone numbers are never stored: credential.phone_hash is a keyed hash (./phone.ts).
  */
 
 export type Consent = { at: string; channel: "web"; amount: string; frequency: string };
-export type StatusSource = "otp" | "notification" | "cancel" | "lookup";
+export type StatusSource = "otp" | "notification" | "cancel" | "lookup" | "import";
 
 export type User = {
   id: string;
   subscriberId: string; // opaque Applink identity — may be masked
-  phoneHash: string; // sha256 of 8801XXXXXXXXX, for login lookup
   phoneLast3: string;
   name?: string;
-  /** Short public bio (BIO_MAX). */
   bio?: string;
-  /** Profile picture version (bumped on each upload; absent = no picture). File: .data/avatars/<id>.<ext>. */
+  /** Profile picture version (absent = no picture). File: .data/avatars/<id>.<ext>. */
   avatar?: { v: number; type: "image/webp" | "image/jpeg" };
   passwordHash?: string;
-  sessionVersion?: number; // bumped on password change: older sessions stop working
+  sessionVersion: number; // bumped on password change: older sessions stop working
   subscriptionStatus: string;
-  statusAt?: string; // when the status was last confirmed, and by what
+  statusAt?: string;
   statusSource?: StatusSource;
-  consent: Consent; // latest opt-in
-  consentHistory?: Consent[]; // earlier opt-ins, oldest first
+  consent: Consent; // latest membership opt-in
   createdAt: string;
-  /** Catalog staff (src/server/auth/roles.ts). Set by hand in the store until there is an admin UI. */
+  /** Catalog staff (src/server/auth/roles.ts). */
   role?: "librarian" | "admin";
 };
 
-const FILE = path.join(process.cwd(), ".data", "users.json");
+const PROVIDER = "applink";
+const AVATAR_TYPES = { webp: "image/webp", jpg: "image/jpeg" } as const;
+const AVATAR_EXT = { "image/webp": "webp", "image/jpeg": "jpg" } as const;
+/** User ids are UUIDs; anything else never touches the file system or the database. */
+const SAFE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : undefined);
 
-function load(): User[] {
-  try {
-    return JSON.parse(readFileSync(FILE, "utf8"));
-  } catch (e) {
-    // Only a missing file means "no users". A damaged one must not be overwritten.
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw e;
-  }
+/** Every lookup goes through this one query shape. */
+function userQuery() {
+  return db
+    .selectFrom("identity.app_user as u")
+    .innerJoin("identity.credential as c", "c.user_id", "u.id")
+    .leftJoin("identity.membership as m", (j) => j.onRef("m.user_id", "=", "u.id").on("m.provider", "=", PROVIDER))
+    .select([
+      "u.id",
+      "u.display_name",
+      "u.bio",
+      "u.avatar_key",
+      "u.avatar_version",
+      "u.created_at",
+      "c.phone_last3",
+      "c.password_hash",
+      "c.session_version",
+      "m.subscriber_ref",
+      "m.status",
+      "m.status_at",
+      "m.status_source",
+      (eb) =>
+        eb
+          .selectFrom("identity.consent as k")
+          .whereRef("k.user_id", "=", "u.id")
+          .where("k.kind", "=", "membership")
+          .where("k.granted", "=", true)
+          .orderBy("k.at", "desc")
+          .limit(1)
+          .select(sql<{ at: string; amount: string; frequency: string }>`json_build_object('at', k.at, 'amount', k.amount, 'frequency', k.frequency)`.as("c"))
+          .as("consent"),
+      (eb) =>
+        eb
+          .selectFrom("identity.user_role as r")
+          .whereRef("r.user_id", "=", "u.id")
+          .where("r.role", "in", ["admin", "librarian"])
+          .orderBy(sql`r.role = 'admin'`, "desc")
+          .limit(1)
+          .select("r.role")
+          .as("staff_role"),
+    ])
+    .where("u.deleted_at", "is", null)
+    .where("u.is_demo", "=", false);
 }
 
-function save(users: User[]) {
-  mkdirSync(path.dirname(FILE), { recursive: true });
-  // Write then swap, so a crash mid-write can't leave half a file.
-  const tmp = `${FILE}.tmp`;
-  writeFileSync(tmp, JSON.stringify(users, null, 2), { mode: 0o600 });
-  renameSync(tmp, FILE);
+type Row = Awaited<ReturnType<ReturnType<typeof userQuery>["executeTakeFirst"]>> & object;
+
+function toUser(r: Row): User {
+  const ext = r.avatar_key?.split(".").pop() as keyof typeof AVATAR_TYPES | undefined;
+  const consent = r.consent as { at: string; amount: string; frequency: string } | null;
+  return {
+    id: r.id,
+    subscriberId: r.subscriber_ref ?? "",
+    phoneLast3: r.phone_last3,
+    name: r.display_name ?? undefined,
+    bio: r.bio ?? undefined,
+    avatar: r.avatar_key && ext && AVATAR_TYPES[ext] ? { v: r.avatar_version, type: AVATAR_TYPES[ext] } : undefined,
+    passwordHash: r.password_hash ?? undefined,
+    sessionVersion: r.session_version,
+    subscriptionStatus: r.status ?? "UNREGISTERED",
+    statusAt: iso(r.status_at),
+    statusSource: (r.status_source ?? undefined) as StatusSource | undefined,
+    consent: {
+      at: iso(consent?.at) ?? iso(r.created_at)!,
+      channel: "web",
+      amount: consent?.amount ?? "0",
+      frequency: consent?.frequency ?? "monthly",
+    },
+    createdAt: iso(r.created_at)!,
+    role: (r.staff_role ?? undefined) as User["role"],
+  };
 }
 
-export const hashPhone = (msisdn880: string) => createHash("sha256").update(msisdn880).digest("hex");
-
-export function findById(id: string) {
-  return load().find((u) => u.id === id);
+export async function findById(id: string): Promise<User | undefined> {
+  if (!SAFE_ID.test(id)) return undefined;
+  const r = await userQuery().where("u.id", "=", id).executeTakeFirst();
+  return r ? toUser(r) : undefined;
 }
 
-export function findByPhone(msisdn880: string) {
-  const h = hashPhone(msisdn880);
-  return load().find((u) => u.phoneHash === h);
+export async function findByPhone(msisdn880: string): Promise<User | undefined> {
+  const r = await userQuery().where("c.phone_hash", "=", phoneKey(msisdn880)).executeTakeFirst();
+  return r ? toUser(r) : undefined;
+}
+
+const bare = (s: string) => s.replace(/^tel:\s*\+?/, "");
+
+/** Notifications may carry the id with or without "tel:"; an unmasked tel:880… id also matches the phone. */
+export async function findBySubscriber(subscriberId: string): Promise<User | undefined> {
+  const id = bare(subscriberId);
+  if (!id) return undefined;
+  const refs = [id, `tel:${id}`];
+  const byPhone = /^8801\d{9}$/.test(id) ? phoneKey(id) : null;
+  const r = await userQuery()
+    .where((eb) => eb.or([eb("m.subscriber_ref", "in", refs), ...(byPhone ? [eb("c.phone_hash", "=", byPhone)] : [])]))
+    .executeTakeFirst();
+  return r ? toUser(r) : undefined;
+}
+
+/** Members whose status may still change (for the status sweep). */
+export async function subscribedUsers(): Promise<User[]> {
+  const rows = await userQuery().where("m.status", "is not", null).orderBy("m.status_at", "desc").limit(200).execute();
+  return rows.map(toUser).filter((u) => membershipOf(u.subscriptionStatus) !== "inactive");
+}
+
+async function writeMembership(
+  trx: Transaction<DB>,
+  userId: string,
+  subscriberRef: string,
+  status: string,
+  source: StatusSource
+) {
+  await trx
+    .insertInto("identity.membership")
+    .values({ user_id: userId, provider: PROVIDER, subscriber_ref: subscriberRef, status, status_source: source, status_at: new Date() })
+    .onConflict((oc) =>
+      oc.columns(["user_id", "provider"]).doUpdateSet({ subscriber_ref: subscriberRef, status, status_source: source, status_at: new Date() })
+    )
+    .execute();
 }
 
 /** Create or update the user bound to this subscriber after a verified OTP. */
-export function upsertVerified(input: {
+export async function upsertVerified(input: {
   subscriberId: string;
   msisdn880: string;
   subscriptionStatus: string;
   consent: Consent;
   verifyStartedAt: number; // ms, taken just before /otp/verify was called
-}): User {
-  const users = load();
-  const h = hashPhone(input.msisdn880);
-  const existing = users.find((u) => u.phoneHash === h);
+}): Promise<User> {
+  const key = phoneKey(input.msisdn880);
   // A notification received while /otp/verify was in flight wins over its response.
-  const notified = statusSince([subscriberKey(input.subscriberId), h], input.verifyStartedAt);
-  const status = {
-    subscriptionStatus: notified ?? input.subscriptionStatus,
-    statusAt: new Date().toISOString(),
-    statusSource: (notified ? "notification" : "otp") as StatusSource,
-  };
-  if (existing) {
-    Object.assign(existing, {
-      subscriberId: input.subscriberId,
-      ...status,
-      consent: input.consent,
-      consentHistory: [...(existing.consentHistory ?? []), existing.consent],
-    });
-    save(users);
-    return existing;
-  }
-  const user: User = {
-    id: randomUUID(),
-    subscriberId: input.subscriberId,
-    phoneHash: h,
-    phoneLast3: input.msisdn880.slice(-3),
-    ...status,
-    consent: input.consent,
-    createdAt: new Date().toISOString(),
-  };
-  users.push(user);
-  save(users);
-  return user;
+  const notified = await statusSince([input.subscriberId, input.msisdn880], input.verifyStartedAt);
+  const status = notified ?? input.subscriptionStatus;
+  const source: StatusSource = notified ? "notification" : "otp";
+  const id = await db.transaction().execute(async (trx) => {
+    const existing = await trx.selectFrom("identity.credential").select("user_id").where("phone_hash", "=", key).forUpdate().executeTakeFirst();
+    let userId = existing?.user_id;
+    if (!userId) {
+      userId = (await trx.insertInto("identity.app_user").defaultValues().returning("id").executeTakeFirstOrThrow()).id;
+      await trx.insertInto("identity.credential").values({ user_id: userId, phone_hash: key, phone_last3: input.msisdn880.slice(-3) }).execute();
+    }
+    await writeMembership(trx, userId, input.subscriberId, status, source);
+    await trx
+      .insertInto("identity.consent")
+      .values({
+        user_id: userId,
+        kind: "membership",
+        granted: true,
+        channel: "web",
+        amount: input.consent.amount,
+        frequency: input.consent.frequency,
+        at: input.consent.at,
+      })
+      .execute();
+    return userId;
+  });
+  return (await findById(id))!;
 }
-
-/** Notifications may carry the id with or without "tel:". */
-export function findBySubscriber(subscriberId: string) {
-  const bare = (s: string) => s.replace(/^tel:\s*\+?/, "");
-  const id = bare(subscriberId);
-  if (!id) return undefined;
-  const h = /^8801\d{9}$/.test(id) ? hashPhone(id) : null;
-  return load().find((u) => bare(u.subscriberId) === id || (h !== null && u.phoneHash === h));
-}
-
-export const subscribedUsers = () => load().filter((u) => membershipOf(u.subscriptionStatus) !== "inactive");
 
 /**
  * Mirror a subscription change pushed by Applink (subscriber notification).
- * Matches on subscriberId, or on the phone when the id is an unmasked tel:880… number.
  * Recorded first, so an event that beats the user's creation is picked up by upsertVerified.
  */
-export function applySubscriptionStatus(
-  subscriberId: string,
-  status: string,
-  timeStamp: string
-): "updated" | "held" | "ignored" {
-  if (!recordEvent(subscriberId, status, timeStamp)) return "ignored";
-  const users = load();
-  const digits = subscriberId.replace(/^tel:/, "");
-  const h = /^8801\d{9}$/.test(digits) ? hashPhone(digits) : null;
-  const u = users.find((x) => x.subscriberId === subscriberId || (h !== null && x.phoneHash === h));
+export async function applySubscriptionStatus(subscriberId: string, status: string, timeStamp: string): Promise<"updated" | "held" | "ignored"> {
+  if (!(await recordEvent(subscriberId, status, timeStamp))) return "ignored";
+  const u = await findBySubscriber(subscriberId);
   if (!u) return "held";
-  Object.assign(u, { subscriptionStatus: status, statusAt: new Date().toISOString(), statusSource: "notification" });
-  save(users);
+  await setSubscriptionStatus(u.id, status, "notification");
   return "updated";
 }
 
-export function setSubscriptionStatus(id: string, status: string, source: StatusSource) {
-  const users = load();
-  const u = users.find((x) => x.id === id);
-  if (!u) return undefined;
-  Object.assign(u, { subscriptionStatus: status, statusAt: new Date().toISOString(), statusSource: source });
-  save(users);
-  return u;
+export async function setSubscriptionStatus(id: string, status: string, source: StatusSource) {
+  if (!SAFE_ID.test(id)) return undefined;
+  const r = await db
+    .updateTable("identity.membership")
+    .set({ status, status_source: source, status_at: new Date() })
+    .where("user_id", "=", id)
+    .where("provider", "=", PROVIDER)
+    .executeTakeFirst();
+  return r.numUpdatedRows ? findById(id) : undefined;
 }
 
-export function updateProfile(id: string, name: string, password: string) {
-  const users = load();
-  const u = users.find((x) => x.id === id);
-  if (!u) return undefined;
-  u.name = name;
-  u.passwordHash = hashPassword(password);
-  save(users);
-  return u;
+/** Profile step after joining: name and first password. */
+export async function updateProfile(id: string, name: string, password: string) {
+  if (!SAFE_ID.test(id)) return undefined;
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable("identity.app_user").set({ display_name: name, updated_at: new Date() }).where("id", "=", id).execute();
+    await trx.updateTable("identity.credential").set({ password_hash: hashPassword(password), updated_at: new Date() }).where("user_id", "=", id).execute();
+  });
+  return findById(id);
 }
 
 /** Edit profile: display name and/or bio (already validated by the caller). */
-export function updateDetails(id: string, patch: { name?: string; bio?: string }) {
-  const users = load();
-  const u = users.find((x) => x.id === id);
-  if (!u) return undefined;
-  if (patch.name !== undefined) u.name = patch.name;
-  if (patch.bio !== undefined) u.bio = patch.bio || undefined;
-  save(users);
-  return u;
+export async function updateDetails(id: string, patch: { name?: string; bio?: string }) {
+  if (!SAFE_ID.test(id)) return undefined;
+  const set: { display_name?: string; bio?: string | null; updated_at: Date } = { updated_at: new Date() };
+  if (patch.name !== undefined) set.display_name = patch.name;
+  if (patch.bio !== undefined) set.bio = patch.bio || null;
+  await db.updateTable("identity.app_user").set(set).where("id", "=", id).execute();
+  return findById(id);
 }
 
 const AVATAR_DIR = path.join(process.cwd(), ".data", "avatars");
-const AVATAR_EXT = { "image/webp": "webp", "image/jpeg": "jpg" } as const;
-/** User ids are UUIDs; anything else never touches the file system. */
-const SAFE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function avatarFile(u: User) {
   if (!u.avatar || !SAFE_ID.test(u.id)) return null;
@@ -181,39 +252,38 @@ export function avatarFile(u: User) {
 }
 
 /** Store a resized picture (bytes already checked) and bump its version. */
-export function setAvatar(id: string, bytes: Buffer, type: "image/webp" | "image/jpeg") {
-  if (!SAFE_ID.test(id)) return undefined;
-  const users = load();
-  const u = users.find((x) => x.id === id);
-  if (!u) return undefined;
+export async function setAvatar(id: string, bytes: Buffer, type: "image/webp" | "image/jpeg") {
+  if (!SAFE_ID.test(id) || !(await findById(id))) return undefined;
   mkdirSync(AVATAR_DIR, { recursive: true });
   for (const ext of Object.values(AVATAR_EXT)) rmSync(path.join(AVATAR_DIR, `${id}.${ext}`), { force: true });
-  const file = path.join(AVATAR_DIR, `${id}.${AVATAR_EXT[type]}`);
+  const name = `${id}.${AVATAR_EXT[type]}`;
+  const file = path.join(AVATAR_DIR, name);
   writeFileSync(`${file}.tmp`, bytes);
   renameSync(`${file}.tmp`, file);
-  u.avatar = { v: (u.avatar?.v ?? 0) + 1, type };
-  save(users);
-  return u;
+  await db
+    .updateTable("identity.app_user")
+    .set((eb) => ({ avatar_key: name, avatar_version: eb("avatar_version", "+", 1), updated_at: new Date() }))
+    .where("id", "=", id)
+    .execute();
+  return findById(id);
 }
 
-export function removeAvatar(id: string) {
-  const users = load();
-  const u = users.find((x) => x.id === id);
-  if (!u) return undefined;
-  if (SAFE_ID.test(id)) for (const ext of Object.values(AVATAR_EXT)) rmSync(path.join(AVATAR_DIR, `${id}.${ext}`), { force: true });
-  delete u.avatar;
-  save(users);
-  return u;
+export async function removeAvatar(id: string) {
+  if (!SAFE_ID.test(id)) return undefined;
+  for (const ext of Object.values(AVATAR_EXT)) rmSync(path.join(AVATAR_DIR, `${id}.${ext}`), { force: true });
+  await db.updateTable("identity.app_user").set({ avatar_key: null, updated_at: new Date() }).where("id", "=", id).execute();
+  return findById(id);
 }
 
-export function setPassword(id: string, password: string) {
-  const users = load();
-  const u = users.find((x) => x.id === id);
-  if (!u) return undefined;
-  u.passwordHash = hashPassword(password);
-  u.sessionVersion = (u.sessionVersion ?? 0) + 1;
-  save(users);
-  return u;
+/** New password; every other session signs out. */
+export async function setPassword(id: string, password: string) {
+  if (!SAFE_ID.test(id)) return undefined;
+  await db
+    .updateTable("identity.credential")
+    .set((eb) => ({ password_hash: hashPassword(password), session_version: eb("session_version", "+", 1), updated_at: new Date() }))
+    .where("user_id", "=", id)
+    .execute();
+  return findById(id);
 }
 
 export function passwordProblem(pw: string): string | null {
@@ -248,4 +318,12 @@ export function publicUser(u: User) {
     charge: { amount: u.consent.amount, frequency: u.consent.frequency },
     profileComplete: Boolean(u.name && u.passwordHash),
   };
+}
+
+/** Display names for many user ids in one query (staff pages list who did what). */
+export async function displayNames(ids: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const valid = [...new Set(ids.filter((x): x is string => !!x && SAFE_ID.test(x)))];
+  if (!valid.length) return new Map();
+  const rows = await db.selectFrom("identity.app_user").select(["id", "display_name"]).where("id", "in", valid).execute();
+  return new Map(rows.filter((r) => r.display_name).map((r) => [r.id, r.display_name!]));
 }

@@ -5,6 +5,9 @@ import { ApplinkError, requestOtp, sendSms, toTel, verifyOtp } from "@/server/ap
 import { endpoints, planDisclosure } from "@/server/applink/config";
 import { refreshAfterJoin } from "@/server/applink/refresh";
 import { membershipOf } from "@/server/applink/status";
+import { sql } from "kysely";
+import { db } from "@/server/db";
+import { deleteEphemeral, getEphemeral, putEphemeral } from "@/server/store/ephemeral";
 import { findByPhone, upsertVerified, type User } from "@/server/store/users";
 import { limited } from "./rate-limit";
 
@@ -13,7 +16,8 @@ import { limited } from "./rate-limit";
  * NOTE: a successful Applink OTP verify also ACTIVATES the app's Applink subscription,
  * so the price/frequency is disclosed and consent recorded before the OTP is sent.
  *
- * Pending flows live in memory (single dev server). Moves to Redis/DB with the backend.
+ * Pending flows live in identity.ephemeral for 5 minutes (they hold the number until the account
+ * exists), shared by every app process and kept across restarts.
  */
 
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -25,16 +29,13 @@ type Pending = {
   msisdn880: string;
   purpose: "join" | "reset";
   referenceNo?: string; // join: Applink checks the code (server-side only)
-  codeHash?: Buffer; // reset: Boi-O checks its own code; absent = decoy (no such member), never verifies
+  codeHash?: string; // reset: hex sha256 of Boi-O's own code; absent = decoy (no such member), never verifies
   expires: number;
   attempts: number;
   consentAt: string;
 };
 
-const g = globalThis as unknown as {
-  __boioPending?: Map<string, Pending>;
-};
-const pending = (g.__boioPending ??= new Map<string, Pending>());
+const flowKey = (flowId: string) => `flow:${flowId}`;
 
 export class FlowError extends Error {
   constructor(
@@ -72,7 +73,7 @@ function mapApplinkError(e: unknown): never {
 export async function startOtp(phone: string, ip: string, consent: boolean) {
   if (!consent) throw new FlowError(400, "Please accept the terms to continue.");
   const msisdn880 = normalizeBdPhone(phone);
-  checkLimits(msisdn880, ip, "join");
+  await checkLimits(msisdn880, ip, "join");
   let referenceNo: string;
   try {
     ({ referenceNo } = await requestOtp(toTel(msisdn880)));
@@ -83,6 +84,11 @@ export async function startOtp(phone: string, ip: string, consent: boolean) {
 }
 
 const hashCode = (code: string) => createHash("sha256").update(code).digest();
+const sameHash = (hex: string, code: string) => {
+  const a = Buffer.from(hex, "hex");
+  const b = hashCode(code);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
 
 /**
  * Password reset. Applink OTP refuses numbers that are already subscribed (E1351), so Boi-O
@@ -92,41 +98,40 @@ const hashCode = (code: string) => createHash("sha256").update(code).digest();
 export async function startReset(phone: string, ip: string) {
   const msisdn880 = normalizeBdPhone(phone);
   if (!endpoints.smsSend) throw new FlowError(503, "Password reset isn't available yet.");
-  checkLimits(msisdn880, ip, "reset");
-  const user = findByPhone(msisdn880);
+  await checkLimits(msisdn880, ip, "reset");
+  const user = await findByPhone(msisdn880);
   if (!user || membershipOf(user.subscriptionStatus) === "inactive") return open(msisdn880, "reset", {});
   const code = String(randomInt(1_000_000)).padStart(6, "0");
   // Not awaited: the wait, or an error, would reveal that the number is a member.
   void sendSms(user.subscriberId, `Boi-O code: ${code}. Valid for 5 minutes. Do not share it.`).catch((e) =>
     console.error("[password/forgot]", e instanceof ApplinkError ? e.code : "error")
   );
-  return open(msisdn880, "reset", { codeHash: hashCode(code) });
+  return open(msisdn880, "reset", { codeHash: hashCode(code).toString("hex") });
 }
 
 /** Resets have their own per-number quota, so a failed reset never blocks joining again. */
-function checkLimits(msisdn880: string, ip: string, purpose: Pending["purpose"]) {
-  if (limited(`ip:${ip}`, IP_LIMIT) || limited(`ph:${purpose}:${msisdn880}`, PHONE_LIMIT)) {
+async function checkLimits(msisdn880: string, ip: string, purpose: Pending["purpose"]) {
+  if ((await limited(`ip:${ip}`, IP_LIMIT)) || (await limited(`ph:${purpose}:${msisdn880}`, PHONE_LIMIT))) {
     throw new FlowError(429, "Too many requests. Try again in 15 minutes.");
   }
 }
 
-function open(
-  msisdn880: string,
-  purpose: Pending["purpose"],
-  check: Pick<Pending, "referenceNo" | "codeHash">
-) {
+async function open(msisdn880: string, purpose: Pending["purpose"], check: Pick<Pending, "referenceNo" | "codeHash">) {
   const now = Date.now();
-  for (const [id, p] of pending) if (p.expires < now) pending.delete(id);
   const flowId = randomBytes(24).toString("base64url");
-  pending.set(flowId, {
-    msisdn880,
-    purpose,
-    ...check,
-    expires: now + OTP_TTL_MS,
-    attempts: 0,
-    consentAt: new Date(now).toISOString(),
-  });
+  const flow: Pending = { msisdn880, purpose, ...check, expires: now + OTP_TTL_MS, attempts: 0, consentAt: new Date(now).toISOString() };
+  await putEphemeral(flowKey(flowId), flow, OTP_TTL_MS);
   return { flowId, last3: msisdn880.slice(-3) };
+}
+
+/** Count one verify attempt atomically (parallel guesses can't share a count) and return the flow. */
+async function attempt(flowId: string): Promise<Pending | undefined> {
+  const r = await sql<{ value: Pending }>`
+    UPDATE identity.ephemeral
+       SET value = jsonb_set(value, '{attempts}', to_jsonb((value->>'attempts')::int + 1))
+     WHERE key = ${flowKey(flowId)} AND expires_at > now()
+    RETURNING value`.execute(db);
+  return r.rows[0]?.value;
 }
 
 /** Ties this browser to its pending flow. Not a login. */
@@ -141,21 +146,19 @@ export function setFlowCookie(res: NextResponse, flowId: string) {
 }
 
 export async function finishOtp(flowId: string | undefined, otp: string): Promise<User> {
-  const p = flowId ? pending.get(flowId) : undefined;
-  if (!p || p.expires < Date.now()) {
-    if (flowId) pending.delete(flowId);
-    throw new FlowError(410, "Code expired. Request a new one.");
-  }
+  if (!flowId || !(await getEphemeral<Pending>(flowKey(flowId)))) throw new FlowError(410, "Code expired. Request a new one.");
   if (!/^\d{4,8}$/.test(otp)) throw new FlowError(400, "Enter the code from the SMS.");
-  if (++p.attempts > MAX_VERIFY_ATTEMPTS) {
-    pending.delete(flowId!);
+  const p = await attempt(flowId);
+  if (!p || p.expires < Date.now()) throw new FlowError(410, "Code expired. Request a new one.");
+  if (p.attempts > MAX_VERIFY_ATTEMPTS) {
+    await deleteEphemeral(flowKey(flowId));
     throw new FlowError(429, "Too many attempts. Request a new code.");
   }
   if (!p.referenceNo) {
     // Reset: our own code.
-    if (!p.codeHash || !timingSafeEqual(p.codeHash, hashCode(otp))) throw new FlowError(400, "Wrong code. Try again.");
-    pending.delete(flowId!);
-    const user = findByPhone(p.msisdn880);
+    if (!p.codeHash || !sameHash(p.codeHash, otp)) throw new FlowError(400, "Wrong code. Try again.");
+    await deleteEphemeral(flowKey(flowId));
+    const user = await findByPhone(p.msisdn880);
     if (!user) throw new FlowError(410, "Code expired. Request a new one.");
     return user;
   }
@@ -164,12 +167,12 @@ export async function finishOtp(flowId: string | undefined, otp: string): Promis
   try {
     result = await verifyOtp(p.referenceNo, otp);
   } catch (e) {
-    if (e instanceof ApplinkError && (e.code === "E1851" || e.code === "E1855")) pending.delete(flowId!);
+    if (e instanceof ApplinkError && (e.code === "E1851" || e.code === "E1855")) await deleteEphemeral(flowKey(flowId));
     mapApplinkError(e);
   }
-  pending.delete(flowId!);
+  await deleteEphemeral(flowKey(flowId));
   const plan = planDisclosure();
-  const user = upsertVerified({
+  const user = await upsertVerified({
     subscriberId: result.subscriberId,
     msisdn880: p.msisdn880,
     subscriptionStatus: result.subscriptionStatus,
