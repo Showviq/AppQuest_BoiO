@@ -23,6 +23,8 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export type Numeric = ColumnType<string, number | string, number | string>;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface IdentityAppUser {
@@ -37,6 +39,7 @@ export interface IdentityAppUser {
   is_demo: Generated<boolean>;
   is_private: Generated<boolean>;
   lang: Generated<string>;
+  profile: Generated<Json>;
   show_activity: Generated<boolean>;
   updated_at: Generated<Timestamp>;
 }
@@ -94,6 +97,156 @@ export interface IdentityUserRole {
   user_id: string;
 }
 
+export interface LibraryEntry {
+  auto_not_finished_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  current_page: Generated<number>;
+  edition_id: string | null;
+  favourite_pos: number | null;
+  for_sale: Generated<boolean>;
+  is_owned: Generated<boolean>;
+  last_progress_at: Timestamp | null;
+  rating: number | null;
+  status: string | null;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+  work_id: string;
+}
+
+export interface LibraryLog {
+  comment_count: Generated<number>;
+  comments_off: Generated<boolean>;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  edition_id: string | null;
+  edition_rating: number | null;
+  finished_on: Timestamp | null;
+  has_spoiler: Generated<boolean>;
+  heart_count: Generated<number>;
+  hidden_at: Timestamp | null;
+  id: Generated<string>;
+  is_reread: Generated<boolean>;
+  rating: number | null;
+  review: string | null;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+  work_id: string;
+}
+
+export interface LibraryLogHeart {
+  created_at: Generated<Timestamp>;
+  log_id: string;
+  user_id: string;
+}
+
+export interface LibraryNote {
+  body: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  page: number | null;
+  user_id: string;
+  work_id: string;
+}
+
+export interface LibraryReadingSession {
+  id: Generated<string>;
+  minutes: Generated<number>;
+  pages: Generated<number>;
+  read_at: Generated<Timestamp>;
+  user_id: string;
+  work_id: string;
+}
+
+export interface LibraryUserStats {
+  books_read: Generated<number>;
+  followers: Generated<number>;
+  following: Generated<number>;
+  pending_requests: Generated<number>;
+  reviews: Generated<number>;
+  user_id: string;
+}
+
+export interface LibraryWorkStats {
+  not_finished_count: Generated<number>;
+  rating_count: Generated<number>;
+  rating_hist: Generated<number[]>;
+  rating_sum: Generated<Int8>;
+  read_count: Generated<number>;
+  reading_now: Generated<number>;
+  review_count: Generated<number>;
+  updated_at: Generated<Timestamp>;
+  want_count: Generated<number>;
+  work_id: string;
+}
+
+export interface OpsNotification {
+  actor_id: string | null;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  kind: string;
+  read_at: Timestamp | null;
+  user_id: string;
+}
+
+export interface OpsSchemaMigration {
+  applied_at: Generated<Timestamp>;
+  checksum: string;
+  name: string;
+  version: string;
+}
+
+export interface SocialActivity {
+  actor_id: string;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  id: Generated<string>;
+  object_id: string | null;
+  verb: string;
+  work_id: string | null;
+}
+
+export interface SocialBlock {
+  blocked_id: string;
+  blocker_id: string;
+  created_at: Generated<Timestamp>;
+}
+
+export interface SocialFollow {
+  accepted_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  followee_id: string;
+  follower_id: string;
+  status: string;
+}
+
+export interface SocialShelf {
+  book_count: Generated<number>;
+  color: Generated<string>;
+  cover_work_id: string | null;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  description: string | null;
+  id: Generated<string>;
+  is_public: Generated<boolean>;
+  name: string;
+  owner_id: string;
+  save_count: Generated<number>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface SocialShelfItem {
+  added_at: Generated<Timestamp>;
+  position: Numeric;
+  shelf_id: string;
+  work_id: string;
+}
+
+export interface SocialShelfSave {
+  saved_at: Generated<Timestamp>;
+  shelf_id: string;
+  user_id: string;
+}
+
 export interface DB {
   "identity.app_user": IdentityAppUser;
   "identity.consent": IdentityConsent;
@@ -102,4 +255,19 @@ export interface DB {
   "identity.membership": IdentityMembership;
   "identity.provider_event": IdentityProviderEvent;
   "identity.user_role": IdentityUserRole;
+  "library.entry": LibraryEntry;
+  "library.log": LibraryLog;
+  "library.log_heart": LibraryLogHeart;
+  "library.note": LibraryNote;
+  "library.reading_session": LibraryReadingSession;
+  "library.user_stats": LibraryUserStats;
+  "library.work_stats": LibraryWorkStats;
+  "ops.notification": OpsNotification;
+  "ops.schema_migration": OpsSchemaMigration;
+  "social.activity": SocialActivity;
+  "social.block": SocialBlock;
+  "social.follow": SocialFollow;
+  "social.shelf": SocialShelf;
+  "social.shelf_item": SocialShelfItem;
+  "social.shelf_save": SocialShelfSave;
 }

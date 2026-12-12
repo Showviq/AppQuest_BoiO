@@ -5,10 +5,11 @@ import { spawnSync } from "node:child_process";
 import { databaseUrl, loadEnv } from "./migrate.mjs";
 
 loadEnv();
-const SCHEMAS = ["identity"]; // add each app schema as its migration lands
+const SCHEMAS = ["identity", "library", "social", "ops"]; // add each app schema as its migration lands
+// Run the CLI with node directly (no shell): the pattern's "|" must not reach cmd.exe.
 const r = spawnSync(
-  "npx",
-  ["kysely-codegen", "--dialect", "postgres", "--url", databaseUrl(), "--include-pattern", `(${SCHEMAS.join("|")}).*`, "--out-file", "src/server/db-types.ts"],
-  { stdio: "inherit", shell: process.platform === "win32" }
+  process.execPath,
+  ["node_modules/kysely-codegen/dist/cli/bin.js", "--dialect", "postgres", "--url", databaseUrl(), "--include-pattern", `(${SCHEMAS.join("|")}).*`, "--out-file", "src/server/db-types.ts"],
+  { stdio: "inherit" }
 );
 process.exit(r.status ?? 1);
