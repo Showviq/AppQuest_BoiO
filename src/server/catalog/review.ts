@@ -24,7 +24,7 @@ import {
   STAFF_NOTE,
   type WorkEditable,
 } from "@/lib/catalog-review";
-import { catalogPool as pool } from "@/server/catalog/db";
+import { catalogEdited, catalogPool as pool } from "@/server/catalog/db";
 import { displayNames } from "@/server/store/users";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -602,6 +602,7 @@ async function currentValue(c: PoolClient, et: string, id: string, field: string
 }
 
 async function writeValue(c: PoolClient, et: string, id: string, field: string, v: unknown, source?: string | null) {
+  catalogEdited(); // cached page data (db.ts pageCached) re-reads the edit stamp: at once after commit, else within a minute
   if (et === "person" && (field === "bio_bn" || field === "bio_en")) {
     // Same as build.apply_overrides: an owner's text is "author", anyone else's "librarian"; a Boi-O
     // summary left in the other language is dropped. Undo to empty brings the summary back at the next build.

@@ -4,7 +4,7 @@ import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { PAGE, filterQuery, parseFilters } from "@/lib/catalog-params";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { authorPieces, authorSets, getPerson, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
+import { authorPieces, authorSets, getPerson, isCatalogUnavailable, listWorksCached } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -33,8 +33,8 @@ export default async function AuthorPage({
     // Anthologies they wrote for go to "Appears in" (catalog/RULES.md "Anthologies").
     const anthologies = { author: person.id, anthology: "only" as const };
     const [{ hits, hasMore }, appears, pieces, claim, sets] = await Promise.all([
-      listWorks({ ...filters, limit: PAGE }),
-      listWorks({ ...anthologies, limit: PAGE }),
+      listWorksCached({ ...filters, limit: PAGE }),
+      listWorksCached({ ...anthologies, limit: PAGE }),
       authorPieces(person.id),
       pageClaim("person", person.id, uid).catch(() => undefined),
       // Volumes and boxed sets fold into one card per set (catalog/RULES.md "Author pages: sets").

@@ -57,6 +57,39 @@ async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
   return unstable_cache(compute, ["catalog", await catalogVersion(), key], { revalidate: 6 * 60 * 60 })();
 }
 
+/**
+ * Staff, owner and curator edits apply to catalog.* at once and always add or delete a
+ * catalog.override row (review.ts setField / revertOverride), so this stamp changes with every edit.
+ * Checked once a minute; catalogEdited() makes this process see an edit at once.
+ */
+let editStampMemo: { at: number; v: string } | null = null;
+async function editStamp(): Promise<string> {
+  if (editStampMemo && Date.now() - editStampMemo.at < 60_000) return editStampMemo.v;
+  let v = "0";
+  try {
+    const { rows } = await pool.query<{ v: string }>("SELECT count(*) || ':' || coalesce(max(created_at)::text, '') AS v FROM catalog.override");
+    v = rows[0]?.v ?? "0";
+  } catch {}
+  editStampMemo = { at: Date.now(), v };
+  return v;
+}
+
+/** Call after writing to catalog.* so the next page read here sees the change. */
+export function catalogEdited(): void {
+  editStampMemo = null;
+}
+
+/**
+ * One entity's page data (book, author, publisher pages): the same for every visitor, so it is kept
+ * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
+ * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
+ */
+async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
+  const [ver, stamp] = await Promise.all([catalogVersion(), editStamp()]);
+  const day = new Date().toISOString().slice(0, 10);
+  return unstable_cache(compute, ["catalog-page", ver, stamp, day, kind, id], { revalidate: 6 * 60 * 60 })();
+}
+
 export type WorkHit = {
   work_id: string;
   title: string;
@@ -328,6 +361,10 @@ const hasSlugs = async () => (await servingCols()).has(SLUGS);
  * Hidden works are up to the caller (getWork).
  */
 export async function resolveKey(type: EntityType, key: string): Promise<{ id: string; slug: string | null } | null> {
+  return pageCached("resolveKey", `${type}:${key.toLowerCase()}`, () => loadResolveKey(type, key));
+}
+
+async function loadResolveKey(type: EntityType, key: string): Promise<{ id: string; slug: string | null } | null> {
   const slugs = await hasSlugs();
   let id: string | undefined;
   if (UUID.test(key)) id = await resolveId(key);
@@ -537,6 +574,10 @@ async function queryTopAuthors(slugs: string[], limit: number): Promise<TopAutho
 /** About the author on a book page: life years, catalog book count and more of their books. */
 export type AuthorAbout = Person & { works: number; more: WorkHit[] };
 export async function authorsAbout(ids: string[], excludeWork: string): Promise<AuthorAbout[]> {
+  return pageCached("authorsAbout", `${excludeWork}:${ids.slice(0, 3).join(",")}`, () => loadAuthorsAbout(ids, excludeWork));
+}
+
+async function loadAuthorsAbout(ids: string[], excludeWork: string): Promise<AuthorAbout[]> {
   const list = await Promise.all(
     ids.slice(0, 3).map(async (id) => {
       const [p, more] = await Promise.all([getPerson(id), listWorks({ author: id, exclude: excludeWork, limit: 12 })]);
@@ -598,6 +639,12 @@ const FOLD_NORMED = (expr: string) => `translate(replace(${expr}, U&'\\09BC', ''
  * The one list query behind search, browse, Discover rails, author and publisher pages.
  * Ranking with `q` matches catalog/boio_catalog/search.py. Returns one page plus `hasMore`.
  */
+/** listWorks for a page's first, unfiltered list (author, publisher): cached like the page data; a search (q) is not. */
+export async function listWorksCached(p: ListParams): ReturnType<typeof listWorks> {
+  if (p.q) return listWorks(p);
+  return pageCached("listWorks", JSON.stringify(p), () => listWorks(p));
+}
+
 export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMore: boolean; bundle?: Bundle | null; total?: number }> {
   const cols = await servingCols();
   const q = (p.q ?? "").trim();
@@ -854,6 +901,11 @@ export type Person = {
 
 export async function getPerson(id: string): Promise<Person | null> {
   if (!isUuid(id)) return null;
+  return pageCached("getPerson", id, () => loadPerson(id));
+}
+
+async function loadPerson(id: string): Promise<Person | null> {
+  if (!isUuid(id)) return null;
   const pid = await resolveId(id);
   const cols = await servingCols();
   const slug = slugSql(cols.has(SLUGS) ? "person" : null, "id");
@@ -927,6 +979,11 @@ export type Publisher = {
  */
 export async function getPublisher(id: string): Promise<Publisher | null> {
   if (!isUuid(id)) return null;
+  return pageCached("getPublisher", id, () => loadPublisher(id));
+}
+
+async function loadPublisher(id: string): Promise<Publisher | null> {
+  if (!isUuid(id)) return null;
   const pid = await resolveId(id);
   const cols = await servingCols();
   const slug = slugSql(cols.has(SLUGS) ? "publisher" : null, "p.id");
@@ -986,6 +1043,11 @@ const relatedWork = (r: RelatedWork): RelatedWork => ({
 });
 
 export async function getWork(id: string): Promise<Work | null> {
+  if (!isUuid(id)) return null;
+  return pageCached("getWork", id, () => loadWork(id));
+}
+
+async function loadWork(id: string): Promise<Work | null> {
   if (!isUuid(id)) return null;
   const wid = await resolveId(id);
   const slugs = await hasSlugs();
@@ -1237,6 +1299,10 @@ export const AUTHOR_PIECES = 100;
  * sitelinks), in reading order (pieceOrder). [] before 010_pieces.sql.
  */
 export async function authorPieces(personId: string): Promise<PieceRef[]> {
+  return pageCached("authorPieces", personId, () => loadAuthorPieces(personId));
+}
+
+async function loadAuthorPieces(personId: string): Promise<PieceRef[]> {
   if (!isUuid(personId) || !(await hasPieces())) return [];
   const { bn } = await pieceMedia();
   return pool
@@ -1632,6 +1698,10 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
 
 /** An author's sets (AUTHOR_SETS) as series cards, largest first. Empty on builds without series. */
 export async function authorSets(personId: string): Promise<SeriesHit[]> {
+  return pageCached("authorSets", personId, () => loadAuthorSets(personId));
+}
+
+async function loadAuthorSets(personId: string): Promise<SeriesHit[]> {
   if (!isUuid(personId)) return [];
   const cols = await servingCols();
   if (!HAS_SETS(cols)) return [];
@@ -1668,6 +1738,10 @@ export const TRIVIA_MIN_INTEREST = 50;
 /** Live trivia for a work (merges followed by catalog.trivia_live). Empty when none or before 011_trivia.sql. */
 export async function workTrivia(workId: string): Promise<Trivia[]> {
   if (!isUuid(workId)) return [];
+  return pageCached("workTrivia", workId, () => loadWorkTrivia(workId));
+}
+
+async function loadWorkTrivia(workId: string): Promise<Trivia[]> {
   return pool
     .query<Trivia>(
       `SELECT DISTINCT ON (t.kind, t.text_en) t.id::text, t.kind, t.text_bn, t.text_en, t.interest, t.rank

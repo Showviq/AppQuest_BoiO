@@ -4,7 +4,7 @@ import { PublisherView } from "@/components/catalog/publisher-view";
 import { PAGE, filterQuery, parseFilters } from "@/lib/catalog-params";
 import { MOCK_PUBLISHERS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { getPublisher, getWorkHits, isCatalogUnavailable, listWorks } from "@/server/catalog/db";
+import { getPublisher, getWorkHits, isCatalogUnavailable, listWorksCached } from "@/server/catalog/db";
 import { picksFor } from "@/lib/mock/staff-picks";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
@@ -34,11 +34,11 @@ export default async function PublisherPage({
     const seed = picksFor(publisher.id);
     const reportFilters = { publisher: publisher.id, type: "report" as const };
     const [{ hits, hasMore }, claim, pickHits, reports] = await Promise.all([
-      listWorks({ ...filters, limit: PAGE }),
+      listWorksCached({ ...filters, limit: PAGE }),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
       getWorkHits(seed.map((x) => x.workId)).catch(() => []),
       // Reports and documents are unlisted (catalog/RULES.md "Book types"): their own tab.
-      listWorks({ ...reportFilters, limit: PAGE }).catch(() => ({ hits: [], hasMore: false })),
+      listWorksCached({ ...reportFilters, limit: PAGE }).catch(() => ({ hits: [], hasMore: false })),
     ]);
     const picks = pickHits.map((h) => ({ ...h, note: seed.find((x) => x.workId === h.work_id)?.note }));
     return (
