@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-047 | 2026-12-14 | Jonaki look: night blue with a firefly glow replaces indigo × lime, off-white surfaces in light mode, logo and app icon recoloured to match | Accepted |
 | D-046 | 2026-12-13 | Three data layers with fixed jobs; fetchers choose candidates from clean records, never the published catalog; author spellings matched to Wikidata with evidence (`clean.author_match`) | Accepted |
 | D-045 | 2026-12-13 | Works without a second source are excluded from the catalog, with the people and publishers left with no book; raw records and ids kept, so they return once backed (supersedes part of D-043) | Accepted |
 | D-044 | 2026-12-13 | Library-romanized titles shown in Bangla when every converted word is a real title word (14.5k works); LC and VIAF not imported | Accepted |
@@ -52,6 +53,17 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-047 · Jonaki colours (2026-12-14)
+User: the indigo × lime of D-018 felt loud for long reading; compare calmer palettes, each in light and dark,
+with off-white rather than pure white, and recolour the logo to fit. Of eleven compared (design canvas), Jonaki
+was chosen: the logo's own story, a firefly (জোনাকি) at night.
+- **Light:** night-blue primary `#1f3b4d` on paper `#f4f2ea`, cards `#faf9f3`; no pure white surface or button text.
+- **Dark:** glow primary `#dccb68` on night `#0e161d`.
+- **Glow** (`--lime`) is a fill with `--on-lime` text, never text on light surfaces; ratings use a deeper gold.
+- **Logo:** night-blue wordmark, steel-blue book, olive firefly (light); off-white, light steel and glow (dark).
+  App icon and favicon: the dark logo on night blue. High contrast keeps pure black and white, retinted.
+- Text pairs re-checked for WCAG AA (4.5:1 text, 3:1 control edges and the logo's parts).
 
 ### D-046 · Data layers, and authors matched to Wikidata first (2026-12-13)
 User: finish author verification against Wikidata first (the authors are few), so their books come back

@@ -10,7 +10,7 @@ import type { YearReview } from "./data";
 
 export type ShareFormat = "story" | "square";
 
-const C = { night: "#12143a", deep: "#0b0c26", indigo: "#2e3192", lime: "#c6ff3d", rose: "#ff7aa2", marigold: "#ffc24b", teal: "#4fd8c4", cream: "#f6f1df" };
+const C = { night: "#0e161d", deep: "#080d12", indigo: "#1f3b4d", lime: "#dccb68", rose: "#ff7aa2", marigold: "#ffc24b", teal: "#4fd8c4", cream: "#eef0e8" };
 
 type Fonts = { ui: string; display: string; book: string };
 

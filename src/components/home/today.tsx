@@ -41,13 +41,13 @@ export function TodayCard() {
   const streak = readingStreak(library);
 
   return (
-    <section aria-labelledby="h-today" className="stitch relative overflow-hidden rounded-3xl bg-forest p-5 text-on-forest shadow-sm">
+    <section aria-labelledby="h-today" className="stitch relative overflow-hidden rounded-3xl bg-hero p-5 text-on-hero shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="h-today" className="font-display text-2xl font-extrabold tracking-tight">
           {greeting}
         </h2>
         {streak > 0 && (
-          <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-on-forest/15 px-3 text-sm font-semibold">
+          <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-on-hero/15 px-3 text-sm font-semibold">
             <Flame size={14} aria-hidden /> {n(streak)} <span className="font-normal">{t("day streak", "দিনের ধারা")}</span>
           </span>
         )}
@@ -55,7 +55,7 @@ export function TodayCard() {
 
       <ReaderHighlight />
 
-      <div className="mt-3 flex items-center gap-3 rounded-2xl bg-on-forest/10 px-3 py-2.5 text-sm">
+      <div className="mt-3 flex items-center gap-3 rounded-2xl bg-on-hero/10 px-3 py-2.5 text-sm">
         <Brain size={18} className="shrink-0" aria-hidden />
         {!quiz.ready ? (
           <span className="flex-1">{t("Today's quiz", "আজকের কুইজ")}</span>
@@ -73,7 +73,7 @@ export function TodayCard() {
             <span className="flex-1">
               {t("Today's quiz", "আজকের কুইজ")} · {t(`${quiz.quiz.questions.length} questions`, `${n(quiz.quiz.questions.length)}টি প্রশ্ন`)}
             </span>
-            <Link href="/quiz/daily" className="inline-flex h-9 items-center rounded-full bg-on-forest px-4 font-semibold text-forest hover:brightness-95">
+            <Link href="/quiz/daily" className="inline-flex h-9 items-center rounded-full bg-lime px-4 font-semibold text-on-lime hover:brightness-95">
               {t("Play", "খেলুন")}
             </Link>
           </>

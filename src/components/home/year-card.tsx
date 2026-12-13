@@ -23,11 +23,11 @@ export function YearInBooksCard() {
   return (
     <Link
       href={`/year/${year}`}
-      className="stitch group relative flex items-center gap-4 overflow-hidden rounded-3xl p-5 text-[#f6f1df] shadow-sm"
-      style={{ background: "radial-gradient(120% 120% at 100% 0%, #2e3192 0%, #12143a 60%)" }}
+      className="stitch group relative flex items-center gap-4 overflow-hidden rounded-3xl p-5 text-[#eef0e8] shadow-sm"
+      style={{ background: "radial-gradient(120% 120% at 100% 0%, #1f3b4d 0%, #0e161d 60%)" }}
     >
       <div className="min-w-0 flex-1">
-        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#c6ff3d]">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#dccb68]">
           <Sparkles size={14} aria-hidden /> {t("Year in Books", "বইয়ের বছর")}
         </p>
         <h2 className="mt-1 font-display text-2xl font-extrabold leading-tight tracking-tight">
@@ -36,7 +36,7 @@ export function YearInBooksCard() {
         <p className="mt-1 text-sm opacity-80">
           {t(`${r.booksRead} books · ${fmt.num(r.pages)} pages`, `${n(r.booksRead)}টি বই · ${fmt.num(r.pages)} পাতা`)}
         </p>
-        <span className="mt-3 inline-flex h-9 items-center gap-1 rounded-full bg-[#c6ff3d] px-4 text-sm font-semibold text-[#12143a] group-hover:brightness-95">
+        <span className="mt-3 inline-flex h-9 items-center gap-1 rounded-full bg-[#dccb68] px-4 text-sm font-semibold text-[#0e161d] group-hover:brightness-95">
           {t("Watch your recap", "দেখুন")} <ChevronRight size={16} aria-hidden />
         </span>
       </div>

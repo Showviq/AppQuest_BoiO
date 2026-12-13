@@ -3,85 +3,94 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ── Design tokens ────────────────────────────────────────────────────────
-   Mela Kantha (D-018): Twilight Indigo × Bioluminescent Lime, two themes.
-   Token names are historical: "forest" = primary action, "gold" = ratings.
-   Dark: lime primary on indigo. Light: indigo primary on moonlight; lime only
-   as a fill (with --on-lime text), never as text on light surfaces.
+   Jonaki (D-047): night blue with a firefly glow, two themes; replaces Mela Kantha's indigo × lime.
+   Token names are historical: "forest" = primary action, "gold" = ratings, "lime" = the glow fill.
+   Light: night-blue primary on off-white paper (no pure white surfaces). Dark: glow primary on night.
+   Hero cards (--hero): night blue in light, a raised night surface in dark, so the glow is never a big block.
+   The glow (--lime) is only a fill with --on-lime text, never text on light surfaces.
    Thread accents (rose, marigold, teal) are for kantha motifs and small tags.
    Text pairs meet WCAG AA (4.5:1); --line-strong meets 3:1 for control edges.
    Radii: chip/button = full · input = xl (12px) · card = 2xl (16px) · sheet = 3xl.
    Spacing: Tailwind's 4px scale, used in 8px steps (2, 4, 6, 8…) for layout. */
 
 :root {
-  --bg: #f3f2fa;
-  --surface: #ffffff;
-  --surface-2: #e7e6f5;
-  --ink: #15173d;
-  --ink-soft: #555a86;
-  --line: #dad8ee;
-  --line-strong: #7f83b0;
-  --forest: #2e3192;
-  --forest-soft: #e3e4fa;
-  --on-forest: #ffffff;
-  --gold: #5c7a00;
-  --gold-soft: #ecf7c8;
-  --lime: #c6ff3d;
-  --on-lime: #12143a;
+  --bg: #f4f2ea;
+  --surface: #faf9f3;
+  --surface-2: #e7e5d8;
+  --ink: #18242c;
+  --ink-soft: #50606a;
+  --line: #dcdacb;
+  --line-strong: #7a878d;
+  --forest: #1f3b4d;
+  --forest-soft: #e1e8ec;
+  --on-forest: #faf9f3;
+  --hero: #1f3b4d;
+  --on-hero: #faf9f3;
+  --gold: #716009;
+  --gold-soft: #f3edcb;
+  --lime: #d2bc4a;
+  --on-lime: #18242c;
   --rose: #b4235a;
-  --marigold: #9a6500;
+  --marigold: #8f5d00;
   --teal: #0f766e;
   --danger: #b3261e;
-  --danger-soft: #f9dedc;
-  --shadow-tint: 21 23 61;
+  --danger-soft: #f6e0dc;
+  --shadow-tint: 24 36 44;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #12143a;
-    --surface: #1c1f52;
-    --surface-2: #262a6a;
-    --ink: #eef0ff;
-    --ink-soft: #a6aad6;
-    --line: #2e3270;
-    --line-strong: #6a6fb8;
-    --forest: #c6ff3d;
-    --forest-soft: #2f3a4e;
-    --on-forest: #12143a;
-    --gold: #c6ff3d;
-    --gold-soft: #2f3a4e;
-    --lime: #c6ff3d;
-    --on-lime: #12143a;
+    --bg: #0e161d;
+    --surface: #152029;
+    --surface-2: #1e2c37;
+    --ink: #eef0e8;
+    --ink-soft: #a2b0b8;
+    --line: #293b48;
+    --line-strong: #5f7685;
+    --forest: #dccb68;
+    --forest-soft: #26323d;
+    --on-forest: #0e161d;
+  --hero: #1e2c37;
+  --on-hero: #eef0e8;
+    --hero: #1e2c37;
+    --on-hero: #eef0e8;
+    --gold: #dccb68;
+    --gold-soft: #26323d;
+    --lime: #dccb68;
+    --on-lime: #0e161d;
     --rose: #ff7aa2;
     --marigold: #ffc24b;
     --teal: #4fd8c4;
     --danger: #ff8a80;
-    --danger-soft: #4a2440;
+    --danger-soft: #45262a;
     --shadow-tint: 0 0 0;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #12143a;
-  --surface: #1c1f52;
-  --surface-2: #262a6a;
-  --ink: #eef0ff;
-  --ink-soft: #a6aad6;
-  --line: #2e3270;
-  --line-strong: #6a6fb8;
-  --forest: #c6ff3d;
-  --forest-soft: #2f3a4e;
-  --on-forest: #12143a;
-  --gold: #c6ff3d;
-  --gold-soft: #2f3a4e;
-  --lime: #c6ff3d;
-  --on-lime: #12143a;
+  --bg: #0e161d;
+  --surface: #152029;
+  --surface-2: #1e2c37;
+  --ink: #eef0e8;
+  --ink-soft: #a2b0b8;
+  --line: #293b48;
+  --line-strong: #5f7685;
+  --forest: #dccb68;
+  --forest-soft: #26323d;
+  --on-forest: #0e161d;
+  --hero: #1e2c37;
+  --on-hero: #eef0e8;
+  --gold: #dccb68;
+  --gold-soft: #26323d;
+  --lime: #dccb68;
+  --on-lime: #0e161d;
   --rose: #ff7aa2;
   --marigold: #ffc24b;
   --teal: #4fd8c4;
   --danger: #ff8a80;
-  --danger-soft: #4a2440;
+  --danger-soft: #45262a;
   --shadow-tint: 0 0 0;
   color-scheme: dark;
 }
@@ -97,6 +106,8 @@
   --color-forest: var(--forest);
   --color-forest-soft: var(--forest-soft);
   --color-on-forest: var(--on-forest);
+  --color-hero: var(--hero);
+  --color-on-hero: var(--on-hero);
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
   --color-lime: var(--lime);
@@ -342,37 +353,37 @@ html[data-font="dyslexic"] .font-serif {
 
 /* High contrast: stronger ink and borders, in both themes. */
 html[data-contrast="high"] {
-  --line-strong: #2b2e66;
-  --gold: #3f5400;
+  --line-strong: #1c3040;
+  --gold: #4a3f00;
   --ink: #000000;
-  --ink-soft: #24264a;
-  --line: #4c4f86;
+  --ink-soft: #1f2d36;
+  --line: #4a5d69;
   --bg: #ffffff;
   --surface: #ffffff;
-  --forest: #1a1c66;
+  --forest: #10283a;
 }
 html[data-contrast="high"][data-theme="dark"] {
-  --line-strong: #c9ccf5;
-  --gold: #d9ff7a;
+  --line-strong: #c8d3da;
+  --gold: #ecdd85;
   --bg: #000000;
-  --surface: #0a0b24;
-  --surface-2: #171a45;
+  --surface: #0a1117;
+  --surface-2: #15212b;
   --ink: #ffffff;
-  --ink-soft: #dcdef7;
-  --line: #9a9ed6;
-  --forest: #d9ff7a;
+  --ink-soft: #dde4e8;
+  --line: #8ea3b0;
+  --forest: #ecdd85;
 }
 @media (prefers-color-scheme: dark) {
   html[data-contrast="high"]:not([data-theme="light"]) {
-    --line-strong: #c9ccf5;
-    --gold: #d9ff7a;
+    --line-strong: #c8d3da;
+    --gold: #ecdd85;
     --bg: #000000;
-    --surface: #0a0b24;
-    --surface-2: #171a45;
+    --surface: #0a1117;
+    --surface-2: #15212b;
     --ink: #ffffff;
-    --ink-soft: #dcdef7;
-    --line: #9a9ed6;
-    --forest: #d9ff7a;
+    --ink-soft: #dde4e8;
+    --line: #8ea3b0;
+    --forest: #ecdd85;
   }
 }
 

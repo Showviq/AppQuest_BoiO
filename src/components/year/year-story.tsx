@@ -23,13 +23,13 @@ const HOLD_MS = 220;
 type Slide = { id: string; bg: string; fg: string; body: React.ReactNode };
 
 const C = {
-  night: "#12143a",
-  indigo: "#2e3192",
-  lime: "#c6ff3d",
+  night: "#0e161d",
+  indigo: "#1f3b4d",
+  lime: "#dccb68",
   rose: "#ff7aa2",
   marigold: "#ffc24b",
   teal: "#4fd8c4",
-  cream: "#f6f1df",
+  cream: "#eef0e8",
 };
 
 export function YearStory({ year }: { year: number }) {
@@ -112,7 +112,7 @@ export function YearStory({ year }: { year: number }) {
       role="dialog"
       aria-modal="true"
       aria-label={t(`Your ${year} in books`, `আপনার ${n(year)}, বইয়ে বইয়ে`)}
-      className="fixed inset-0 z-[60] flex items-stretch justify-center bg-[#0b0c26]"
+      className="fixed inset-0 z-[60] flex items-stretch justify-center bg-[#080d12]"
     >
       <div
         className="relative flex h-full w-full max-w-md select-none flex-col overflow-hidden transition-colors duration-500 sm:my-4 sm:h-auto sm:rounded-3xl"
@@ -267,7 +267,7 @@ function useSlides(r: YearReview): Slide[] {
     },
     {
       id: "pages",
-      bg: `linear-gradient(160deg, ${C.night} 0%, #1c1f52 100%)`,
+      bg: `linear-gradient(160deg, ${C.night} 0%, #152029 100%)`,
       fg: C.cream,
       body: (
         <>
