@@ -92,7 +92,8 @@ export async function startTip(user: User, personId: string, amountIn: unknown):
     // No answer or a duplicate: the platform may hold a charge. Left for the charging notification.
     const unknown = !(e instanceof ApplinkError) || e.kind === "transient" || code === "E1337" || code === "TRX_MISMATCH" || code === "NO_REF";
     await db.updateTable("billing.tip").set({ state: unknown ? "unknown" : "failed", status_code: code, updated_at: sql`now()` }).where("id", "=", row.id).execute();
-    console.error("[tips] start", code);
+    // The debit answer carries no code, so its detail is safe to log and names the field Applink refused.
+    console.error("[tips] start", code, e instanceof Error ? e.message : "");
     if (e instanceof ApplinkError && e.kind === "configuration") throw new ReaderError(503, "Tips aren't available right now.");
     throw new ReaderError(e instanceof ApplinkError && SAY[code] ? 402 : 502, SAY[code] ?? "Couldn't start the tip. Nothing was charged.");
   }
