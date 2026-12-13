@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-048 | 2026-12-14 | Marketplace off for now: removed from navigation and More, its pages answer 404; code and sample data kept for later | Accepted |
 | D-047 | 2026-12-14 | Jonaki look: night blue with a firefly glow replaces indigo × lime, off-white surfaces in light mode, logo and app icon recoloured to match | Accepted |
 | D-046 | 2026-12-13 | Three data layers with fixed jobs; fetchers choose candidates from clean records, never the published catalog; author spellings matched to Wikidata with evidence (`clean.author_match`) | Accepted |
 | D-045 | 2026-12-13 | Works without a second source are excluded from the catalog, with the people and publishers left with no book; raw records and ids kept, so they return once backed (supersedes part of D-043) | Accepted |
@@ -53,6 +54,13 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-048 · Marketplace off for now (2026-12-14)
+The marketplace (layer 2, D-035) is taken out of the live app until catalog and review + discussion are done.
+- Removed from the side rail shortcuts and the More page; `/market` and `/market/[id]` answer 404
+  (`src/app/(app)/market/layout.tsx`). Out of the route map and the Demo list.
+- Kept: the pages, `components/market/` and `lib/mock/market` (publisher storefronts and search still use the
+  sample publishers). To bring it back, delete the layout and restore the three links.
 
 ### D-047 · Jonaki colours (2026-12-14)
 User: the indigo × lime of D-018 felt loud for long reading; compare calmer palettes, each in light and dark,

@@ -40,7 +40,6 @@ const sections: Record<string, Section> = {
   "/review": { bn: "রিভিউ", label: "Review", parent: "/" },
   "/u": { bn: "পাঠক", label: "Readers", parent: "/community" },
 
-  "/market": { bn: "মার্কেটপ্লেস", label: "Marketplace", parent: "/more" },
   "/audio": { bn: "অডিওবুক", label: "Audiobooks", parent: "/more" },
   "/classics": { bn: "চিত্রকথা", label: "Illustrated Classics", parent: "/more" },
   "/characters": { bn: "চরিত্র", label: "Characters", parent: "/more" },
@@ -96,8 +95,8 @@ export function crumbsFor(path: string): Crumb[] {
  * layout shows the shared Demo label on them. Remove a path here in the same change that makes it real.
  */
 const demoPaths = [
-  // Later layers (D-035): marketplace, reading, play, partners, events.
-  "/market", "/audio", "/classics", "/characters", "/magazine", "/quiz", "/achievements", "/leaderboard",
+  // Later layers (D-035): reading, play, partners, events. The marketplace is off for now (D-048).
+  "/audio", "/classics", "/characters", "/magazine", "/quiz", "/achievements", "/leaderboard",
   "/events", "/boimela", "/studio", "/partner", "/admin/verify", "/goals", "/stats", "/year",
   // Discussion still in this browser only: groups and clubs.
   "/community", "/clubs",

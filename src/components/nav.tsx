@@ -11,7 +11,6 @@ import {
   Plus,
   Search,
   Settings,
-  ShoppingBag,
   UserRound,
   UsersRound,
   WifiOff,
@@ -187,7 +186,6 @@ export function SideNav() {
 const shortcuts = [
   { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
   { href: "/community?tab=clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: UsersRound },
-  { href: "/market", en: "Marketplace", bn: "মার্কেটপ্লেস", icon: ShoppingBag },
 ];
 
 /** Wide screens only: search plus shortcuts, so the right side isn't empty. */

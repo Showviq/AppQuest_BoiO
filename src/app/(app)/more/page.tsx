@@ -2,7 +2,7 @@
 
 import {
   Activity, Award, BadgeCheck, BookHeart, BookOpenText, CalendarDays, ChartPie, Compass, Drama, Gamepad2, Headphones,
-  BookOpenCheck, Highlighter, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, PenTool, ScanBarcode, Search, Settings, ShoppingBag,
+  BookOpenCheck, Highlighter, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, PenTool, ScanBarcode, Search, Settings,
   SlidersHorizontal, Store, Target, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
@@ -67,11 +67,6 @@ const groups: Group[] = [
       { href: "/boimela", en: "Boi Mela", bn: "বইমেলা", icon: MapPin },
       { href: "/magazine", en: "Magazine", bn: "সাময়িকী", icon: Newspaper },
     ],
-  },
-  {
-    en: "Buy & sell",
-    bn: "কেনাবেচা",
-    items: [{ href: "/market", en: "Marketplace", bn: "মার্কেটপ্লেস", icon: ShoppingBag }],
   },
   {
     en: "Account",
