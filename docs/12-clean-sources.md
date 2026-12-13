@@ -51,6 +51,10 @@ What each kind of fix becomes:
 | A placeholder title ("প্রযোজ্য নয়") | override on the work + build rule proposal | NANL cleaner rule, or a patch |
 | Same person spelt two ways | `same_person` decision | unchanged (across sources) |
 
+**Matches to outside authorities** live here too (D-046): `clean.author_match` holds author spelling ↔
+Wikidata person with its evidence. Lookups pick candidates from `clean.record`, never from the published
+catalog, which is filtered (D-045).
+
 ## Steps
 
 1. **Open Library** (done 2026-12-12): `clean ol` turns `ol_edition` (with `ol_work` and

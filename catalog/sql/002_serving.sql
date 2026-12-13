@@ -1,6 +1,7 @@
 -- Serving layer: safe to DROP and recreate at any time (it only reads catalog.*).
 
 DROP MATERIALIZED VIEW IF EXISTS serving.book_search;
+DROP VIEW IF EXISTS serving.work_backed;
 DROP VIEW IF EXISTS serving.work_author;
 DROP VIEW IF EXISTS serving.work_translation;
 
@@ -45,6 +46,26 @@ FROM m;
 --                    no translator in another language = translator unknown (is_original false)
 --   position         display order: original first, then Bangla, then most editions
 -- Filter by work_id (the view is computed per work; edition_work index).
+-- Backed works (catalog/RULES.md "Backed"): a second source vouches for the work. The one
+-- definition: book_search.backed reads it, and build.py excludes every work not in it (a work's
+-- visibility override wins). Any language counts the same.
+--   an edition in the ISBN registry (NANL) or Open Library; 2+ editions; a Wikidata item for the
+--   work or a main author; an edition from a claimed publisher (catalog.publisher.verified).
+-- TODO(verified-works registry): a registry record backs a work too.
+CREATE VIEW serving.work_backed AS
+SELECT DISTINCT e.work_id
+FROM catalog.edition e
+JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'ol_edition')
+UNION
+SELECT e.work_id FROM catalog.edition e GROUP BY e.work_id HAVING count(*) >= 2
+UNION
+SELECT entity_id FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
+UNION
+SELECT wa.work_id FROM serving.work_author wa JOIN catalog.person p ON p.id = wa.person_id
+WHERE wa.main AND p.wikidata_qid IS NOT NULL
+UNION
+SELECT e.work_id FROM catalog.edition e JOIN catalog.publisher pb ON pb.id = e.publisher_id WHERE pb.verified;
+
 CREATE VIEW serving.work_translation AS
 WITH et AS (
   SELECT e.id, e.work_id, coalesce(e.lang, 'und') AS lang, e.pub_year, e.title,
@@ -97,19 +118,13 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
          string_agg(DISTINCT e.title_rom, ' ')              AS edition_titles_rom,
          max((e.extra->>'isbn_registered')::date)           AS registered,
          -- a publisher counted once: a store listing one book several times adds nothing
-         count(DISTINCT coalesce(e.publisher_id::text, e.id::text)) AS publisher_count,
-         bool_or(pb.verified)                               AS partner     -- a claimed publisher (catalog.owner)
+         count(DISTINCT coalesce(e.publisher_id::text, e.id::text)) AS publisher_count
   FROM catalog.edition e
-  LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
   GROUP BY e.work_id
 ), ver AS (     -- works with at least one edition in the national ISBN registry (NANL)
   SELECT DISTINCT e.work_id
   FROM catalog.edition e
   JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'nanl'
-), lib AS (     -- works with an edition in the registry or a library catalog (NANL, Open Library)
-  SELECT DISTINCT e.work_id
-  FROM catalog.edition e
-  JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'ol_edition')
 ), wd AS (      -- works with a Wikidata item
   SELECT DISTINCT entity_id AS work_id FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
 ), aqid AS (    -- works whose main author has a Wikidata item
@@ -187,10 +202,8 @@ SELECT w.id                                  AS work_id,
        -- the ISBN registry adds nothing: the registry is 2020 onwards, so it favoured new books.
        (ed.publisher_count + CASE WHEN wd.work_id IS NOT NULL THEN 3 ELSE 0 END
                            + CASE WHEN aqid.work_id IS NOT NULL THEN 1 ELSE 0 END)::numeric AS popularity,
-       -- Backed by a second source (catalog/RULES.md "Backed"): only backed works are discoverable.
-       -- TODO(verified-works registry): a registry record backs a work too.
-       (lib.work_id IS NOT NULL OR ed.edition_count >= 2 OR wd.work_id IS NOT NULL
-        OR aqid.work_id IS NOT NULL OR coalesce(ed.partner, false)) AS backed,
+       -- serving.work_backed; the build excludes unbacked works, so false only under an override
+       (bk.work_id IS NOT NULL)               AS backed,
        isb.isbns,
        au.author_ids,
        au.authors,
@@ -215,7 +228,7 @@ SELECT w.id                                  AS work_id,
 FROM catalog.work w
 JOIN ed       ON ed.work_id = w.id
 LEFT JOIN ver ON ver.work_id = w.id
-LEFT JOIN lib ON lib.work_id = w.id
+LEFT JOIN serving.work_backed bk ON bk.work_id = w.id
 LEFT JOIN wd  ON wd.work_id = w.id
 LEFT JOIN aqid ON aqid.work_id = w.id
 LEFT JOIN sub ON sub.work_id = w.id

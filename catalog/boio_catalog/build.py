@@ -59,7 +59,7 @@ from . import decisions, dups
 from .db import get_state
 from . import publishers as pubs
 from .text import uninvert_name
-from .alalc import is_alalc, to_bangla
+from .alalc import displayable, is_alalc, title_lexicon, to_bangla
 from .series import KINDS, SERIES_TABLES, parse_title, series_tag_base
 from .series import compute as series_compute
 from .series import write as series_write
@@ -1271,13 +1271,16 @@ def wd_original(d: dict, title: str | None) -> tuple[str | None, str | None] | N
 
 
 def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_list: list, wd: dict,
-                   norm, tkey, ol_wd: dict, fixed_q: dict | None = None) -> tuple[dict, list]:
+                   norm, tkey, ol_wd: dict, fixed_q: dict | None = None,
+                   name_q: dict | None = None) -> tuple[dict, list]:
     """Step 3c: people credited on editions of a matched Wikidata work (high confidence) whose
     name spells one of the item's P50 authors (WdNames) are that author: all such spellings join
     (Ernest Hemingway / আর্নেস্ট / অর্নেস্ট হেমিংওয়ে). Never by label alone: only names credited on
     those editions. A name matching two authors, or a cluster already tied to another QID (here or
     by Open Library), is skipped and logged. fixed_q (node → QID, person_wikidata decisions) ties
-    those clusters first, over Open Library's id. Returns (name node → QID, links made)."""
+    those clusters first, over Open Library's id. name_q (spelling → QID, clean.author_match, D-046:
+    matched with evidence from the person's own works or article) counts like a name credited on a
+    matched work. Returns (name node → QID, links made)."""
     gi_of = {str(e): gi for gi, e in enumerate(eid_list)}
     pnames = {q: wd_names(d) for q, d in wd["persons"].items()}
     tkey.prime([n for ns in pnames.values() for n in ns if is_bangla(n)])
@@ -1305,6 +1308,11 @@ def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_li
                             if idx[a].match(person_key_text(name), tkey):
                                 found["n:" + k].add(a)
                                 display.setdefault("n:" + k, name)
+    for name, q in (name_q or {}).items():
+        k = norm(person_key_text(name))
+        if k and "n:" + k in pdsu.p:
+            found["n:" + k].add(q)
+            display.setdefault("n:" + k, name)
     root_q: dict = {}
     fixed_q = {n: q for n, q in (fixed_q or {}).items() if n in pdsu.p}
     for node, q in fixed_q.items():  # people's decisions first
@@ -1343,6 +1351,19 @@ def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_li
                 root_q[r] = q
         if ok:
             root_q[pdsu.find(ok[0])] = q
+    # one Wikidata person = one person: clusters tied to the same QID by different sources (Open
+    # Library's id on "Bhabatosh Datta", a clean.author_match on ভবতোষ দত্ত) join, unless a
+    # not_same_person decision forbids it
+    by_root_q: dict[str, list] = defaultdict(list)
+    for r, q in list(root_q.items()):
+        if pdsu.find(r) == r:
+            by_root_q[q].append(r)
+    for q, roots in by_root_q.items():
+        for r in roots[1:]:
+            ra, rb = pdsu.find(roots[0]), pdsu.find(r)
+            if ra != rb and pdsu.union(ra, rb) is not None:
+                links.append((ra, rb, q))
+                root_q[pdsu.find(ra)] = q
     return node_q, links
 
 
@@ -1844,7 +1865,12 @@ def build(conn, refresh: bool = True) -> dict:
             wd["works"][q].setdefault("works", []).append({"work_id": w, "confidence": "high", "edition_ids": eds})
     del gi_cur
     fixed_q = {k: q for ks, q in dec.person_wikidata for k in ks}   # person_wikidata decisions
-    node_wd, wd_links = _link_wikidata(pdsu, review, ed_groups, cands, eid_list, wd, norm, tkey, ol_wd, fixed_q)
+    name_q = dict(conn.execute("SELECT spelling, qid FROM clean.author_match WHERE status = 'match'").fetchall()) \
+        if conn.execute("SELECT to_regclass('clean.author_match')").fetchone()[0] else {}
+    node_wd, wd_links = _link_wikidata(pdsu, review, ed_groups, cands, eid_list, wd, norm, tkey, ol_wd, fixed_q,
+                                       name_q)
+    print(f"people: {len(name_q)} author spellings matched to Wikidata (clean.author_match)")
+    del name_q
     if pdsu.vetoed:
         print(f"people: {len(pdsu.vetoed)} links refused by not_same_person decisions")
         dstats["person links vetoed"] = len(pdsu.vetoed)
@@ -2329,6 +2355,8 @@ def build(conn, refresh: bool = True) -> dict:
             if b:
                 conv_title[idx] = b
     tkey.prime(list(conv_title.values()))
+    # words real Bangla titles use: a converted title is displayed only if all its words are here
+    title_lex = title_lexicon(m[7] for m in ed_meta if m[7] and is_bangla(m[7]))
     for idx, b in conv_title.items():
         m = ed_meta[idx]
         ck = tkey(b)
@@ -2536,7 +2564,7 @@ def build(conn, refresh: bool = True) -> dict:
         c = Counter(wid_of[i] for i in work_idxs(w))
         return c.most_common(1)[0][0] if c else None
     works, subjects_rows, descriptions = [], [], []
-    n_conv_alias = 0
+    n_conv_alias = n_conv_shown = 0
     wd_stats: Counter = Counter()
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
@@ -2549,6 +2577,14 @@ def build(conn, refresh: bool = True) -> dict:
         metas = [ed_meta[i] for i in g]
         title = _work_title(metas)
         roms = Counter(m[8] for m in metas if m[8])
+        # Library titles shown in Bangla (RULES.md): a work known only by an ALA-LC title shows its
+        # conversion when every word is a real title word; the library spelling becomes title_rom
+        lib_title = None
+        if not is_bangla(title):
+            shown = next((conv_title[i] for i in g if i in conv_title and ed_meta[i][7] == title), None)
+            if shown and displayable(shown, title_lex):
+                lib_title, title = title, shown
+                n_conv_shown += 1
         years = [m[5] for m in metas if m[5]]
         olw = next((m[4] for m in metas if m[4]), None)
         if olw:
@@ -2633,14 +2669,14 @@ def build(conn, refresh: bool = True) -> dict:
         type_stats[btype or "book"] += 1
         entry_stats[entry or "work"] += 1
         vis_stats[vis] += 1
-        works.append((wid, title, roms.most_common(1)[0][0] if roms else None, subtitle,
+        works.append((wid, title, lib_title or (roms.most_common(1)[0][0] if roms else None), subtitle,
                       min(years) if years else None, *(desc or (None, None, None)), orig_title, orig_lang,
                       vis, btype))
         for src, s in {x for m in metas for x in m[10]}:
             subjects_rows.append((wid, s[:300], "openlibrary" if src == "ol_edition" else src))
         # a work known only by library (ALA-LC) titles is searchable by its Bangla spelling: the
-        # converted title is a work alias (kind 'converted'), never the displayed title
-        if not is_bangla(title):
+        # converted title is a work alias (kind 'converted'); shown as the title only by the rule above
+        if lib_title or not is_bangla(title):
             for b in list(dict.fromkeys(conv_title[i] for i in g if i in conv_title))[:3]:
                 aliases.append(("work", wid, b, "converted"))
                 n_conv_alias += 1
@@ -2674,8 +2710,8 @@ def build(conn, refresh: bool = True) -> dict:
           f"displayed {dict(shown)}; original language {dict(Counter(w[9] for w in works))}; "
           f"adaptation links {len(relations)} ({_mem()} MB)")
     print(f"works: visibility {dict(vis_stats)}; entries {dict(entry_stats)}; "
-          f"converted (ALA-LC) title aliases {n_conv_alias}")
-    del conv_title
+          f"converted (ALA-LC) title aliases {n_conv_alias}, shown as the title {n_conv_shown}")
+    del conv_title, title_lex
     print(f"works: wikidata {dict(wd_stats)}, {sum(1 for x in idents if x[0] == 'work' and x[2] == 'wikidata')} "
           f"wikidata ids")
     # per person: works and publishers (over-merged check, dups.person_split)
@@ -2832,6 +2868,10 @@ def build(conn, refresh: bool = True) -> dict:
     with conn.transaction():
         conn.execute("TRUNCATE catalog.field_source")
         conn.execute("INSERT INTO catalog.field_source SELECT * FROM build_stage.field_source")
+    with conn.transaction():
+        conn.execute("SET LOCAL session_replication_role = replica")   # no per-row FK triggers
+        not_backed = exclude_unbacked(conn)
+    print(f"write: not backed, excluded {not_backed}")
     conn.execute("DROP SCHEMA build_stage CASCADE")
     conn.commit()
     t_vac = time.monotonic()
@@ -2847,7 +2887,7 @@ def build(conn, refresh: bool = True) -> dict:
         print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
     stats = {
         "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
-        "review_items": len(review), "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
+        "review_items": len(review), "not_backed": not_backed, "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
         "visibility": dict(vis_stats), "entries": dict(entry_stats), "types": dict(type_stats), "overrides": applied, "enrichment": enrich_stats, "decisions": {k: v for k, v in dstats.items() if v},
         "swap_seconds": round(swap_s, 1),
         "seconds": round(time.monotonic() - t0), "peak_mb": _mem(peak=True),
@@ -2929,6 +2969,71 @@ def _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefix
                      json.dumps({k: v for k, v in (("country", why), ("kind", kwhy)) if v}, ensure_ascii=False)))
     print(f"publishers: profile {dict(st)}")
     return rows
+
+
+def exclude_unbacked(conn) -> dict:
+    """RULES.md "Backed": a work no second source vouches for (serving.work_backed) is excluded like
+    a store bundle: the work, its editions and every row about them leave catalog.*; then people
+    with no credit left and publishers with no edition left go too, and series with no book left.
+    raw.* keeps the records and key_map the ids, so an entity comes back (same id, same slug) in
+    the build after it gets backing. Kept: a work with a visibility override, a claimed person or
+    publisher (catalog.owner). Publishers are then recounted: fewer listed works than
+    PUBLISHER_LISTED_WORKS → unlisted (claimed and overridden ones stay as they are)."""
+    if conn.execute("SELECT to_regclass('serving.work_backed')").fetchone()[0] is None:
+        raise RuntimeError("build: serving.work_backed is missing: run `python -m boio_catalog migrate` first")
+    q = conn.execute
+    q("""CREATE TEMP TABLE x_work ON COMMIT DROP AS
+         SELECT w.id FROM catalog.work w
+         WHERE NOT EXISTS (SELECT 1 FROM serving.work_backed b WHERE b.work_id = w.id)
+           AND NOT EXISTS (SELECT 1 FROM catalog.override o
+                           WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""")
+    q("CREATE TEMP TABLE x_ed ON COMMIT DROP AS SELECT e.id FROM catalog.edition e JOIN x_work x ON x.id = e.work_id")
+    q("CREATE UNIQUE INDEX ON x_work (id)")
+    q("CREATE UNIQUE INDEX ON x_ed (id)")
+    st = {"works": q("SELECT count(*) FROM x_work").fetchone()[0], "editions": q("SELECT count(*) FROM x_ed").fetchone()[0]}
+    for t in ("contribution", "credit_source", "cover", "offer"):
+        q(f"DELETE FROM catalog.{t} t USING x_ed x WHERE t.edition_id = x.id")
+    for t, col in (("subject", "work_id"), ("description", "work_id"), ("series_entry", "work_id"),
+                   ("work_relation", "work_id"), ("work_relation", "related_work_id")):
+        q(f"DELETE FROM catalog.{t} t USING x_work x WHERE t.{col} = x.id")
+    q("DELETE FROM catalog.work_content t USING x_work x WHERE t.work_id = x.id")
+    q("UPDATE catalog.work_content t SET contained_work_id = NULL FROM x_work x WHERE t.contained_work_id = x.id")
+    for t in ("identifier", "alias", "field_source"):
+        q(f"DELETE FROM catalog.{t} t USING x_ed x WHERE t.entity_type = 'edition' AND t.entity_id = x.id")
+        q(f"DELETE FROM catalog.{t} t USING x_work x WHERE t.entity_type = 'work' AND t.entity_id = x.id")
+    q("DELETE FROM catalog.edition t USING x_ed x WHERE t.id = x.id")
+    q("DELETE FROM catalog.work t USING x_work x WHERE t.id = x.id")
+    owned = "EXISTS (SELECT 1 FROM catalog.owner ow WHERE ow.entity_type = '{0}' AND ow.entity_id = t.id)"
+    q(f"""CREATE TEMP TABLE x_person ON COMMIT DROP AS SELECT t.id FROM catalog.person t
+          WHERE NOT EXISTS (SELECT 1 FROM catalog.contribution c WHERE c.person_id = t.id)
+            AND NOT {owned.format('person')}""")
+    q(f"""CREATE TEMP TABLE x_pub ON COMMIT DROP AS SELECT t.id FROM catalog.publisher t
+          WHERE NOT EXISTS (SELECT 1 FROM catalog.edition e WHERE e.publisher_id = t.id)
+            AND NOT {owned.format('publisher')}""")
+    for t in ("identifier", "alias", "field_source"):
+        q(f"DELETE FROM catalog.{t} t USING x_person x WHERE t.entity_type = 'person' AND t.entity_id = x.id")
+        q(f"DELETE FROM catalog.{t} t USING x_pub x WHERE t.entity_type = 'publisher' AND t.entity_id = x.id")
+    q("DELETE FROM catalog.credit_source t USING x_person x WHERE t.person_id = x.id")
+    st["people"] = q("DELETE FROM catalog.person t USING x_person x WHERE t.id = x.id").rowcount
+    st["publishers"] = q("DELETE FROM catalog.publisher t USING x_pub x WHERE t.id = x.id").rowcount
+    st["series"] = q("""DELETE FROM catalog.series s WHERE NOT EXISTS (SELECT 1 FROM catalog.series_entry e WHERE e.series_id = s.id)
+                        AND NOT EXISTS (SELECT 1 FROM catalog.override o WHERE o.entity_type = 'series' AND o.entity_id = s.id)""").rowcount
+    down = q("""
+        WITH c AS (
+          SELECT e.publisher_id AS id, count(DISTINCT e.work_id) FILTER (WHERE w.visibility = 'listed') AS listed
+          FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id
+          WHERE e.publisher_id IS NOT NULL GROUP BY 1)
+        UPDATE catalog.publisher p
+        SET listed_works = c.listed,
+            visibility = CASE
+              WHEN p.verified OR p.kind = 'printer' OR p.visibility <> 'listed' OR c.listed >= %s
+                   OR EXISTS (SELECT 1 FROM catalog.override o WHERE o.entity_type = 'publisher'
+                              AND o.entity_id = p.id AND o.field = 'visibility') THEN p.visibility
+              ELSE 'unlisted' END
+        FROM c WHERE c.id = p.id AND p.listed_works IS DISTINCT FROM c.listed
+        RETURNING p.visibility""", (PUBLISHER_LISTED_WORKS,)).fetchall()
+    st["publishers recounted"] = len(down)
+    return st
 
 
 def refresh_serving(conn) -> None:

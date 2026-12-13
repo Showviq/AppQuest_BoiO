@@ -11,6 +11,7 @@ A catalog entry (`catalog.work`) is **one original work**: a novel, a poem colle
 | **Retail bundle** (a store's combo of separate books): Rokomari publisher "রকমারি কালেকশন", a price list in the record (`No.` = "Current Price", `01`, `02` …, 2+ items), or a title saying "(রকমারি কালেকশন)" / রকমারি প্যাকেজ / কম্বো. Without an ISBN also: কম্বো, combo, বান্ডেল, bundle (not "bundle of"), "৪টি বই", সকল/সব বই, বই সমূহ, বইয়ের সেট/কালেকশন/প্যাকেজ, খণ্ডের সেট, "set of N", "N books set" (`text.bundle_marker`, `text.rokomari_flags`) | **excluded**: no `work`, `edition`, slug or serving row. With an ISBN it goes to `catalog.bundle` (below) |
 | **Not a book** (`text.is_non_book_product`): a Rokomari product with no Publisher, Author, Translator, Editor and no ISBN (stickers, notebooks, pens, T-shirts, attar, routers …); any record credited to a seller of products only (Sports World: jerseys, balls, boots; Games World: console games; Matador Group: pens); and, without an ISBN, a CD / DVD sold on its own ("(Video CD)", "-সিডি", "(ডিভিডি)", the "Multimedia CD/DVD" category; not a book that comes with one: সিডিসহ, with CD, বই ও সিডি), a sticker sheet (not "স্টিকারসহ"), or stationery filed under "Stationary" (খাতা, নোট বুক, flashcards, puzzles, charts, dominoes, learning pens) | **excluded**, counted only |
 | **Periodical** (a magazine issue; `text.entry_kind`): a Rokomari magazine category, no ISBN, Rokomari only; or, from any source and with an ISBN too (the registry gives journals ISBNs), a title naming an issue (`text.is_periodical_title`): a volume and an issue number (৫ম বর্ষ, ৫ম সংখ্যা · বর্ষ ৯ সংখ্যা ১ · Vol. 16 No. 2), a festival issue (ঈদ, শারদীয়, পূজা/পুজো, বৈশাখী সংখ্যা), or বিশেষ সংখ্যা with a year; সংখ্যা ends the word (বিশেষ সংখ্যার অভিসন্দর্ভ is a book); never an academic work (an exam guide's বিশেষ সংখ্যা stays academic). Measured 2026-12-13: 53 listed works newly periodical, all 53 read, 0 wrong (রোকেয়া পাঠ ৫ম বর্ষ, ৫ম সংখ্যা; সমকাল : ঈদ সংখ্যা ২০১২; Bangladesh Journal of Law : Vol. 16 No. 2) | a work with `kind = 'periodical'`, always `unlisted`; never a member of a series, list or omnibus |
+| **Not backed** (no second source: see "Backed" under Visibility) | **excluded** after the build: no `work`, `edition`, page or serving row; people and publishers left with nothing go too; `raw.*` and ids kept, so it returns once backed |
 | everything else | a work (`kind` single / collection / part) |
 
 - Raw records are never edited: exclusion happens in build `extract`, and the counts are printed (`extract: … excluded {bundle, non_book, bundle with an ISBN}`) and stored in the `build:` stats.
@@ -214,25 +215,54 @@ Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (mer
   - a seller category for them (Class N, SSC/HSC/JSC, BCS, Admission, Job Preparation, Dakhil, Open University …), or
   - a title marker: an ordinal + শ্রেণি (নবম-দশম শ্রেণি, but not শাসক শ্রেণীর), "- ক্লাস সেভেন", এসএসসি/এইচএসসি/বিসিএস/এমসিকিউ, সাজেশন, মডেল টেস্ট, টেস্ট পেপার, প্রশ্নব্যাংক, ভর্তি/নিয়োগ গাইড, ১ম/২য় পত্র, Class 10, SSC/HSC/BCS/JEE, Question Bank, Model Test, MCQ …;
   - a title marker counts only if no seller category says fiction or poetry (ক্লাস সেভেন ১৯৭৮ is a novel). "গাইড" or "ক্লাস" alone is not enough (হজ ও ওমরাহ গাইড, ক্লাস ক্যাপটেন).
-- `unlisted` works are found by an ISBN scan, and by search only when the query is their title (normalized, romanized or `title_key`). Discover, rails, browse, "popular" and author/publisher lists use `listed` only (Discover and its kin also need "Backed", below).
+- `unlisted` works are found by an ISBN scan, and by search only when the query is their title (normalized, romanized or `title_key`). Discover, rails, browse, "popular" and author/publisher lists use `listed` only. Works that are not backed are not in the catalog at all ("Backed", below).
 - `hidden` works appear nowhere; their book page is a 404.
 - Visibility is computed in every build. Overrides on `visibility` (and `kind_hint`) always win.
 
 ### Backed
 
-A listed work is **backed** (`serving.book_search.backed`) when a second source vouches for it: an edition in the ISBN registry (NANL) or Open Library; 2 or more editions; a Wikidata item for the work or for a main author; or an edition from a claimed publisher (`catalog.publisher.verified`). Any language counts the same: an English book is backed by the same evidence as a Bangla one.
+A work is **backed** (`serving.work_backed`, the one definition) when a second source vouches for it: an edition in the ISBN registry (NANL) or Open Library; 2 or more editions; a Wikidata item for the work or for a main author; or an edition from a claimed publisher (`catalog.publisher.verified`). Any language counts the same: an English book is backed by the same evidence as a Bangla one.
 
-- **Discover, rails, browse, "popular", genre pages and a genre's top authors show backed works only** (`DISCOVERABLE` in `src/server/catalog/db.ts`).
-- A work that is not backed stays `listed`: on its author's and publisher's pages, in their book counts, in search and by ISBN. Nothing is unlisted or hidden by this rule.
-- Why: 246k of 264k listed works have one edition, and 154k come from one store listing alone (mostly the 2010–2019 backlist, before the registry went online). They are real books, but one store's listing is not enough to put a work in front of every visitor.
-- Next: a verified-works registry of Boi-O's own (staff and partner publishers checking a record) will back a work too, so the rule loosens as the registry grows.
-- Measured 2026-12-13: 130,908 of 264,009 listed works backed; 130,688 discoverable (reference works excluded); 123.3k with a Bangla edition, 6k in other languages. Every work linked to Wikidata or printed by 2+ publishers is backed by definition.
+- **A work that is not backed is excluded** (user, 2026-12-13), like a store bundle (`build.exclude_unbacked`, after the swap): the work, its editions and every row about them leave `catalog.*`; then people with no credit left, publishers with no edition left and series with no book left go too. No page, not in search, lists or an ISBN scan.
+- **Nothing is lost:** `raw.*` keeps the records and `key_map` the ids, decisions and overrides stay; the build after a work gets backing brings it back with the same id and slug, and its people and publisher with it.
+- **Candidates for lookups come from `clean.record`, never from the catalog:** an excluded work's author or title must still be looked up in Wikidata / Wikipedia, or it could never come back that way. The author pass (`wd-authors`, D-046) does; `wiki-fetch`, `wikidata-fetch` and `enrich select` still see published works only, so they come next.
+- **Kept anyway:** a work with a visibility override (a librarian's call wins); a claimed person or publisher (`catalog.owner`).
+- Publishers are recounted after the exclusion: a listed publisher left with fewer than 5 listed works becomes unlisted (claimed, printer and overridden ones stay as they are).
+- Discover's lists also read `book_search.backed` (`DISCOVERABLE` in `src/server/catalog/db.ts`): false only for an overridden work.
+- Why: 246k of 264k listed works had one edition, and 154k came from one store listing alone (mostly the 2010–2019 backlist, before the registry went online). One store's listing is not enough for a catalog entry.
+- Next: Boi-O's own verified-works registry (staff and partner publishers checking a record) will back a work too, so the rule loosens as the registry grows.
+- Measured 2026-12-13 before exclusion: 130,908 of 264,009 listed works backed; 123.3k with a Bangla edition, 6k in other languages; 51.8k of 100.4k credited authors and 5.0k of 18.9k publishers had no backed work.
 
 ### Popularity
 
 Until there is reading data, `serving.book_search.popularity` uses catalog facts only: the number of publishers that print the work (each counted once, so a store listing the same book twice adds nothing), +3 if the work has a Wikidata item, +1 if a main author has one. Being in the ISBN registry adds nothing: the registry starts in 2020, so it ranked new books above older classics. It orders "popular", rails, author top works, new slugs' tie-breaks and the curation and enrichment targets.
 
 - Measured 2026-12-13: the top 30 are unchanged in kind (পথের পাঁচালী, শেষের কবিতা, বিষাদ সিন্ধু …); 2,184 of the old top 5,000 stay; registry-only two-edition books (exam guides, recent titles) leave the top 5,000; works by authors on Wikidata come in (author on Wikidata in the top 5,000: 1,740 → 3,940).
+
+### Library titles shown in Bangla
+
+A work whose display title is a library (ALA-LC) romanization ("Tistāra pāṛe") shows its conversion (`alalc.to_bangla`: তিস্তার পাড়ে) as the title, when the converter reads it confidently and **every Bangla word of the conversion appears in 3 or more distinct Bangla-script edition titles** of the catalog (`alalc.title_lexicon`, `alalc.displayable`). The library spelling becomes the work's `title_rom` (shown as the alternate title; search keeps both). Otherwise the romanized title stays.
+
+- Why the word check: the conversion is faithful to the cataloguer's romanization, so their slips come through as misspellings (Shātera daśakera = ষাতের for ষাটের, Nādīra = নাদীর for নদীর); a word no Bangla title uses keeps the romanized title.
+- Not caught: a slip that makes another real word ("bibāha hāoẏā ucita" = হাওয়া for হওয়া). The page showed the same slip romanized before; fixes come through Suggest edit / the review queue.
+- Measured 2026-12-13: test pairs (an edition with both a Bangla title and a library romanization, `small alalc-eval`): 1,543 converted, 961 pass the word check, 854 of them equal the Bangla title (title_key); 40 of the other 107 read: subtitles or volume numbers, the store's own typos, accepted spelling variants, different books sharing an ISBN, and 1 cataloguer slip. On the catalog: 27,292 works titled in library romanization, 26,269 converted, **14,466 shown in Bangla**; 30 random shown titles read: 29 clean, 1 copies the record's own slip (হাওয়া, above).
+- Edition titles on the book page stay as each source wrote them.
+
+### Authors matched to Wikidata (D-046)
+
+| Step | Rule |
+|---|---|
+| Candidates | every author spelling in `clean.record` (not the catalog), after junk credits (digits, brackets, group words, placeholders, organisations) |
+| Exact lookup | Wikidata humans whose label or alias is the spelling: Bangla `@bn`; Latin `@en` / `@mul`, also title-cased; a library spelling also converted to Bangla |
+| Fuzzy lookup | only spellings with no exact candidate and 2+ credited titles: full-text search, each word fuzzy, top 5 humans |
+| Evidence (required) | one of the candidate's Wikidata works (P50) has the title key of a title credited to the spelling (4+ letters, not generic), or its bn / en Wikipedia article names such a title (6+ letters, 2+ words or 8+ letters, not generic) |
+| Outcome | one candidate with evidence → `match`; several → `review`; none → nothing (a namesake label is never enough) |
+| Profile only | no title evidence, but one Wikidata person with that exact Bangla label, a writer, Bangladeshi or Indian → `review` with the candidate, never `match` (2 of 30 sampled were wrong: a film director credited on a computer book) |
+| Namesakes | a spelling shared by more than 10 Wikidata people (Wei Wang: 405) is not followed |
+| Common name | 2+ Wikidata namesakes and 10+ titles credited to the spelling, but one title as evidence → `review`: the spelling may stand for several people (রফিকুল ইসলাম, matched to the educationist on one of many books). 31 names |
+| One QID, one person | clusters tied to the same Wikidata person by different sources (Open Library on "Bhabatosh Datta", a match on ভবতোষ দত্ত) join, unless a not_same_person decision forbids it |
+| Measured 2026-12-13 | 123,373 spellings; 25,451 with candidates; 5,409 matched (2,450 by Wikidata works, 642 by Bangla and 2,317 by English Wikipedia articles); 30 of 30 sampled correct; 753 to review (701 profile only, 31 common names, 21 with two candidates) |
+| Build | a matched spelling counts like a name credited on a matched Wikidata work: the person gets the QID (conflicts with another QID go to review), and the QID backs their books |
 
 ## Author profiles and AI summaries
 

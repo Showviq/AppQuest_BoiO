@@ -39,6 +39,20 @@ class ToBangla(unittest.TestCase):
         self.assertEqual(to_bangla_name("Rāẏa, Jagadānanda 1869-1933.*"), "জগদানন্দ রায়")
 
 
+class Display(unittest.TestCase):
+    def test_lexicon_and_displayable(self):
+        from boio_catalog.alalc import displayable, title_lexicon
+        titles = ["নদীর গল্প", "নদীর তীরে", "নদীর বাঁকে", "ষাটের দশক", "ষাটের কবিতা", "ষাটের গান",
+                  "দশকের কথা", "দশকের গল্প", "দশকের হিসাব", "নাদীর একবার"]
+        lex = title_lexicon(titles)
+        assert "নদীর" in lex and "ষাটের" in lex
+        assert "নাদীর" not in lex                     # in one title only: a typo is not a word
+        assert displayable(to_bangla("Nadīra"), lex)
+        assert not displayable(to_bangla("Nādīra"), lex)          # the cataloguer's slip stays romanized
+        assert not displayable(to_bangla("Shātera daśakera"), lex)  # ষাতের: not a word
+        assert not displayable(None, lex) and not displayable("Kabita", lex)
+
+
 class SmallEntries(unittest.TestCase):
     def test_not_publisher(self):
         self.assertEqual(not_publisher("Adarsha Printers"), "printer")

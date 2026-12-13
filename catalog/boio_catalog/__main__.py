@@ -36,6 +36,11 @@ def main(argv=None) -> None:
     s.add_argument("--limit", type=int, help="stop after N works this run")
     s.add_argument("--no-details", action="store_true", help="skip the batch re-fetch of matched items")
     s.add_argument("--quiet", action="store_true", help="progress lines only")
+    s = sub.add_parser("wd-authors", help="author spellings in clean.record ↔ Wikidata persons, with evidence (D-046; resumable)")
+    s.add_argument("step", choices=["lookup", "fuzzy", "entities", "works", "wiki", "match", "all"])
+    s.add_argument("--limit", type=int, help="lookup / wiki: stop after N this run")
+    s.add_argument("--apply", action="store_true", help="match: write clean.author_match (default: dry run)")
+    s.add_argument("--out", help="match: folder for 30-row sample files")
     sub.add_parser("wiki-lists", help="Bangla Wikipedia list pages of the big series (a few requests)")
     sub.add_parser("build", help="rebuild catalog + serving from raw")
     s = sub.add_parser("series", help="recompute collections / volumes / series on the live catalog (build does this too)")
@@ -139,6 +144,20 @@ def main(argv=None) -> None:
     elif a.cmd == "wikidata-fetch":
         from .sources import wikidata
         wikidata.fetch(conn, a.top, a.cap, a.limit, not a.quiet, not a.no_details)
+    elif a.cmd == "wd-authors":
+        from pathlib import Path
+        from .sources import wd_authors as w
+        from .sources.wikipedia import Client
+        steps = ["lookup", "fuzzy", "entities", "works", "wiki", "match"] if a.step == "all" else [a.step]
+        client = None if steps == ["match"] else Client()
+        for st in steps:
+            if st == "match":
+                r = w.match(conn, apply=a.apply, out=Path(a.out) if a.out else None)
+            elif st in ("lookup", "fuzzy", "wiki"):
+                r = getattr(w, st)(conn, client, limit=a.limit)
+            else:
+                r = getattr(w, st)(conn, client)
+            print(st, {k: v for k, v in r.items() if k != "wiki_needed"}, flush=True)
     elif a.cmd == "wiki-lists":
         from .sources import wikilists
         wikilists.fetch(conn)

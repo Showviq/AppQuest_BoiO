@@ -82,7 +82,8 @@ class Client:
         self.last: dict[str, float] = {}
         self.requests = 0
 
-    def get(self, url: str, params: dict) -> dict:
+    def get(self, url: str, params: dict, post: bool = False) -> dict:
+        """post: send params as a form body (SPARQL queries longer than a URL allows)."""
         host = httpx.URL(url).host
         params = {**params, "format": "json", "formatversion": "2", "maxlag": "5"}
         for attempt in range(8):
@@ -92,7 +93,7 @@ class Client:
             self.last[host] = time.monotonic()
             self.requests += 1
             try:
-                r = self.http.get(url, params=params)
+                r = self.http.post(url, data=params) if post else self.http.get(url, params=params)
             except httpx.TransportError as e:
                 time.sleep(min(120, 5 * 2**attempt))
                 print(f"  ! {host}: {e!r}", flush=True)

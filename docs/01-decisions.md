@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-046 | 2026-12-13 | Three data layers with fixed jobs; fetchers choose candidates from clean records, never the published catalog; author spellings matched to Wikidata with evidence (`clean.author_match`) | Accepted |
+| D-045 | 2026-12-13 | Works without a second source are excluded from the catalog, with the people and publishers left with no book; raw records and ids kept, so they return once backed (supersedes part of D-043) | Accepted |
+| D-044 | 2026-12-13 | Library-romanized titles shown in Bangla when every converted word is a real title word (14.5k works); LC and VIAF not imported | Accepted |
 | D-043 | 2026-12-13 | Discover shows backed works only (a second source vouches for them, any language); popularity from publishers and Wikidata, no registry bonus; magazine issues found by title; romanized author names not guessed; a verified-works registry will back works later | Accepted |
 | D-042 | 2026-12-12 | Author tips by CaaS (two-step OTP, settled only by the charging notification) and offers by SMS (opt-in with the ৳2 price, admin send); password reset keeps its own switch | Proposed |
 | D-041 | 2026-12-12 | Checks over comments, round 2: every API write knows its caller, TODOs name what they wait for, a pre-commit hook; dead settings switches removed, status page cut to pointers | Accepted |
@@ -49,6 +52,61 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-046 · Data layers, and authors matched to Wikidata first (2026-12-13)
+User: finish author verification against Wikidata first (the authors are few), so their books come back
+through the "main author on Wikidata" rule; decide what each layer holds and what the wiki fetches read.
+- **Raw** (`raw.*`): what any source said, verbatim, never edited: registry, stores, Open Library and Wikidata
+  items, Wikipedia pages. Written by fetchers only.
+- **Clean** (`clean.*`): one tidy record per source record, per-record patches, and matches of a source value
+  to an outside authority with their evidence (`clean.author_match`: author spelling ↔ Wikidata person). Keyed
+  by source values, not catalog ids, so they survive rebuilds, merges and exclusion.
+- **Catalog** (`catalog.*`, `serving.*`): only what is published; written by the build only. Decisions,
+  overrides, the id map, redirects and owners stay beside it.
+- **Fetchers pick candidates from the clean layer**, never the catalog: the catalog is filtered (D-045), so a
+  fetch reading it could never find what would bring a book back.
+- **Author pass** (`wd-authors`): every author spelling in clean records is looked up by exact Wikidata label
+  or alias (humans only; Bangla, English and multilingual; a library spelling also converted to Bangla), then
+  a fuzzy full-text search for unmatched spellings on 2+ titles. A candidate is accepted only with evidence: one
+  of its Wikidata works, or its Bangla or English Wikipedia article, names a title credited to that spelling.
+  Two candidates with evidence → review. The build ties every matched spelling to the person, which backs
+  their books. First run: 5,440 spellings matched (5,027 people, 4,348 new), 30 of 30 sampled correct. A looser
+  profile test (unique Bangla label, writer, BD / IN) was 2 of 30 wrong, so its 701 names go to review only.
+  A common name (2+ namesakes, 10+ titles here) explained by one title goes to review too (31, e.g. রফিকুল ইসলাম),
+  and clusters given the same QID by different sources join (24 people had been split in two).
+  Requests: SPARQL by POST, 60 names a query, sequential, ≤ 1 a second, `maxlag`, `Retry-After`.
+
+### D-045 · Unbacked works excluded from the catalog (2026-12-13)
+User: the catalog itself should be filtered, not only Discover, and authors and publishers with no books should
+leave the database too, kept in a raw source. Supersedes D-043's "unbacked works stay listed".
+- The build excludes every work `serving.work_backed` does not hold (one definition: NANL or Open Library
+  edition, 2+ editions, Wikidata work or main author, claimed publisher), with its editions and every row about
+  them, then people with no credit left, publishers with no edition left and series with no book left.
+- **Kept in the raw source:** `raw.*` (NANL, Rokomari, Open Library records) is never edited and `key_map` keeps
+  every id, so a book that gets backing (or, later, a verified-registry record) comes back in the next build with
+  the same id and URL, its author and publisher with it. Overrides and decisions stay.
+- **Kept anyway:** a work with a librarian's visibility override; a claimed person or publisher.
+- **The way back must not run through the catalog.** The Wikidata / Wikipedia fetch and enrichment chose their
+  candidates from the published catalog (top 3,000 by popularity), so an excluded book could never gain a Wikidata
+  link. Kept the decision instead of reversing it: fetchers pick candidates from `clean.record` (every source
+  record, published or not) and store author ↔ Wikidata matches there with their evidence; the build turns them
+  into backing (D-046). Until then the other ways back work (a registry or Open Library record, a
+  second edition), and the build's own Wikidata linking reads raw data before it excludes.
+- Chosen over "unlisted" knowing the cost: about half the credited authors (51.8k of 100.4k) and 5.0k publishers
+  had no backed book. No reader had logged an unbacked book.
+
+### D-044 · Library titles shown in Bangla (2026-12-13)
+27.3k works carried a library (ALA-LC) romanization as their title ("Tistāra pāṛe"), from Open Library and the
+Library of Congress records it copies. Our converter (`alalc.py`, rules only) already turned them into Bangla for
+search and matching; now the page shows the Bangla title too, under one guard: every word of the conversion must
+appear in 3+ Bangla titles in the catalog, because the conversion copies the cataloguer's slips (ষাতের, নাদীর).
+14.5k works switch; the library spelling stays as the alternate title. Test pairs: 854 of 961 shown equal the
+Bangla title, the rest read as subtitles, store typos or spelling variants; 30 random shown titles: 29 clean, 1
+copies a real-word slip from the record (catalog/RULES.md "Library titles shown in Bangla").
+- **Sources checked, not imported:** a 40-author sample against the Library of Congress found name records for 12
+  and Bangla-script names for 1; its books for those authors were mostly already in the catalog through Open Library.
+  VIAF refuses full records. ebanglalibrary.com hosts full texts of in-copyright books: not a source. The Digital
+  Library of India (37k pre-1950 Bangla items) and the Indian National Bibliography (Kolkata) are worth a later look.
 
 ### D-043 · Backed works in Discover; popularity without the registry bonus (2026-12-13)
 A catalog review found 246k of 264k listed works have one edition and 154k come from one store listing alone.

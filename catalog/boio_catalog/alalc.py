@@ -13,7 +13,8 @@ inherent vowel ("a") and marks each letter, so it is close to reversible:
 
 to_bangla(text) returns None when the text is not confidently ALA-LC: no diacritic at all, an
 English word, a letter the scheme never uses (f q w x z), or a word it cannot read.
-Used for matching only unless RULES.md says otherwise (see small.py's measurement).
+Used for matching and search; shown as a work's title only under RULES.md "Library titles shown
+in Bangla" (displayable, below).
 """
 from __future__ import annotations
 
@@ -158,3 +159,31 @@ def to_bangla_name(name: str | None) -> str | None:
     from .text import uninvert_name
     n = re.sub(r"[\s,]*\d{3,4}\s*-\s*(?:\d{3,4})?\.?\*?$|\.?\*$", "", _nfc(name).strip())
     return to_bangla(uninvert_name(n))
+
+
+# ───────────── display (RULES.md "Library titles shown in Bangla") ─────────────
+# A converted title is shown only when every Bangla word in it is a word real Bangla titles use:
+# the conversion is faithful to the cataloguer's romanization, so their slips come through as
+# misspellings (Shātera = ষাতের for ষাটের, Nādīra = নাদীর for নদীর); a word no Bangla title uses
+# keeps the romanized title on the page.
+_BN_WORD = re.compile(r"[\u0980-\u09FF]+")
+LEXICON_MIN_TITLES = 3
+
+
+def bangla_words(text: str | None) -> list[str]:
+    return _BN_WORD.findall(_nfc(text or ""))
+
+
+def title_lexicon(titles, min_titles: int = LEXICON_MIN_TITLES) -> set[str]:
+    """Words found in at least `min_titles` distinct Bangla-script titles (one store's typo is not a word)."""
+    from collections import Counter
+    n: Counter = Counter()
+    for t in set(titles):
+        n.update(set(bangla_words(t)))
+    return {w for w, k in n.items() if k >= min_titles}
+
+
+def displayable(converted: str | None, lexicon: set[str]) -> bool:
+    """A converted title the app may show: it has Bangla words and all of them are in the lexicon."""
+    ws = bangla_words(converted)
+    return bool(ws) and all(w in lexicon for w in ws)

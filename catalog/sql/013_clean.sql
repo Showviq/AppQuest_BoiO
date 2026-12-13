@@ -40,3 +40,18 @@ CREATE TABLE IF NOT EXISTS clean.patch (
 );
 CREATE INDEX IF NOT EXISTS patch_record ON clean.patch (source, source_id) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS patch_tag ON clean.patch (tag);
+
+-- Author ↔ Wikidata matches (D-046, sources/wd_authors.py): one row per author spelling in
+-- clean.record that has candidates. Rewritten as a whole by `wd-authors match --apply`; build reads
+-- status = 'match' as "this spelling is this Wikidata person" (RULES.md "Backed"). Keyed by the
+-- spelling, not a catalog id, so it survives rebuilds, merges and exclusion.
+CREATE TABLE IF NOT EXISTS clean.author_match (
+  spelling    text PRIMARY KEY,
+  qid         text,                  -- null unless status = 'match'
+  status      text NOT NULL CHECK (status IN ('match', 'review')),
+  rule        text NOT NULL,         -- wikidata work | bn/en wikipedia article | several candidates …
+  evidence    jsonb NOT NULL,
+  candidates  text[] NOT NULL,
+  tag         text NOT NULL,
+  matched_at  timestamptz NOT NULL DEFAULT now()
+);
