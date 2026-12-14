@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-051 | 2026-12-15 | Bangla names for 26k people known only in Latin letters and English spellings for 3.8k known only in Bangla (Wikidata, or an AI reading confirmed by a second reading or common name words), stored by spelling and revocable; books in neither Bangla nor English (Sanskrit, Manipuri, Assamese …) are dropped from the catalog (supersedes D-043's "romanized author names not guessed") | Accepted |
 | D-050 | 2026-12-15 | Bangla titles for 15.8k Bangla books shown only in Latin letters: an AI pass, accepted only when a second signal agrees, written as revocable source patches; NANL's English titles are not trusted alone | Accepted |
 | D-049 | 2026-12-14 | New firefly: book-page wings, a smiling face and short rays of light; it is the app icon on its own and replaces the firefly in the logo | Accepted |
 | D-048 | 2026-12-14 | Marketplace off for now: removed from navigation and More, its pages answer 404; code and sample data kept for later | Accepted |
@@ -56,6 +57,27 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-051 · Bangla names for Latin-only people; other languages dropped (2026-12-15)
+User: every author needs a Bangla and an English spelling, real spellings not romanization; drop the books that are
+neither Bangla nor English. 43.5k people on listed works had no Bangla spelling in any source.
+- **Names:** Wikidata's Bangla name where the person is matched (unless a writer disagrees), else an AI reading,
+  accepted only with a second signal: every word is common in Bangla names the sources credit, or a second blind
+  reading writes the same name. 26,013 named, 16,616 left Latin-only, 889 refused (organisations, non-names);
+  90 random accepted names read, 0 wrong. Stored in `clean.person_name_bn` **by Latin spelling** (not person id),
+  so joins and splits of people keep them; tags `ai:bn-names-1/2`, `bn-names revoke --tag` undoes.
+- **Why D-043 changes:** D-043 refused to guess names because a letter-by-letter transliteration is wrong too often.
+  A reading that knows Bangla naming (মোঃ, চৌধুরী, library romanization) and is checked by a second reading or by
+  real name words met the same 0-wrong bar the titles did (D-050).
+- **Other languages:** 236 books the title pass found in Sanskrit, Manipuri, Assamese, Kokborok, Arabic, Hindi …
+  (high confidence) are excluded like store bundles (flag 8 on their source records, tag `ai:lang-drop-1`); English
+  books stay; Bangla editions of the same texts (মহাভারত, শ্রীমদ্ভাগবত) are their own works and stay.
+- **English spellings** for people known only in Bangla, the same way but stricter (two readings always, or
+  Wikidata): 3,840 of 5,536 (`clean.person_name_en`, tag `ai:en-names-1`); 60 read, 0 wrong.
+- Result after the build: authors on listed works with both a Bangla and an English spelling went from 6.9k to
+  about 37k of 56k.
+- Next: English titles for Bangla-only works; the unsure names (16.6k Latin, 1.6k Bangla) to Suggest edit and
+  author claims.
 
 ### D-050 · Bangla titles for Bangla books shown in Latin (2026-12-15)
 19.6k listed Bangla books had no Bangla title: library romanizations D-044's word check refused, and Banglish or
@@ -174,6 +196,7 @@ unlisted; but one listing is not enough to put a work in front of every visitor.
   evidence (a shared ISBN, title or publisher); the rest have no Bangla spelling in any source, and a
   transliteration would be wrong often enough to break precision over recall. The Bangla names come from the
   review queue (`person_link`, `person_dup`), author claims and partner publishers.
+  *Superseded by D-051: names are now written, but only accepted with a second signal.*
 - **Next:** Boi-O's own verified-works registry (staff and partner publishers checking a record) becomes one more
   way to be backed, and the rule loosens as it grows. Rokomari stays a source, treated as a hint until another
   source or a partner confirms.

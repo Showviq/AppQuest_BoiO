@@ -218,6 +218,16 @@ Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (mer
 - `unlisted` works are found by an ISBN scan, and by search only when the query is their title (normalized, romanized or `title_key`). Discover, rails, browse, "popular" and author/publisher lists use `listed` only. Works that are not backed are not in the catalog at all ("Backed", below).
 - `hidden` works appear nowhere; their book page is a 404.
 - Visibility is computed in every build. Overrides on `visibility` (and `kind_hint`) always win.
+- **Out of scope: neither Bangla nor English** (user, 2026-12-15). A book in another language written in Latin
+  letters (Sanskrit texts in library romanization, Manipuri, Assamese, Kokborok, Arabic, Hindi …) is excluded like a
+  store bundle: its source records carry flag 8 (`clean.patch` on `flags`, tag `ai:lang-drop-N`, reason names the
+  language), so `clean patch revoke --tag` brings them back. Set only when the language was named with high
+  confidence; English books stay. A Bangla or English edition of the same text is its own work and stays
+  (মহাভারত, শ্রীমদ্ভাগবত, ঋগ্বেদ সংহিতা).
+  - Measured 2026-12-15: of the 1,570 titles the Bangla-title pass called "not Bangla" (D-050), 1,068 had a
+    language named: 774 English (kept), 278 other (128 Sanskrit, 68 Manipuri, 28 Assamese, 10 Arabic, 8 Kokborok …),
+    12 unsure, 4 Bangla. The 236 named with high confidence dropped (286 records); 14 of the 278 have a Bangla or
+    English counterpart in the catalog by title.
 
 ### Backed
 
@@ -255,6 +265,49 @@ A listed work whose editions are mostly Bangla but whose title has no Bangla let
 - **The writer** spells the title as a Bangla publisher prints it (standard spelling, cataloguer slips fixed: ষাটের, নদীর, চণ্ডীমঙ্গল), never translates or invents, and marks English, Sanskrit-only, Manipuri/Assamese titles and placeholders ("প্রযোজ্য নয়") as not Bangla. It states its confidence.
 - **Accepted only with a second signal**: the writer is sure (`high`) **and** its title equals (`title_key`) the library conversion, or a Bangla title another record gives the same ISBN, or every word of it is in 3+ Bangla titles of the sources (`alalc.displayable` on `clean.record` titles before patches, so titles this pass wrote never vouch for each other). Otherwise a **second writer** reads the same evidence without seeing the first answer (`bn-titles load --second`): accepted when it is sure (`high`), the first was not guessing, and both write the same title (`title_key`). Anything else stays Latin (`unsure`), for Suggest edit. A title with Latin letters is never accepted.
 - Measured 2026-12-15: 19,619 works in scope. `ai:bn-titles-1` accepted 13,270 (9,535 by the library conversion, 3,735 by title words; 15,885 records); a second reading of the 4,779 unsure (`ai:bn-titles-2`, 2,900 records) brought it to **15,799** (2,423 by two agreeing readings, the rest by the sources' title words), 2,250 left in Latin, 1,570 not Bangla or unreadable. Read: 45 random first-pass titles and 30 random agreeing-readings titles, 0 wrong.
+
+### Bangla names for Latin-only people (D-051)
+
+A person credited on listed works whose record has no Bangla spelling (store and library records in Latin: "Md Habibur
+Rahman", "Āhamada Naoẏāja", "R.L. Stine") gets a Bangla name from `clean.person_name_bn`: Latin spelling
+(`bn_names.spelling_key`: case, dots, commas and spacing ignored) → Bangla name. Keyed by spelling, not person id, so
+the name stays with the spelling when people are joined or split. Build uses it only for a person with no Bangla
+spelling of their own; an override on the person's `name_bn` still wins. The Latin spelling stays as `name_rom`.
+
+- **Where names come from** (`bn-names export` → writers → `bn-names load`, tag `ai:bn-names-N`; `bn-names revoke
+  --tag` undoes a batch):
+  - **Wikidata's Bangla name** for a person matched to Wikidata (D-046), unless the writer names them differently
+    (Wikidata has Satis Chandra Vidyabhusana as সতীশচন্দ্র আচার্য): then the person is left for review.
+  - **An AI writer** reads the person's spellings, books, roles and publisher and writes the name as Bangla books
+    print it: Bengali names in their usual spelling (মোঃ, মোহাম্মদ, চৌধুরী), library romanization read letter by
+    letter (Āhamada = আহমদ), foreign names as Bangla editions print them (আর. এল. স্টাইন). Organisations,
+    publishers in the name field and unreadable names get none.
+- **Accepted only with a second signal**: the writer is sure and every word of the name is in 3+ different Bangla
+  names the sources credit (`name_lexicon`, from `clean.record`, never this pass's names); or a **second writer**,
+  blind to the first, writes the same name (joiners ignored) and is sure of it; or both wrote the same name, neither
+  guessing, and every word is common. Anything else stays Latin-only. A name with Latin letters is never accepted.
+- Measured 2026-12-15: 43,518 people in scope (Latin-only, on listed works). **26,013 named** (27,828 spellings):
+  792 by Wikidata, 7,634 by a sure writer and common words, 6,526 by two readings with a sure second, 11,061 by
+  two readings and common words. 16,616 left (8,644 one unsure reading, 6,566 guesses, 1,270 rare words, 136
+  differing from Wikidata), 889 refused (organisations, non-names, unreadable). Read: 30 random of each AI rule
+  (90), 0 wrong.
+
+### English spellings for Bangla-only people (D-051)
+
+The mirror of the rule above: a person on listed works credited only in Bangla script gets an English spelling from
+`clean.person_name_en` (Bangla spelling → English), shown as `name_rom` when the person has no Latin spelling of
+their own (`en-names export / load / revoke`, tags `ai:en-names-N`).
+
+- **The writer** writes the spelling the person is known by in English (their English books, Wikipedia: শামসুদ্দীন
+  নওয়াব = Shamsuddin Nawab), else the usual Bangladeshi/Indian English spelling of each word (মোঃ = Md., চৌধুরী =
+  Chowdhury), plain letters only (never library romanization). A pen name stays the pen name (যাযাবর = Jajabor).
+- **Accepted only with two readings** (or Wikidata's English name, when the writer agrees): a second writer, blind
+  to the first, writes the same spelling (case, dots and spacing ignored), sure of it; or both wrote it, neither
+  guessing, and every word is in 3+ Latin names the sources credit. One reading alone is never enough (a sure
+  writer turned প্রফেসর into "Dr.").
+- Measured 2026-12-15: 5,536 people in scope; **3,840 spelled** (160 Wikidata, 1,975 two sure readings, 1,705 two
+  readings and common words), 1,627 left (14 of them Wikidata giving the legal name, not the pen name the books
+  use), 69 refused. Read: 60 random two-reading spellings, 0 wrong.
 
 ### Authors matched to Wikidata (D-046)
 

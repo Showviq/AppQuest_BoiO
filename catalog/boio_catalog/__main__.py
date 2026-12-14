@@ -80,6 +80,14 @@ def main(argv=None) -> None:
         from .bn_titles import main as bn_titles_main
         bn_titles_main(argv[1:])
         return
+    if argv[:1] == ["bn-names"]:   # Bangla names for Latin-only people (bn_names.py, RULES.md)
+        from .bn_names import main as bn_names_main
+        bn_names_main(argv[1:])
+        return
+    if argv[:1] == ["en-names"]:   # English spellings for Bangla-only people (en_names.py, RULES.md)
+        from .en_names import main as en_names_main
+        en_names_main(argv[1:])
+        return
     if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, RULES.md)
         from .enrich import main as enrich_main
         enrich_main(argv[1:])

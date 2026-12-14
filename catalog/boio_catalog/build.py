@@ -137,7 +137,8 @@ class Cand:
     offer_price: float | None = None  # seller list price, BDT
     description: str | None = None    # Rokomari only (provisional, see sources/rokomari.py)
     flags: int = 0                    # 1 retail bundle, 2 not a book (text.rokomari_flags / bundle_marker),
-                                      # 4 publisher taken from a credit (a house or office credited as author)
+                                      # 4 publisher taken from a credit (a house or office credited as author),
+                                      # 8 out of scope: neither Bangla nor English (a clean.patch, RULES "Visibility")
     work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
                                       # still keeps authorless editions apart in work grouping
     country: str | None = None        # BD / IN / other: Rokomari "Country", Open Library's place
@@ -557,6 +558,8 @@ def extract(conn, raw: bool = False) -> tuple[list[Cand], dict]:
         for c in cs:
             if c.flags & 2:
                 excluded["non_book"] += 1
+            elif c.flags & 8:
+                excluded["out of scope language"] += 1
             elif c.flags & 1:
                 excluded["bundle"] += 1
                 for x in c.isbns:
@@ -2728,12 +2731,23 @@ def build(conn, refresh: bool = True) -> dict:
     # ── people / publisher rows ──
     persons = []
     split_stats: Counter = Counter()
+    from .bn_names import load_names, spelling_key
+    from .en_names import load_names as load_en_names
+    name_bn_of = load_names(conn)        # Latin spelling → Bangla name (clean.person_name_bn, D-051)
+    name_en_of = load_en_names(conn)     # Bangla spelling → English spelling (clean.person_name_en)
+    named_bn = named_en = 0
     for cl, pid in zip(p_clusters, pid_list):
         cnt = Counter()
         for n in cl:
             cnt.update(p_counts[n])
         bn = [x for x, _ in cnt.most_common() if is_bangla(x)]
         rom = [x for x, _ in cnt.most_common() if not is_bangla(x)]
+        if not bn:
+            bn = [name_bn_of[k] for k in (spelling_key(x) for x in rom) if k in name_bn_of][:1]
+            named_bn += bool(bn)
+        elif not rom:
+            rom = [name_en_of[k] for k in (spelling_key(x) for x in bn) if k in name_en_of][:1]
+            named_en += bool(rom)
         olk = next((ol_person[n] for n in cl if n in ol_person), None)
         oa = ol["authors"].get(olk, {}) if olk else {}
         persons.append((pid, bn[0] if bn else None, rom[0] if rom else None, oa.get("born"), oa.get("died"),
@@ -2751,6 +2765,8 @@ def build(conn, refresh: bool = True) -> dict:
                 review.append(("person_split", f"person_split:{min(cl)}", {"name": bn[0] if bn else rom[0], **ev}))
                 split_stats[ev["reason"]] += 1
     print(f"people: possibly several people in one record (review person_split) {dict(split_stats)}")
+    print(f"people: {named_bn} Latin-only people named in Bangla ({len(name_bn_of)} spellings in clean.person_name_bn), "
+          f"{named_en} Bangla-only spelled in English ({len(name_en_of)} in clean.person_name_en)")
     del p_works, p_pubs
     publishers = _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefixes, editions, works,
                                  aliases, b_ids)
