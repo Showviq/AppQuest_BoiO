@@ -76,6 +76,10 @@ def main(argv=None) -> None:
         from .curate import main as curate_main
         curate_main(argv[1:])
         return
+    if argv[:1] == ["bn-titles"]:   # Bangla titles for Latin-only Bangla books (bn_titles.py, RULES.md)
+        from .bn_titles import main as bn_titles_main
+        bn_titles_main(argv[1:])
+        return
     if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, RULES.md)
         from .enrich import main as enrich_main
         enrich_main(argv[1:])

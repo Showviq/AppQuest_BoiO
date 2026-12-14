@@ -248,6 +248,14 @@ A work whose display title is a library (ALA-LC) romanization ("Tistāra pāṛe
 - Measured 2026-12-13: test pairs (an edition with both a Bangla title and a library romanization, `small alalc-eval`): 1,543 converted, 961 pass the word check, 854 of them equal the Bangla title (title_key); 40 of the other 107 read: subtitles or volume numbers, the store's own typos, accepted spelling variants, different books sharing an ISBN, and 1 cataloguer slip. On the catalog: 27,292 works titled in library romanization, 26,269 converted, **14,466 shown in Bangla**; 30 random shown titles read: 29 clean, 1 copies the record's own slip (হাওয়া, above).
 - Edition titles on the book page stay as each source wrote them.
 
+### Bangla titles for Latin-only Bangla books (D-050)
+
+A listed work whose editions are mostly Bangla but whose title has no Bangla letter (a library romanization the D-044 word check refused, Banglish such as "Gopana patra", a store's English-letter title) gets its Bangla title from an AI pass (`bn-titles export` → writer → `bn-titles load`), written as `clean.patch` rows (`title`) on the work's source records that spell that title (`text.title_rom_close`); the Latin title stays as `title_rom`, so search finds both. Tag `ai:bn-titles-N`; `clean patch revoke --tag` undoes a batch.
+
+- **The writer** spells the title as a Bangla publisher prints it (standard spelling, cataloguer slips fixed: ষাটের, নদীর, চণ্ডীমঙ্গল), never translates or invents, and marks English, Sanskrit-only, Manipuri/Assamese titles and placeholders ("প্রযোজ্য নয়") as not Bangla. It states its confidence.
+- **Accepted only with a second signal**: the writer is sure (`high`) **and** its title equals (`title_key`) the library conversion, or a Bangla title another record gives the same ISBN, or every word of it is in 3+ Bangla titles of the catalog (`alalc.displayable`). Anything else stays Latin (`unsure`), for a later pass or Suggest edit. A title with Latin letters is never accepted.
+- Measured 2026-12-15 (`ai:bn-titles-1`): 19,619 works in scope; 13,270 accepted (9,535 by the library conversion, 3,735 by catalog words), 4,779 unsure, 1,570 not Bangla or unreadable; 15,885 records patched. 45 random accepted titles read (30 Banglish, 15 corrected conversions): 0 wrong.
+
 ### Authors matched to Wikidata (D-046)
 
 | Step | Rule |
