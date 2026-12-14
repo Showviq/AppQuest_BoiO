@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-049 | 2026-12-14 | New firefly: book-page wings, a smiling face and short rays of light; it is the app icon on its own and replaces the firefly in the logo | Accepted |
 | D-048 | 2026-12-14 | Marketplace off for now: removed from navigation and More, its pages answer 404; code and sample data kept for later | Accepted |
 | D-047 | 2026-12-14 | Jonaki look: night blue with a firefly glow replaces indigo × lime, off-white surfaces in light mode, logo and app icon recoloured to match | Accepted |
 | D-046 | 2026-12-13 | Three data layers with fixed jobs; fetchers choose candidates from clean records, never the published catalog; author spellings matched to Wikidata with evidence (`clean.author_match`) | Accepted |
@@ -54,6 +55,16 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-049 · New firefly (2026-12-14)
+User: a firefly drawn as a vector to use as the icon and in the logo, with a book in it, kept distinct and cute.
+Chosen after a few rounds: wings that are two book pages (one turning), the round smiling face, the glowing body,
+five short rays fanned round the tail (dashes, not spikes, so they read as light and not legs).
+- **App icon:** the firefly alone in gold on night blue (`src/app/icon.png`, `apple-icon.png` full-bleed for iOS);
+  the favicon is a bolder cut with no glow so it holds at 16–32 px. Replaces "the dark logo on night blue" of D-047.
+- **Logo:** the old firefly swapped for the new one, flight trail kept; olive in light, glow gold in dark. The rays
+  stay clear of the wordmark.
+- **Sources:** `public/brand/firefly.svg`, `firefly-olive.svg`, `app-icon.svg`. The wordmark is still a PNG only.
 
 ### D-048 · Marketplace off for now (2026-12-14)
 The marketplace (layer 2, D-035) is taken out of the live app until catalog and review + discussion are done.
