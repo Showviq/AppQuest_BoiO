@@ -4,7 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
-| D-050 | 2026-12-15 | Bangla titles for 13.3k Bangla books shown only in Latin letters: an AI pass, accepted only when a second signal agrees, written as revocable source patches; NANL's English titles are not trusted alone | Accepted |
+| D-050 | 2026-12-15 | Bangla titles for 15.8k Bangla books shown only in Latin letters: an AI pass, accepted only when a second signal agrees, written as revocable source patches; NANL's English titles are not trusted alone | Accepted |
 | D-049 | 2026-12-14 | New firefly: book-page wings, a smiling face and short rays of light; it is the app icon on its own and replaces the firefly in the logo | Accepted |
 | D-048 | 2026-12-14 | Marketplace off for now: removed from navigation and More, its pages answer 404; code and sample data kept for later | Accepted |
 | D-047 | 2026-12-14 | Jonaki look: night blue with a firefly glow replaces indigo × lime, off-white surfaces in light mode, logo and app icon recoloured to match | Accepted |
@@ -63,8 +63,9 @@ English-letter titles from NANL, Open Library and stores. Other sources gave alm
 on the same ISBN, mostly the placeholder "প্রযোজ্য নয়"). An AI pass wrote the Bangla title of each, with its
 confidence; it is accepted only when a second signal agrees (the library conversion, the same ISBN, or every word
 a real catalog title word), and stored as `clean.patch` rows tagged `ai:bn-titles-1`, so one command undoes it.
-13,270 accepted, 4,779 left in Latin as unsure, 1,570 not Bangla; 45 random accepted titles read, 0 wrong
-(catalog/RULES.md "Bangla titles for Latin-only Bangla books").
+13,270 accepted first; a second, blind reading of the 4,779 unsure (accepted when both readings agree) and title words
+taken from the sources only (never this pass's own titles) brought it to 15,799, leaving 2,250 in Latin and 1,570
+not Bangla; 75 random accepted titles read, 0 wrong (catalog/RULES.md "Bangla titles for Latin-only Bangla books").
 - **Why:** the user wants every work and author in Bangla and English (real spellings, not romanization), and found
   NANL is not clean either ("Ami Tofu" for আমি তপু). Next: English spellings, and Bangla names for the 42.8k authors
   known only in Latin.

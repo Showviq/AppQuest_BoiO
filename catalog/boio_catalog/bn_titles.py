@@ -87,8 +87,9 @@ def cmd_export(conn, out: Path, batch: int) -> None:
 
 
 def lexicon(conn) -> set[str]:
+    # the sources' own titles, before patches: titles this pass wrote must not vouch for each other
     return alalc.title_lexicon(t for (t,) in conn.execute(
-        "SELECT DISTINCT title FROM catalog.edition WHERE title ~ '[ঀ-৿]'"))
+        "SELECT DISTINCT data->>'title' FROM clean.record WHERE data->>'title' ~'[ঀ-৿]'"))
 
 
 def _key(conn_cache: dict, conn, t: str) -> str:
@@ -97,13 +98,18 @@ def _key(conn_cache: dict, conn, t: str) -> str:
     return conn_cache[t]
 
 
-def verdict(conn, a: dict, ev: dict, lex: set[str], cache: dict) -> tuple[str, str]:
-    """(accept | reject | unsure, why). Accept needs the writer's high confidence AND a second signal."""
+def verdict(conn, a: dict, ev: dict, lex: set[str], cache: dict, b: dict | None = None) -> tuple[str, str]:
+    """(accept | reject | unsure, why). Accept needs the writer's high confidence AND a second signal; or, for
+    a title no other signal confirms, a second writer who never saw the first answer (`b`), sure of it, writing
+    the same title (title_key), the first writer not guessing."""
     bn = (a.get("bn") or "").strip()
     if a.get("how") in ("not_bangla", "skip") or not bn:
         return "reject", a.get("how") or "empty"
     if LATIN.search(bn) or not BN.search(bn):
         return "reject", "not Bangla script"
+    if (b and b.get("conf") == "high" and a.get("conf") in ("high", "medium") and (b.get("bn") or "").strip()
+            and not LATIN.search(b["bn"]) and _key(cache, conn, b["bn"].strip()) == _key(cache, conn, bn)):
+        return "accept", "two independent readings agree"
     if a.get("conf") != "high":
         return "unsure", f"writer {a.get('conf')}"
     k = _key(cache, conn, bn)
@@ -118,8 +124,20 @@ def verdict(conn, a: dict, ev: dict, lex: set[str], cache: dict) -> tuple[str, s
     return "unsure", "words not in catalog titles: " + " ".join(miss[:5])
 
 
-def cmd_load(conn, files: list[Path], records: Path, tag: str, apply: bool, out: Path | None) -> None:
+def _answers(files: list[Path]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for f in files:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                a = json.loads(line)
+                out.setdefault(a.get("id"), a)
+    return out
+
+
+def cmd_load(conn, files: list[Path], records: Path, tag: str, apply: bool, out: Path | None,
+             second: list[Path] | None = None) -> None:
     ev = json.loads(records.read_text(encoding="utf-8"))
+    sec = _answers(second or [])
     lex = lexicon(conn)
     cache: dict = {}
     stats: Counter = Counter()
@@ -135,7 +153,7 @@ def cmd_load(conn, files: list[Path], records: Path, tag: str, apply: bool, out:
                 continue
             seen.add(a["id"])
             e = ev[a["id"]]
-            v, why = verdict(conn, a, e, lex, cache)
+            v, why = verdict(conn, a, e, lex, cache, sec.get(a["id"]))
             stats[v] += 1
             stats[f"how {a.get('how')}"] += 1
             result.append({"id": a["id"], "t": e["t"], "bn": a.get("bn"), "how": a.get("how"), "verdict": v, "why": why})
@@ -148,6 +166,11 @@ def cmd_load(conn, files: list[Path], records: Path, tag: str, apply: bool, out:
                 # only the records spelling the same title (an edition under another title keeps it)
                 if not row or BN.search(row[0] or "") or not title_rom_close(row[0], norm):
                     stats["record skipped (Bangla or another title)"] += 1
+                    continue
+                if conn.execute("""SELECT 1 FROM clean.patch WHERE source = %s AND source_id = %s AND field = 'title'
+                                   AND revoked_at IS NULL AND value = %s::jsonb""",
+                                (src, sid, json.dumps(a["bn"].strip(), ensure_ascii=False))).fetchone():
+                    stats["record already patched"] += 1
                     continue
                 reason = f"Bangla title for a Bangla book shown in Latin letters ({a.get('how')}; {why})"
                 add_patch(conn, src, sid, "set", "title", a["bn"].strip(), reason, tag, "ai-curator", commit=False)
@@ -175,12 +198,13 @@ def main(argv=None) -> None:
     s.add_argument("--tag", required=True)
     s.add_argument("--apply", action="store_true")
     s.add_argument("--out", type=Path, help="per-work verdicts (JSON lines)")
+    s.add_argument("--second", type=Path, nargs="*", help="a second writer's answers, written without seeing the first")
     a = ap.parse_args(argv)
     conn = connect()
     if a.cmd == "export":
         cmd_export(conn, a.out, a.batch)
     else:
-        cmd_load(conn, a.files, a.records, a.tag, a.apply, a.out)
+        cmd_load(conn, a.files, a.records, a.tag, a.apply, a.out, a.second)
 
 
 if __name__ == "__main__":
