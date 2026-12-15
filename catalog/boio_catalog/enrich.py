@@ -595,7 +595,8 @@ def cross_check(box: dict, intros: dict) -> list[str]:
     if box.get("died") and any(intro_says_living(t) for t in intros.values() if t):
         out.append(f"died {box['died'].get('year')} vs intro gives a birth date only")
         box["died"] = None
-        box["living"] = True
+        box["living"] = True              # privacy rules of the living apply (no birthplace, no photo)…
+        box["living_uncertain"] = True    # …but the death date is only disputed, so texts claim neither
         if box.get("born"):
             box["born"] = {"date": None, "year": box["born"].get("year")}   # living: year only, no place
     for k, idx in (("born", 0), ("died", 1)):
@@ -766,12 +767,16 @@ def cmd_facts(conn, out: str) -> dict:
             skipped["box years withdrawn (sources disagree)"] += len(withdrawn)
             print(f"  disputed: {name[1] or name[0]}: " + "; ".join(withdrawn))
         living = box["living"]
+        uncertain = bool(box.get("living_uncertain"))
         facts = []
 
         def add(text, src):
             facts.append({"id": f"f{len(facts) + 1}", "fact": text, "src": src})
         lab = p.get("labels") or {}
         add(f"Name: {lab.get('en') or name[1]} / {lab.get('bn') or name[0]}", "wikidata labels")
+        if uncertain:
+            add("Living or dead: uncertain (Wikidata gives a death date, a Wikipedia lead gives a birth date only); "
+                "write without tense-dependent claims: no 'is', no 'was', no present roles", "cross-check")
         for k, word in (("born", "Born"), ("died", "Died")):
             v = p.get(k)
             if v and any(w.startswith(k + " ") for w in withdrawn):
@@ -808,7 +813,7 @@ def cmd_facts(conn, out: str) -> dict:
         it = intros.get(q) or {}
         authors.append({
             "id": pid, "qid": q, "name_bn": name[0], "name_rom": name[1], "living": living,
-            "facts": facts,
+            "living_uncertain": uncertain, "facts": facts,
             "sources": {k: it[k]["extract"] for k in ("bn", "en") if it.get(k)},
             "box": box,
         })
