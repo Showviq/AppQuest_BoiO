@@ -1007,6 +1007,13 @@ def cmd_quotes(drafts_path: str, facts_dir: str, out: str) -> dict:
                 n["quotes found"] += 1
             else:
                 n["quotes not in the source (withheld)"] += 1
+        # the record's own facts (title, author, kind) are never in question: the checker always gets them,
+        # so a text naming the catalog author is not cut because the writer forgot to cite f2
+        have = {f.get("id") for f in kept if "quote" not in f}
+        for f in listed.values():
+            if f.get("src") == "catalog" and f["id"] not in have:
+                kept.append(f)
+                n["catalog facts added"] += 1
         d["facts"] = kept
     Path(out).write_text(json.dumps(drafts, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"quotes: {len(drafts)} drafts;", dict(n), "→", out)

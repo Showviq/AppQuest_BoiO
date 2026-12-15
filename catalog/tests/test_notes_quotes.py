@@ -29,6 +29,18 @@ class NotesQuotes(unittest.TestCase):
                                 "quote_b": "Set on the planet Venus today"})
         self.assertEqual([f.get("id") for f in kept], ["f1"])
 
+    def test_catalog_facts_always_given(self):
+        with tempfile.TemporaryDirectory() as d:
+            works = [{"id": "w1", "facts": [{"id": "f1", "fact": "Title: X", "src": "catalog"},
+                                            {"id": "f2", "fact": "Main author(s): এ / A", "src": "catalog"},
+                                            {"id": "f3", "fact": "Genre: novel", "src": "wikidata P136"}]}]
+            Path(d, "works.json").write_text(json.dumps(works), encoding="utf-8")
+            Path(d, "drafts.json").write_text(json.dumps([{"type": "work", "id": "w1", "bn": "x", "en": "x",
+                                                           "facts": [{"id": "f1"}]}]), encoding="utf-8")
+            cmd_quotes(str(Path(d, "drafts.json")), d, str(Path(d, "out.json")))
+            kept = json.loads(Path(d, "out.json").read_text(encoding="utf-8"))[0]["facts"]
+        self.assertEqual([f["id"] for f in kept], ["f1", "f2"])   # an uncited non-catalog fact stays out
+
     def test_missing_quote_b(self):
         kept = self.run_quotes({"fact": "Set on Mars", "src": "notes", "quote": "A science fiction novel for teenagers"})
         self.assertEqual(len(kept), 1)
