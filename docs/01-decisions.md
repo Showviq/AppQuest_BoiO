@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-056 | 2026-12-15 | Two people under one name are split at the clean layer: a `tag` patch on each source record of the second person's books makes those credits a person of their own, kept apart from the same spelling by every rule; a tagged person gets a Wikidata item only by decision. `curate person-groups` gathers the evidence from raw, clean and catalog | Accepted |
 | D-055 | 2026-12-15 | Load gates for AI texts: a text a checker cut to one sentence or a fragment, or with library spelling or Bangla script in its English, is held at load; a person whose death date is only disputed is 'living or dead: uncertain' (living privacy rules, no tense claims); people whose record mixes namesakes get no box or bio until split | Accepted |
 | D-054 | 2026-12-15 | Summaries for popular books with no outside source: two blind AI readers write what they know as internal notes (never shown); a Boi-O summary may state only facts both notes give, then the usual independent check | Accepted |
 | D-053 | 2026-12-15 | Spellings the AI passes could not settle go to the review queue (up to 1,500 per field, most popular first) with the readings as choices; search finds typo matches through a dictionary of title and author words instead of scanning the whole search text (~2.5x faster overall, typo queries 5–20x, repeats from memory) | Accepted |
@@ -75,6 +76,21 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-056 · Two people under one name (2026-12-15)
+- **Why:** people are joined by spelling, so two people who write their names the same way share one
+  record (the poet Golam Mostafa held a librarian's, a management lecturer's and four other namesakes'
+  books). A `not_same_person` decision cannot help: both sit on one name node.
+- **How:** the curator line `split_person {person, works, label}` writes a clean.patch `tag` on every
+  source record of those works that credits the person (from `catalog.credit_source`). The record's data
+  is unchanged; build keys that credit as `n:<name>#<label>`, which becomes its own person, with a
+  cannot-link to the same spelling untagged, so no name, sound, Wikidata or decision rule joins them back.
+  A tagged credit takes no Wikidata item from a spelling match; `person_wikidata` gives one after the build.
+  `curate person-groups --person P` lists the person's works with what the source itself wrote about the
+  author (raw), publishers, years and subjects (clean) and co-credits (catalog), grouped by shared
+  publisher, co-credit or spelling, with a split line to check for each smaller group.
+- **Undo:** `curate revoke --run N` or `--action ID` revokes the patches; the next build joins them again.
+  Docs: docs/12-clean-sources.md "Two people under one name".
 
 ### D-055 · Load gates for AI texts (2026-12-15)
 - **Why:** checkers only delete, so a deletion can leave "is professor emeritus…" or a single sentence; a withdrawn death date made a person "living" and bios then stated present roles; writers met records holding a namesake's books (Jeff Keller linked to a Broadway actor, Sufia Khatun with a research report).

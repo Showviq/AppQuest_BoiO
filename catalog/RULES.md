@@ -421,6 +421,11 @@ Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (REA
 
 **Shape check at load.** The checker only deletes, so a deletion can leave a broken text. `enrich load` holds back any text with fewer than two sentences in either language, a sentence that lost its start, a library romanization, or Bangla script in the English text. When Wikidata gives a death date but a Wikipedia lead gives a birth date only, the person is "living or dead: uncertain": the rules for the living apply (no birthplace, no photo) and the bio states neither (no "is", no "was", no present roles). Wikidata's Grammy years are recording years, so they are not stated.
 
+**Two people under one name** (D-056). Split a record only with evidence that tells the groups apart:
+what the sources wrote about the author (Dr / Md, field, dates), publishers, subjects and years together, never
+the spelling alone. `curate person-groups --person P` gathers it; `split_person {person, works, label}` with
+high confidence moves the smaller group out; the largest group stays on the record (and its Wikidata item).
+
 **Mixed records.** A writer that finds a person record holding a namesake's books (or a Wikidata item that fits none of them) skips it and reports it; that person's facts box, photo, intro and bio are revoked (`ai-enricher:flagged-mixed-or-wrong-qid`) until curation splits the record or unsets the QID. `enrich select --new` skips people and books that already have a live AI text (a build clears `bio_source` until `enrich apply`), award winners included.
 
 **Revoking.** Every row carries its run tag (`ai:enrich-<n>` for texts and links, `open:enrich-<n>` for boxes and photos). `enrich revoke --tag <tag>` revokes those rows and reverts the run's overrides (QID links); then `enrich apply` and a serving refresh (or the next build).

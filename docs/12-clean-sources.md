@@ -79,6 +79,12 @@ catalog, which is filtered (D-045).
    Series author inference skips people dropped by a patch, as it does for `drop_credit`.
    A patch fixes the records that exist: a new record repeating the error needs its own fix, where a
    decision covered it; that is the price of fixes that show in `clean show`.
+   **Two people under one name** (2026-12-15, D-056): patch op `tag` (value `{name, tag}`) marks
+   one record's credit of a name as a different person from that spelling elsewhere. The data stays as it
+   is; `build.pkey` keys the credit `n:<name>#<tag>` and forbids a link to the untagged node (and to other
+   tags of it), and a tagged credit never takes a Wikidata item from a spelling match. Written by curate
+   `split_person` on every record of the chosen works crediting the person; evidence from
+   `curate person-groups`.
 4. **Move existing per-record decisions** (`drop_credit`, `cover_block`) to patches where the
    record is known, and retire build rules that became cleaner rules.
 

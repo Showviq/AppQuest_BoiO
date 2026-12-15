@@ -20,6 +20,7 @@ import dataclasses
 import hashlib
 import inspect
 import json
+import re
 import sys
 from collections import Counter
 
@@ -154,11 +155,25 @@ def live_patches(conn, source: str) -> dict[str, list[tuple]]:
     return out
 
 
-def apply_patches(data: dict, patches: list[tuple], stats: Counter) -> dict:
-    """One clean record's data with its patches applied, in order."""
+TAG_FIELDS = ("authors", "translators", "editors")
+
+
+def apply_patches(data: dict, patches: list[tuple], stats: Counter, tags: dict | None = None,
+                  key: tuple | None = None) -> dict:
+    """One clean record's data with its patches applied, in order. A `tag` patch leaves the data as it
+    is and records (source, source_id, name) → tag in `tags` (build.PERSON_TAGS) when the name is
+    still credited in that field."""
     for _pid, op, field, value in patches:
         if field not in data:
             stats["patch skipped: unknown field"] += 1
+        elif op == "tag":
+            name = (value or {}).get("name")
+            if isinstance(data[field], list) and name in data[field]:
+                if tags is not None and key is not None:
+                    tags[(*key, name)] = value["tag"]
+                stats["patch applied: person tag"] += 1
+            else:
+                stats["patch skipped: value not in field"] += 1
         elif op == "set":
             data[field] = value
             stats["patch applied"] += 1
@@ -172,8 +187,9 @@ def apply_patches(data: dict, patches: list[tuple], stats: Counter) -> dict:
     return data
 
 
-def read(conn, source: str, stats: Counter) -> list:
-    """One source's candidates for build: clean.record with live patches applied."""
+def read(conn, source: str, stats: Counter, tags: dict | None = None) -> list:
+    """One source's candidates for build: clean.record with live patches applied (person tags go to
+    `tags`, keyed (source, source_id, name))."""
     from .build import Cand
     patches = live_patches(conn, source)
     seen = set()
@@ -183,7 +199,7 @@ def read(conn, source: str, stats: Counter) -> list:
         cur.execute("SELECT source_id, data FROM clean.record WHERE source = %s ORDER BY source_id", (source,))
         for sid, d in cur:
             if sid in patches:
-                d = apply_patches(d, patches[sid], stats)
+                d = apply_patches(d, patches[sid], stats, tags, (source, sid))
                 seen.add(sid)
             out.append(Cand(**d))
     gone = sum(len(v) for k, v in patches.items() if k not in seen)
@@ -194,10 +210,14 @@ def read(conn, source: str, stats: Counter) -> list:
 
 def add_patch(conn, source: str, source_id: str, op: str, field: str, value, reason: str, tag: str,
               by: str = "librarian", commit: bool = True) -> int:
-    if op not in ("set", "drop"):
-        raise ValueError("op is set or drop")
+    if op not in ("set", "drop", "tag"):
+        raise ValueError("op is set, drop or tag")
     if field not in _cand_fields():
         raise ValueError(f"unknown field {field!r}")
+    if op == "tag" and (field not in TAG_FIELDS or not isinstance(value, dict) or not value.get("name")
+                        or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,23}", str(value.get("tag") or ""))):
+        raise ValueError("a tag patch is on authors / translators / editors, value {name, tag}, tag a short "
+                         "lowercase label (a-z, 0-9, -)")
     if not conn.execute("SELECT 1 FROM clean.record WHERE source = %s AND source_id = %s", (source, source_id)).fetchone():
         raise ValueError(f"no clean record {source} {source_id} (run `clean` first)")
     if not reason.strip():

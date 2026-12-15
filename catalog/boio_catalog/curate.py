@@ -32,6 +32,10 @@ apply input, one JSON object per line (README "apply"):
   {"action": "cover_block", "work": W, "url": U}           a confirmed wrong cover: never stored again
   {"action": "patch", "source": "rokomari", "source_id": "123", "op": "set|drop", "field": "title", "value": ...}
       one correction to one source record (clean.patch; `clean show <source> <id>` shows the fields)
+  {"action": "split_person", "person": P, "works": [W, ...], "label": "poet"}
+      two people under one name: every record of those works crediting P gets a clean.patch `tag`, and the
+      next build makes those credits a person of their own, kept apart from P (`curate person-groups --person P`
+      gathers the evidence). Give the new person a Wikidata item afterwards with person_wikidata, if any.
 drop_credit / cover_block (and approving wrong_author / wrong_cover) write clean.patch rows on the
 source records that carry the credit or cover (tag = this action's source), and a decision only
 when no record can be traced (docs/12-clean-sources.md).
@@ -84,7 +88,7 @@ INTS = {"first_year", "born", "died"}
 KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
           "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "not_work_wikidata", "person_wikidata", "set",
-          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch"}
+          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch", "split_person"}
 
 # Confidence policy (playbook): which effects each confidence may have. Effects not listed under
 # medium/low need high. Medium = reversible and low impact (blocks a merge, leaves things apart).
@@ -1108,6 +1112,14 @@ def parse_line(obj) -> dict:
             raise CurateError("bad QID")
     if o["action"] == "patch" and (o["op"] not in ("set", "drop") or "value" not in o):
         raise CurateError("patch needs op set|drop and a value (null allowed for set)")
+    if o["action"] == "split_person":
+        if not is_uuid(str(o.get("person") or "")):
+            raise CurateError("split_person needs person (a uuid)")
+        ws = o.get("works")
+        if not isinstance(ws, list) or not ws or not all(is_uuid(str(w)) for w in ws):
+            raise CurateError("split_person needs works: a list of work uuids")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,23}", str(o.get("label") or "")):
+            raise CurateError("split_person needs label: a short lowercase tag (a-z, 0-9, -), e.g. poet, orchid")
     if o["action"] in ("set", "audited_ok") and o["entity_type"] not in TYPES:
         raise CurateError("bad entity_type")
     return o
@@ -1556,6 +1568,34 @@ def _direct(conn, o, by, aid) -> dict:
         if not res["decisions"] and not res["patches"]:
             res["noop"] = "patches already live"
         return res
+    if a == "split_person":
+        pid = fw(conn, o["person"])
+        if not exists(conn, "person", pid):
+            raise CurateError("person not found")
+        works = [fw(conn, w) for w in dict.fromkeys(o["works"])]
+        if any(not exists(conn, "work", w) for w in works):
+            raise CurateError("a work was not found")
+        mine = {r["w"] for r in q(conn, """SELECT DISTINCT e.work_id::text w FROM catalog.contribution c
+                                           JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = %s""", (pid,))}
+        if not set(works) < mine:
+            raise CurateError("works must be some, not all, of the person's works (all: nothing to split from)")
+        res["entities"] = [("person", pid)] + [("work", w) for w in works]
+        res["effects"].append(a)
+        res["patches"] = []
+        found = 0
+        for w in works:
+            for role, fld in clean.CREDIT_FIELD.items():
+                for src_, sid, name in clean.credit_targets(conn, w, pid, role):
+                    found += 1
+                    val = {"name": name, "tag": o["label"]}
+                    if not clean._live(conn, src_, sid, "tag", fld, val):
+                        res["patches"].append(clean.add_patch(conn, src_, sid, "tag", fld, val,
+                                                              note or f"split person {pid}", src, by, commit=False))
+        if not found:
+            raise CurateError("no source record of those works credits the person (catalog.credit_source)")
+        if not res["patches"]:
+            res["noop"] = "tags already live"
+        return res
     if a == "patch":
         try:
             res["patches"] = [clean.add_patch(conn, o["source"], str(o["source_id"]), o["op"], o["field"], o["value"],
@@ -1823,6 +1863,96 @@ def cmd_revoke(conn, run_id: int | None, action_id: int | None, by: str = ACTOR)
 # ───────────────────────── report ─────────────────────────
 
 
+def cmd_person_groups(conn, pid: str) -> dict:
+    """Evidence for splitting one person record that holds two or more people (three layers: raw source
+    fields that name the author, the clean records' publishers / subjects / years, the catalog's works and
+    co-credits). Works are grouped when they share a publisher or a co-credited person, or credit the person
+    with the same spelling; each group gets a split_person line to check and fill in (label, reason).
+    Evidence only: nothing is decided."""
+    pid = fw(conn, pid)
+    person = q1(conn, "SELECT id::text, name_bn, name_rom, wikidata_qid, born, died FROM catalog.person WHERE id = %s", (pid,))
+    if not person:
+        raise CurateError("person not found")
+    rows = q(conn, """
+        SELECT e.work_id::text w, w.title, w.kind_hint, cs.role, cs.source, cs.source_id, cs.name,
+               r.data->>'publisher' publisher, (r.data->>'year')::int yr, r.data->'subjects' subjects, raw.data rawd
+        FROM catalog.credit_source cs
+        JOIN catalog.edition e ON e.id = cs.edition_id
+        JOIN catalog.work w ON w.id = e.work_id
+        LEFT JOIN clean.record r ON r.source = cs.source AND r.source_id = cs.source_id
+        LEFT JOIN raw.record raw ON raw.source = cs.source AND raw.source_id = cs.source_id
+        WHERE cs.person_id = %s""", (pid,))
+    co = q(conn, """
+        SELECT DISTINCT e.work_id::text w, c2.person_id::text p, c2.role, coalesce(p2.name_bn, p2.name_rom) name
+        FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
+        JOIN catalog.contribution c2 ON c2.edition_id = e.id AND c2.person_id <> c.person_id
+        JOIN catalog.person p2 ON p2.id = c2.person_id WHERE c.person_id = %s""", (pid,))
+    works: dict = {}
+    for r in rows:
+        x = works.setdefault(r["w"], {"work": r["w"], "title": r["title"], "kind": r["kind_hint"], "roles": set(),
+                                      "spellings": set(), "publishers": set(), "years": set(), "subjects": Counter(),
+                                      "raw_author_fields": set(), "co": set()})
+        x["roles"].add(r["role"])
+        x["spellings"].add(r["name"])
+        if r["publisher"]:
+            x["publishers"].add(r["publisher"])
+        if r["yr"]:
+            x["years"].add(r["yr"])
+        for sj in r["subjects"] or []:
+            x["subjects"][sj] += 1
+        for k, v in (r["rawd"] or {}).items():   # raw layer: what the source itself wrote about the author
+            if isinstance(v, str) and v and re.search(r"author|writer|by_statement|contributor", k, re.I):
+                x["raw_author_fields"].add(f"{r['source']}.{k}: {v[:120]}")
+    for r in co:
+        if r["w"] in works:
+            works[r["w"]]["co"].add((r["p"], r["role"], r["name"]))
+    # group: shared publisher, co-credited person, or spelling (a spelling used on every work says nothing)
+    ids = list(works)
+    parent = {w: w for w in ids}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    spell_n = Counter(s_ for w in ids for s_ in works[w]["spellings"])
+    by: dict = defaultdict(list)
+    for w in ids:
+        for pub in works[w]["publishers"]:
+            by[("pub", pub)].append(w)
+        for p_, _, _ in works[w]["co"]:
+            by[("co", p_)].append(w)
+        for s_ in works[w]["spellings"]:
+            if spell_n[s_] < len(ids):
+                by[("spelling", s_)].append(w)
+    for ws in by.values():
+        for w in ws[1:]:
+            parent[find(w)] = find(ws[0])
+    groups: dict = defaultdict(list)
+    for w in ids:
+        groups[find(w)].append(w)
+    out = []
+    for g in sorted(groups.values(), key=len, reverse=True):
+        subj = sum((works[w]["subjects"] for w in g), Counter())
+        yrs = sorted(y for w in g for y in works[w]["years"])
+        out.append({
+            "works": [{**{k: v for k, v in works[w].items() if k not in ("subjects", "co")},
+                       "roles": sorted(works[w]["roles"]), "spellings": sorted(works[w]["spellings"]),
+                       "publishers": sorted(works[w]["publishers"]), "years": sorted(works[w]["years"]),
+                       "raw_author_fields": sorted(works[w]["raw_author_fields"])[:4],
+                       "co_credits": sorted(f"{n} ({r_})" for _, r_, n in works[w]["co"])} for w in g],
+            "years": [yrs[0], yrs[-1]] if yrs else None,
+            "top_subjects": [s_ for s_, _ in subj.most_common(6)],
+            "spellings": sorted({s_ for w in g for s_ in works[w]["spellings"]}),
+        })
+    lines = [{"action": "split_person", "person": pid, "works": [w["work"] for w in g["works"]], "label": "FILL",
+              "reason": "FILL: what tells this group apart", "confidence": "FILL"} for g in out[1:]]
+    return {"person": person, "works": len(ids), "groups": out,
+            "split_lines": lines,
+            "note": "Groups are only joined by shared publisher, co-credit or spelling: check each one (titles, "
+                    "subjects, years, raw author fields) before splitting; the largest group stays on the record."}
+
+
 def cmd_report(conn, since: str | None) -> dict:
     since = since or (dt.date.today() - dt.timedelta(days=7)).isoformat()
     per_day = q(conn, """SELECT to_char(a.at, 'YYYY-MM-DD') AS day, a.action, count(*)::int n FROM catalog.curation_action a
@@ -1903,6 +2033,9 @@ def main(argv=None) -> None:
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--run", type=int)
     g.add_argument("--action", type=int)
+    s = sub.add_parser("person-groups", help="evidence for splitting a person record that holds several people")
+    s.add_argument("--person", required=True)
+    s.add_argument("--out")
     s = sub.add_parser("report", help="what was done, what is left")
     s.add_argument("--since")
     s.add_argument("--out")
@@ -1924,6 +2057,8 @@ def main(argv=None) -> None:
             if not (a.top or a.title or a.author):
                 raise CurateError("probe needs --top N, --title or --author")
             jdump(cmd_probe(conn, a.top, a.title, a.author, a.include_audited, a.offset), a.out)
+        elif a.cmd == "person-groups":
+            jdump(cmd_person_groups(conn, a.person), a.out)
         elif a.cmd == "show":
             if a.work:
                 jdump(neighbourhood(conn, a.work), a.out)

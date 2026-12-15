@@ -265,6 +265,22 @@ def person_key_text(name: str) -> str:
     return _HONORIFIC.sub("", name).strip()
 
 
+# (source, source_id, name) → tag: a clean.patch `tag` says this record's credit of that name is a person
+# apart from the same spelling on other records (two people under one name; docs/12-clean-sources.md).
+# Filled by extract() from the live patches.
+PERSON_TAGS: dict[tuple[str, str, str], str] = {}
+
+
+def pkey(norm, name: str, c=None) -> str | None:
+    """The name-node key of one credit: the normalised name, plus "#<tag>" when the record `c` tags it."""
+    k = norm(person_key_text(name))
+    if k and c is not None:
+        t = PERSON_TAGS.get((c.source, c.source_id, name))
+        if t:
+            k = f"{k}#{t}"
+    return k
+
+
 # ───────────────────────── 1. extract ─────────────────────────
 
 
@@ -552,7 +568,8 @@ def extract(conn, raw: bool = False) -> tuple[list[Cand], dict]:
                 print(f"  clean {src}: {why}, re-cleaning", flush=True)
                 cleaning.clean_source(conn, src, verbose=False, lookups=(works, authors))
             moved.update(cleaning.state_stats(conn, src))
-        source_cands = [cleaning.read(conn, src, moved) for src in cleaning.SOURCES]
+        PERSON_TAGS.clear()
+        source_cands = [cleaning.read(conn, src, moved, PERSON_TAGS) for src in cleaning.SOURCES]
     cands: list[Cand] = []
     for cs in source_cands:
         for c in cs:
@@ -1006,7 +1023,7 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
     votes: dict = defaultdict(Counter)
     for g in ed_groups:
         c0 = best_cand(g)
-        a = norm(person_key_text(c0.authors[0])) if c0 and c0.authors else None
+        a = pkey(norm, c0.authors[0], c0) if c0 and c0.authors else None
         apid = node_pid.get("n:" + a) if a else None
         book = (tkey(c0.title), apid) if c0 and apid and tkey(c0.title) else None
         seen_r: set = set()
@@ -1021,7 +1038,7 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
             if r not in seen_r:   # the small rule: editions and credited people (any role)
                 seen_r.add(r)
                 if people is None:
-                    people = {p for p in (node_pid.get("n:" + (norm(person_key_text(n)) or ""))
+                    people = {p for p in (node_pid.get("n:" + (pkey(norm, n, cands[x]) or ""))
                                           for x in g for n in cands[x].authors + cands[x].translators + cands[x].editors) if p}
                 cl.editions += 1
                 cl.people |= people
@@ -1113,7 +1130,7 @@ def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, t
             tdsu.union(tk, k)
         for c in cs:
             for name in c.authors:
-                k = norm(person_key_text(name))
+                k = pkey(norm, name, c)
                 if k and "n:" + k in nkey:
                     for t in keys:
                         pairs.add((t, "n:" + k))
@@ -1304,8 +1321,8 @@ def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_li
                 for i in ed_groups[gi]:
                     c = cands[i]
                     for name in c.authors + c.translators + c.editors:
-                        k = norm(person_key_text(name))
-                        if not k:
+                        k = pkey(norm, name, c)
+                        if not k or "#" in k:   # a tagged credit: only a person_wikidata decision gives it a QID
                             continue
                         for a in authors:
                             if idx[a].match(person_key_text(name), tkey):
@@ -1806,8 +1823,8 @@ def build(conn, refresh: bool = True) -> dict:
     p_counts: dict[str, Counter] = defaultdict(Counter)
     edges: Counter = Counter()
 
-    def pnode(name: str) -> str | None:
-        k = norm(person_key_text(name))
+    def pnode(name: str, c=None) -> str | None:
+        k = pkey(norm, name, c)
         if not k:
             return None
         node = "n:" + k
@@ -1821,9 +1838,9 @@ def build(conn, refresh: bool = True) -> dict:
         sole = {}
         for i in g:
             c = cands[i]
-            nodes = [pnode(n) for n in c.authors]
+            nodes = [pnode(n, c) for n in c.authors]
             for n in c.translators + c.editors:
-                pnode(n)
+                pnode(n, c)
             nodes = [n for n in nodes if n]
             if len(nodes) == 1:
                 sole.setdefault(c.source, nodes[0])
@@ -1840,6 +1857,16 @@ def build(conn, refresh: bool = True) -> dict:
             ol_person.setdefault(n, key)
         for n in nodes[1:]:
             edges[tuple(sorted((nodes[0], n)))] += 3  # Open Library says these are one person
+    # a tagged credit (clean.patch tag) is a person apart from the same spelling untagged or tagged otherwise:
+    # cannot-link, so no name, sound, Wikidata or decision rule joins them back
+    tagged = [n for n in pdsu.p if "#" in n]
+    for n in tagged:
+        base = n.split("#", 1)[0]
+        others = [x for x in [base, *tagged] if x != n and x.split("#", 1)[0] == base and x in pdsu.p]
+        if others:
+            pdsu.forbid(("tag", n), [n], others)
+    if tagged:
+        print(f"people: {len(tagged)} tagged name nodes kept apart (clean.patch tag)")
     weak_dropped = Counter()
 
     def names_ok(a: str, b: str) -> bool:
@@ -1890,12 +1917,12 @@ def build(conn, refresh: bool = True) -> dict:
     dup_eds = []
     for g in ed_groups:
         c = best_cand(g)
-        aus = tuple(pdsu.find("n:" + k) for k in (norm(person_key_text(n)) for n in (c.authors if c else ())) if k)
+        aus = tuple(pdsu.find("n:" + k) for k in (pkey(norm, n, c) for n in (c.authors if c else ())) if k)
         # translators and editors as the edition records them (step 2b: the best source with any)
         tr = min((cands[i] for i in g if cands[i].translators), key=lambda x: x.prio, default=None)
         ed = min((cands[i] for i in g if cands[i].editors), key=lambda x: x.prio, default=None)
-        others = tuple(pdsu.find("n:" + k) for k in (norm(person_key_text(n)) for n in
-                                                     (tr.translators if tr else []) + (ed.editors if ed else [])) if k)
+        others = tuple(pdsu.find("n:" + k) for k in [*(pkey(norm, n, tr) for n in (tr.translators if tr else [])),
+                                                     *(pkey(norm, n, ed) for n in (ed.editors if ed else []))] if k)
         dup_eds.append((frozenset(k for k in (tkey(cands[i].title) for i in g) if k),
                         frozenset(k for k in (norm(cands[i].publisher) for i in g) if k), aus, others))
     groups_now = pdsu.groups()
@@ -2007,7 +2034,7 @@ def build(conn, refresh: bool = True) -> dict:
     for g in ed_groups:
         c = best_cand(g)
         if c and c.authors:
-            k, a = tkey(c.title), norm(person_key_text(c.authors[0]))
+            k, a = tkey(c.title), pkey(norm, c.authors[0], c)
             b = "n:" + (norm(c.publisher) or "") if c.publisher else None
             if k and a and b in bdsu.p and ("n:" + a) in node_pid:
                 pub_books[bdsu.find(b)].add((k, node_pid["n:" + a]))
@@ -2100,15 +2127,15 @@ def build(conn, refresh: bool = True) -> dict:
         best = sorted([c for c in cs if c.authors], key=lambda c: (not any(is_bangla(a) for a in c.authors), c.prio))
         roles = []
         if best:
-            roles += [("author", n) for n in best[0].authors]
+            roles += [("author", n, best[0]) for n in best[0].authors]
         tsrc = sorted([c for c in cs if c.translators], key=lambda c: c.prio)
         if tsrc:
-            roles += [("translator", n) for n in tsrc[0].translators]
+            roles += [("translator", n, tsrc[0]) for n in tsrc[0].translators]
         esrc = sorted([c for c in cs if c.editors], key=lambda c: c.prio)
         if esrc:
-            roles += [("editor", n) for n in esrc[0].editors]
+            roles += [("editor", n, esrc[0]) for n in esrc[0].editors]
         # the edition's publisher and its status (self-published, filled from the ISBN block …)
-        pub_name, pstat = pubs.edition_publisher(cs, row["publisher"], [n for _, n in roles], p_blocks.owner, norm)
+        pub_name, pstat = pubs.edition_publisher(cs, row["publisher"], [n for _, n, _ in roles], p_blocks.owner, norm)
         if not pub_name and any(c.publisher_src for c in cs):
             pstat = {"publisher_status": "distributor_only",
                      "publisher_source": next(c.publisher_src for c in cs if c.publisher_src)}
@@ -2137,8 +2164,8 @@ def build(conn, refresh: bool = True) -> dict:
         translator_pids: list = []
         self_translated = False
         seen_pr = set()
-        for pos, (role, name) in enumerate(roles):
-            k = norm(person_key_text(name))
+        for pos, (role, name, rc) in enumerate(roles):
+            k = pkey(norm, name, rc)
             pid = node_pid.get("n:" + k) if k else None
             if role == "translator" and pid in author_pids:
                 # the author credited as translator (THE OLD MAN AND THE SEA / Ernest Hemingway):
@@ -2159,7 +2186,7 @@ def build(conn, refresh: bool = True) -> dict:
         for c in cs:
             for role, names in (("author", c.authors), ("translator", c.translators), ("editor", c.editors)):
                 for name in names:
-                    k = norm(person_key_text(name))
+                    k = pkey(norm, name, c)
                     pid = node_pid.get("n:" + k) if k else None
                     if pid and (pid, role) in seen_pr:
                         credit_src.append((eid, pid, role, c.source, c.source_id, name))

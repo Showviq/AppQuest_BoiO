@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS clean.source_state (
 
 --   op  set   field := value (null clears it: a wrong cover)
 --       drop  remove value from a list field (one wrong credit)
+--       tag   (018) value {name, tag}: that credit is a different person from the same spelling elsewhere
 CREATE TABLE IF NOT EXISTS clean.patch (
   id          bigserial PRIMARY KEY,
   source      text NOT NULL,
