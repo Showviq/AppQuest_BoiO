@@ -474,12 +474,15 @@ const EDITS = (person: string) =>
            WHERE ee.work_id = b.work_id AND ce.person_id = ${person} AND ce.role = 'editor')`;
 
 /**
- * Every raw subject in the serving view, read once an hour: genres are rules over these names
- * (lib/genres.ts), resolved here so the SQL stays `b.subjects && $1` on the GIN index.
+ * Every raw subject in the serving view, read once an hour and again when a new snapshot goes live: genres are
+ * rules over these names (lib/genres.ts), resolved here so the SQL stays `b.subjects && $1` on the GIN index. A
+ * list kept from the previous snapshot would lack a new derived marker and put the old rule into the new
+ * snapshot's lasting caches.
  */
-let allSubjects: { at: number; names: string[] } | null = null;
+let allSubjects: { at: number; ver: string; names: string[] } | null = null;
 async function subjectList(): Promise<string[]> {
-  if (allSubjects && Date.now() - allSubjects.at < 60 * 60_000) return allSubjects.names;
+  const ver = await catalogVersion();
+  if (allSubjects && allSubjects.ver === ver && Date.now() - allSubjects.at < 60 * 60_000) return allSubjects.names;
   try {
     const cols = await servingCols();
     const { rows } = await pool.query<{ s: string }>(
@@ -487,7 +490,7 @@ async function subjectList(): Promise<string[]> {
         ? "SELECT DISTINCT unnest(subjects) AS s FROM serving.book_search"
         : "SELECT DISTINCT subject AS s FROM catalog.subject",
     );
-    allSubjects = { at: Date.now(), names: rows.map((r) => r.s) };
+    allSubjects = { at: Date.now(), ver, names: rows.map((r) => r.s) };
   } catch (e) {
     if (!allSubjects) throw e;
   }
