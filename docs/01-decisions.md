@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-055 | 2026-12-15 | Load gates for AI texts: a text a checker cut to one sentence or a fragment, or with library spelling or Bangla script in its English, is held at load; a person whose death date is only disputed is 'living or dead: uncertain' (living privacy rules, no tense claims); people whose record mixes namesakes get no box or bio until split | Accepted |
 | D-054 | 2026-12-15 | Summaries for popular books with no outside source: two blind AI readers write what they know as internal notes (never shown); a Boi-O summary may state only facts both notes give, then the usual independent check | Accepted |
 | D-053 | 2026-12-15 | Spellings the AI passes could not settle go to the review queue (up to 1,500 per field, most popular first) with the readings as choices; search finds typo matches through a dictionary of title and author words instead of scanning the whole search text (~2.5x faster overall, typo queries 5–20x, repeats from memory) | Accepted |
 | D-052 | 2026-12-15 | English-letter titles for Bangla books: the usual spelling (Pather Panchali) or the known English title (The Alchemist), never a translation of meaning; accepted when a source gives the same title or two blind readings agree; 34.2k of the first 53.6k | Accepted |
@@ -74,6 +75,11 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-055 · Load gates for AI texts (2026-12-15)
+- **Why:** checkers only delete, so a deletion can leave "is professor emeritus…" or a single sentence; a withdrawn death date made a person "living" and bios then stated present roles; writers met records holding a namesake's books (Jeff Keller linked to a Broadway actor, Sufia Khatun with a research report).
+- **How:** `enrich load` runs `shape_problem` (two sentences in each language, no fragment, no library romanization or Bangla script in English; Bangla and English abbreviations do not end a sentence) and counts what it holds. A death date withdrawn because a lead gives only a birth date adds the fact "Living or dead: uncertain". Writers skip and report mixed records; their facts boxes, photos and bios are revoked (`ai-enricher:flagged-mixed-or-wrong-qid`) and the records go to curation. `enrich select --new` skips anyone or any book with a live AI text, since a build clears `bio_source` until `enrich apply`. Writers write in their own words, never close to a blurb.
+- **Result today:** rounds 3–7 and notes 2–10: bios 446 → 1,166, book summaries 344 → 1,694, facts boxes 1,170; every batch checked independently and read (all or a sample) before loading. Rules: catalog/RULES.md "Shape check at load". Undo: `enrich revoke --tag`.
 
 ### D-054 · Knowledge notes for books with no source (2026-12-15)
 - **Why:** most of the 1,000 most popular books have no Wikipedia article or Open Library description, so the summary pass gave them nothing (468 of the top 1,000 had no source at all).
