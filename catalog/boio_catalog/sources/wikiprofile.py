@@ -130,6 +130,7 @@ def fetch_profiles(conn, client: Client, qids: list[str], verbose: bool = True) 
             "movements": items["P135"], "occupations": items["P106"], "notable": items["P800"],
             "languages": items["P1412"], "citizenship": items["P27"], "awards": awards,
             "native": [v.get("text") for v in claim_values(e, "P1559") if isinstance(v, dict) and v.get("text")],
+            "pseudonyms": [v for v in claim_values(e, "P742") if isinstance(v, str) and v.strip()],
             "image_files": imgs,
             "sitelinks": {k: v.get("title") for k, v in (e.get("sitelinks") or {}).items() if k in ("bnwiki", "enwiki")},
             "fetched": today,

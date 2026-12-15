@@ -2776,8 +2776,12 @@ def build(conn, refresh: bool = True) -> dict:
         cnt = Counter()
         for n in cl:
             cnt.update(p_counts[n])
-        bn = [x for x, _ in cnt.most_common() if is_bangla(x)]
-        rom = [x for x, _ in cnt.most_common() if not is_bangla(x)]
+        # shown name: the most used spelling without a parenthetical, when the person has one ("সুনীল
+        # গঙ্গোপাধ্যায় (নীললোহিত)", "গোলাম মোস্তফা (বাঙালি কবি)": a pen name or a descriptor, not the name);
+        # every spelling stays an alias
+        ordered = sorted((x for x, _ in cnt.most_common()), key=lambda x: "(" in x)
+        bn = [x for x in ordered if is_bangla(x)]
+        rom = [x for x in ordered if not is_bangla(x)]
         if not bn:
             bn = [name_bn_of[k] for k in (spelling_key(x) for x in rom) if k in name_bn_of][:1]
             named_bn += bool(bn)

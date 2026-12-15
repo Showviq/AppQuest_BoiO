@@ -712,6 +712,35 @@ def photo_of(prof: dict) -> tuple[int, dict] | None:
     return None
 
 
+_PAREN = re.compile(r"^(.+?)\s*\(([^()]{2,40})\)\s*$")
+
+
+def pen_names(conn, pid: str, profile: dict | None = None) -> list[str]:
+    """A person's pen names: Wikidata P742 (Latin or Bangla, not one of their own labels), and a name the
+    sources write in brackets after theirs ("সুনীল গঙ্গোপাধ্যায় (নীললোহিত)") when that bracketed name is
+    itself credited as an author elsewhere in the catalog (descriptors such as (কবি) and honorifics are not)."""
+    names = [r[0] for r in conn.execute("SELECT text FROM catalog.alias WHERE entity_type = 'person' AND entity_id = %s",
+                                        (pid,))]
+    fold = lambda v: unicodedata.normalize("NFC", re.sub(r"[.\s]+", " ", v)).strip().casefold()
+    own = {fold(v) for v in [*((profile or {}).get("labels") or {}).values(), *names] if v}
+    out = []
+    for v in (profile or {}).get("pseudonyms") or []:
+        v = v.strip()
+        if (fold(v) not in own and len(v) <= 40 and ":" not in v and not v[:1].islower()
+                and not re.fullmatch(r"(?i)(edited by|editors?|n\.? ?n\.?|anonymous|anon\.?)", v)
+                and all(ch.isascii() or "\u0980" <= ch <= "\u09ff" or not ch.isalpha() for ch in v)):
+            out.append(v)
+    inner = {m.group(2).strip() for n in names if (m := _PAREN.match(n or ""))}
+    if inner:
+        credited = {r[0] for r in conn.execute(
+            """SELECT a.text FROM catalog.alias a WHERE a.entity_type = 'person' AND a.entity_id <> %(p)s
+               AND a.text = ANY(%(n)s)
+               UNION SELECT x FROM catalog.person, unnest(ARRAY[name_bn, name_rom]) x
+               WHERE id <> %(p)s AND x = ANY(%(n)s)""", {"p": pid, "n": sorted(inner)})}
+        out += sorted(inner & credited)
+    return list(dict.fromkeys(out))
+
+
 def catalog_facts(conn, pid: str) -> dict:
     """What the catalog says about a person: counts per role, top listed works, series, genres."""
     roles = dict(conn.execute("""SELECT c.role, count(DISTINCT e.work_id) FROM catalog.contribution c
@@ -727,10 +756,18 @@ def catalog_facts(conn, pid: str) -> dict:
     return {"roles": roles, "top_works": top, "series": series}
 
 
-def cmd_facts(conn, out: str) -> dict:
-    """Write authors.json and works.json: per item a fact list (id, text, source) and source texts."""
+def cmd_facts(conn, out: str, people: str | None = None) -> dict:
+    """Write authors.json and works.json: per item a fact list (id, text, source) and source texts.
+    people: a file of person ids (one a line) to redo instead of the selected round (no works then),
+    e.g. bios to rewrite after a new kind of fact (pen names)."""
     state = get_state(conn, STATE)
-    qmap = selected_qids(conn)
+    if people:
+        ids = [x.strip() for x in Path(people).read_text(encoding="utf-8").split() if x.strip()]
+        qmap = dict(conn.execute("SELECT id::text, wikidata_qid FROM catalog.person WHERE id = ANY(%s::uuid[]) "
+                                 "AND wikidata_qid IS NOT NULL", (ids,)).fetchall())
+        state = {**state, "works": []}
+    else:
+        qmap = selected_qids(conn)
     profs = {q: d for q, d in conn.execute(
         "SELECT source_id, data FROM raw.record WHERE source = 'wikidata_profile' AND source_id = ANY(%s)",
         (sorted(set(qmap.values())),))}
@@ -794,6 +831,9 @@ def cmd_facts(conn, out: str) -> dict:
                 place = p.get("birth_place" if k == "born" else "death_place") or []
                 pl = _label(labels, place[0]) if place and not living else None
                 add(f"{word}: {d}" + (f" in {pl.get('en')} / {pl.get('bn')}" if pl else ""), f"wikidata {('P569' if k == 'born' else 'P570')}")
+        pens = pen_names(conn, pid, p)   # told in the bio, never joined as the same person
+        if pens:
+            add("Pen names: " + "; ".join(pens), "wikidata P742 / catalog spellings")
         occ = [_label(labels, x) for x in p.get("occupations") or []]
         occ = [o for o in occ if o]
         if occ:
@@ -1215,6 +1255,7 @@ def main(argv=None) -> None:
     s.add_argument("--works-only", action="store_true", help="work items and intros only (no awards, no profiles)")
     s = sub.add_parser("facts")
     s.add_argument("--out", required=True)
+    s.add_argument("--people", help="file of person ids: redo these people's facts only (no works)")
     s = sub.add_parser("boxes")
     s.add_argument("--facts", required=True, help="directory with authors.json (enrich facts)")
     s.add_argument("--tag", default="open:enrich-1")
@@ -1240,7 +1281,7 @@ def main(argv=None) -> None:
     elif a.cmd == "fetch":
         cmd_fetch(conn, not (a.no_awards or a.works_only), not a.no_works, profiles=not a.works_only)
     elif a.cmd == "facts":
-        cmd_facts(conn, a.out)
+        cmd_facts(conn, a.out, a.people)
     elif a.cmd == "boxes":
         cmd_boxes(conn, a.facts, a.tag)
     elif a.cmd == "quotes":

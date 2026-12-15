@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-057 | 2026-12-15 | Pen names are told in the bio, not joined to the person (Wikidata P742, or a credited name the sources put in brackets after the person's); a person's shown name is their most used spelling without a bracketed part | Accepted |
 | D-056 | 2026-12-15 | Two people under one name are split at the clean layer: a `tag` patch on each source record of the second person's books makes those credits a person of their own, kept apart from the same spelling by every rule; a tagged person gets a Wikidata item only by decision. `curate person-groups` gathers the evidence from raw, clean and catalog | Accepted |
 | D-055 | 2026-12-15 | Load gates for AI texts: a text a checker cut to one sentence or a fragment, or with library spelling or Bangla script in its English, is held at load; a person whose death date is only disputed is 'living or dead: uncertain' (living privacy rules, no tense claims); people whose record mixes namesakes get no box or bio until split | Accepted |
 | D-054 | 2026-12-15 | Summaries for popular books with no outside source: two blind AI readers write what they know as internal notes (never shown); a Boi-O summary may state only facts both notes give, then the usual independent check | Accepted |
@@ -76,6 +77,20 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-057 · Pen names in bios; names without brackets (2026-12-15)
+- **Why:** a pen name with its own books (নীললোহিত, কালকূট, Richard Bachman) is how readers find them, so it keeps
+  its record; joining it would mix the books' credits. The reader still needs the connection, so the bio says it.
+  Sources write a pen name or a descriptor in brackets ("সুনীল গঙ্গোপাধ্যায় (নীললোহিত)", "গোলাম মোস্তফা (বাঙালি
+  কবি)"), and 1,070 people were shown that way.
+- **How:** Wikidata profiles keep P742 (raw layer). `enrich.pen_names` takes P742 values in Latin or Bangla that are
+  not the person's own spellings or placeholders, and a bracketed name in the person's spellings that is credited
+  as an author elsewhere; the facts list "Pen names", and bios name at most two. `enrich facts --people FILE`
+  redoes chosen people's facts. Build shows the most used spelling without brackets when there is one.
+- **Result:** 67 people with a bio have a pen name (Sunil Gangopadhyay: নীললোহিত; Gour Kishore Ghosh: রূপদর্শী;
+  Peary Chand Mitra: টেকচাঁদ ঠাকুর; Stephen King: Richard Bachman); their bios are rewritten and checked.
+  `bn-names revoke --spelling` / `en-names revoke --spelling` withdraw one stored spelling (the AI row that gave
+  'Dr Md Kamrul Huda' the name জুল ভার্ন).
 
 ### D-056 · Two people under one name (2026-12-15)
 - **Why:** people are joined by spelling, so two people who write their names the same way share one

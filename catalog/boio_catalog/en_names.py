@@ -186,8 +186,10 @@ def main(argv=None) -> None:
     s.add_argument("--tag", required=True)
     s.add_argument("--apply", action="store_true")
     s.add_argument("--out", type=Path)
-    s = sub.add_parser("revoke", help="withdraw every spelling stored with a tag")
-    s.add_argument("--tag", required=True)
+    s = sub.add_parser("revoke", help="withdraw one spelling's row (--spelling) or every spelling stored with a tag")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--tag")
+    g.add_argument("--spelling", help="a credited spelling (keyed by spelling_key): withdraw just that row")
     a = ap.parse_args(argv)
     conn = connect()
     if a.cmd == "export":
@@ -195,8 +197,13 @@ def main(argv=None) -> None:
     elif a.cmd == "load":
         cmd_load(conn, a.files, a.people, a.tag, a.apply, a.out, a.second)
     else:
-        n = conn.execute("UPDATE clean.person_name_en SET revoked_at = now() WHERE tag = %s AND revoked_at IS NULL",
-                         (a.tag,)).rowcount
+        from .bn_names import spelling_key
+        if a.spelling:
+            n = conn.execute("UPDATE clean.person_name_en SET revoked_at = now() WHERE spelling = %s AND revoked_at IS NULL",
+                             (spelling_key(a.spelling),)).rowcount
+        else:
+            n = conn.execute("UPDATE clean.person_name_en SET revoked_at = now() WHERE tag = %s AND revoked_at IS NULL",
+                             (a.tag,)).rowcount
         conn.commit()
         print(json.dumps({"revoked": n}))
 

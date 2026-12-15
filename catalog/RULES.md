@@ -153,6 +153,12 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 - **Junk publishers** (`text.is_junk_publisher`): s.n., n.p., n/a, unknown, "publisher not identified", and Amazon seller names in Open Library ("imusti") are not publishers and are never linked.
 - **Publishers** (`dups.publisher_dups`): a publisher with 1–2 books whose name (business words প্রকাশন/প্রকাশনী/পাবলিশার্স/Publications … removed) equals or is one letter off a bigger publisher's that has the same book by the same author → review `publisher_dup` only (সময় প্রকাশন and সময় প্রকাশনী can be two firms).
 - **Over-merged people** (`dups.person_split`, review `person_split`, never split automatically): a junk credit used as a person ("Not Applicable", "NA", "No", "Various") on 2+ works; or a person with 10+ works whose spellings fall into 2+ groups that do not match each other (no compatible spelling, name key or surname in common), each with ≥ 5% of the credits (≥ 3), in the same script (a Bangla and a romanized spelling cannot be compared): Thanvi + Taqi Usmani, Harlan Coben + Joe Dispenza, an author + their translator. Homonyms under one common name (Mizanur Rahman) are not detected: works per publisher does not tell them from a prolific author.
+- **Pen names** (D-057) are not joined to the person: a pen name credited as an author (নীললোহিত, বনফুল) keeps its
+  own record, and the person's bio tells it ("also wrote as …"). Pen names come from Wikidata P742 (Latin or Bangla,
+  not one of the person's own spellings, no placeholders such as "Edited by") and from a name the sources write in
+  brackets after the person's ("সুনীল গঙ্গোপাধ্যায় (নীললোহিত)") when that name is itself credited as an author.
+- **Shown name** (D-057): the person's most used spelling **without** a bracketed part, when they have one; a
+  bracket is a pen name or a descriptor ("(বাঙালি কবি)", "(কার্টুনিস্ট)"), not the name. Every spelling stays an alias.
 - **The author credited as translator** of their own book (THE OLD MAN AND THE SEA / Ernest Hemingway) loses that credit; the edition still counts as a translation with an unknown translator.
 
 ## Publishers
