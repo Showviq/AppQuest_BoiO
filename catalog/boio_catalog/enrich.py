@@ -83,7 +83,10 @@ FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
 WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL
   AND (w.description IS NULL OR w.description_source = ANY(%(replaceable)s))
   AND (%(only)s::text IS NULL OR w.description_source = %(only)s)
-  AND (NOT %(new)s OR w.description_source IS DISTINCT FROM 'boio')
+  AND (NOT %(new)s OR (w.description_source IS DISTINCT FROM 'boio'
+       -- a build clears description_source until `enrich apply`: the live rows are the record
+       AND NOT EXISTS (SELECT 1 FROM catalog.enrichment e WHERE e.entity_id = w.id
+                       AND e.field = 'description' AND e.revoked_at IS NULL)))
   AND (NOT %(sourced)s OR EXISTS (SELECT 1 FROM catalog.description d WHERE d.work_id = w.id)
        OR EXISTS (SELECT 1 FROM catalog.identifier i WHERE i.entity_type = 'work' AND i.entity_id = w.id AND i.scheme = 'wikidata'))
 ORDER BY b.popularity DESC NULLS LAST, b.edition_count DESC, b.work_id
@@ -117,7 +120,10 @@ def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000, works_only: 
         return {"works": len(works)}
     flagged = split_flagged(conn)
     rows = conn.execute(AUTHORS_SQL, {"top": top}).fetchall()
-    done = {r[0] for r in conn.execute("SELECT id::text FROM catalog.person WHERE bio_source IS NOT NULL")} if new else set()
+    # a build clears bio_source until `enrich apply`, so live enrichment rows count too
+    done = {r[0] for r in conn.execute(
+        """SELECT id::text FROM catalog.person WHERE bio_source IS NOT NULL
+           UNION SELECT entity_id::text FROM catalog.enrichment WHERE field = 'bio' AND revoked_at IS NULL""")} if new else set()
     authors = []
     for pid, bn, rom, qid, pop, works in rows:
         if pid in flagged or pid in done:
