@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-058 | 2026-12-15 | Translated means a Bangla edition of a book first written in another language: original language, an into-Bangla category, or a translated author's translator credit; Bangla originals and English-language books leave the genre | Accepted |
 | D-057 | 2026-12-15 | Pen names are told in the bio, not joined to the person (Wikidata P742, or a credited name the sources put in brackets after the person's); a person's shown name is their most used spelling without a bracketed part | Accepted |
 | D-056 | 2026-12-15 | Two people under one name are split at the clean layer: a `tag` patch on each source record of the second person's books makes those credits a person of their own, kept apart from the same spelling by every rule; a tagged person gets a Wikidata item only by decision. `curate person-groups` gathers the evidence from raw, clean and catalog | Accepted |
 | D-055 | 2026-12-15 | Load gates for AI texts: a text a checker cut to one sentence or a fragment, or with library spelling or Bangla script in its English, is held at load; a person whose death date is only disputed is 'living or dead: uncertain' (living privacy rules, no tense claims); people whose record mixes namesakes get no box or bio until split | Accepted |
@@ -77,6 +78,18 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-058 · What counts as Translated (2026-12-15)
+- **Why:** the genre was any category containing "translat". Library categories about translations *out of* Bangla
+  put Bangla originals in (গীতাঞ্জলি, ঘরে বাইরে), shop categories put English-language books in, and translated
+  books without a category were missing. The recorded original language could not be used alone: "Bangla" is
+  inferred when Bangla editions credit no translator, so many translations carry it.
+- **How:** catalog/RULES.md "Translated". The build adds a derived subject to `serving.book_search`; the app's genre
+  is that marker, falling back to the old category rule on a catalog built before it. The original language
+  is filled where evidence exists, not guessed: a translation category blocks the inferred "Bangla original", and
+  an only author with one non-Bangla writing language on Wikidata gives it. It is not filled in the clean layer:
+  that layer holds what each source says, and most sources do not say it.
+- **Result:** 2,025 → 4,445 listed books; 108 out, 2,528 in; 29 of 30 random joins right.
 
 ### D-057 · Pen names in bios; names without brackets (2026-12-15)
 - **Why:** a pen name with its own books (নীললোহিত, কালকূট, Richard Bachman) is how readers find them, so it keeps

@@ -436,6 +436,34 @@ high confidence moves the smaller group out; the largest group stays on the reco
 
 **Revoking.** Every row carries its run tag (`ai:enrich-<n>` for texts and links, `open:enrich-<n>` for boxes and photos). `enrich revoke --tag <tag>` revokes those rows and reverts the run's overrides (QID links); then `enrich apply` and a serving refresh (or the next build).
 
+## Translated (D-058)
+
+The Translated genre is a **Bangla edition of a book first written in another language**. A work is in it when it
+has a Bangla edition, is not Quran tafseer, and
+
+- its original language is known and is not Bangla; or
+- a seller or library category says it was translated **into** Bangla ("Translated Novel", "Translations into
+  Bengali"). Categories about translations **out of** Bangla ("Translations into Arabic", "Translations from
+  Bengali") do not count: they put গীতাঞ্জলি and ঘরে বাইরে in the genre. Such a category outranks a recorded Bangla
+  original, which the build infers from Bangla editions that credit no translator (রুবাইয়াৎ-ই-ওমর খৈয়াম); or
+- its original language is unknown, a Bangla edition credits a translator, its main author is a translated author
+  (2+ Bangla editions credit a translator, and at least 30% do), and no category marks a Bangla original ("Poem-
+  Bangla"). One stray translator credit, or the author's own name in another spelling, is not enough.
+
+**Original language** (build `_original`, `author_languages`): it stays unknown rather than guessed. Two additions
+with this rule: a work whose editions are all Bangla with no translator is not called a Bangla original when a
+category says it was translated into Bangla; and a work whose only author has exactly one writing language on
+Wikidata (P1412) other than Bangla takes that language (Ruskin Bond, Khushwant Singh: English; Zahir Dehlvi: Urdu).
+Measured 2026-12-15: 313 such authors, about 1,050 listed works with an unknown original; every South Asian author
+among them (9) writes in that language.
+
+A category such as "Translated & English" alone puts nothing in: the book must have a Bangla edition. Translations
+of a Bangla book into other languages stay on that book's page (its translations), not in the genre. The rule is
+SQL in `serving.book_search` (`sql/002_serving.sql`, CTE `tr`), which adds the subject "Boi-O: translated into
+Bangla"; the app's genre is that marker (`lib/genres.ts` `mark`). Measured 2026-12-15 on listed works: 2,025 → 4,445;
+108 left (Bangla originals, English-language books), 2,528 joined (classics, Islamic and self-help translations
+without a category); 30 random joins read, 29 translations, 1 a retold English tale.
+
 ## Book types
 
 A work's type (`work.kind_hint`) decides where the app lists it and what readers can do with it. The app reads one map, `src/lib/book-types.ts`; change a type's rules there only.

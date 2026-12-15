@@ -132,9 +132,39 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   SELECT DISTINCT wa.work_id
   FROM wa JOIN catalog.person p ON p.id = wa.person_id
   WHERE wa.main AND p.wikidata_qid IS NOT NULL
-), sub AS (
+), ta AS (    -- translated authors: 2+ of their Bangla editions credit a translator, and at least 30% do
+  SELECT x.person_id
+  FROM catalog.edition e JOIN catalog.contribution x ON x.edition_id = e.id AND x.role = 'author'
+  CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM catalog.contribution t
+                                     WHERE t.edition_id = e.id AND t.role = 'translator') AS tr) t
+  WHERE e.lang = 'bn'
+  GROUP BY x.person_id
+  HAVING count(DISTINCT e.id) FILTER (WHERE t.tr) >= 2 AND count(DISTINCT e.id) FILTER (WHERE t.tr) * 10 >= count(DISTINCT e.id) * 3
+), tr AS (    -- D-058 "Translated": a Bangla edition of a book first written in another language (catalog/RULES.md)
+  SELECT w.id AS work_id
+  FROM catalog.work w
+  WHERE EXISTS (SELECT 1 FROM catalog.edition e WHERE e.work_id = w.id AND e.lang = 'bn')
+    AND NOT EXISTS (SELECT 1 FROM catalog.subject s WHERE s.work_id = w.id AND s.subject ~* 'tafseer')
+    AND (
+      -- the original language is known and is not Bangla
+      (w.orig_lang IS NOT NULL AND w.orig_lang NOT IN ('bn', 'und', 'mul'))
+      -- a category saying it was translated into Bangla (not out of it: "Translations into Arabic", "from Bengali");
+      -- this outranks a recorded Bangla original, which the build infers from Bangla editions without a translator
+      OR EXISTS (SELECT 1 FROM catalog.subject s WHERE s.work_id = w.id AND s.subject ~* 'translat'
+                 AND s.subject !~* 'translations? into (?!bengali|bangla)|translations? from bengali|^translators$')
+      -- original unknown: a translator on a Bangla edition of a translated author's book, and no Bangla-original category
+      OR (w.orig_lang IS NULL
+          AND EXISTS (SELECT 1 FROM catalog.edition e JOIN catalog.contribution x ON x.edition_id = e.id AND x.role = 'translator'
+                      WHERE e.work_id = w.id AND e.lang = 'bn')
+          AND NOT EXISTS (SELECT 1 FROM catalog.subject s WHERE s.work_id = w.id
+                          AND s.subject ~* '\m(bangla|bengali)\M' AND s.subject !~* 'translat')
+          AND EXISTS (SELECT 1 FROM wa JOIN ta ON ta.person_id = wa.person_id WHERE wa.work_id = w.id AND wa.main))
+    )
+), sub AS (   -- raw subjects, plus derived Boi-O markers (lib/genres.ts MARKS)
   SELECT work_id, array_agg(DISTINCT subject ORDER BY subject) AS subjects
-  FROM catalog.subject GROUP BY work_id
+  FROM (SELECT work_id, subject FROM catalog.subject
+        UNION ALL SELECT work_id, 'Boi-O: translated into Bangla' FROM tr) x
+  GROUP BY work_id
 ), au AS (    -- main authors, most-credited first (serving.work_author)
   SELECT wa.work_id,
          array_agg(p.id ORDER BY wa.rank)                                  AS author_ids,

@@ -30,7 +30,15 @@ export type Genre = {
   match?: RegExp;
   /** …unless they also fit this. */
   except?: RegExp;
+  /**
+   * A subject the catalog build derives (serving.book_search, catalog/sql/002_serving.sql): when set, the genre is
+   * exactly the works carrying it; exact / match / except only apply to a catalog built before the marker existed.
+   */
+  mark?: string;
 };
+
+/** D-058: a Bangla edition of a book first written in another language (catalog/RULES.md "Translated"). */
+export const TRANSLATED_MARK = "Boi-O: translated into Bangla";
 
 // Seller "department" textbooks and exam guides are not reading genres.
 const TEXTBOOK = /department of|\bhsc\b|\bssc\b|admission|job preparation|engineering|medical|nursing|dental|class [0-9]/i;
@@ -159,6 +167,7 @@ export const GENRES: Genre[] = [
     icon: Languages,
     tint: "#0891b2",
     about: ["World books in Bangla.", "বিশ্বের বই বাংলায়।"],
+    mark: TRANSLATED_MARK,
     match: /translat/i,
     except: /translations into english|tafseer/i,
   },
@@ -287,8 +296,10 @@ export const subGenres = (slug: string) => GENRES.filter((g) => g.parent === slu
 export const genreHref = (slug: string) => `/genre/${slug}`;
 
 /** Does a raw catalog subject belong to the genre? */
-export function genreHas(g: Genre, subject: string) {
+/** marked: the catalog carries g.mark (false only on an older build, where the subject rules stand in). */
+export function genreHas(g: Genre, subject: string, marked = true) {
   const s = subject.trim();
+  if (g.mark && marked) return s === g.mark;
   if (g.exact?.some((x) => x.toLowerCase() === s.toLowerCase())) return true;
   return Boolean(g.match?.test(s) && !g.except?.test(s));
 }

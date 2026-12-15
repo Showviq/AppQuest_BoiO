@@ -134,6 +134,19 @@ class OriginalTest(unittest.TestCase):
         assert _original([meta("হ্যারি পটার", "bn", translators=("T",))], "হ্যারি পটার", set()) == (None, None)
         # a translated author's Bangla book without a translator credit is not called a Bangla original
         assert _original([meta("হ্যারি পটার", "bn")], "হ্যারি পটার", {"A"}) == (None, None)
+        # a category saying it was translated into Bangla outranks "all editions Bangla, no translator"
+        m = meta("রুবাইয়াৎ-ই-ওমর খৈয়াম", "bn")
+        m[6] = ["Translated Poem"]
+        assert _original([m], "রুবাইয়াৎ-ই-ওমর খৈয়াম", set()) == (None, None)
+        # …but a category about translations out of Bangla does not
+        m[6] = ["Translations into Arabic", "Translations from Bengali"]
+        assert _original([m], "ঘরে বাইরে", set()) == ("ঘরে বাইরে", "bn")
+
+    def test_translated_into_bangla(self):
+        from boio_catalog.build import translated_into_bangla as t
+        assert t("Translated Novel") and t("Translations into Bengali") and t("Mystery: Translated & English")
+        assert not t("Translations into Arabic") and not t("Translations from Bengali") and not t("Translators")
+        assert not t("Translate & Tafseer") and not t("Poem- Bangla")
 
 
 class SelfSubtitleTest(unittest.TestCase):

@@ -5,7 +5,7 @@
 import "server-only";
 import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-offers";
 import { Pool } from "pg";
-import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Period } from "@/lib/genres";
+import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Genre, type Period } from "@/lib/genres";
 import { majorAuthors } from "@/lib/catalog-series";
 import { type BookType, bookType } from "@/lib/book-types";
 import { unstable_cache } from "next/cache";
@@ -494,11 +494,15 @@ async function subjectList(): Promise<string[]> {
   return allSubjects!.names;
 }
 
+/** Whether this catalog build carries the genre's derived marker (an older snapshot does not). */
+const marked = (g: Genre, subjects: string[]) => !g.mark || subjects.includes(g.mark);
+
 /** Raw catalog subjects of one or more Boi-O genres (unknown slugs ignored). */
 export async function genreSubjects(slugs: string[]): Promise<string[]> {
   const gs = slugs.map(getGenre).filter((g) => g !== undefined);
   if (!gs.length) return [];
-  return (await subjectList()).filter((s) => gs.some((g) => genreHas(g, s)));
+  const subjects = await subjectList();
+  return subjects.filter((s) => gs.some((g) => genreHas(g, s, marked(g, subjects))));
 }
 
 /**
@@ -526,7 +530,7 @@ async function countGenres(): Promise<Record<string, number>> {
   const subjects = await subjectList();
   const counts: Record<string, number> = {};
   for (const g of GENRES) {
-    const names = subjects.filter((s) => genreHas(g, s));
+    const names = subjects.filter((s) => genreHas(g, s, marked(g, subjects)));
     if (!names.length) {
       counts[g.slug] = 0;
       continue;
@@ -1167,7 +1171,12 @@ async function loadWork(id: string): Promise<Work | null> {
        ORDER BY (e.isbn13 IS NOT NULL) DESC, e.pages IS NULL, e.pub_year DESC NULLS LAST`,
       [wid],
     ),
-    pool.query<{ subject: string }>(`SELECT DISTINCT subject FROM catalog.subject WHERE work_id = $1 LIMIT 12`, [wid]),
+    // Raw subjects, plus the build's derived markers (lib/genres.ts mark), which live only in serving.book_search.
+    pool.query<{ subject: string }>(
+      `(SELECT DISTINCT subject FROM catalog.subject WHERE work_id = $1 LIMIT 12)
+       UNION SELECT s FROM serving.book_search b, unnest(b.subjects) s WHERE b.work_id = $1 AND s LIKE 'Boi-O: %'`,
+      [wid],
+    ),
     // Optional: older builds lack these.
     pool
       .query<Translation>(

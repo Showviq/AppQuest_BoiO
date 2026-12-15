@@ -1414,8 +1414,9 @@ def _original(metas: list, title: str, translated_author: set) -> tuple[str | No
         the English edition may itself be a translation we hold no credit for);
       * nobody credits a translator and all editions share one language: that language (for
         Bangla only when the main author is not a translated author, i.e. under 30% of their
-        Bangla editions credit a translator).
-    ed_meta fields: 7 title, 11 author pids, 13 lang, 14 translator pids, 15 adaptation."""
+        Bangla editions credit a translator, and no category says it was translated into Bangla:
+        RULES.md "Translated").
+    ed_meta fields: 6 subjects, 7 title, 11 author pids, 13 lang, 14 translator pids, 15 adaptation."""
     tr_langs = {m[13] for m in metas if m[14]}
     plain = [m for m in metas if not m[14] and m[13]]
     if tr_langs:
@@ -1433,7 +1434,32 @@ def _original(metas: list, title: str, translated_author: set) -> tuple[str | No
         first = Counter(m[11][0] for m in metas if m[11]).most_common(1)
         if not first or first[0][0] in translated_author:
             return None, None
+        if any(translated_into_bangla(x) for m in metas for x in m[6] or ()):
+            return None, None
     return title, lang
+
+
+def author_languages(conn) -> dict[str, str]:
+    """Wikidata item → language code, for people whose profile names exactly one language they wrote in
+    (P1412), when it is not Bangla: a book of theirs was first written in it (Ruskin Bond, Zahir Dehlvi).
+    Two or more languages, or none, tell nothing."""
+    from .sources.wikidata import LANG_CODE
+    out = {}
+    for q, langs in conn.execute("SELECT source_id, data->'languages' FROM raw.record WHERE source = 'wikidata_profile'"):
+        if isinstance(langs, list) and len(langs) == 1 and langs[0] in LANG_CODE and LANG_CODE[langs[0]] != "bn":
+            out[q] = LANG_CODE[langs[0]]
+    return out
+
+
+_TRANSLAT = re.compile(r"translat", re.I)
+_NOT_INTO_BN = re.compile(r"translations? into (?!bengali|bangla)|translations? from bengali|^translators$|tafseer", re.I)
+
+
+def translated_into_bangla(subject: str) -> bool:
+    """A seller or library category saying the book was translated into Bangla ("Translated Novel",
+    "Translations into Bengali"), not out of it ("Translations into Arabic", "Translations from Bengali").
+    Mirrors the category test in sql/002_serving.sql (CTE tr)."""
+    return bool(_TRANSLAT.search(subject)) and not _NOT_INTO_BN.search(subject.strip())
 
 
 def _translated_authors(ed_meta: list) -> set:
@@ -2594,6 +2620,8 @@ def build(conn, refresh: bool = True) -> dict:
         c = Counter(wid_of[i] for i in work_idxs(w))
         return c.most_common(1)[0][0] if c else None
     works, subjects_rows, descriptions = [], [], []
+    author_lang = author_languages(conn)
+    n_lang_author = 0
     n_conv_alias = n_conv_shown = n_title_en = 0
     from .en_titles import load_titles
     title_en_of = load_titles(conn)   # work id → English-letter title (clean.work_title_en, D-052)
@@ -2635,6 +2663,11 @@ def build(conn, refresh: bool = True) -> dict:
                 orig_title, orig_lang = o[0] or (orig_title if orig_lang == o[1] else None), o[1]
         if wq in rej:   # an edition that joined after the decision still carried the item
             wq = None
+        if orig_lang is None:   # the only author writes in one language, not Bangla (RULES.md "Translated")
+            au = {p for m in metas for p in m[11] or ()}
+            if len(au) == 1:
+                orig_lang = author_lang.get(pid_wd.get(next(iter(au))))
+                n_lang_author += bool(orig_lang)
         if wq:
             idents.append(("work", wid, "wikidata", wq))
         # Descriptions: keep every source's candidate (catalog.description); display the first
@@ -2749,7 +2782,8 @@ def build(conn, refresh: bool = True) -> dict:
           f"adaptation links {len(relations)} ({_mem()} MB)")
     print(f"works: visibility {dict(vis_stats)}; entries {dict(entry_stats)}; "
           f"converted (ALA-LC) title aliases {n_conv_alias}, shown as the title {n_conv_shown}; "
-          f"English titles from clean.work_title_en {n_title_en} of {len(title_en_of)}")
+          f"English titles from clean.work_title_en {n_title_en} of {len(title_en_of)}; "
+          f"original language from the author's one language {n_lang_author}")
     del conv_title, title_lex
     print(f"works: wikidata {dict(wd_stats)}, {sum(1 for x in idents if x[0] == 'work' and x[2] == 'wikidata')} "
           f"wikidata ids")
