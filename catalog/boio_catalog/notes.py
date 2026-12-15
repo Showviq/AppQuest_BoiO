@@ -1,6 +1,6 @@
 """Internal knowledge notes for works with no outside source (`notes`; RULES.md "Knowledge notes").
 
-    python -m boio_catalog notes export --works 600 --out DIR [--offset 0] [--batch 100]
+    python -m boio_catalog notes export --works 600 --out DIR [--offset 0] [--batch 100] [--ids FILE]
     python -m boio_catalog notes load --out DIR --tag ai:notes-1 [--apply]
     python -m boio_catalog notes facts --out DIR --tag ai:notes-1      works.json for the writers (enrich quotes)
 
@@ -39,6 +39,17 @@ ORDER BY b.popularity DESC NULLS LAST, b.edition_count DESC, b.work_id
 OFFSET %(off)s LIMIT %(n)s
 """
 
+# Works a sourced writer could not describe (a one-line library subject is too thin): same card, chosen by id.
+IDS_SQL = """
+SELECT b.work_id::text, b.title, b.title_rom, b.authors, b.year, b.edition_count, b.popularity::float
+FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
+WHERE b.work_id = ANY(%(ids)s::uuid[]) AND b.visibility = 'listed' AND b.author_ids IS NOT NULL
+  AND w.description_source IS DISTINCT FROM 'boio'
+  AND NOT EXISTS (SELECT 1 FROM catalog.enrichment e WHERE e.entity_type = 'work' AND e.entity_id = w.id
+                  AND e.field = 'notes' AND e.revoked_at IS NULL)
+ORDER BY b.popularity DESC NULLS LAST, b.work_id
+"""
+
 
 def work_card(conn, wid: str, title, rom, authors, year, editions) -> dict:
     au = [" / ".join(x for x in r if x) for r in conn.execute(
@@ -55,8 +66,12 @@ def work_card(conn, wid: str, title, rom, authors, year, editions) -> dict:
     return {k: v for k, v in card.items() if v}
 
 
-def cmd_export(conn, out: str, n: int, offset: int, batch: int) -> dict:
-    rows = conn.execute(BARE_SQL, {"n": n, "off": offset}).fetchall()
+def cmd_export(conn, out: str, n: int, offset: int, batch: int, ids: str | None = None) -> dict:
+    if ids:
+        wanted = json.loads(Path(ids).read_text(encoding="utf-8"))
+        rows = conn.execute(IDS_SQL, {"ids": wanted}).fetchall()
+    else:
+        rows = conn.execute(BARE_SQL, {"n": n, "off": offset}).fetchall()
     cards = [work_card(conn, *r[:6]) for r in rows]
     base = Path(out)
     for reader, seed in (("a", 1), ("b", 2)):
@@ -170,6 +185,7 @@ def main(argv=None) -> None:
     s.add_argument("--works", type=int, default=600)
     s.add_argument("--offset", type=int, default=0)
     s.add_argument("--batch", type=int, default=100)
+    s.add_argument("--ids", help="JSON list of work ids to export in place of the most popular bare works")
     s = sub.add_parser("load")
     s.add_argument("--out", required=True)
     s.add_argument("--tag", required=True)
@@ -180,7 +196,7 @@ def main(argv=None) -> None:
     a = p.parse_args(argv)
     conn = connect()
     if a.cmd == "export":
-        cmd_export(conn, a.out, a.works, a.offset, a.batch)
+        cmd_export(conn, a.out, a.works, a.offset, a.batch, a.ids)
     elif a.cmd == "load":
         cmd_load(conn, a.out, a.tag, a.apply)
     elif a.cmd == "facts":
