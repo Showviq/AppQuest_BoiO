@@ -90,6 +90,12 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
   queries 3.3 s → 1.9 s, a repeat 30–55 ms. Top 10 the same for 14 of 15 earlier queries; Sapiens no longer brings
   Mark Twain's books, which matched only on a translator's name. Not 10x on a first search: the rest is scoring a
   few thousand candidates (বাংলাদেশের ইতিহাস ~190 ms).
+- **Library spellings replaced:** 7,452 listed people showed library romanization (Acintya Biśvāsa, Yāyābara) as their
+  English name; two blind readings gave 6,034 an English spelling (`en-names export --scope library`, `ai:en-names-2`),
+  45 read, 0 wrong. যাযাবর = Jajabor by hand (Wikidata gives his legal name; the pen name is what books use).
+- **Third reading before the librarian:** the 4,500 queued spellings were read a third time, blind to the earlier
+  readings; 3,049 settled where it agreed with one of them (`ai:third-1`; 1,048 Bangla names, 1,173 English
+  spellings, 828 English titles), 45 read, 0 wrong. The queue refills with the next most popular.
 - **Search by sound:** "jafar ikbal" found nothing (trigrams: jafar ~ zafar 0.33; জাফর is another script). Each
   dictionary word now has its phonetic key (`serving.search_phon`, the series search's key); a Latin query word takes
   the words sharing its key, and works with every query word rank first. "jafar ikbal", "jafor ekbal" and
