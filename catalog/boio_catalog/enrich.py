@@ -83,6 +83,9 @@ FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
 WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL
   AND (w.description IS NULL OR w.description_source = ANY(%(replaceable)s))
   AND (%(only)s::text IS NULL OR w.description_source = %(only)s)
+  AND (NOT %(new)s OR w.description_source IS DISTINCT FROM 'boio')
+  AND (NOT %(sourced)s OR EXISTS (SELECT 1 FROM catalog.description d WHERE d.work_id = w.id)
+       OR EXISTS (SELECT 1 FROM catalog.identifier i WHERE i.entity_type = 'work' AND i.entity_id = w.id AND i.scheme = 'wikidata'))
 ORDER BY b.popularity DESC NULLS LAST, b.edition_count DESC, b.work_id
 LIMIT %(n)s
 """
@@ -98,22 +101,26 @@ def split_flagged(conn) -> set[str]:
 
 
 def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000, works_only: bool = False,
-               only_source: str | None = None) -> dict:
+               only_source: str | None = None, new: bool = False, sourced: bool = False) -> dict:
     """works_only keeps the selected authors (a works-only run); only_source picks works whose
-    displayed description comes from that source (e.g. wikipedia)."""
+    displayed description comes from that source (e.g. wikipedia). new: skip works with a Boi-O
+    summary and people with a Boi-O bio (a follow-up run); sourced: only works with a description
+    or a Wikidata item (a bare work gets no text, RULES "Writing")."""
     state = get_state(conn, STATE)
+    wp = {"n": n_works, "replaceable": list(SUMMARY_REPLACES), "only": only_source, "new": new, "sourced": sourced}
     if works_only:
         works = [{"id": w, "title": t, "authors": a, "pop": p} for w, t, a, p in conn.execute(
-            WORKS_SQL, {"n": n_works, "replaceable": list(SUMMARY_REPLACES), "only": only_source})]
+            WORKS_SQL, wp)]
         state["works"] = works
         set_state(conn, STATE, state)
         print(f"select: {len(works)} works" + (f" (description from {only_source})" if only_source else "") + "; authors kept")
         return {"works": len(works)}
     flagged = split_flagged(conn)
     rows = conn.execute(AUTHORS_SQL, {"top": top}).fetchall()
+    done = {r[0] for r in conn.execute("SELECT id::text FROM catalog.person WHERE bio_source IS NOT NULL")} if new else set()
     authors = []
     for pid, bn, rom, qid, pop, works in rows:
-        if pid in flagged:
+        if pid in flagged or pid in done:
             continue
         authors.append({"id": pid, "name_bn": bn, "name_rom": rom, "qid": qid, "pop": pop, "works": works})
         if len(authors) >= n_authors:
@@ -122,7 +129,7 @@ def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000, works_only: 
     # Wikidata label spells a catalog author with 3+ listed works (popularity 10+); linking still needs work evidence
     extra = classic_candidates(conn, {a["id"] for a in authors})
     works = [{"id": w, "title": t, "authors": a, "pop": p} for w, t, a, p in conn.execute(
-        WORKS_SQL, {"n": n_works, "replaceable": list(SUMMARY_REPLACES), "only": only_source})]
+        WORKS_SQL, wp)]
     state["authors"] = authors + extra
     state["works"] = works
     set_state(conn, STATE, state)
@@ -975,6 +982,13 @@ def cmd_quotes(drafts_path: str, facts_dir: str, out: str) -> dict:
                     n["unlisted fact without a quote (withheld)"] += 1
                 continue
             q = _fold(f.get("quote"))
+            if f.get("src") == "notes":   # knowledge notes (notes.py): both blind readers must state it
+                qb = _fold(f.get("quote_b"))
+                ok = len(q) >= 12 and len(qb) >= 12 and q in texts.get("notes_a", "") and qb in texts.get("notes_b", "")
+                n["notes facts in both readers" if ok else "notes facts not in both readers (withheld)"] += 1
+                if ok:
+                    kept.append(f)
+                continue
             where = [texts[f["src"]]] if f.get("src") in texts else list(texts.values())
             if len(q) >= 12 and any(q in t for t in where):
                 kept.append(f)
@@ -1123,6 +1137,9 @@ def main(argv=None) -> None:
     s.add_argument("--works", type=int, default=500)
     s.add_argument("--works-only", action="store_true", help="keep the selected authors; select works only")
     s.add_argument("--only-source", help="works whose shown description comes from this source (wikipedia)")
+    s.add_argument("--top", type=int, default=3000, help="authors come from the main authors of the top N works")
+    s.add_argument("--new", action="store_true", help="skip works and people that already have a Boi-O text")
+    s.add_argument("--sourced", action="store_true", help="only works with a description or a Wikidata item")
     s = sub.add_parser("link")
     s.add_argument("--tag", default="ai:enrich-1")
     s.add_argument("--limit", type=int)
@@ -1150,7 +1167,8 @@ def main(argv=None) -> None:
     a = p.parse_args(argv)
     conn = connect()
     if a.cmd == "select":
-        cmd_select(conn, a.authors, a.works, works_only=a.works_only, only_source=a.only_source)
+        cmd_select(conn, a.authors, a.works, top=a.top, works_only=a.works_only, only_source=a.only_source,
+                   new=a.new, sourced=a.sourced)
     elif a.cmd == "link":
         cmd_link(conn, a.tag, a.limit)
     elif a.cmd == "fetch":

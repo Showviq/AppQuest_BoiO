@@ -412,6 +412,12 @@ Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (REA
 
 **Precedence.** People win: field overrides on `person.bio_bn` / `bio_en` (an owner's own bio: `bio_source 'author'`, anyone else `'librarian'`; the Boi-O summary in the other language is dropped with it), `awards`, `genres`, `photo` are applied after the enrichment, at every build and at once in the app. Work descriptions (D-038): an owner's or a librarian's text first, then a Boi-O summary, then Wikipedia's text (shown with its source link) only where there is no summary. Wikipedia stays a fact source for the summary. Revoking a summary brings the Wikipedia text back.
 
+**Knowledge notes (D-054).** Most popular Bangla books have no Wikipedia article and no Open Library description. For those, two AI readers, blind to each other, each write what they know of the book as short facts with a confidence (`notes.py`): form, genre, subject, main characters, setting, premise, audience. No years, awards, publishers, translators, prices or reception.
+- **Stored internally only**: `catalog.enrichment` field `notes`, tier 3, tag `ai:notes-<n>`. Never shown, never copied into a page or the snapshot.
+- **A summary rests only on facts both readers state** with high confidence: the writer cites each with `src: "notes"`, `quote` from reader A and `quote_b` from reader B, and `enrich quotes` withholds it unless both quotes are word for word in those notes. A book only one reader knows, or one where they disagree on what it is, gets nothing.
+- Readers say "no" when the title is common or they cannot place this author's book; a guess is a no.
+- Then the usual independent check, and a sample read of 30 against the notes. Work descriptions only for now; bios still need a Wikidata link.
+
 **Revoking.** Every row carries its run tag (`ai:enrich-<n>` for texts and links, `open:enrich-<n>` for boxes and photos). `enrich revoke --tag <tag>` revokes those rows and reverts the run's overrides (QID links); then `enrich apply` and a serving refresh (or the next build).
 
 ## Book types

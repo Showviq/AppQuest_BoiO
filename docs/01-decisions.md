@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-054 | 2026-12-15 | Summaries for popular books with no outside source: two blind AI readers write what they know as internal notes (never shown); a Boi-O summary may state only facts both notes give, then the usual independent check | Accepted |
 | D-053 | 2026-12-15 | Spellings the AI passes could not settle go to the review queue (up to 1,500 per field, most popular first) with the readings as choices; search finds typo matches through a dictionary of title and author words instead of scanning the whole search text (~2.5x faster overall, typo queries 5–20x, repeats from memory) | Accepted |
 | D-052 | 2026-12-15 | English-letter titles for Bangla books: the usual spelling (Pather Panchali) or the known English title (The Alchemist), never a translation of meaning; accepted when a source gives the same title or two blind readings agree; 34.2k of the first 53.6k | Accepted |
 | D-051 | 2026-12-15 | Bangla names for 26k people known only in Latin letters and English spellings for 3.8k known only in Bangla (Wikidata, or an AI reading confirmed by a second reading or common name words), stored by spelling and revocable; books in neither Bangla nor English (Sanskrit, Manipuri, Assamese …) are dropped from the catalog (supersedes D-043's "romanized author names not guessed") | Accepted |
@@ -73,6 +74,11 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-054 · Knowledge notes for books with no source (2026-12-15)
+- **Why:** most of the 1,000 most popular books have no Wikipedia article or Open Library description, so the summary pass gave them nothing (468 of the top 1,000 had no source at all).
+- **How:** `notes export` gives two AI readers the same books in a different order, blind to each other; each writes short facts (form, genre, subject, characters, setting, premise, audience) or says it cannot place the book. The notes stay in `catalog.enrichment` (field `notes`, tier 3): internal, never shown, never in the snapshot. A writer may use a notes fact only with a quote from each reader's note (`enrich quotes` checks both), then the independent checker and a sample read run as for every summary.
+- **Limits:** no years, awards, publishers, translators or reception from notes; work descriptions only (bios still need a Wikidata link). Rules: catalog/RULES.md "Knowledge notes". Undo: `enrich revoke --tag ai:notes-<n>` and the summary tag.
 
 ### D-053 · Unsettled spellings to review; faster search (2026-12-15)
 - **Review:** the AI passes leave 16.6k Bangla names, 1.6k English spellings and 17.1k English titles unsettled

@@ -96,6 +96,10 @@ def main(argv=None) -> None:
         from .spelling_review import main as spelling_review_main
         spelling_review_main(argv[1:])
         return
+    if argv[:1] == ["notes"]:   # internal knowledge notes for works with no source (notes.py, RULES.md)
+        from .notes import main as notes_main
+        notes_main(argv[1:])
+        return
     if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, RULES.md)
         from .enrich import main as enrich_main
         enrich_main(argv[1:])
