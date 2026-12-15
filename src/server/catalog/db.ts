@@ -325,6 +325,8 @@ const PUB_PROFILE = "#catalog.publisher.visibility";
 const PIECES = "#catalog.piece";
 /** Pseudo-column in servingCols(): search's word dictionary exists (serving.search_word, 002_serving.sql). */
 const SEARCH_WORDS = "#serving.search_word";
+/** Pseudo-column in servingCols(): words' phonetic keys exist (serving.search_phon, 002_serving.sql). */
+const SEARCH_PHON = "#serving.search_phon";
 let colCache: { at: number; cols: Set<string> } | null = null;
 async function servingCols(): Promise<Set<string>> {
   if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
@@ -339,8 +341,9 @@ async function servingCols(): Promise<Set<string>> {
        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.work') AND attname = 'description_en' AND NOT attisdropped)
      UNION ALL SELECT $5 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.publisher') AND attname = 'visibility' AND NOT attisdropped)
      UNION ALL SELECT $6 WHERE to_regclass('catalog.piece_in_live') IS NOT NULL
-     UNION ALL SELECT $7 WHERE to_regclass('serving.search_word') IS NOT NULL`,
-    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES, SEARCH_WORDS],
+     UNION ALL SELECT $7 WHERE to_regclass('serving.search_word') IS NOT NULL
+     UNION ALL SELECT $8 WHERE to_regclass('serving.search_phon') IS NOT NULL`,
+    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES, SEARCH_WORDS, SEARCH_PHON],
   );
   colCache = { at: Date.now(), cols: new Set(rows.map((r) => r.attname)) };
   return colCache.cols;
@@ -774,15 +777,28 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
                         (SELECT ' ' || ${FOLD_NORMED("concat_ws(' ', b.title_norm, b.rom_norm)")} AS t) h))`;
     const order =
       sort === "relevance"
-        ? "b.exact DESC, b.member DESC, b.all_words DESC, b.score DESC, b.edition_count DESC, b.work_id"
+        ? "b.exact DESC, b.member DESC, b.all_words DESC, b.every_word DESC, b.score DESC, b.edition_count DESC, b.work_id"
         : orderBy(sort, cols);
     // Typo candidates: each query word's close spellings from serving.search_word (short words, a few ms),
     // then works having the rarest word's spellings, or every word's when even the rarest is common (> 2000
     // works). A trigram scan of the long search_text did the same in ~350 ms (catalog/sql/002_serving.sql).
     const wordFuzzy = cols.has("fuzzy_words") && cols.has(SEARCH_WORDS);
+    // A Latin query word also takes the words that sound like it (phonetic key, phon.ts = text.py):
+    // jafar → জাফর, zafar; ikbal → ইকবাল, iqbal. Trigrams alone miss these (jafar ~ zafar is 0.33).
+    const phonKeys: Record<string, string> = {};
+    if (wordFuzzy && cols.has(SEARCH_PHON)) {
+      for (const w of q.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z]+/g) ?? []) {
+        const k = latinPhonKey(w, 3);
+        if (k) phonKeys[w] = k;
+      }
+    }
+    const phonWords = Object.keys(phonKeys).length
+      ? ` || array(SELECT sp.w FROM serving.search_phon sp JOIN serving.search_word sw ON sw.w = sp.w
+                   WHERE sp.key = (${arg(JSON.stringify(phonKeys))}::jsonb ->> x) ORDER BY sw.n DESC LIMIT 40)`
+      : "";
     const fuzzyCtes = wordFuzzy
       ? `, al AS (SELECT x, array(SELECT sw.w FROM serving.search_word sw WHERE sw.w % x
-                                ORDER BY similarity(sw.w, x) DESC, sw.n DESC LIMIT 6) || x AS a, length(x) AS len
+                                ORDER BY similarity(sw.w, x) DESC, sw.n DESC LIMIT 6) || x${phonWords} AS a, length(x) AS len
                   FROM q, unnest(q.w) x WHERE NOT q.many AND length(x) >= 2),
          drv AS (SELECT al.a, (SELECT coalesce(sum(sw.n), 0) FROM serving.search_word sw WHERE sw.w = ANY(al.a)) AS tot
                  FROM al ORDER BY 2, al.len DESC LIMIT 1)`
@@ -809,6 +825,9 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
              SELECT b.*, coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k, false) AS exact,
                     ${member} AS member,
                     coalesce(${allWords}, false) AS all_words,
+                    -- every query word (2+) in the work's title or author words, in one of its spellings: "jafor ekbal"
+                    -- = জাফর ইকবাল before books with only ইকবাল (a Latin query scores 0 against Bangla text)
+                    ${wordFuzzy ? "(cardinality(q.w) > 1 AND NOT q.many AND NOT EXISTS (SELECT 1 FROM al WHERE NOT (b.fuzzy_words && al.a)))" : "false"} AS every_word,
                     greatest(similarity(b.title_norm, q.n), similarity(coalesce(b.rom_norm, ''), q.n),
                              -- the query as a whole word of an author name: similarity exactly 1 (no trigram work);
                              -- for a common word, a book that does not have it in its author names gets 0 here

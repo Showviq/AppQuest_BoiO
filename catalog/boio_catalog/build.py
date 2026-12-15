@@ -2754,9 +2754,12 @@ def build(conn, refresh: bool = True) -> dict:
         if not bn:
             bn = [name_bn_of[k] for k in (spelling_key(x) for x in rom) if k in name_bn_of][:1]
             named_bn += bool(bn)
-        elif not rom:
-            rom = [name_en_of[k] for k in (spelling_key(x) for x in bn) if k in name_en_of][:1]
-            named_en += bool(rom)
+        elif not rom or not rom[0].isascii():
+            # no Latin spelling, or the most used one is library romanization (Yāyābara): the English spelling,
+            # if one is accepted (D-051); every source spelling stays an alias
+            en = [name_en_of[k] for k in (spelling_key(x) for x in bn) if k in name_en_of][:1]
+            named_en += bool(en)
+            rom = en or rom
         olk = next((ol_person[n] for n in cl if n in ol_person), None)
         oa = ol["authors"].get(olk, {}) if olk else {}
         persons.append((pid, bn[0] if bn else None, rom[0] if rom else None, oa.get("born"), oa.get("died"),
@@ -2775,7 +2778,7 @@ def build(conn, refresh: bool = True) -> dict:
                 split_stats[ev["reason"]] += 1
     print(f"people: possibly several people in one record (review person_split) {dict(split_stats)}")
     print(f"people: {named_bn} Latin-only people named in Bangla ({len(name_bn_of)} spellings in clean.person_name_bn), "
-          f"{named_en} Bangla-only spelled in English ({len(name_en_of)} in clean.person_name_en)")
+          f"{named_en} Bangla-only or library-romanized spelled in English ({len(name_en_of)} in clean.person_name_en)")
     del p_works, p_pubs
     # Spellings the AI passes left unsure (spelling_review.py, D-051/052): the most popular ones still missing
     # the field become review items; the librarian's pick is an override (decided items stay across builds).
@@ -3093,6 +3096,8 @@ def refresh_serving(conn) -> None:
         conn.commit()
         conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if sw[0] else "") + "serving.search_word")
         conn.commit()
+        from .search import refresh_phon
+        refresh_phon(conn)   # the words' phonetic keys (serving.search_phon)
     conn.execute("ANALYZE serving.book_search")
     conn.commit()
 

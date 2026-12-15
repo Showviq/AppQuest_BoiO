@@ -54,3 +54,26 @@ def search(conn, q: str, limit: int = 10) -> list[dict]:
         cur = conn.execute(SEARCH_SQL, {"q": q, "limit": limit})
     cols = [d.name for d in cur.description]
     return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def refresh_phon(conn) -> int:
+    """serving.search_phon: the phonetic key (text.title_phon_keys, main key) of every word of
+    serving.search_word, so a Latin query word finds its Bangla and other Latin spellings by sound
+    (jafar = জাফর = zafar; app: src/server/catalog/db.ts listWorks, phon.ts). Keys of 3+ letters only."""
+    from .text import title_phon_keys
+    if conn.execute("SELECT to_regclass('serving.search_word') IS NOT NULL AND to_regclass('serving.search_phon') IS NOT NULL").fetchone()[0] is not True:
+        return 0
+    words = [w for (w,) in conn.execute("SELECT w FROM serving.search_word")]
+    rows = []
+    for w in words:
+        k = title_phon_keys(w, 3)
+        if k:
+            rows.append((w, k[0]))
+    conn.execute("TRUNCATE serving.search_phon")
+    with conn.cursor() as cur, cur.copy("COPY serving.search_phon (w, key) FROM STDIN") as cp:
+        for r in rows:
+            cp.write_row(r)
+    conn.commit()
+    conn.execute("ANALYZE serving.search_phon")
+    conn.commit()
+    return len(rows)

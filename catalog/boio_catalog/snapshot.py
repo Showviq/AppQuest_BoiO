@@ -93,8 +93,9 @@ READ = [
     ("serving", "book_search", "{book_search_filter}", {}),
     # search's typo dictionary (db.ts listWorks); the app falls back to a trigram scan without it
     ("serving", "search_word", None, {}),
+    ("serving", "search_phon", None, {}),    # its words' phonetic keys (Latin queries by sound)
 ]
-OPTIONAL = {"bundle", "key_map", "search_word"}
+OPTIONAL = {"bundle", "key_map", "search_word", "search_phon"}
 # Never shipped: raw.*, build_stage.*, catalog.field_source, catalog.description (not read; Rokomari
 # text is not cleared for publication), key_map beyond the review keys.
 

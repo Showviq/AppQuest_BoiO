@@ -267,6 +267,12 @@ SELECT x AS w, count(*)::int AS n FROM serving.book_search, unnest(fuzzy_words) 
 CREATE UNIQUE INDEX search_word_pk   ON serving.search_word (w);
 CREATE INDEX search_word_trgm        ON serving.search_word USING gin (w gin_trgm_ops);
 
+-- The phonetic key of each of those words (search.refresh_phon, after each refresh): a Latin query word
+-- finds the words that sound the same (jafar = জাফর = zafar), which trigrams miss.
+DROP TABLE IF EXISTS serving.search_phon;
+CREATE TABLE serving.search_phon (w text PRIMARY KEY, key text NOT NULL);
+CREATE INDEX search_phon_key ON serving.search_phon (key);
+
 -- The app's search query lives in catalog/boio_catalog/search.py (SEARCH_SQL).
 
 -- The edition rule's daily rotation (D-034, catalog/RULES.md "Editions"): 1-based index into n

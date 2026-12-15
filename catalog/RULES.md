@@ -304,6 +304,11 @@ A query is matched as a substring of the work's search text, or, failing 300 sub
 its words: each word (2+ letters, spelling-folded) looks up its 6 nearest words (trigram similarity 0.5+) in
 `serving.search_word`, every word of the titles, English titles and author names of works; works having the
 rarest query word's spellings are candidates, and every query word's when even the rarest is in 2,000+ works.
+A Latin query word (3+ letter skeleton) also takes the words with its phonetic key (`serving.search_phon`,
+`search.refresh_phon` = `text.title_phon_keys`, the app's `phon.ts`), up to 40, most used first: jafar = জাফর =
+zafar, ikbal = ইকবাল = iqbal, so "jafar ikbal" and "bangladesher itihas" find the Bangla books. A multi-word query
+ranks works having every word (in one of those spellings) in their title or author words before the others, after
+exact and all-words title matches.
 Publisher, subtitle and contributor names are found only as substrings, not with typos. Score (app, `db.ts`): the
 author term is 0.9 when the query is a whole word of an author name; for a common word (300+ substring hits) it is 0
 for a book whose author names do not contain the query.
@@ -338,7 +343,9 @@ spelling of their own; an override on the person's `name_bn` still wins. The Lat
 
 The mirror of the rule above: a person on listed works credited only in Bangla script gets an English spelling from
 `clean.person_name_en` (Bangla spelling → English), shown as `name_rom` when the person has no Latin spelling of
-their own (`en-names export / load / revoke`, tags `ai:en-names-N`).
+their own (`en-names export / load / revoke`, tags `ai:en-names-N`). `--scope library` takes people whose shown
+Latin spelling is library romanization with diacritics (Yāyābara, Acintya Biśvāsa): build shows the English spelling
+instead; every source spelling stays an alias.
 
 - **The writer** writes the spelling the person is known by in English (their English books, Wikipedia: শামসুদ্দীন
   নওয়াব = Shamsuddin Nawab), else the usual Bangladeshi/Indian English spelling of each word (মোঃ = Md., চৌধুরী =

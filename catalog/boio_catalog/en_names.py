@@ -40,7 +40,7 @@ WITH lp AS (
   SELECT c.person_id, c.role, e.work_id
   FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
   JOIN serving.book_search b ON b.work_id = e.work_id AND b.visibility = 'listed'
-  JOIN catalog.person p ON p.id = c.person_id AND p.name_rom IS NULL)
+  JOIN catalog.person p ON p.id = c.person_id AND %(who)s)
 SELECT p.id::text, p.name_bn, p.wikidata_qid,
        (SELECT array_agg(DISTINCT a.text) FROM catalog.alias a WHERE a.entity_type = 'person' AND a.entity_id = p.id) AS spellings,
        (SELECT jsonb_object_agg(role, n) FROM (SELECT role, count(DISTINCT work_id) n FROM lp WHERE lp.person_id = p.id GROUP BY role) r) AS roles,
@@ -52,17 +52,21 @@ SELECT p.id::text, p.name_bn, p.wikidata_qid,
                 GROUP BY 1 ORDER BY count(*) DESC LIMIT 1) AS pub,
        (SELECT count(DISTINCT work_id) FROM lp WHERE lp.person_id = p.id) AS works
 FROM catalog.person p
-WHERE p.name_rom IS NULL AND EXISTS (SELECT 1 FROM lp WHERE lp.person_id = p.id)
+WHERE %(who)s AND EXISTS (SELECT 1 FROM lp WHERE lp.person_id = p.id)
 ORDER BY works DESC, p.id
 """
+# Who is in scope: Bangla-only people, or (--scope library) people with a Bangla name whose only Latin
+# spelling is library romanization with diacritics (Yāyābara, Acintya Biśvāsa): build prefers the English spelling.
+SCOPES = {"bangla": "p.name_rom IS NULL",
+          "library": "p.name_bn IS NOT NULL AND p.name_rom !~ '^[\\x01-\\x7f]*$'"}
 
 
-def cmd_export(conn, out: Path, batch: int) -> None:
+def cmd_export(conn, out: Path, batch: int, scope: str = "bangla") -> None:
     wd = {q: {"en": (names or [None])[0], "desc": (desc or {}).get("en")}
           for q, names, desc in conn.execute(
               "SELECT source_id, data->'names'->'en', data->'desc' FROM raw.record WHERE source = 'wikidata_author'")}
     rows = []
-    for pid, bn, qid, spellings, roles, titles, pub, works in conn.execute(SCOPE_SQL):
+    for pid, bn, qid, spellings, roles, titles, pub, works in conn.execute(SCOPE_SQL.replace("%(who)s", SCOPES[scope])):
         w = wd.get(qid or "", {})
         rows.append({"id": pid, "name": bn, "spellings": sorted(set(spellings or []) - {bn})[:6] or None,
                      "roles": roles, "titles": titles, "pub": pub, "works": works,
@@ -174,6 +178,7 @@ def main(argv=None) -> None:
     s = sub.add_parser("export", help="Bangla-only people → one folder per writer (input.jsonl) + people.json")
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--batch", type=int, default=3000)
+    s.add_argument("--scope", choices=sorted(SCOPES), default="bangla")
     s = sub.add_parser("load", help="check the writers' answers; --apply stores the accepted spellings")
     s.add_argument("files", nargs="+", type=Path)
     s.add_argument("--people", type=Path, required=True)
@@ -186,7 +191,7 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     conn = connect()
     if a.cmd == "export":
-        cmd_export(conn, a.out, a.batch)
+        cmd_export(conn, a.out, a.batch, a.scope)
     elif a.cmd == "load":
         cmd_load(conn, a.files, a.people, a.tag, a.apply, a.out, a.second)
     else:

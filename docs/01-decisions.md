@@ -90,6 +90,10 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
   queries 3.3 s → 1.9 s, a repeat 30–55 ms. Top 10 the same for 14 of 15 earlier queries; Sapiens no longer brings
   Mark Twain's books, which matched only on a translator's name. Not 10x on a first search: the rest is scoring a
   few thousand candidates (বাংলাদেশের ইতিহাস ~190 ms).
+- **Search by sound:** "jafar ikbal" found nothing (trigrams: jafar ~ zafar 0.33; জাফর is another script). Each
+  dictionary word now has its phonetic key (`serving.search_phon`, the series search's key); a Latin query word takes
+  the words sharing its key, and works with every query word rank first. "jafar ikbal", "jafor ekbal" and
+  "bangladesher itihas" now find জাফর ইকবাল's and the বাংলাদেশের ইতিহাস books; other queries kept their top 3.
 
 ### D-051 · Bangla names for Latin-only people; other languages dropped (2026-12-15)
 User: every author needs a Bangla and an English spelling, real spellings not romanization; drop the books that are
