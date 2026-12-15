@@ -419,6 +419,8 @@ Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (REA
 - Readers say "no" when the title is common or they cannot place this author's book; a guess is a no.
 - Then the usual independent check, and a sample read of 30 against the notes. Work descriptions only for now; bios still need a Wikidata link.
 
+**Shape check at load.** The checker only deletes, so a deletion can leave a broken text. `enrich load` holds back any text with fewer than two sentences in either language, a sentence that lost its start, a library romanization, or Bangla script in the English text. A bio of a person marked living whose birth year is before 1935 is not loaded: the living flag can be wrong when a death date was withdrawn. Wikidata's Grammy years are recording years, so they are not stated.
+
 **Revoking.** Every row carries its run tag (`ai:enrich-<n>` for texts and links, `open:enrich-<n>` for boxes and photos). `enrich revoke --tag <tag>` revokes those rows and reverts the run's overrides (QID links); then `enrich apply` and a serving refresh (or the next build).
 
 ## Book types

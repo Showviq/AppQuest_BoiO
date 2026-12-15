@@ -1001,6 +1001,37 @@ def cmd_quotes(drafts_path: str, facts_dir: str, out: str) -> dict:
     return dict(n)
 
 
+_EN_SENT = re.compile(r"(?<=[.!?])\s+")
+_ABBR = re.compile(r"(?:\b(?:Dr|Mr|Mrs|Ms|Md|Mt|St|Jr|Sr|Prof|No|Vol|ed|eds|c|ca|vs)|\b[A-Z])\.$")
+
+
+def _en_sentences(en: str) -> list[str]:
+    out: list[str] = []
+    for piece in _EN_SENT.split(en.strip()):
+        if out and _ABBR.search(out[-1]):
+            out[-1] += " " + piece
+        elif piece.strip():
+            out.append(piece)
+    return out
+_BN_SENT = re.compile(r"(?<=[।.!?])\s+")
+
+
+def shape_problem(bn: str, en: str) -> str | None:
+    """Checks a deleting checker can leave undone: a text cut down to one sentence, a sentence that lost its
+    start ("is professor emeritus…"), a library romanization or Bangla script in the English text."""
+    es = _en_sentences(en)
+    bs = [s for s in _BN_SENT.split(bn.strip()) if s.strip()]
+    if len(es) < 2 or len(bs) < 2:
+        return "one sentence"
+    if any(s[0].islower() for s in es) or re.search(r"\b(?:an?|the)\s*[.,]", en):
+        return "fragment"
+    if re.search(r"[āīūṛṣṇñśṃ]", en):
+        return "library romanization"
+    if re.search(r"[\u0980-\u09FF]", en):
+        return "Bangla script in English"
+    return None
+
+
 def cmd_load(conn, path: str, tag: str) -> dict:
     """Checked texts (JSON list): {"type": "person"|"work", "id", "bn", "en", "facts": [...], "check": {...}}.
     Only items whose check passed ("ok": true) are loaded; lengths are capped."""
@@ -1012,6 +1043,10 @@ def cmd_load(conn, path: str, tag: str) -> dict:
         cap = BIO_MAX if et == "person" else DESC_MAX
         if not (it.get("check") or {}).get("ok"):
             n["skipped (check failed)"] += 1
+            continue
+        held = shape_problem(it.get("bn") or "", it.get("en") or "")
+        if held:
+            n[f"held ({held})"] += 1
             continue
         if not conn.execute(f"SELECT 1 FROM catalog.{et} WHERE id = %s", (it["id"],)).fetchone():
             n["skipped (gone)"] += 1
