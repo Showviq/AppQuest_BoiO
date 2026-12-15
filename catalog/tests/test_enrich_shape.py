@@ -16,6 +16,11 @@ class ShapeTest(unittest.TestCase):
     def test_abbreviation_is_not_a_sentence_end(self):
         self.assertIsNone(shape_problem(BN, "A history of Dhaka by Dr. S. M. Ahmed. It covers 1840 to 1921."))
 
+    def test_bangla_abbreviation_is_not_a_sentence_end(self):
+        en = "A memoir. It is set in Dhaka."
+        self.assertEqual(shape_problem("ডা. এ. এফ. সালাম এর স্মৃতিকথা।", en), "one sentence")
+        self.assertIsNone(shape_problem("ডা. সালামের স্মৃতিকথা। এর পটভূমি ঢাকা।", en))
+
     def test_fragment(self):
         self.assertEqual(shape_problem(BN, "He taught in Amsterdam. is professor emeritus there."), "fragment")
 

@@ -1026,13 +1026,25 @@ def _en_sentences(en: str) -> list[str]:
             out.append(piece)
     return out
 _BN_SENT = re.compile(r"(?<=[।.!?])\s+")
+# a full stop after a short Bangla word is an abbreviation or initial (ডা., ড., মো., এ. এফ.), not a sentence end
+_BN_ABBR = re.compile(r"(?:^|\s)[\u0980-\u09FF]{1,3}\.$")
+
+
+def _bn_sentences(bn: str) -> list[str]:
+    out: list[str] = []
+    for piece in _BN_SENT.split(bn.strip()):
+        if out and _BN_ABBR.search(out[-1]):
+            out[-1] += " " + piece
+        elif piece.strip():
+            out.append(piece)
+    return out
 
 
 def shape_problem(bn: str, en: str) -> str | None:
     """Checks a deleting checker can leave undone: a text cut down to one sentence, a sentence that lost its
     start ("is professor emeritus…"), a library romanization or Bangla script in the English text."""
     es = _en_sentences(en)
-    bs = [s for s in _BN_SENT.split(bn.strip()) if s.strip()]
+    bs = _bn_sentences(bn)
     if len(es) < 2 or len(bs) < 2:
         return "one sentence"
     if any(s[0].islower() for s in es) or re.search(r"\b(?:an?|the)\s*[.,]", en):
