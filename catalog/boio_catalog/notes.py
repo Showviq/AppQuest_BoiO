@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -90,8 +91,13 @@ def _answers(base: Path, reader: str) -> tuple[dict, Counter]:
     return got, n
 
 
+# Filler a reader may add to reach two facts: true of most books, says nothing about this one.
+FILLER = re.compile(r"^\s*(?:audience\s*:?\s*)?(?:for\s+)?(?:adult|general)\s*(?:readers|audience)?s?\.?\s*$|^\s*audience\s*:\s*(?:adults?|general)", re.I)
+
+
 def note_text(a: dict) -> str:
-    return "\n".join(f"- {f['fact']}" for f in a.get("facts") or [] if f.get("fact") and f.get("conf") == "high")
+    return "\n".join(f"- {f['fact']}" for f in a.get("facts") or []
+                     if f.get("fact") and f.get("conf") == "high" and not FILLER.search(f["fact"]))
 
 
 def cmd_load(conn, out: str, tag: str, apply: bool) -> dict:
