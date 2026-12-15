@@ -99,7 +99,7 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **How:** Wikidata profiles keep P742 (raw layer). `enrich.pen_names` takes P742 values in Latin or Bangla that are
   not the person's own spellings or placeholders, and a bracketed name in the person's spellings that is credited
   as an author elsewhere; the facts list "Pen names", and bios name at most two. `enrich facts --people FILE`
-  redoes chosen people's facts. Build shows the most used spelling without brackets when there is one.
+  redoes chosen people's facts. Build shows the most used spelling with a trailing bracket dropped.
 - **Result:** 67 people with a bio have a pen name (Sunil Gangopadhyay: নীললোহিত; Gour Kishore Ghosh: রূপদর্শী;
   Peary Chand Mitra: টেকচাঁদ ঠাকুর; Stephen King: Richard Bachman); their bios are rewritten and checked.
   `bn-names revoke --spelling` / `en-names revoke --spelling` withdraw one stored spelling (the AI row that gave

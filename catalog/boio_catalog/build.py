@@ -1439,6 +1439,19 @@ def _original(metas: list, title: str, translated_author: set) -> tuple[str | No
     return title, lang
 
 
+_TRAILING_BRACKET = re.compile(r"^(.*?\S)\s*[(\[][^()\[\]]*[)\]]\s*$")
+
+
+def shown_name(name: str) -> str:
+    """A person's spelling without a trailing bracket, when what is left is still a name in the same script
+    (সুনীল গঙ্গোপাধ্যায় (নীললোহিত) → সুনীল গঙ্গোপাধ্যায়; not محمد دياب (মুহাম্মাদ দিয়াব), whose Bangla is the bracket)."""
+    m = _TRAILING_BRACKET.match(name)
+    if not m:
+        return name
+    rest = m.group(1).strip(" ,-–")
+    return rest if len(rest) >= 3 and is_bangla(rest) == is_bangla(name) and any(ch.isalpha() for ch in rest) else name
+
+
 def author_languages(conn) -> dict[str, str]:
     """Wikidata item → language code, for people whose profile names exactly one language they wrote in
     (P1412), when it is not Bangla: a book of theirs was first written in it (Ruskin Bond, Zahir Dehlvi).
@@ -2810,10 +2823,9 @@ def build(conn, refresh: bool = True) -> dict:
         cnt = Counter()
         for n in cl:
             cnt.update(p_counts[n])
-        # shown name: the most used spelling without a parenthetical, when the person has one ("সুনীল
-        # গঙ্গোপাধ্যায় (নীললোহিত)", "গোলাম মোস্তফা (বাঙালি কবি)": a pen name or a descriptor, not the name);
-        # every spelling stays an alias
-        ordered = sorted((x for x, _ in cnt.most_common()), key=lambda x: "(" in x)
+        # shown name: the most used spelling, without a trailing bracket ("সুনীল গঙ্গোপাধ্যায় (নীললোহিত)",
+        # "আরিফুর রহমান (সাংবাদিক)": a pen name, descriptor or honorific, not the name); every spelling stays an alias
+        ordered = [shown_name(x) for x, _ in cnt.most_common()]
         bn = [x for x in ordered if is_bangla(x)]
         rom = [x for x in ordered if not is_bangla(x)]
         if not bn:

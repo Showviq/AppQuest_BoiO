@@ -53,3 +53,14 @@ class NodeKey(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShownNameTest(unittest.TestCase):
+    def test_trailing_bracket(self):
+        from boio_catalog.build import shown_name
+        assert shown_name("সুনীল গঙ্গোপাধ্যায় (নীললোহিত)") == "সুনীল গঙ্গোপাধ্যায়"
+        assert shown_name("আরিফুর রহমান (সাংবাদিক)") == "আরিফুর রহমান"
+        assert shown_name("Sirajul Islam (novelist)") == "Sirajul Islam"
+        assert shown_name("মাওলানা মুহাম্মাদ আবদুর রহীম (রহ)") == "মাওলানা মুহাম্মাদ আবদুর রহীম"
+        assert shown_name("হুমায়ূন আহমেদ") == "হুমায়ূন আহমেদ"
+        assert shown_name("(নীললোহিত)") == "(নীললোহিত)"

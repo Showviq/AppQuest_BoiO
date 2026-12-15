@@ -157,8 +157,9 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
   own record, and the person's bio tells it ("also wrote as …"). Pen names come from Wikidata P742 (Latin or Bangla,
   not one of the person's own spellings, no placeholders such as "Edited by") and from a name the sources write in
   brackets after the person's ("সুনীল গঙ্গোপাধ্যায় (নীললোহিত)") when that name is itself credited as an author.
-- **Shown name** (D-057): the person's most used spelling **without** a bracketed part, when they have one; a
-  bracket is a pen name or a descriptor ("(বাঙালি কবি)", "(কার্টুনিস্ট)"), not the name. Every spelling stays an alias.
+- **Shown name** (D-057): the person's most used spelling with a trailing bracket dropped (`build.shown_name`),
+  when what is left is still a name in the same script; a bracket is a pen name, descriptor or honorific ("(নীললোহিত)",
+  "(সাংবাদিক)", "(রহ)"), not the name. Every spelling stays an alias.
 - **The author credited as translator** of their own book (THE OLD MAN AND THE SEA / Ernest Hemingway) loses that credit; the edition still counts as a translation with an unknown translator.
 
 ## Publishers
