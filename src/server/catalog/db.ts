@@ -323,6 +323,8 @@ const PROFILES = "#catalog.person.profile";
 const PUB_PROFILE = "#catalog.publisher.visibility";
 /** Pseudo-column in servingCols(): notable pieces exist (catalog/sql/010_pieces.sql). */
 const PIECES = "#catalog.piece";
+/** Pseudo-column in servingCols(): search's word dictionary exists (serving.search_word, 002_serving.sql). */
+const SEARCH_WORDS = "#serving.search_word";
 let colCache: { at: number; cols: Set<string> } | null = null;
 async function servingCols(): Promise<Set<string>> {
   if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
@@ -336,8 +338,9 @@ async function servingCols(): Promise<Set<string>> {
      UNION ALL SELECT $4 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.person') AND attname = 'profile' AND NOT attisdropped)
        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.work') AND attname = 'description_en' AND NOT attisdropped)
      UNION ALL SELECT $5 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.publisher') AND attname = 'visibility' AND NOT attisdropped)
-     UNION ALL SELECT $6 WHERE to_regclass('catalog.piece_in_live') IS NOT NULL`,
-    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES],
+     UNION ALL SELECT $6 WHERE to_regclass('catalog.piece_in_live') IS NOT NULL
+     UNION ALL SELECT $7 WHERE to_regclass('serving.search_word') IS NOT NULL`,
+    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES, SEARCH_WORDS],
   );
   colCache = { at: Date.now(), cols: new Set(rows.map((r) => r.attname)) };
   return colCache.cols;
@@ -776,7 +779,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
     // Typo candidates: each query word's close spellings from serving.search_word (short words, a few ms),
     // then works having the rarest word's spellings, or every word's when even the rarest is common (> 2000
     // works). A trigram scan of the long search_text did the same in ~350 ms (catalog/sql/002_serving.sql).
-    const wordFuzzy = cols.has("fuzzy_words");
+    const wordFuzzy = cols.has("fuzzy_words") && cols.has(SEARCH_WORDS);
     const fuzzyCtes = wordFuzzy
       ? `, al AS (SELECT x, array(SELECT sw.w FROM serving.search_word sw WHERE sw.w % x
                                 ORDER BY similarity(sw.w, x) DESC, sw.n DESC LIMIT 6) || x AS a, length(x) AS len

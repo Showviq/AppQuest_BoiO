@@ -91,8 +91,10 @@ READ = [
     ("catalog", "key_map", "t.entity_type IN ('person', 'publisher') AND t.natural_key IN (SELECT k FROM _qk)", {}),
     ("catalog", "bundle", None, {}),                                   # optional (007_bundle.sql)
     ("serving", "book_search", "{book_search_filter}", {}),
+    # search's typo dictionary (db.ts listWorks); the app falls back to a trigram scan without it
+    ("serving", "search_word", None, {}),
 ]
-OPTIONAL = {"bundle", "key_map"}
+OPTIONAL = {"bundle", "key_map", "search_word"}
 # Never shipped: raw.*, build_stage.*, catalog.field_source, catalog.description (not read; Rokomari
 # text is not cleared for publication), key_map beyond the review keys.
 
