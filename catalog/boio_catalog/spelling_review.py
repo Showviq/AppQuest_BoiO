@@ -5,6 +5,11 @@ RULES.md "Spellings left for review").
 `bn-names / en-names / en-titles load --out`) and both readings, and stores each `unsure` entity with its distinct
 candidate spellings. Build makes a review item (kind 'spelling') for the most popular ones still missing the field
 (REVIEW_CAP per field); the librarian's pick becomes an override.
+
+`third-export` / `third-load`: a third blind reading of the queued ones (the most popular REVIEW_CAP per field). A
+spelling is settled when the third reader, not guessing, writes one of the earlier candidates (two of three readings
+agree); it goes to the pass's store (clean.person_name_bn / person_name_en / work_title_en) under its own tag, and the
+item leaves the queue at the next build. Others stay for the librarian.
 """
 from __future__ import annotations
 
@@ -71,6 +76,76 @@ def cmd_load(conn, field: str, export: Path, verdicts: Path, first, second, tag:
     print(json.dumps({"field": field, **dict(sorted(stats.items()))}, ensure_ascii=False))
 
 
+CONTEXT = {
+    "person": """SELECT p.id::text, (SELECT array_agg(t) FROM (SELECT DISTINCT b.title t, b.popularity FROM catalog.contribution c
+                    JOIN catalog.edition e ON e.id = c.edition_id JOIN serving.book_search b ON b.work_id = e.work_id
+                    WHERE c.person_id = p.id ORDER BY b.popularity DESC NULLS LAST LIMIT 4) x),
+                 (SELECT array_agg(DISTINCT a.text) FROM catalog.alias a WHERE a.entity_type = 'person' AND a.entity_id = p.id)
+                 FROM catalog.person p WHERE p.id = ANY(%s::uuid[])""",
+    "work": """SELECT b.work_id::text, ARRAY[b.authors], ARRAY[b.title, b.orig_title] FROM serving.book_search b
+               WHERE b.work_id = ANY(%s::uuid[])""",
+}
+
+
+def _norm(field: str, s: str) -> str:
+    import re
+    s = s.replace("\u200c", "").replace("\u200d", "").strip()
+    return re.sub(r"[^\w]+", "", s.lower()) if field != "name_bn" else re.sub(r"\s+", " ", s)
+
+
+def cmd_third_export(conn, out: Path, batch: int) -> None:
+    rows = []
+    for (et, field), items in sorted(load_unsure(conn).items()):
+        items = items[:REVIEW_CAP]
+        ctx = {i: (a, b) for i, a, b in conn.execute(CONTEXT[et], ([str(x[0]) for x in items],))}
+        for eid, label, cands, _ in items:
+            a, b = ctx.get(str(eid), (None, None))
+            rows.append({"id": f"{field}:{eid}", "field": field, "name": label, "choices": cands,   # choices: not shown
+                         ("titles" if et == "person" else "authors"): [x for x in (a or []) if x],
+                         ("spellings" if et == "person" else "titles"): [x for x in (b or []) if x and x != label][:6]})
+    out.mkdir(parents=True, exist_ok=True)
+    # the readers are blind to the earlier readings: those stay in choices.json, outside their folders
+    (out / "choices.json").write_text(json.dumps({r["id"]: r.pop("choices") for r in rows}, ensure_ascii=False), encoding="utf-8")
+    for n, i in enumerate(range(0, len(rows), batch)):
+        d = out / f"agent-{n:02d}"
+        d.mkdir(exist_ok=True)
+        (d / "input.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows[i:i + batch]),
+                                       encoding="utf-8")
+    print(json.dumps({"items": len(rows), "batches": (len(rows) + batch - 1) // batch, **Counter(r["field"] for r in rows)}))
+
+
+def cmd_third_load(conn, out: Path, tag: str, apply: bool) -> None:
+    from .bn_names import spelling_key
+    stats: Counter = Counter()
+    choices = json.loads((out / "choices.json").read_text(encoding="utf-8"))
+    for f in sorted(out.glob("agent-*/input.jsonl")):
+        inp = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+        ans = _answers([f.parent / "answers.jsonl"])
+        for r in inp:
+            field, eid = r["field"], r["id"].split(":", 1)[1]
+            a = ans.get(r["id"]) or {}
+            v = (a.get("value") or "").strip()
+            pick = next((c for c in choices[r["id"]] if v and _norm(field, c) == _norm(field, v)), None)
+            if not pick or a.get("conf") == "low":
+                stats[f"{field}: left"] += 1
+                continue
+            stats[f"{field}: settled"] += 1
+            if not apply:
+                continue
+            rule = "third reading agrees"
+            if field == "title_rom":
+                conn.execute("""INSERT INTO clean.work_title_en (work_id, title_en, rule, tag) VALUES (%s, %s, %s, %s)
+                                ON CONFLICT (work_id) DO NOTHING""", (eid, pick, rule, tag))
+            elif field == "name_rom":
+                conn.execute("""INSERT INTO clean.person_name_en (spelling, name_en, rule, tag) VALUES (%s, %s, %s, %s)
+                                ON CONFLICT (spelling) DO NOTHING""", (spelling_key(r["name"]), pick, rule, tag))
+            else:
+                conn.execute("""INSERT INTO clean.person_name_bn (spelling, name_bn, rule, tag) VALUES (%s, %s, %s, %s)
+                                ON CONFLICT (spelling) DO NOTHING""", (spelling_key(r["name"]), pick, rule, tag))
+    conn.commit()
+    print(json.dumps({"applied": apply, "tag": tag, **dict(sorted(stats.items()))}, ensure_ascii=False))
+
+
 def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="boio_catalog spelling-review")
@@ -82,8 +157,20 @@ def main(argv=None) -> None:
     s.add_argument("--first", type=Path, nargs="+", required=True)
     s.add_argument("--second", type=Path, nargs="*")
     s.add_argument("--tag", required=True)
+    s = sub.add_parser("third-export", help="the queued unsure spellings → one folder per reader (input.jsonl)")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--batch", type=int, default=750)
+    s = sub.add_parser("third-load", help="settle those a third blind reading agrees with (--apply stores them)")
+    s.add_argument("--out", type=Path, required=True)
+    s.add_argument("--tag", required=True)
+    s.add_argument("--apply", action="store_true")
     a = ap.parse_args(argv)
-    cmd_load(connect(), a.field, a.export, a.verdicts, a.first, a.second, a.tag)
+    if a.cmd == "load":
+        cmd_load(connect(), a.field, a.export, a.verdicts, a.first, a.second, a.tag)
+    elif a.cmd == "third-export":
+        cmd_third_export(connect(), a.out, a.batch)
+    else:
+        cmd_third_load(connect(), a.out, a.tag, a.apply)
 
 
 if __name__ == "__main__":

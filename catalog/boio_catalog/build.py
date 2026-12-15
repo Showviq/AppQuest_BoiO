@@ -2754,10 +2754,10 @@ def build(conn, refresh: bool = True) -> dict:
         if not bn:
             bn = [name_bn_of[k] for k in (spelling_key(x) for x in rom) if k in name_bn_of][:1]
             named_bn += bool(bn)
-        elif not rom or not rom[0].isascii():
-            # no Latin spelling, or the most used one is library romanization (Yāyābara): the English spelling,
-            # if one is accepted (D-051); every source spelling stays an alias
-            en = [name_en_of[k] for k in (spelling_key(x) for x in bn) if k in name_en_of][:1]
+        if bn and (not rom or not rom[0].isascii()):
+            # no Latin spelling, or the most used one is library romanization (Yāyābara, also for a person named in
+            # Bangla just above): the English spelling, if one is accepted (D-051); every source spelling stays an alias
+            en = [name_en_of[k] for k in (spelling_key(x) for x in bn + rom) if k in name_en_of][:1]
             named_en += bool(en)
             rom = en or rom
         olk = next((ol_person[n] for n in cl if n in ol_person), None)
@@ -2783,7 +2783,7 @@ def build(conn, refresh: bool = True) -> dict:
     # Spellings the AI passes left unsure (spelling_review.py, D-051/052): the most popular ones still missing
     # the field become review items; the librarian's pick is an override (decided items stay across builds).
     from .spelling_review import REVIEW_CAP, load_unsure
-    have = {"name_bn": {str(p[0]) for p in persons if p[1]}, "name_rom": {str(p[0]) for p in persons if p[2]}}
+    have = {"name_bn": {str(p[0]) for p in persons if p[1]}, "name_rom": {str(p[0]) for p in persons if p[2] and p[2].isascii()}}  # library romanization still counts as missing
     pids, wids = {str(p[0]) for p in persons}, {str(w[0]) for w in works}
     n_spell: Counter = Counter()
     for (et, field), rows in load_unsure(conn).items():

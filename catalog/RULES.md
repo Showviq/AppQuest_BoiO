@@ -298,6 +298,11 @@ popular of each field still missing (Bangla name, English spelling, English titl
 readings or rejects all. A pick is an override of that field, so every later build keeps it; a field filled another
 way drops its item.
 
+Before the librarian, a **third blind reading** (`spelling-review third-export / third-load`, tag `ai:third-N`) of the
+queued items: the reader sees the name or title and its context, not the earlier readings; when it writes one of them
+(case and punctuation ignored) and is not guessing, two of three readings agree and that spelling is stored in the
+pass's own table. A library romanization (Acintya Biśvāsa) counts as missing an English spelling.
+
 ### Search: typo matches
 
 A query is matched as a substring of the work's search text, or, failing 300 substring hits, by close spellings of
