@@ -133,7 +133,8 @@ def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000, works_only: 
             break
     # classics: award winners (wikipedia_award_list, fetched by `enrich fetch --awards`) whose
     # Wikidata label spells a catalog author with 3+ listed works (popularity 10+); linking still needs work evidence
-    extra = classic_candidates(conn, {a["id"] for a in authors})
+    extra = [a for a in classic_candidates(conn, {a["id"] for a in authors})
+             if a["id"] not in flagged and a["id"] not in done]   # --new holds for award winners too
     works = [{"id": w, "title": t, "authors": a, "pop": p} for w, t, a, p in conn.execute(
         WORKS_SQL, wp)]
     state["authors"] = authors + extra
