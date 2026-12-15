@@ -89,6 +89,8 @@ def cmd_export(conn, out: str, n: int, offset: int, batch: int, ids: str | None 
 def _answers(base: Path, reader: str) -> tuple[dict, Counter]:
     got, n = {}, Counter()
     for d in sorted(base.glob(f"{reader}-*")):
+        if not (d / "input.jsonl").exists():   # a reader's own scratch folder (a-01-script), not a batch
+            continue
         ids = {json.loads(x)["id"] for x in (d / "input.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()}
         f = d / "answers.jsonl"
         if not f.exists():
