@@ -242,6 +242,7 @@ unlisted; but one listing is not enough to put a work in front of every visitor.
 - **Who gets the money:** Boi-O collects it (CaaS pays the app). Tips are recorded per author and **held until the author claims the page** (D-013); payout and the 15% fee need an author agreement first. Open: confirm with Applink that tips are allowed and the per-transaction limits.
 - **Offers by SMS (D-022):** Settings → Offers by SMS, off by default; turning it on shows "৳2 per SMS" first. Every change is a consent row. Admins send one message (70 characters, one Bangla part) to opted-in active members at `/admin/offers`, at most once an hour; the form shows the total readers will pay.
 - **Password reset by SMS** now needs `BOIO_SMS_RESET=1` as well as the SMS URL, so turning SMS on for offers doesn't turn reset on (D-021).
+- **Switched on live (2026-12-13):** SMS (offers) and password reset by SMS, which stays until reset moves to email. Tips: the URLs are set, but the debit is refused with E1312 for every field variation tried, waiting on Applink support.
 - **Live switch-on:** set `APPLINK_CAAS_DEBIT_URL`, `APPLINK_CAAS_VERIFY_URL` (and `APPLINK_SMS_SEND_URL` for offers) on the server. The charging notification URL is already set in the portal. Test with a team number first: each test spends real balance.
 
 ### D-041 · Checks over comments, round 2 (2026-12-12)

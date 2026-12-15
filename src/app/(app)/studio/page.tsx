@@ -122,7 +122,7 @@ export default function Studio() {
             <div className="mt-6 rounded-2xl border border-line bg-surface px-4 shadow-xs">
               <Accordion title={t("Tips", "টিপস")} meta="CaaS">
                 <p>{t("Readers tip ৳2 / ৳5 / ৳10 from mobile balance. Boi-O keeps 15%.", "পাঠকেরা মোবাইল ব্যালেন্স থেকে ৳২ / ৳৫ / ৳১০ টিপ দেন। বই-ও রাখে ১৫%।")}</p>
-                <p className="mt-2 text-sm">{t("Opens when Applink CaaS is live.", "Applink CaaS চালু হলে খুলবে।")}</p>
+                <p className="mt-2 text-sm">{t("Tip is on your author page. Tips are held until you claim the page.", "টিপ আপনার লেখক পাতায়। পাতা দাবি না করা পর্যন্ত টিপ জমা থাকে।")}</p>
               </Accordion>
             </div>
           )}

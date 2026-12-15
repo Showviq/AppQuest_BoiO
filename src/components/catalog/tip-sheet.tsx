@@ -162,7 +162,10 @@ export function TipSheet({ open, onClose, personId, name }: { open: boolean; onC
         </div>
         {amount && (
           <p className="text-sm text-ink-soft">
-            {t(`৳${n(amount)} from your mobile balance, once. You confirm with a code by SMS.`, `আপনার মোবাইল ব্যালেন্স থেকে একবার ৳${n(amount)}। SMS-এ আসা কোড দিয়ে নিশ্চিত করবেন।`)}
+            {t(
+              `৳${n(amount)} from your mobile balance, once. VAT, SD and SC may be added. You confirm with a code by SMS.`,
+              `আপনার মোবাইল ব্যালেন্স থেকে একবার ৳${n(amount)}। ভ্যাট, এসডি ও এসসি যোগ হতে পারে। SMS-এ আসা কোড দিয়ে নিশ্চিত করবেন।`
+            )}
           </p>
         )}
         {error && <p className="text-sm text-danger">{error}</p>}
