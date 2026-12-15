@@ -88,6 +88,10 @@ def main(argv=None) -> None:
         from .en_names import main as en_names_main
         en_names_main(argv[1:])
         return
+    if argv[:1] == ["en-titles"]:   # English-letter titles for Bangla books (en_titles.py, RULES.md)
+        from .en_titles import main as en_titles_main
+        en_titles_main(argv[1:])
+        return
     if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, RULES.md)
         from .enrich import main as enrich_main
         enrich_main(argv[1:])

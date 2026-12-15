@@ -266,6 +266,28 @@ A listed work whose editions are mostly Bangla but whose title has no Bangla let
 - **Accepted only with a second signal**: the writer is sure (`high`) **and** its title equals (`title_key`) the library conversion, or a Bangla title another record gives the same ISBN, or every word of it is in 3+ Bangla titles of the sources (`alalc.displayable` on `clean.record` titles before patches, so titles this pass wrote never vouch for each other). Otherwise a **second writer** reads the same evidence without seeing the first answer (`bn-titles load --second`): accepted when it is sure (`high`), the first was not guessing, and both write the same title (`title_key`). Anything else stays Latin (`unsure`), for Suggest edit. A title with Latin letters is never accepted.
 - Measured 2026-12-15: 19,619 works in scope. `ai:bn-titles-1` accepted 13,270 (9,535 by the library conversion, 3,735 by title words; 15,885 records); a second reading of the 4,779 unsure (`ai:bn-titles-2`, 2,900 records) brought it to **15,799** (2,423 by two agreeing readings, the rest by the sources' title words), 2,250 left in Latin, 1,570 not Bangla or unreadable. Read: 45 random first-pass titles and 30 random agreeing-readings titles, 0 wrong.
 
+### English titles for Bangla books (D-052)
+
+A listed work with a Bangla title shows a Latin-letter title next to it (`work.title_rom`, searched too). The
+sources give a mix: store spellings in lower case ("pother pachali", "boro k"), library romanization with diacritics
+("Pathera pām̐cālī"), the registry's word-for-word English ("Game with Foods"), typos and placeholders ("NOT
+APPLICABLE"). `clean.work_title_en` (work id → title, `en-titles export / load / revoke`, tags `ai:en-titles-N`)
+replaces it with the title as written in English letters; build keeps the source's spelling as a search alias.
+
+- **The writer** writes the usual spelling of the Bangla title (Pather Panchali, Shesher Kobita, Title Case, no
+  diacritics), never a translation of its meaning; English words in Bangla letters as the English words
+  (অপারেশন = Operation); for a book from English, or with a well-known English title, that title (দ্য আলকেমিস্ট =
+  The Alchemist, নক্ষত্রের ধূলিকণা = The Stars, Like Dust).
+- **Accepted** when the title is one a source already gives the work (case and punctuation ignored), or when a
+  blind second writer wrote the same title, sure of it (or both not guessing and every word in 3+ Latin titles of
+  the sources). Readings that differ keep the source's title: most are two valid styles (Golpo / Galpo).
+- First writers sometimes generated titles with their own script and set confidence by rule; so a first reading's
+  confidence is not trusted alone, and the second writers were told to write every title themselves.
+- Measured 2026-12-15, wave 1 (works with no Latin title or only library romanization, the 5,000 most popular,
+  translations with a Latin original title): 33,592 works, **20,657 titled** (2,751 matching a source title,
+  17,279 two sure readings, 627 two readings and common words), 12,930 left; 65 random accepted read, 0 wrong.
+  Wave 2 (the ~91k with a readable store or registry title) not yet run.
+
 ### Bangla names for Latin-only people (D-051)
 
 A person credited on listed works whose record has no Bangla spelling (store and library records in Latin: "Md Habibur

@@ -2567,7 +2567,9 @@ def build(conn, refresh: bool = True) -> dict:
         c = Counter(wid_of[i] for i in work_idxs(w))
         return c.most_common(1)[0][0] if c else None
     works, subjects_rows, descriptions = [], [], []
-    n_conv_alias = n_conv_shown = 0
+    n_conv_alias = n_conv_shown = n_title_en = 0
+    from .en_titles import load_titles
+    title_en_of = load_titles(conn)   # work id → English-letter title (clean.work_title_en, D-052)
     wd_stats: Counter = Counter()
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
@@ -2672,7 +2674,13 @@ def build(conn, refresh: bool = True) -> dict:
         type_stats[btype or "book"] += 1
         entry_stats[entry or "work"] += 1
         vis_stats[vis] += 1
-        works.append((wid, title, lib_title or (roms.most_common(1)[0][0] if roms else None), subtitle,
+        src_rom = lib_title or (roms.most_common(1)[0][0] if roms else None)
+        en_title = title_en_of.get(str(wid)) if is_bangla(title) else None   # D-052, clean.work_title_en
+        if en_title:
+            n_title_en += 1
+            if src_rom and src_rom != en_title:
+                aliases.append(("work", wid, src_rom, "romanized"))   # search still finds the source's spelling
+        works.append((wid, title, en_title or src_rom, subtitle,
                       min(years) if years else None, *(desc or (None, None, None)), orig_title, orig_lang,
                       vis, btype))
         for src, s in {x for m in metas for x in m[10]}:
@@ -2713,7 +2721,8 @@ def build(conn, refresh: bool = True) -> dict:
           f"displayed {dict(shown)}; original language {dict(Counter(w[9] for w in works))}; "
           f"adaptation links {len(relations)} ({_mem()} MB)")
     print(f"works: visibility {dict(vis_stats)}; entries {dict(entry_stats)}; "
-          f"converted (ALA-LC) title aliases {n_conv_alias}, shown as the title {n_conv_shown}")
+          f"converted (ALA-LC) title aliases {n_conv_alias}, shown as the title {n_conv_shown}; "
+          f"English titles from clean.work_title_en {n_title_en} of {len(title_en_of)}")
     del conv_title, title_lex
     print(f"works: wikidata {dict(wd_stats)}, {sum(1 for x in idents if x[0] == 'work' and x[2] == 'wikidata')} "
           f"wikidata ids")
