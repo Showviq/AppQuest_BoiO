@@ -55,8 +55,7 @@ SELECT x.id::text, x.title, x.title_rom, x.orig_title, x.orig_lang, x.authors, x
               UNION SELECT e.title_rom FROM catalog.edition e WHERE e.work_id = x.id AND e.title_rom IS NOT NULL) y) AS latin
 FROM x
 WHERE %s
-ORDER BY x.rk
-"""
+ORDER BY x.rk"""
 
 WAVES = {
     # 1: no Latin title or only library romanization, the 5,000 most popular, translations from Latin-letter titles
@@ -67,9 +66,9 @@ WAVES = {
 }
 
 
-def cmd_export(conn, out: Path, batch: int, wave: int) -> None:
+def cmd_export(conn, out: Path, batch: int, wave: int, top: int | None = None) -> None:
     rows = []
-    for wid, t, rom, orig, olang, by, rk, latin in conn.execute(SCOPE_SQL % WAVES[wave]):
+    for wid, t, rom, orig, olang, by, rk, latin in conn.execute(SCOPE_SQL % WAVES[wave] + (f" LIMIT {int(top)}" if top else "")):
         srcs = [x for x in dict.fromkeys([rom, *(latin or [])]) if x]
         if orig and re.search(r"[A-Za-z]", orig) and not re.search(r"[ঀ-৿]", orig):
             srcs.append(orig)
@@ -161,6 +160,7 @@ def main(argv=None) -> None:
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--batch", type=int, default=4000)
     s.add_argument("--wave", type=int, choices=sorted(WAVES), default=1)
+    s.add_argument("--top", type=int, help="only the N most popular works of the wave")
     s = sub.add_parser("load", help="check the writers' answers; --apply stores the accepted titles")
     s.add_argument("files", nargs="+", type=Path)
     s.add_argument("--works", type=Path, required=True)
@@ -173,7 +173,7 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     conn = connect()
     if a.cmd == "export":
-        cmd_export(conn, a.out, a.batch, a.wave)
+        cmd_export(conn, a.out, a.batch, a.wave, a.top)
     elif a.cmd == "load":
         cmd_load(conn, a.files, a.works, a.tag, a.apply, a.out, a.second)
     else:

@@ -639,13 +639,39 @@ const FOLD_NORMED = (expr: string) => `translate(replace(${expr}, U&'\\09BC', ''
  * The one list query behind search, browse, Discover rails, author and publisher pages.
  * Ranking with `q` matches catalog/boio_catalog/search.py. Returns one page plus `hasMore`.
  */
-/** listWorks for a page's first, unfiltered list (author, publisher): cached like the page data; a search (q) is not. */
+/** listWorks for a page's first, unfiltered list (author, publisher): cached like the page data; a search (q) only in memory (listWorks). */
 export async function listWorksCached(p: ListParams): ReturnType<typeof listWorks> {
   if (p.q) return listWorks(p);
   return pageCached("listWorks", JSON.stringify(p), () => listWorks(p));
 }
 
-export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMore: boolean; bundle?: Bundle | null; total?: number }> {
+type WorkList = { hits: WorkHit[]; hasMore: boolean; bundle?: Bundle | null; total?: number };
+
+/**
+ * Recent searches, in memory: popular words (গল্প, হুমায়ূন) are asked again and again, and a result
+ * changes only with a new snapshot, an edit or the day (the key holds all three, as pageCached).
+ */
+const searchMem = new Map<string, Promise<WorkList>>();
+const SEARCH_MEM = 500;
+
+export async function listWorks(p: ListParams): Promise<WorkList> {
+  if (!(p.q ?? "").trim()) return queryWorks(p);
+  const [ver, stamp] = await Promise.all([catalogVersion(), editStamp()]);
+  const key = [ver, stamp, new Date().toISOString().slice(0, 10), JSON.stringify(p)].join("|");
+  const hit = searchMem.get(key);
+  if (hit) {
+    searchMem.delete(key); // most recent last
+    searchMem.set(key, hit);
+    return hit;
+  }
+  const res = queryWorks(p);
+  searchMem.set(key, res);
+  res.catch(() => searchMem.delete(key));
+  if (searchMem.size > SEARCH_MEM) searchMem.delete(searchMem.keys().next().value!);
+  return res;
+}
+
+async function queryWorks(p: ListParams): Promise<WorkList> {
   const cols = await servingCols();
   const q = (p.q ?? "").trim();
   const limit = Math.min(Math.max(p.limit ?? 20, 1), 60);
@@ -747,9 +773,27 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
       sort === "relevance"
         ? "b.exact DESC, b.member DESC, b.all_words DESC, b.score DESC, b.edition_count DESC, b.work_id"
         : orderBy(sort, cols);
+    // Typo candidates: each query word's close spellings from serving.search_word (short words, a few ms),
+    // then works having the rarest word's spellings, or every word's when even the rarest is common (> 2000
+    // works). A trigram scan of the long search_text did the same in ~350 ms (catalog/sql/002_serving.sql).
+    const wordFuzzy = cols.has("fuzzy_words");
+    const fuzzyCtes = wordFuzzy
+      ? `, al AS (SELECT x, array(SELECT sw.w FROM serving.search_word sw WHERE sw.w % x
+                                ORDER BY similarity(sw.w, x) DESC, sw.n DESC LIMIT 6) || x AS a, length(x) AS len
+                  FROM q, unnest(q.w) x WHERE NOT q.many AND length(x) >= 2),
+         drv AS (SELECT al.a, (SELECT coalesce(sum(sw.n), 0) FROM serving.search_word sw WHERE sw.w = ANY(al.a)) AS tot
+                 FROM al ORDER BY 2, al.len DESC LIMIT 1)`
+      : "";
+    const fuzzy = wordFuzzy
+      ? `SELECT c.work_id FROM serving.book_search c, q, drv
+         WHERE NOT q.many ${seriesKeys ? "AND NOT EXISTS (SELECT 1 FROM ss)" : ""} AND c.fuzzy_words && drv.a
+           AND (drv.tot <= 2000 OR NOT EXISTS (SELECT 1 FROM al WHERE NOT (c.fuzzy_words && al.a)))`
+      : `SELECT c.work_id FROM serving.book_search c, q
+         WHERE NOT q.many ${seriesKeys ? "AND NOT EXISTS (SELECT 1 FROM ss)" : ""} AND q.n <% c.search_text`;
     const client = await pool.connect();
     try {
-      await client.query("SET pg_trgm.word_similarity_threshold = 0.5");
+      // one round trip; JIT would compile this query's large cost estimate for ~400 ms of a 20 ms run
+      await client.query("SET pg_trgm.word_similarity_threshold = 0.5; SET pg_trgm.similarity_threshold = 0.5; SET jit = off");
       rows = (
         await client.query<WorkHit>(
           `WITH q AS (SELECT catalog.norm(${qa}) AS n, catalog.title_key(${qa}) AS k,
@@ -757,13 +801,18 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
                              coalesce(regexp_split_to_array(${FOLD_NORMED(`catalog.norm(${qa})`)}, ' '), '{}') AS w,
                              (SELECT count(*) FROM (SELECT 1 FROM serving.book_search c
                                                     WHERE c.search_text LIKE '%' || catalog.norm(${qa}) || '%' LIMIT ${MANY}) x) >= ${MANY} AS many)
-           ${seriesKeys ? `, ss AS (SELECT s.id FROM catalog.series s, q WHERE ${STRONG_SERIES} LIMIT 3)` : ""},
+           ${seriesKeys ? `, ss AS (SELECT s.id FROM catalog.series s, q WHERE ${STRONG_SERIES} LIMIT 3)` : ""}${fuzzyCtes},
            b AS (
              SELECT b.*, coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k, false) AS exact,
                     ${member} AS member,
                     coalesce(${allWords}, false) AS all_words,
                     greatest(similarity(b.title_norm, q.n), similarity(coalesce(b.rom_norm, ''), q.n),
-                             0.9 * word_similarity(q.n, coalesce(b.author_norm, '')),
+                             -- the query as a whole word of an author name: similarity exactly 1 (no trigram work);
+                             -- for a common word, a book that does not have it in its author names gets 0 here
+                             -- (it matched elsewhere): same order, ~2x faster for আলী, গল্প, rabindranath
+                             CASE WHEN ' ' || b.author_norm || ' ' LIKE '% ' || q.n || ' %' THEN 0.9
+                                  WHEN NOT q.many OR b.author_norm LIKE '%' || q.n || '%'
+                                  THEN 0.9 * word_similarity(q.n, coalesce(b.author_norm, '')) ELSE 0 END,
                              -- (skipped for a common word: thousands of long texts, ~300 ms)
                              CASE WHEN q.many THEN 0 ELSE 0.6 * word_similarity(q.n, b.search_text) END) AS score
              FROM serving.book_search b, q
@@ -773,8 +822,7 @@ export async function listWorks(p: ListParams): Promise<{ hits: WorkHit[]; hasMo
              WHERE b.work_id IN (
                SELECT c.work_id FROM serving.book_search c, q WHERE c.search_text LIKE '%' || q.n || '%'
                UNION ALL
-               SELECT c.work_id FROM serving.book_search c, q
-               WHERE NOT q.many ${seriesKeys ? "AND NOT EXISTS (SELECT 1 FROM ss)" : ""} AND q.n <% c.search_text
+               ${fuzzy}
                ${seriesKeys ? "UNION ALL SELECT se.work_id FROM catalog.series_entry se WHERE se.series_id IN (SELECT id FROM ss)" : ""})
                ${where.length ? `AND ${where.join(" AND ")}` : ""})
            SELECT ${HIT_COLS(cols)}${role} FROM b

@@ -1,5 +1,6 @@
 -- Serving layer: safe to DROP and recreate at any time (it only reads catalog.*).
 
+DROP MATERIALIZED VIEW IF EXISTS serving.search_word;
 DROP MATERIALIZED VIEW IF EXISTS serving.book_search;
 DROP VIEW IF EXISTS serving.work_backed;
 DROP VIEW IF EXISTS serving.work_author;
@@ -218,6 +219,12 @@ SELECT w.id                                  AS work_id,
        catalog.norm(w.title)                                                      AS title_norm,
        catalog.norm(w.title_rom)                                                  AS rom_norm,
        catalog.norm(concat_ws(' ', au.author_text, pal.alias_text))               AS author_norm,
+       -- The words of the title, English title and author names, spelling-folded as the app's FOLD_NORMED:
+       -- search's typo candidates (src/server/catalog/db.ts listWorks) come from these via serving.search_word,
+       -- not from a trigram scan of search_text (long texts: ~350 ms a query).
+       array(SELECT DISTINCT x FROM unnest(regexp_split_to_array(translate(replace(
+               catalog.norm(concat_ws(' ', w.title, w.title_rom, au.author_text, pal.alias_text)), U&'\09BC', ''),
+               'ীূঈঊঙৎণষসঁঃ', 'িুইউংতনশশ'), ' ')) x WHERE length(x) >= 2) AS fuzzy_words,
        -- space-insensitive title match: same definition as work grouping (catalog.title_key)
        catalog.title_key(w.title)                                                 AS title_key,
        catalog.title_key(concat_ws(' ', w.title, w.title_rom, ed.edition_titles, ed.edition_titles_rom)) AS title_compact,
@@ -251,6 +258,14 @@ CREATE INDEX book_search_compact_trgm  ON serving.book_search USING gin (title_c
 CREATE INDEX book_search_isbns         ON serving.book_search USING gin (isbns);
 CREATE INDEX book_search_authors       ON serving.book_search USING gin (author_ids);
 CREATE INDEX book_search_subjects      ON serving.book_search USING gin (subjects);
+CREATE INDEX book_search_fuzzy_words   ON serving.book_search USING gin (fuzzy_words);
+
+-- Every fuzzy word and how many works have it: a query word's close spellings are looked up here
+-- (a 16 MB trigram index over short words), then works are found by fuzzy_words.
+CREATE MATERIALIZED VIEW serving.search_word AS
+SELECT x AS w, count(*)::int AS n FROM serving.book_search, unnest(fuzzy_words) x GROUP BY x;
+CREATE UNIQUE INDEX search_word_pk   ON serving.search_word (w);
+CREATE INDEX search_word_trgm        ON serving.search_word USING gin (w gin_trgm_ops);
 
 -- The app's search query lives in catalog/boio_catalog/search.py (SEARCH_SQL).
 

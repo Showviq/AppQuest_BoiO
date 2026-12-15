@@ -286,7 +286,27 @@ replaces it with the title as written in English letters; build keeps the source
 - Measured 2026-12-15, wave 1 (works with no Latin title or only library romanization, the 5,000 most popular,
   translations with a Latin original title): 33,592 works, **20,657 titled** (2,751 matching a source title,
   17,279 two sure readings, 627 two readings and common words), 12,930 left; 65 random accepted read, 0 wrong.
-  Wave 2 (the ~91k with a readable store or registry title) not yet run.
+  Wave 2 (`--top 20000`, the most popular of the ~91k with a readable store or registry title): **13,502 more**
+  (7,306 matching a source title, 8,533 two readings; 2,337 were wave-1 works read again, 97% the same title, wave
+  1's kept), 4,155 left; 40 random read, 0 wrong.
+
+### Spellings left for review (D-053)
+
+Names and titles the passes above could not settle are kept with every reading (`clean.spelling_unsure`, `spelling-review
+load`, tag of the pass). Build makes a review item ("Spellings" / "বানান", kind `spelling`) for the 1,500 most
+popular of each field still missing (Bangla name, English spelling, English title): the librarian picks one of the
+readings or rejects all. A pick is an override of that field, so every later build keeps it; a field filled another
+way drops its item.
+
+### Search: typo matches
+
+A query is matched as a substring of the work's search text, or, failing 300 substring hits, by close spellings of
+its words: each word (2+ letters, spelling-folded) looks up its 6 nearest words (trigram similarity 0.5+) in
+`serving.search_word`, every word of the titles, English titles and author names of works; works having the
+rarest query word's spellings are candidates, and every query word's when even the rarest is in 2,000+ works.
+Publisher, subtitle and contributor names are found only as substrings, not with typos. Score (app, `db.ts`): the
+author term is 0.9 when the query is a whole word of an author name; for a common word (300+ substring hits) it is 0
+for a book whose author names do not contain the query.
 
 ### Bangla names for Latin-only people (D-051)
 

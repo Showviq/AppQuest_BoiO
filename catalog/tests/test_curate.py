@@ -196,7 +196,11 @@ class Live(unittest.TestCase):
 
     def test_staff_note_duplicate(self):
         def t(conn):
-            w = C.q(conn, "SELECT work_id::text id FROM serving.book_search WHERE title = 'শেষের কবিতা' ORDER BY edition_count DESC LIMIT 2")
+            # any title held by two works (a fixed one, শেষের কবিতা, was merged by curation)
+            w = C.q(conn, """SELECT work_id::text id FROM serving.book_search WHERE title = (
+                                SELECT title FROM serving.book_search WHERE visibility = 'listed'
+                                GROUP BY title HAVING count(*) = 2 ORDER BY max(edition_count) DESC LIMIT 1)
+                             ORDER BY edition_count DESC LIMIT 2""")
             s = C.q1(conn, """INSERT INTO catalog.suggestion (entity_type, entity_id, reason, target_id, note, is_staff)
                               VALUES ('work', %s, 'duplicate', %s, 'same Tagore novel', true) RETURNING id""", (w[1]["id"], w[0]["id"]))
             notes = C.cmd_notes(conn, 5, False)

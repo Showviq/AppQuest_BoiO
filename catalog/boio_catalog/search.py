@@ -9,7 +9,8 @@ from .text import isbn13
 # is far below the gap between exact and non-exact, so it only breaks near-ties), then popularity.
 # Visibility (RULES.md): listed works always; unlisted ones only on an exact match; hidden never.
 # An ISBN scan finds everything but hidden works. The app (src/server/catalog/db.ts listWorks)
-# also puts the members of a series the query names right after the exact matches.
+# also puts the members of a series the query names right after the exact matches, and finds typo
+# candidates through serving.search_word / book_search.fuzzy_words instead of the `<%` scan below (RULES "Search").
 SEARCH_SQL = """
 WITH q AS (SELECT catalog.norm(%(q)s) AS n, catalog.title_key(%(q)s) AS k,
                   coalesce(regexp_split_to_array(catalog.series_fold(%(q)s), ' '), '{}') AS w),

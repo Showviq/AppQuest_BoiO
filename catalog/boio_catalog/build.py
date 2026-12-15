@@ -2777,6 +2777,23 @@ def build(conn, refresh: bool = True) -> dict:
     print(f"people: {named_bn} Latin-only people named in Bangla ({len(name_bn_of)} spellings in clean.person_name_bn), "
           f"{named_en} Bangla-only spelled in English ({len(name_en_of)} in clean.person_name_en)")
     del p_works, p_pubs
+    # Spellings the AI passes left unsure (spelling_review.py, D-051/052): the most popular ones still missing
+    # the field become review items; the librarian's pick is an override (decided items stay across builds).
+    from .spelling_review import REVIEW_CAP, load_unsure
+    have = {"name_bn": {str(p[0]) for p in persons if p[1]}, "name_rom": {str(p[0]) for p in persons if p[2]}}
+    pids, wids = {str(p[0]) for p in persons}, {str(w[0]) for w in works}
+    n_spell: Counter = Counter()
+    for (et, field), rows in load_unsure(conn).items():
+        for eid, label, cands, rank in rows:
+            if n_spell[field] >= REVIEW_CAP:
+                break
+            if (et == "person" and (eid not in pids or eid in have.get(field, ()))) or \
+                    (et == "work" and (eid not in wids or eid in title_en_of)):
+                continue
+            review.append(("spelling", f"spelling:{et}:{eid}:{field}",
+                           {"type": et, "id": eid, "field": field, "label": label, "choices": cands, "rank": rank}))
+            n_spell[field] += 1
+    print(f"review: spellings left for a librarian {dict(n_spell)}")
     publishers = _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefixes, editions, works,
                                  aliases, b_ids)
     del p_agg, p_prefixes
@@ -3071,6 +3088,11 @@ def refresh_serving(conn) -> None:
     conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if populated and populated[0] else "")
                  + "serving.book_search")
     conn.commit()
+    sw = conn.execute("SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'search_word'").fetchone()
+    if sw:   # the fuzzy-search dictionary (002_serving.sql), after book_search
+        conn.commit()
+        conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if sw[0] else "") + "serving.search_word")
+        conn.commit()
     conn.execute("ANALYZE serving.book_search")
     conn.commit()
 

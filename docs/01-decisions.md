@@ -4,7 +4,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
-| D-052 | 2026-12-15 | English-letter titles for Bangla books: the usual spelling (Pather Panchali) or the known English title (The Alchemist), never a translation of meaning; accepted when a source gives the same title or two blind readings agree; 20.7k of the first 33.6k | Accepted |
+| D-053 | 2026-12-15 | Spellings the AI passes could not settle go to the review queue (up to 1,500 per field, most popular first) with the readings as choices; search finds typo matches through a dictionary of title and author words instead of scanning the whole search text (~2.5x faster overall, typo queries 5–20x, repeats from memory) | Accepted |
+| D-052 | 2026-12-15 | English-letter titles for Bangla books: the usual spelling (Pather Panchali) or the known English title (The Alchemist), never a translation of meaning; accepted when a source gives the same title or two blind readings agree; 34.2k of the first 53.6k | Accepted |
 | D-051 | 2026-12-15 | Bangla names for 26k people known only in Latin letters and English spellings for 3.8k known only in Bangla (Wikidata, or an AI reading confirmed by a second reading or common name words), stored by spelling and revocable; books in neither Bangla nor English (Sanskrit, Manipuri, Assamese …) are dropped from the catalog (supersedes D-043's "romanized author names not guessed") | Accepted |
 | D-050 | 2026-12-15 | Bangla titles for 15.8k Bangla books shown only in Latin letters: an AI pass, accepted only when a second signal agrees, written as revocable source patches; NANL's English titles are not trusted alone | Accepted |
 | D-049 | 2026-12-14 | New firefly: book-page wings, a smiling face and short rays of light; it is the app icon on its own and replaces the firefly in the logo | Accepted |
@@ -66,8 +67,29 @@ typos and placeholders. An AI writer gives the title as written in English lette
 title), accepted when a source already gives that title or a blind second reading agrees; stored by work id in
 `clean.work_title_en` (tags `ai:en-titles-1/2`), the source's spelling kept as a search alias. Wave 1 (33.6k: no
 Latin title or only library romanization, the top 5,000, translations): 20,657 titled, 65 read, 0 wrong.
-- **Not done:** the other ~91k works already have a readable store or registry title; a wave over them costs
-  about as much again for a smaller gain (catalog/RULES.md "English titles for Bangla books").
+- **Wave 2** (the 20,000 most popular of the ~91k with a readable store or registry title): 13,502 more titled
+  (`ai:en-titles-3`), 40 read, 0 wrong. 2,337 of them were wave-1 works read again: 97% agreed, the rest only in
+  spelling style (Atithi / Otithi); wave 1's title kept.
+- **Not done:** the remaining ~71k less popular works keep their store or registry title.
+
+---
+
+### D-053 · Unsettled spellings to review; faster search (2026-12-15)
+- **Review:** the AI passes leave 16.6k Bangla names, 1.6k English spellings and 17.1k English titles unsettled
+  (`clean.spelling_unsure`, with every reading). Build puts the most popular 1,500 of each in the review queue as
+  "Spellings" items: the librarian picks one reading or none; the pick is an override, so builds keep it.
+- **Search:** user asked for 10x faster queries. The typo branch (`q <% search_text`, a trigram scan of a ~240
+  letter text per work) took ~350 ms. Now each query word's close spellings come from `serving.search_word` (the
+  words of titles, English titles and author names, ~195k), and works from a GIN index on their word arrays.
+  A common word (গল্প, আলী: 300+ substring hits) skips typo candidates already; there the author score cost most:
+  it is now exactly 0.9 when the query is a whole word of an author name, and not computed for a book whose
+  author names lack it (same order on 23 queries). JIT is off for search (it compiled for ~400 ms). Searches are
+  kept in memory (500, keyed by snapshot, edit stamp and day).
+  Measured, SQL on 23 real queries: 3.4 s → 1.2 s in all, slowest 470 → 190 ms; মিসির আলি 470 → 23 ms, Sapiens
+  110 → 15 ms, rabindranath 155 → 38 ms, গল্প 175 → 85 ms. Through the API (dev server, ~50 ms of its own): 16
+  queries 3.3 s → 1.9 s, a repeat 30–55 ms. Top 10 the same for 14 of 15 earlier queries; Sapiens no longer brings
+  Mark Twain's books, which matched only on a translator's name. Not 10x on a first search: the rest is scoring a
+  few thousand candidates (বাংলাদেশের ইতিহাস ~190 ms).
 
 ### D-051 · Bangla names for Latin-only people; other languages dropped (2026-12-15)
 User: every author needs a Bangla and an English spelling, real spellings not romanization; drop the books that are

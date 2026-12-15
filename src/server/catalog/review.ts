@@ -435,6 +435,19 @@ async function reviewItem(r: Row): Promise<QueueItem> {
       it.reject = ["None", "কোনোটিই নয়"];
       break;
     }
+    case "spelling": {
+      // A spelling the AI passes left unsure (catalog/RULES.md "Spellings left for review"): pick one candidate.
+      const type = p.type === "work" ? "work" : "person";
+      const id = (await follow([p.id])).get(p.id) ?? p.id;
+      const refs = await (type === "work" ? workRefs : personRefs)([id]);
+      it.refs.push({ k: type === "work" ? ["Book", "বই"] : ["Person", "ব্যক্তি"], items: [refs.get(id) ?? { type, id, label: p.label ?? id, sub: "not in the current build" }] });
+      it.facts.push({ k: ["Missing", "নেই"], v: SPELLING_FIELD[p.field as string]?.[0] ?? String(p.field) });
+      it.choices = ((p.choices ?? []) as string[]).map((s) => ({ id: s, label: s }));
+      it.needChoice = true;
+      it.approve = ["Use this", "এটি নিন"];
+      it.reject = ["None is right", "কোনোটিই ঠিক নয়"];
+      break;
+    }
     case "person_wikidata": {
       const node = pairKeys(r.dedupe_key)[0];
       const km = await keyIds("person", [node]);
@@ -555,13 +568,19 @@ async function overrideItem(r: Row): Promise<QueueItem> {
 
 const TABLE: Record<string, string> = { work: "catalog.work", edition: "catalog.edition", person: "catalog.person", publisher: "catalog.publisher" };
 const COLUMNS: Record<string, Set<string>> = {
-  work: new Set(["title", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents"]),
+  work: new Set(["title", "title_rom", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents"]),
   // bio_bn / bio_en: a person's own bio (owner) or a librarian's; it replaces the Boi-O summary
   // (catalog/RULES.md "Author profiles and AI summaries"). No form sets them yet.
   person: new Set(["name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en"]),
   publisher: new Set(["name_bn", "name_en"]),
 };
 const INTS = new Set(["first_year", "born", "died"]);
+/** Fields a 'spelling' review item fills (build: spelling_review.py). */
+const SPELLING_FIELD: Record<string, Bi> = {
+  name_bn: ["Bangla name", "বাংলা নাম"],
+  name_rom: ["English spelling", "ইংরেজি বানান"],
+  title_rom: ["English title", "ইংরেজি নাম"],
+};
 
 /** A form value → the stored JSON value, validated per field. */
 function coerce(field: string, raw: unknown): unknown {
@@ -867,6 +886,15 @@ async function decideReview(c: PoolClient, id: number, by: string, b: DecideBody
     if (b.action === "approve") {
       const qid = needChoice(b, (s) => QID.test(s));
       await decision(c, { ...common, kind: "work_wikidata", st: "work", sid: p.work, data: { qid } });
+    }
+  } else if (r.kind === "spelling") {
+    if (b.action === "approve") {
+      const choices: string[] = p.choices ?? [];
+      const value = needChoice(b, (s) => choices.includes(s));
+      const et = p.type === "work" ? "work" : "person";
+      if (!SPELLING_FIELD[p.field] || !isUuid(p.id)) throw new ReviewError("bad item");
+      const id = (await follow([p.id])).get(p.id) ?? p.id;
+      await setField(c, { et, id, field: p.field, value, editor: by, source: ref, note });
     }
   } else if (r.kind === "person_wikidata") {
     if (b.action === "approve") {

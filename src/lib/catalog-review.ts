@@ -69,6 +69,7 @@ export const KIND_LABEL: Record<string, Bi> = {
   work_relation: ["Adaptations", "রূপান্তর"],
   wikidata_match: ["Wikidata (books)", "উইকিডেটা (বই)"],
   person_wikidata: ["Wikidata (people)", "উইকিডেটা (ব্যক্তি)"],
+  spelling: ["Spellings", "বানান"],
 };
 
 /**
