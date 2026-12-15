@@ -18,7 +18,7 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 
 | Where | Mobile (bottom bar) | Desktop (side bar) |
 |---|---|---|
-| Tabs | Home · Community · **+** · More · Me | Home · Discover · Community · Activity · Library · Profile · More, then **+ Add** |
+| Tabs | Home · Discover · **+** · Community · Me (D-059; More on Home's header and Me) | Home · Discover · Community · Library · Profile · More, then **+ Add** (Activity is in Community, D-059) |
 | Top of Home | Search, Activity (bell) | Search in the right rail |
 
 - **+** opens one sheet with **Progress | Review | Highlight**. It remembers the last tab on the device;

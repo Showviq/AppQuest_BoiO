@@ -8,10 +8,12 @@ const sections: Record<string, Section> = {
   "/discover": { bn: "আবিষ্কার", label: "Discover", parent: "/" },
   "/library": { bn: "লাইব্রেরি", label: "Library", parent: "/profile" },
   "/community": { bn: "কমিউনিটি", label: "Community", parent: "/" },
+  "/reviews": { bn: "রিভিউ", label: "Reviews", parent: "/community" },
+  "/pieces": { bn: "রচনা", label: "Pieces", parent: "/community" },
   "/profile": { bn: "প্রোফাইল", label: "Profile", parent: "/" },
   "/more": { bn: "আরও", label: "More", parent: "/" },
 
-  "/activity": { bn: "অ্যাক্টিভিটি", label: "Activity", parent: "/" },
+  "/activity": { bn: "অ্যাক্টিভিটি", label: "Activity", parent: "/community" },
 
   "/search": { bn: "খুঁজুন", label: "Search", parent: "/discover" },
   "/browse": { bn: "ব্রাউজ", label: "Browse", parent: "/discover" },
@@ -30,8 +32,8 @@ const sections: Record<string, Section> = {
   "/year": { bn: "বইয়ের বছর", label: "Year in Books", parent: "/profile" },
   "/shelves": { bn: "শেলফ", label: "Shelves", parent: "/library" },
   "/highlights": { bn: "হাইলাইট", label: "Highlights", parent: "/library" },
-  // Full paths (checked before the first segment): Browse is discovery, the card belongs to mine.
-  "/highlights/browse": { bn: "পাঠকদের হাইলাইট", label: "Readers' highlights", parent: "/discover" },
+  // Full paths (checked before the first segment): Browse is Community (D-059), the card belongs to mine.
+  "/highlights/browse": { bn: "পাঠকদের হাইলাইট", label: "Readers' highlights", parent: "/community" },
   "/highlights/card": { bn: "কার্ড", label: "Card", parent: "/highlights" },
 
   "/clubs": { bn: "বুক ক্লাব", label: "Book clubs", parent: "/community" },
@@ -98,18 +100,27 @@ const demoPaths = [
   // Later layers (D-035): reading, play, partners, events. The marketplace is off for now (D-048).
   "/audio", "/classics", "/characters", "/magazine", "/quiz", "/achievements", "/leaderboard",
   "/events", "/boimela", "/studio", "/partner", "/admin/verify", "/goals", "/stats", "/year",
-  // Discussion still in this browser only: groups and clubs.
-  "/community", "/clubs",
+  // Discussion still in this browser only: groups and clubs (also /community?tab=groups|clubs, below).
+  "/clubs",
+  // Pieces authors post (D-059) are sample data until author posts reach the database.
+  "/pieces",
 ];
+
+/** Community tabs that are sample data (the rest of /community follows guestDemoPaths). */
+const demoTabs: Record<string, string[]> = { "/community": ["groups", "clubs"] };
 
 /**
  * Real for a signed-in reader (PostgreSQL, D-036 chunk B); signed out they show sample data kept in
  * this browser, so they carry the Demo label then.
  */
-const guestDemoPaths = ["/library", "/diary", "/shelves", "/activity", "/compose", "/profile", "/highlights"];
+const guestDemoPaths = ["/library", "/diary", "/shelves", "/community", "/reviews", "/compose", "/profile", "/highlights"];
 
 const under = (list: string[], path: string) => list.some((p) => path === p || path.startsWith(`${p}/`));
 
-export function isDemoPath(path: string, signedIn = true) {
+/** `tab` is the page's ?tab= (Community's sub-tabs). */
+export function isDemoPath(path: string, signedIn = true, tab?: string | null) {
+  if (tab && demoTabs[path]?.includes(tab)) return true;
+  // A group's own page (/community/<id>) is still in this browser only.
+  if (path.startsWith("/community/")) return true;
   return under(demoPaths, path) || (!signedIn && under(guestDemoPaths, path));
 }

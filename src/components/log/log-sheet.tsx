@@ -15,7 +15,8 @@ import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Button, Switch, field, searchField, textareaField, Counter } from "@/components/ui";
 import { contentsOf } from "@/lib/collection-contents";
-import { type Book, getBook, rememberBook, searchBooks } from "@/lib/mock-data";
+import { type Book, getBook, rememberBook } from "@/lib/mock-data";
+import { useBookSearch } from "@/components/book-search";
 import { REVIEW_MAX } from "@/lib/limits";
 import { dayKey } from "@/lib/dates";
 
@@ -79,13 +80,19 @@ export function LogForm({
   );
 }
 
-export function BookPicker({ onPick, only }: { onPick: (b: Book) => void; only?: "reading" }) {
+/** Pick a book: my Reading / Want list first, or search the catalog (useBookSearch). */
+export function BookPicker({ onPick: pick, only }: { onPick: (b: Book) => void; only?: "reading" }) {
   const t = useT();
   const num = useNum();
   const { library } = useLibrary();
   const [q, setQ] = useState("");
+  const search = useBookSearch(q);
+  const onPick = (b: Book) => {
+    rememberBook(b);
+    pick(b);
+  };
   const results = q.trim()
-    ? searchBooks(q).slice(0, 8)
+    ? search.books
     : Object.entries(library)
         .filter(([, e]) => e.shelf === "reading" || (only !== "reading" && e.shelf === "want"))
         .sort(([, a], [, b]) => b.updated - a.updated)
@@ -131,7 +138,7 @@ export function BookPicker({ onPick, only }: { onPick: (b: Book) => void; only?:
           </li>
         ))}
       </ul>
-      {q.trim() && results.length === 0 && (
+      {q.trim() && results.length === 0 && !search.busy && (
         <p className="py-6 text-center text-sm text-ink-soft">{t("No books found", "কোনো বই পাওয়া যায়নি")}</p>
       )}
     </div>

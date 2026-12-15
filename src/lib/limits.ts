@@ -35,6 +35,13 @@ export const COMMENT_MAX = 1_000;
 export const AUTHOR_POST_MAX = 10_000;
 /** An excerpt of the author's own book: at most this many words. */
 export const AUTHOR_EXCERPT_MAX_WORDS = 2_000;
+/** A piece (D-059): a whole short work an author posts, capped in words by its form. */
+export const PIECE_MAX_WORDS = { poem: 600, story: 4_000, essay: 3_000 } as const;
+export type PieceForm = keyof typeof PIECE_MAX_WORDS;
+/** Characters, so the longest story still fits (Bangla words run ~6 characters with the space). */
+export const PIECE_MAX_CHARS = 30_000;
+/** Where a piece was written ("Dhaka", "Sylhet, on the train"). */
+export const PIECE_PLACE_MAX = 60;
 export const STUDIO_ANNOUNCEMENT_MAX = 280;
 export const LISTING_NOTE_MAX = 200;
 export const LISTING_PHOTOS_MAX = 4;
@@ -59,6 +66,8 @@ export const RATE = {
   commentsAndReplies: { max: 20, windowMs: 10 * MIN },
   newThreads: { max: 5, windowMs: HOUR },
   authorPosts: { max: 10, windowMs: DAY },
+  /** Pieces also count as author posts. */
+  authorPieces: { max: 3, windowMs: 7 * DAY },
   followsPerHour: { max: 60, windowMs: HOUR },
   followsPerDay: { max: 500, windowMs: DAY },
   followRequestsToPrivate: { max: 30, windowMs: DAY },
@@ -109,6 +118,10 @@ export function highlightTextOk(s: string) {
 export function authorPostOk(s: string, kind: "note" | "update" | "excerpt") {
   if (!fits(s, AUTHOR_POST_MAX, 1)) return false;
   return kind !== "excerpt" || countWords(s) <= AUTHOR_EXCERPT_MAX_WORDS;
+}
+
+export function pieceOk(s: string, form: PieceForm) {
+  return fits(s, PIECE_MAX_CHARS, 1) && countWords(s) <= PIECE_MAX_WORDS[form];
 }
 
 /**

@@ -4,7 +4,7 @@
 // badges, Favourite 10, then Diary · Reviews · Highlights · Shelves. No posts.
 // Goals, Stats and the Library are one tap away (D-027).
 
-import { ChartPie, Crown, Eye, Flame, Library, Lock, Pencil, Settings, Target } from "lucide-react";
+import { ChartPie, Crown, Eye, Flame, LayoutGrid, Library, Lock, Pencil, Settings, Target } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -98,6 +98,15 @@ export default function Profile() {
           className="grid size-11 place-items-center rounded-full transition-colors hover:bg-surface-2"
         >
           <Settings size={22} aria-hidden />
+        </Link>
+        {/* More left the phone tab bar for Discover (D-059). */}
+        <Link
+          href="/more"
+          aria-label={t("More", "আরও")}
+          title={t("More", "আরও")}
+          className="grid size-11 place-items-center rounded-full transition-colors hover:bg-surface-2 lg:hidden"
+        >
+          <LayoutGrid size={22} aria-hidden />
         </Link>
       </div>
 

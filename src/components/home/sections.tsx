@@ -1,10 +1,10 @@
 "use client";
 
 // Home sections that are not cover rails (D-027, docs/10 §5.2): friends' activity strip,
-// Illustrated Classics card, readers' highlights and reviews (one-card rails), Magazine lead, clubs this week,
+// Illustrated Classics card, readers' highlights, reviews and authors' pieces (one-card rails), Magazine lead, clubs this week,
 // the fair / this-weekend card and the Season slot.
 
-import { CalendarDays, Clock, Highlighter, MapPin, MessageSquare, PenLine, Star, Store, UsersRound } from "lucide-react";
+import { BadgeCheck, BookOpenText, CalendarDays, Feather, Megaphone, NotebookPen, Clock, Highlighter, MapPin, MessageSquare, PenLine, Star, Store, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -19,6 +19,10 @@ import { useFmt, useNum, useT } from "@/components/i18n";
 import { addDays, dateParts, dayKey, dayNumber } from "@/lib/dates";
 import { ClassicCard, classics } from "@/components/play/classics";
 import { useCommunity } from "@/components/social/community-store";
+import { pieceFormLabel, useAuthorPosts } from "@/components/social/author-posts";
+import { getAuthor } from "@/lib/mock/pro";
+import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
+import { postedPieceHref } from "@/lib/links";
 import { useSocial } from "@/components/social/social-store";
 import { Avatar, Rail } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
@@ -33,50 +37,106 @@ import { topics } from "@/lib/mock/social";
 
 const day = () => dayNumber();
 
-/** Friends' newest actions as avatars + verbs, not covers. */
+/** Readers' highlights and reviews on Home: the most hearted POOL, of which SHOWN are drawn each visit. */
+const POOL = 30;
+const SHOWN = 10;
+
+/**
+ * `n` items drawn at random from `pool` (best first in the pool, so a small pool shows its best), a new
+ * draw on every visit so Home's content changes. Before mount: the first `n`, so the server and the
+ * browser render the same thing.
+ */
+function useFreshPick<T extends { id: string }>(pool: T[], n: number): T[] {
+  const [seed, setSeed] = useState<number | null>(null);
+  useEffect(() => setSeed(Math.random()), []);
+  if (seed === null || pool.length <= 1) return pool.slice(0, n);
+  // Weighted toward the top of the pool: each item's key is rank-scaled noise.
+  let x = Math.floor(seed * 2 ** 31) || 1;
+  const rand = () => ((x = (x * 48271) % 2147483647) / 2147483647);
+  return pool
+    .map((item, i) => ({ item, key: rand() * (1 + i / pool.length) }))
+    .sort((a, b) => a.key - b.key)
+    .slice(0, n)
+    .map((p) => p.item);
+}
+
+/**
+ * New from following (D-059): the newest from people and authors I follow, a summary of Community ›
+ * Activity: reads, reviews and highlights of readers, and authors' updates, notes, excerpts and pieces.
+ */
 export function FriendsStrip() {
   const t = useT();
   const n = useNum();
   const { stateOf } = useSocial();
+  const authors = useAuthorPosts();
   const now = useStableNow(60_000);
   useReaders();
   const { others } = useVisibleHighlights();
-  const items = [
+  type Item = { key: string; who: string; author: boolean; kind: Kind; line?: string; rating?: number; h: number; href: string };
+  const items: Item[] = [
     ...allLogs()
       .filter((l) => stateOf(l.handle) === "following")
-      .map((l) => ({ key: l.id, handle: l.handle, bookId: l.bookId, kind: l.review ? ("review" as const) : ("read" as const), rating: l.rating, h: (now - l.created) / 3_600_000, href: l.review ? `/review/${l.id}` : "/activity" })),
+      .map((l) => ({
+        key: l.id,
+        who: getPerson(l.handle)?.name ?? l.handle,
+        author: false,
+        kind: l.review ? ("review" as const) : ("read" as const),
+        line: getBook(l.bookId)?.title,
+        rating: l.rating,
+        h: (now - l.created) / 3_600_000,
+        href: l.review ? `/review/${l.id}` : "/community",
+      })),
     ...others
       .filter((h) => stateOf(h.handle) === "following" && h.visibility === "public")
-      .map((h) => ({ key: h.id, handle: h.handle, bookId: h.bookId, kind: "highlight" as const, rating: undefined, h: (now - h.created) / 3_600_000, href: `/highlights/${h.id}` })),
+      .map((h) => ({
+        key: h.id,
+        who: getPerson(h.handle)?.name ?? h.handle,
+        author: false,
+        kind: "highlight" as const,
+        line: getBook(h.bookId)?.title,
+        h: (now - h.created) / 3_600_000,
+        href: `/highlights/${h.id}`,
+      })),
+    ...authors.all
+      .filter((p) => p.author !== "me" && authors.following.includes(p.author))
+      .map((p) => {
+        const a = getAuthor(p.author);
+        return {
+          key: p.id,
+          who: a ? t(a.nameAlt, a.name) : p.author,
+          author: true,
+          kind: p.kind === "piece" ? (p.form ?? "poem") : p.kind,
+          line: p.title ?? (p.bookId ? getBook(p.bookId)?.title : undefined) ?? p.body.split("\n")[0],
+          h: (now - p.created) / 3_600_000,
+          href: p.kind === "piece" ? postedPieceHref(p.id) : `/author/${MOCK_PEOPLE[p.author]?.slug ?? p.author}`,
+        };
+      }),
   ]
     .sort((a, b) => a.h - b.h)
-    .slice(0, 10);
+    .slice(0, 12);
   if (!items.length)
     return (
-      <Link href="/community" className="block rounded-2xl border border-dashed border-line-strong/60 p-4 text-center text-sm text-ink-soft hover:bg-surface-2">
-        {t("Follow readers to see what they read", "পাঠকদের ফলো করুন, তাঁদের পড়া দেখুন")}
+      <Link href="/community?tab=readers" className="block rounded-2xl border border-dashed border-line-strong/60 p-4 text-center text-sm text-ink-soft hover:bg-surface-2">
+        {t("Follow readers and authors to see what they share", "পাঠক ও লেখকদের ফলো করুন, তাঁদের খবর দেখুন")}
       </Link>
     );
-  const verb = { read: t("read", "পড়েছেন"), review: t("reviewed", "রিভিউ করেছেন"), highlight: t("highlighted", "হাইলাইট করেছেন") };
-  const Icon = { read: Star, review: PenLine, highlight: Highlighter };
   return (
     <Rail bleed={false} className="gap-3 pb-1">
       {items.map((x) => {
-        const who = getPerson(x.handle)?.name ?? x.handle;
-        const b = getBook(x.bookId);
-        const I = Icon[x.kind];
+        const [en, bn, I] = KINDS[x.kind];
         return (
           <li key={x.key} className="w-36 shrink-0">
             <Link href={x.href} className="flex h-full flex-col gap-1.5 rounded-2xl border border-line bg-surface p-3 shadow-xs hover:border-line-strong">
               <span className="flex items-center gap-2">
-                <Avatar name={who} size="sm" />
-                <span className="min-w-0 truncate text-sm font-medium">{who.split(" ")[0]}</span>
+                <Avatar name={x.who} size="sm" />
+                <span className="min-w-0 truncate text-sm font-medium">{x.author ? x.who : x.who.split(" ")[0]}</span>
+                {x.author && <BadgeCheck size={13} className="-ml-1 shrink-0 text-forest" aria-label={t("Author", "লেখক")} />}
               </span>
               <span className="flex items-center gap-1 text-xs text-ink-soft">
-                <I size={12} aria-hidden /> {verb[x.kind]}
+                <I size={12} aria-hidden /> {t(en, bn)}
                 {x.kind === "read" && x.rating ? <span className="tabular-nums"> · {n(x.rating)}★</span> : null}
               </span>
-              <span className="line-clamp-2 font-serif text-sm leading-snug">{b?.title}</span>
+              <span className="line-clamp-2 font-serif text-sm leading-snug">{x.line}</span>
             </Link>
           </li>
         );
@@ -84,6 +144,19 @@ export function FriendsStrip() {
     </Rail>
   );
 }
+
+type Kind = "read" | "review" | "highlight" | "note" | "update" | "excerpt" | "poem" | "story" | "essay";
+const KINDS: Record<Kind, [string, string, typeof Star]> = {
+  read: ["read", "পড়েছেন", Star],
+  review: ["reviewed", "রিভিউ করেছেন", PenLine],
+  highlight: ["highlighted", "হাইলাইট করেছেন", Highlighter],
+  note: ["wrote a note", "নোট লিখেছেন", NotebookPen],
+  update: ["posted an update", "আপডেট দিয়েছেন", Megaphone],
+  excerpt: ["shared an excerpt", "অংশবিশেষ দিয়েছেন", BookOpenText],
+  poem: ["posted a poem", "কবিতা দিয়েছেন", Feather],
+  story: ["posted a story", "গল্প দিয়েছেন", Feather],
+  essay: ["posted an essay", "প্রবন্ধ দিয়েছেন", Feather],
+};
 
 /** One classic a day, as a big card with scene art. */
 export function ClassicsFeature() {
@@ -99,17 +172,12 @@ export function ClassicsFeature() {
 export function ReadersHighlightsRail() {
   const t = useT();
   const { mine: highlights, others } = useVisibleHighlights();
-  const [start, setStart] = useState(0);
   const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && h.handle !== "me" && !getPerson(h.handle)?.private;
   const pool = [...new Map([...others, ...highlights].filter(ok).map((h) => [h.id, h])).values()]
     .sort((a, b) => baseHearts("highlight", b.id) - baseHearts("highlight", a.id) || a.id.localeCompare(b.id))
-    .slice(0, 10);
-  const n = pool.length;
-  useEffect(() => {
-    if (n > 1) setStart(Math.floor(Math.random() * n));
-  }, [n]);
-  if (n === 0) return <div className="page-paper h-36" aria-hidden />;
-  const list = [...pool.slice(start), ...pool.slice(0, start)];
+    .slice(0, POOL);
+  const list = useFreshPick(pool, SHOWN);
+  if (list.length === 0) return <div className="page-paper h-36" aria-hidden />;
   return (
     <Rail step="card" className="gap-3 pb-2 pt-1" label={t("Readers' highlights", "পাঠকদের হাইলাইট")}>
       {list.map((h) => (
@@ -130,10 +198,11 @@ export function ReadersReviewsRail() {
   const t = useT();
   const myAvatar = useMyAvatar();
   useReaders();
-  const reviews = allLogs()
+  const pool = allLogs()
     .filter((r) => r.review && !r.spoiler && !getPerson(r.handle)?.private)
     .sort((a, b) => baseHearts("log", b.id) - baseHearts("log", a.id) || a.id.localeCompare(b.id))
-    .slice(0, 10);
+    .slice(0, POOL);
+  const reviews = useFreshPick(pool, SHOWN);
   if (reviews.length === 0) return null;
   return (
     <Rail step="card" className="gap-3 pb-2 pt-1" label={t("Readers' reviews", "পাঠকদের রিভিউ")}>
@@ -190,7 +259,6 @@ export function MagazineLead() {
   );
 }
 
-/** Clubs meeting in the next 7 days + one hot discussion. */
 export function ClubsWeek() {
   const t = useT();
   const n = useNum();
@@ -318,5 +386,37 @@ export function SeasonSlot() {
         })}
       </span>
     </Link>
+  );
+}
+
+/**
+ * New pieces (D-059): poems, stories and essays authors posted, newest first, as one-card rails
+ * that open the piece in Community › Pieces.
+ */
+export function PiecesRail() {
+  const t = useT();
+  const { all } = useAuthorPosts();
+  const pieces = all.filter((p) => p.kind === "piece" && p.author !== "me").slice(0, 8);
+  if (pieces.length === 0) return null;
+  return (
+    <Rail step="card" className="gap-3 pb-2 pt-1" label={t("New pieces", "নতুন রচনা")}>
+      {pieces.map((p) => {
+        const a = getAuthor(p.author);
+        return (
+          <li key={p.id} className="w-[85%] shrink-0 sm:w-80">
+            <Link href={postedPieceHref(p.id)} className="card-hover flex h-full flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs">
+              <span className="text-2xs font-semibold uppercase tracking-wider text-forest">{p.form ? t(...pieceFormLabel[p.form]) : t("Piece", "রচনা")}</span>
+              {p.title && <span className="mt-1 font-serif text-lg leading-snug">{p.title}</span>}
+              <span className="mt-1 line-clamp-3 whitespace-pre-line break-words font-serif text-sm leading-relaxed text-ink-soft">{p.body}</span>
+              {a && (
+                <span className="mt-auto flex items-center gap-1 pt-2 text-xs font-medium">
+                  {t(a.nameAlt, a.name)} <BadgeCheck size={13} className="text-forest" aria-hidden />
+                </span>
+              )}
+            </Link>
+          </li>
+        );
+      })}
+    </Rail>
   );
 }

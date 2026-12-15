@@ -86,7 +86,7 @@ export default function Group() {
 
   return (
     <>
-      <BackButton href="/community#groups" />
+      <BackButton href="/community?tab=groups" />
       <div className="flex items-center gap-4 pt-2">
         <EditableGroupIcon room={room} size="size-16 text-3xl" canEdit={me === "admin"} />
         <div className="min-w-0 flex-1">

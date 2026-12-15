@@ -3,7 +3,7 @@
 import {
   Activity, Award, BadgeCheck, BookHeart, BookOpenText, CalendarDays, ChartPie, Compass, Drama, Gamepad2, Headphones,
   BookOpenCheck, Highlighter, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, PenTool, ScanBarcode, Search, Settings,
-  SlidersHorizontal, Store, Target, UsersRound,
+  Feather, PenLine, SlidersHorizontal, Store, Target, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { LangToggle, useT } from "@/components/i18n";
@@ -42,10 +42,13 @@ const groups: Group[] = [
     en: "Community",
     bn: "কমিউনিটি",
     items: [
-      { href: "/community#readers", en: "Readers", bn: "পাঠক", icon: UsersRound },
-      { href: "/community#groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
-      { href: "/community#clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: BookOpenCheck },
-      { href: "/activity", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
+      { href: "/community", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
+      { href: "/reviews", en: "Reviews", bn: "রিভিউ", icon: PenLine },
+      { href: "/highlights/browse", en: "Readers' highlights", bn: "পাঠকদের হাইলাইট", icon: Highlighter },
+      { href: "/pieces", en: "Pieces", bn: "রচনা", icon: Feather },
+      { href: "/community?tab=readers", en: "Readers", bn: "পাঠক", icon: UsersRound },
+      { href: "/community?tab=groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
+      { href: "/community?tab=clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: BookOpenCheck },
     ],
   },
   {

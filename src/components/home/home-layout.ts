@@ -1,6 +1,6 @@
 "use client";
 
-// Home order (D-027, docs/10 §5.2): personal, varied, at most 10 sections. Taps inside a section
+// Home order (D-027, docs/10 §5.2): personal and varied; every feature has a section (D-059). Taps inside a section
 // move it up; "Show less" sends it to the end. Stored per device. Two cover rails never touch.
 
 import { useCallback, useEffect, useState } from "react";
@@ -8,13 +8,14 @@ import { useCallback, useEffect, useState } from "react";
 export type SectionId =
   | "friends"
   | "picked"
+  | "new"
   | "classics"
   | "popular"
   | "highlight"
   | "reviews"
+  | "pieces"
   | "botw"
   | "events"
-  | "clubs"
   | "season"
   | "magazine"
   | "shelves";
@@ -24,22 +25,25 @@ export type SectionId =
 export const KIND: Record<SectionId, "rail" | "card" | "strip" | "quote"> = {
   friends: "strip",
   picked: "rail",
+  new: "rail",
   classics: "card",
   popular: "rail",
   highlight: "quote",
   reviews: "quote",
+  pieces: "quote",
   botw: "card",
   events: "card",
-  clubs: "strip",
   season: "card",
   magazine: "card",
   shelves: "rail",
 };
 
-export const DEFAULT_ORDER: SectionId[] = ["friends", "picked", "classics", "popular", "highlight", "reviews", "events", "botw", "clubs", "season", "magazine", "shelves"];
-/** New readers (empty library): Picked (popular) → Classics → Magazine → Clubs → Popular shelves. */
-export const STARTER_ORDER: SectionId[] = ["picked", "classics", "magazine", "clubs", "shelves", "events", "season"];
-export const MAX_SECTIONS = 10;
+// New books then New from following (D-059); Picked follows, so no two cover rails touch.
+export const DEFAULT_ORDER: SectionId[] = ["new", "friends", "picked", "classics", "highlight", "popular", "reviews", "botw", "pieces", "events", "season", "magazine", "shelves"];
+/** New readers (empty library): what is new, New from following and popular picks first (D-059), then the rest of Boi-O. */
+export const STARTER_ORDER: SectionId[] = ["new", "friends", "picked", "classics", "highlight", "botw", "reviews", "popular", "pieces", "magazine", "events", "season", "shelves"];
+/** Home's middle column is a short summary of every feature (D-059): every section can show. */
+export const MAX_SECTIONS = DEFAULT_ORDER.length;
 
 const KEY = "boio-home-v1";
 type Prefs = { taps: Partial<Record<SectionId, number>>; less: SectionId[] };

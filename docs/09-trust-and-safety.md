@@ -34,6 +34,7 @@ _Started 2026-12-11. Decision: [D-026](01-decisions.md). Living document: every 
 | Thread title / body | 120 / 1,000 | |
 | Comment | 1,000 | |
 | **Author post** (informal writing, excerpt) | **10,000**; an excerpt of the author's own book at most **2,000 words** | Engagement without republishing books |
+| **Author piece** (a whole poem, story or essay, with date and place) | **30,000**; poem **600 words**, story **4,000**, essay **3,000**; place 60 | Short works for readers, never a book in parts |
 | Studio announcement | 280 | |
 | Listing note | 200; up to 4 photos | |
 | Deal message / reply | 300 | |
@@ -51,6 +52,7 @@ _Started 2026-12-11. Decision: [D-026](01-decisions.md). Living document: every 
 | Comments and thread replies | 20 per 10 min |
 | New threads | 5 per hour |
 | Author posts | 10 per day |
+| Author pieces | 3 per week (also count as posts) |
 | Follows | 60 per hour, 500 per day |
 | Follow requests to private accounts | 30 per day |
 | Groups or clubs created | 3 per day |

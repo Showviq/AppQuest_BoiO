@@ -1,6 +1,6 @@
 "use client";
 
-// Browse readers' highlights (D-027): public highlights by everyone or by people I follow,
+// Community › Highlights (D-027, D-059): public highlights by everyone or by people I follow,
 // Popular (most hearts, last 30 days; default for Everyone) or Recent (default for Following),
 // optionally one book (?book=). Private highlights never show
 // here; a private account's only to approved followers. Filters live in the URL
@@ -19,7 +19,9 @@ import { HighlightBookPicker, HighlightCard } from "@/components/highlights/high
 import { isPublic, useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { useNum, useT } from "@/components/i18n";
 import { useSocial } from "@/components/social/social-store";
-import { BackButton, Button, EmptyState, PageTitle, Tabs } from "@/components/ui";
+import { Button, EmptyState } from "@/components/ui";
+import { CommunityHeader } from "@/components/social/community-nav";
+import { WhoToggle } from "@/components/social/who-toggle";
 import { getBook } from "@/lib/mock-data";
 
 type Tab = "everyone" | "following";
@@ -60,31 +62,23 @@ function BrowseHighlights() {
 
   return (
     <>
-      <BackButton />
-      <PageTitle
+      <CommunityHeader
+        tab="highlights"
         action={
           <Link href="/highlights" className={buttonClass("outline", "sm", "min-h-10")}>
             <Highlighter size={16} aria-hidden /> {t("Mine", "আমার")}
           </Link>
         }
-      >
-        {t("Readers' highlights", "পাঠকদের হাইলাইট")}
-      </PageTitle>
-
-      <Tabs
-        label={t("Whose highlights", "কার হাইলাইট")}
-        value={tab}
-        onChange={(v) => {
-          setShown(PAGE);
-          q.set({ tab: v === "everyone" ? null : v, sort: null });
-        }}
-        tabs={[
-          { id: "everyone", label: t("Everyone", "সবাই") },
-          { id: "following", label: t("Following", "যাঁদের ফলো করি") },
-        ]}
       />
 
-      <div className="my-4 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <WhoToggle
+          value={tab}
+          onChange={(v) => {
+            setShown(PAGE);
+            q.set({ tab: v === "everyone" ? null : v, sort: null });
+          }}
+        />
         <SortToggle value={sort} onChange={(v) => { setShown(PAGE); q.set({ sort: v }); }} />
         <BookFilter book={book?.title} onOpen={() => setPicker(true)} onClear={() => q.set({ book: null })} />
       </div>
@@ -95,7 +89,7 @@ function BrowseHighlights() {
           title={tab === "following" ? t("No highlights from people you follow yet", "যাঁদের ফলো করেন, তাঁদের কোনো হাইলাইট এখনো নেই") : t("No highlights yet", "এখনো কোনো হাইলাইট নেই")}
           action={
             tab === "following" ? (
-              <Link href="/community" className={buttonClass("secondary", "sm")}>
+              <Link href="/community?tab=readers" className={buttonClass("secondary", "sm")}>
                 {t("Find readers", "পাঠক খুঁজুন")}
               </Link>
             ) : undefined

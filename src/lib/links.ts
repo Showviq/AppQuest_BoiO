@@ -20,6 +20,8 @@ export const seriesHref = (key: string) => `/series/${enc(key)}`;
 
 /** A famous poem / story / essay page (catalog.piece, catalog/RULES.md "Pieces"): /piece/<slug>. */
 export const pieceHref = (key: string) => `/piece/${enc(key)}`;
+/** A piece an author posted themselves (D-059): /pieces/<id>. Catalog pieces of popular authors use pieceHref. */
+export const postedPieceHref = (id: string) => `/pieces/${enc(id)}`;
 
 /** Author link for a demo author entry (lib/search): their catalog slug when mapped. */
 export const mockAuthorHref = (mockId: string) => authorHref(MOCK_PEOPLE[mockId]?.slug ?? mockId);

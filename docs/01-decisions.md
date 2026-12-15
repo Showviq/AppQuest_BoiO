@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-059 | 2026-12-16 | Community is one hub: Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs under one tab bar (Readers' highlights leave Discover, Activity leaves the side nav); authors post pieces (poem, story, essay with date and place, word caps, 3 a week); Home's middle column has every feature, the right rail (every page) holds Explore, my groups and clubs and the ad slot, Year in Books moves to the side nav; phone tabs are Home · Discover · + · Community · Me; the + sheet searches the catalog | Accepted |
 | D-058 | 2026-12-15 | Translated means a Bangla edition of a book first written in another language: original language, an into-Bangla category, or a translated author's translator credit; Bangla originals and English-language books leave the genre | Accepted |
 | D-057 | 2026-12-15 | Pen names are told in the bio, not joined to the person (Wikidata P742, or a credited name the sources put in brackets after the person's); a person's shown name is their most used spelling without a bracketed part | Accepted |
 | D-056 | 2026-12-15 | Two people under one name are split at the clean layer: a `tag` patch on each source record of the second person's books makes those credits a person of their own, kept apart from the same spelling by every rule; a tagged person gets a Wikidata item only by decision. `curate person-groups` gathers the evidence from raw, clean and catalog | Accepted |
@@ -78,6 +79,14 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-059 · Community hub, author pieces, Home rail, phone tabs (2026-12-16)
+
+- **Community** (`CommunityNav`, `src/components/social/community-nav.tsx`): Activity (`/community`, the default), Reviews (`/reviews`, new: every public review, Everyone / Following, Popular / Recent, by book), Highlights (`/highlights/browse`, moved from Discover), Pieces (`/pieces`), Readers, Groups, Clubs (`/community?tab=…`). Each tab keeps its own URL so filters, Back and deep links work; old `/activity` and `#clubs` links redirect.
+- **Pieces**: an author post of kind `piece` with a form (poem, story, essay), the day it was written and the place. Limits (`limits.ts`, docs/09): poem 600 words, story 4,000, essay 3,000, 30,000 characters; 3 pieces a week, inside the 10 posts a day. Each piece is its own entity with its own page, `/pieces/<id>` (like a famous piece's `/piece/<slug>`): form, title, author, date and place, the whole text, reactions and comments. Cards on the author's page (Pieces tab), in Activity, in Community › Pieces and on Home show the opening and open that page. "Famous" is kept for catalog pieces only (notable works of popular authors: "Famous pieces"). Sample data (Demo) until author posts reach the database; the model needs its own planning (TODO(app DB)).
+- **Home**: the middle column has every feature, one section each, each linking to its page: Picked for you, New books (the catalog's newest, cached like Discover), New from following (a summary of Activity: readers' reads, reviews and highlights plus followed authors' updates, notes, excerpts and pieces; Activity shows the same author posts, each with the Demo label), Illustrated Classics, readers' highlights and reviews, Popular this week, Book of the week, Pieces, events, season, Magazine, shelves. Groups and clubs live in Explore instead. Readers' highlights and reviews draw 10 of the 30 most hearted at random on each visit, so Home's content changes. The right rail (wide screens, every page) has search, Explore (groups, clubs, events, a running fair), my groups and clubs, and an ad slot (Demo). Year in Books is a special feature in the left side nav (on Home on phones). Phones get Explore as a chip row on Home.
+- **Phone tabs**: Home · Discover · + · Community · Me. More moves to a grid button on Home's header and on Me.
+- **The + sheet** searches the catalog (`/api/catalog/suggest`) as well as the sample books, for reviews, highlights and progress. In Progress a found book opens its page; the + beside it puts it in Reading. A book without a page count takes progress by page number with its own Finished button.
 
 ### D-058 · What counts as Translated (2026-12-15)
 - **Why:** the genre was any category containing "translat". Library categories about translations *out of* Bangla

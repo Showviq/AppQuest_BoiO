@@ -1,13 +1,14 @@
 "use client";
 
 import {
-  Activity,
   BookMarked,
+  BookOpenCheck,
   CalendarDays,
   Compass,
   House,
   LayoutGrid,
   MapPin,
+  MessagesSquare,
   Plus,
   Search,
   Settings,
@@ -22,6 +23,8 @@ import { LangToggle, useT } from "@/components/i18n";
 import { StitchLine } from "@/components/kantha/motifs";
 import { Logo } from "@/components/logo";
 import { AddSheet, openAdd } from "@/components/add-sheet";
+import { RailAd, RailShortcuts } from "@/components/home/home-rail";
+import { YearInBooksCard } from "@/components/home/year-card";
 import { useMyAvatar } from "@/components/me-store";
 import { fairsNow } from "@/lib/mock/events";
 
@@ -37,13 +40,14 @@ function TabIcon({ href, icon: Icon, size, active, src }: { href: string; icon: 
   return <Icon size={size} strokeWidth={active ? 2.25 : 1.75} className={active && size > 20 ? "pop" : ""} key={String(active)} aria-hidden />;
 }
 
-// Mobile: Home · Community · (+ Log) · More · Me. The FAB sits in the middle.
+// Mobile: Home · Discover · (+ Add) · Community · Me (D-059). The FAB sits in the middle; More is
+// the grid button on Home's header and a row on Me.
 const mobileLeft: Tab[] = [
   { href: "/", en: "Home", bn: "হোম", icon: House },
-  { href: "/community", en: "Community", bn: "কমিউনিটি", icon: UsersRound },
+  { href: "/discover", en: "Discover", bn: "আবিষ্কার", icon: Compass },
 ];
 const mobileRight: Tab[] = [
-  { href: "/more", en: "More", bn: "আরও", icon: LayoutGrid },
+  { href: "/community", en: "Community", bn: "কমিউনিটি", icon: UsersRound },
   { href: "/profile", en: "Me", bn: "আমি", icon: UserRound },
 ];
 const mobileTabs = [...mobileLeft, ...mobileRight];
@@ -52,7 +56,6 @@ const sideTabs: Tab[] = [
   { href: "/", en: "Home", bn: "হোম", icon: House },
   { href: "/discover", en: "Discover", bn: "আবিষ্কার", icon: Compass },
   { href: "/community", en: "Community", bn: "কমিউনিটি", icon: UsersRound },
-  { href: "/activity", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
   { href: "/library", en: "Library", bn: "লাইব্রেরি", icon: BookMarked },
   { href: "/profile", en: "Profile", bn: "প্রোফাইল", icon: UserRound },
   { href: "/more", en: "More", bn: "আরও", icon: LayoutGrid },
@@ -60,25 +63,24 @@ const sideTabs: Tab[] = [
 
 // Sub-sections highlight the tab they belong to (e.g. /diary → Me on mobile, Library on desktop; /goals → Profile).
 const discovery = ["/search", "/discover", "/browse", "/scan", "/book", "/author", "/authors", "/publisher", "/publishers", "/shelf"];
-const social = ["/activity", "/u", "/clubs"];
+const social = ["/activity", "/u", "/clubs", "/reviews", "/review", "/pieces", "/community-highlights"];
 const mine = ["/library", "/diary", "/shelves", "/stats", "/goals", "/highlights"];
 
 const mobileOwner: Record<string, string> = Object.fromEntries([
-  ...discovery.map((r) => [r, "/"]),
+  ...discovery.map((r) => [r, "/discover"]),
   ...social.map((r) => [r, "/community"]),
   ...mine.map((r) => [r, "/profile"]),
 ]);
 const sideOwner: Record<string, string> = Object.fromEntries([
   ...discovery.map((r) => [r, "/discover"]),
-  ["/u", "/community"],
-  ["/clubs", "/community"],
+  ...social.map((r) => [r, "/community"]),
   ...mine.map((r) => [r, r === "/goals" || r === "/stats" ? "/profile" : "/library"]),
 ]);
 
 function activeTab(path: string, list: { href: string }[], owner: Record<string, string>) {
   if (path === "/") return "/";
-  // Readers' highlights and a highlight's page are discovery; only /highlights (mine) and the card are Library.
-  const root = /^\/highlights\/(?!card$)/.test(path) ? "/browse" : `/${path.split("/")[1]}`;
+  // Readers' highlights and a highlight's page are Community; only /highlights (mine) and the card are Library.
+  const root = /^\/highlights\/(?!card$)/.test(path) ? "/community-highlights" : `/${path.split("/")[1]}`;
   const own = list.find((t) => t.href !== "/" && root === t.href);
   if (own) return own.href;
   const mapped = owner[root];
@@ -172,6 +174,10 @@ export function SideNav() {
       >
         <Plus size={18} strokeWidth={2.6} aria-hidden /> {t("Add", "যোগ করুন")}
       </button>
+      {/* Special features (D-059): Year in Books while it runs (December and January). */}
+      <div className="mt-6 empty:hidden">
+        <YearInBooksCard compact />
+      </div>
       <div className="mt-auto flex flex-col gap-3">
         <Link href="/settings" aria-current={path.startsWith("/settings") ? "page" : undefined} className={link(path.startsWith("/settings"))}>
           <Settings size={20} strokeWidth={1.75} aria-hidden />
@@ -183,12 +189,14 @@ export function SideNav() {
   );
 }
 
-const shortcuts = [
+/** Explore: the places Home's middle column only summarises (also ExploreRow on phones). */
+export const exploreLinks = [
+  { href: "/community?tab=groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
+  { href: "/community?tab=clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: BookOpenCheck },
   { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
-  { href: "/community?tab=clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: UsersRound },
 ];
 
-/** Wide screens only: search plus shortcuts, so the right side isn't empty. */
+/** Wide screens only, on every page: search, Explore, my groups and clubs, and the ad slot (D-059). */
 export function RightRail() {
   const t = useT();
   const router = useRouter();
@@ -196,7 +204,7 @@ export function RightRail() {
   const [q, setQ] = useState("");
   const fair = fairsNow(14)[0];
   return (
-    <aside aria-label={t("Shortcuts", "শর্টকাট")} className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 px-6 py-6 xl:flex">
+    <aside aria-label={t("Shortcuts", "শর্টকাট")} className="no-scrollbar sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 overflow-y-auto px-6 py-6 xl:flex">
       {path !== "/search" && (
         <form
           role="search"
@@ -231,12 +239,12 @@ export function RightRail() {
               use the item's own id, so it never clashes with the Events shortcut. */}
           {[
             ...(fair ? [{ id: `fair:${fair.id}`, href: fair.href ?? `/events#fair-${encodeURIComponent(fair.id)}`, en: fair.name, bn: fair.nameBn, icon: MapPin }] : []),
-            ...shortcuts.map((s) => ({ ...s, id: s.href })),
+            ...exploreLinks.map((s) => ({ ...s, id: s.href })),
           ].map(({ id, href, en, bn, icon: Icon }) => (
             <li key={id}>
               <Link
                 href={href}
-                aria-current={!href.includes("#") && path.startsWith(href) ? "page" : undefined}
+                aria-current={!href.includes("#") && !href.includes("?") && path.startsWith(href) ? "page" : undefined}
                 className="flex h-11 items-center gap-3 rounded-xl px-3 text-sm hover:bg-surface-2 aria-[current=page]:font-semibold aria-[current=page]:text-forest"
               >
                 <span className="grid size-8 place-items-center rounded-lg bg-forest-soft text-forest">
@@ -248,6 +256,8 @@ export function RightRail() {
           ))}
         </ul>
       </section>
+      <RailShortcuts />
+      <RailAd />
       <p className="px-3 text-xs text-ink-soft">{t("Boi-O · Bangla & English books", "বই-ও · বাংলা ও ইংরেজি বই")}</p>
     </aside>
   );

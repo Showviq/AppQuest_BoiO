@@ -340,18 +340,30 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
   const [page, setPage] = useState(start);
   const [mode, setMode] = useState<"page" | "pct">("page");
   const [minutes, setMinutes] = useState(20);
-  const pct = Math.round((page / book.pages) * 100);
+  // A catalog book picked in the + sheet may have no page count yet: page number only, no %, and
+  // "Finished" is its own button.
+  const known = book.pages > 0;
+  const last = known ? book.pages : Number.MAX_SAFE_INTEGER;
+  const pct = known ? Math.round((page / book.pages) * 100) : 0;
 
   const setFromInput = (v: number) =>
     setPage(
-      mode === "page"
-        ? Math.max(0, Math.min(book.pages, v))
+      mode === "page" || !known
+        ? Math.max(0, Math.min(last, v))
         : Math.round((Math.max(0, Math.min(100, v)) / 100) * book.pages)
     );
+  const save = (finished: boolean) => {
+    const done = finished || (known && page >= book.pages);
+    set(book.id, { page: done && known ? book.pages : page, shelf: done ? "read" : "reading" });
+    if (page > start) logSession(book.id, { date: Date.now(), pages: page - start, minutes });
+    toast(done ? t("Finished! Marked as read", "শেষ! পড়া হয়েছে") : t("Progress saved", "অগ্রগতি সংরক্ষিত"), "success");
+    if (done && onFinish) onFinish();
+    else onDone();
+  };
 
   return (
     <>
-      <div role="radiogroup" aria-label={t("Unit", "একক")} className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1 text-sm">
+      {known && <div role="radiogroup" aria-label={t("Unit", "একক")} className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1 text-sm">
         {(["page", "pct"] as const).map((m) => (
           <button
             key={m}
@@ -364,7 +376,7 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
             {m === "page" ? t("Page", "পৃষ্ঠা") : "%"}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="flex items-baseline gap-2">
         <input
           id="page"
@@ -372,21 +384,21 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
           inputMode="numeric"
           aria-label={mode === "page" ? t("Page", "পৃষ্ঠা") : t("Percent", "শতাংশ")}
           min={0}
-          max={mode === "page" ? book.pages : 100}
-          value={mode === "page" ? page : pct}
+          max={!known ? undefined : mode === "page" ? book.pages : 100}
+          value={mode === "page" || !known ? page : pct}
           onChange={(e) => setFromInput(Number(e.target.value) || 0)}
           className={`${field} w-28 text-2xl font-semibold`}
         />
         <span className="text-ink-soft">
-          {mode === "page" ? `/ ${num(book.pages)}` : `% · ${t("p.", "পৃ.")} ${num(page)}`}
+          {!known ? t("page", "পৃষ্ঠা") : mode === "page" ? `/ ${num(book.pages)}` : `% · ${t("p.", "পৃ.")} ${num(page)}`}
         </span>
         <span className="ml-auto flex gap-1.5 self-center">
           {[1, 10].map((n) => (
             <button
               key={n}
               type="button"
-              onClick={() => setPage((p) => Math.min(book.pages, p + n))}
-              disabled={page >= book.pages}
+              onClick={() => setPage((p) => Math.min(last, p + n))}
+              disabled={page >= last}
               aria-label={t(`Add ${n} ${n === 1 ? "page" : "pages"}`, `আরও ${num(n)} পৃষ্ঠা`)}
               className="inline-flex h-10 min-w-11 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-semibold tabular-nums text-forest transition hover:bg-surface-2 active:scale-95 disabled:opacity-40 motion-reduce:active:scale-100"
             >
@@ -395,15 +407,17 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
           ))}
         </span>
       </div>
-      <input
-        type="range"
-        min={0}
-        max={book.pages}
-        value={page}
-        onChange={(e) => setPage(Number(e.target.value))}
-        className="mt-4 w-full accent-[var(--forest)]"
-        aria-label={t("Progress", "অগ্রগতি")}
-      />
+      {known && (
+        <input
+          type="range"
+          min={0}
+          max={book.pages}
+          value={page}
+          onChange={(e) => setPage(Number(e.target.value))}
+          className="mt-4 w-full accent-[var(--forest)]"
+          aria-label={t("Progress", "অগ্রগতি")}
+        />
+      )}
       <label className="mt-4 flex items-center justify-between text-sm">
         <span className="text-ink-soft">{t("Minutes read", "কত মিনিট পড়লেন")}</span>
         <input
@@ -415,19 +429,16 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
           className={`${field} h-11 w-24 text-right`}
         />
       </label>
-      <Button
-        className="mt-5 w-full"
-        onClick={() => {
-          const done = page >= book.pages;
-          set(book.id, { page, shelf: done ? "read" : "reading" });
-          if (page > start) logSession(book.id, { date: Date.now(), pages: page - start, minutes });
-          toast(done ? t("Finished! Marked as read", "শেষ! পড়া হয়েছে") : t("Progress saved", "অগ্রগতি সংরক্ষিত"), "success");
-          if (done && onFinish) onFinish();
-          else onDone();
-        }}
-      >
-        {page >= book.pages ? t("Finish book", "বই শেষ") : t("Save", "সংরক্ষণ")}
-      </Button>
+      <div className="mt-5 flex gap-2">
+        <Button className="flex-1" onClick={() => save(false)}>
+          {known && page >= book.pages ? t("Finish book", "বই শেষ") : t("Save", "সংরক্ষণ")}
+        </Button>
+        {!known && (
+          <Button variant="secondary" onClick={() => save(true)}>
+            {t("Finished", "শেষ করেছি")}
+          </Button>
+        )}
+      </div>
     </>
   );
 }

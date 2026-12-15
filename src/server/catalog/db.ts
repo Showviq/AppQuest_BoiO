@@ -902,6 +902,11 @@ async function cachedList(key: string, p: ListParams) {
   }
 }
 
+/** Home's "New books": the same cached list as Discover's New rail (one key, one query). */
+export async function newBooks() {
+  return cachedList("new", { sort: "newest", limit: 16 });
+}
+
 export async function discoverRails(genres: string[] = []): Promise<Rail[]> {
   const defs: (Omit<Rail, "hits"> & { p: ListParams })[] = [
     { id: "popular", title: ["Popular books", "জনপ্রিয় বই"], href: "/browse?sort=popular", p: { sort: "popular", limit: 16 } },

@@ -339,7 +339,8 @@ type ListState = { sort: "order" | "loved"; kind: PieceKind | null; y?: number }
 const HASH = "#pieces";
 
 /**
- * "Famous poems and stories" on an author page: an accordion with the author's notable pieces in
+ * "Famous pieces" on a popular author's page (catalog pieces are only notable ones, so "famous" fits;
+ * pieces authors post themselves are "Pieces", D-059): an accordion with the author's notable pieces in
  * reading order (by year, then Bangla title), or by readers' hearts ("Most loved"), filtered by kind.
  * Back from a piece finds it as it was left: an open accordion puts #pieces in the URL (replaced,
  * not pushed) and its sort / filter / scroll go to sessionStorage, restored only with that hash.
@@ -403,7 +404,7 @@ export function FamousPieces({ pieces, author }: { pieces: PieceRef[]; author: {
     <Card className="mt-4 px-4">
       <details id="pieces" open={open} onToggle={toggle} className="group scroll-mt-20">
         <summary className="flex min-h-14 items-center justify-between gap-3 py-3">
-          <span className="font-medium">{t("Famous poems and stories", "বিখ্যাত কবিতা ও গল্প")}</span>
+          <span className="font-medium">{t("Famous pieces", "বিখ্যাত রচনা")}</span>
           <span className="flex items-center gap-2 text-sm text-ink-soft">
             {num(pieces.length)}
             <ChevronDown size={18} className="chev transition-transform" aria-hidden />

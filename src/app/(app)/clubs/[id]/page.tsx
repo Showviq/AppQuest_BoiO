@@ -84,7 +84,7 @@ export default function ClubPage() {
 
   return (
     <>
-      <BackButton href="/community#clubs" />
+      <BackButton href="/community?tab=clubs" />
       <div className="mb-4 pt-2">
         <h1 className="break-words font-serif text-3xl leading-tight tracking-tight lg:text-4xl">{club.name}</h1>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft">

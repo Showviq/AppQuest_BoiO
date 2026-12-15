@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, CalendarClock, Coins, MessageSquareText, Star } from "lucide-react";
+import { BadgeCheck, CalendarClock, Coins, Feather, MessageSquareText, Star } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -75,7 +75,9 @@ export function AuthorView({
   const entry = mockId ? getAuthorEntry(mockId) : undefined;
   const pro = entry?.profile;
   const following = !!mockId && ap.following.includes(mockId);
-  const posts = mockId ? ap.all.filter((p) => p.author === mockId) : [];
+  // Pieces they post (D-059) get their own tab; Posts keeps notes, excerpts and updates.
+  const posts = mockId ? ap.all.filter((p) => p.author === mockId && p.kind !== "piece") : [];
+  const ownPieces = mockId ? ap.all.filter((p) => p.author === mockId && p.kind === "piece") : [];
   const name = person.name_bn ?? person.name_rom ?? "";
   const nameAlt = person.name_rom ?? name;
   const rating = entry ? authorRating(entry) : { avg: 0, count: 0 };
@@ -156,6 +158,27 @@ export function AuthorView({
                     </li>
                   ))}
                 </ol>
+              ),
+          },
+          {
+            id: "pieces",
+            label: t("Pieces", "রচনা"),
+            content:
+              ownPieces.length === 0 ? (
+                <EmptyState compact icon={Feather} title={t("No pieces yet", "এখনো কোনো রচনা নেই")} />
+              ) : (
+                <>
+                  <ul className="flex flex-col gap-3">
+                    {ownPieces.map((p) => (
+                      <li key={p.id}>
+                        <AuthorPostCard post={p} showAuthor={false} />
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href={`/pieces?by=${encodeURIComponent(mockId ?? "")}`} className="mt-3 inline-block text-sm font-medium text-forest hover:underline">
+                    {t("In Community", "কমিউনিটিতে")}
+                  </Link>
+                </>
               ),
           },
           {

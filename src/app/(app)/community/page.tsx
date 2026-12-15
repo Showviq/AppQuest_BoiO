@@ -1,24 +1,28 @@
 "use client";
 
-// Community = Readers · Groups · Book clubs.
+// Community (D-059) = Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs, one bar
+// (CommunityNav). This page holds Activity (the default), Readers, Groups and Clubs:
+// - Activity: the feed from people and authors I follow (?feed=friends|you|incoming).
 // - Readers: find and follow people (Instagram-style follow).
 // - Groups: ongoing talk around a topic, genre, author or place. No fixed book.
 // - Book clubs: read one book together on a schedule, then pick the next.
-// Deep links: /community#readers, #groups, #clubs (also ?tab=clubs).
+// Deep links: /community?tab=readers|groups|clubs; old #readers, #groups, #clubs links still work.
 
 import { Lock, MessageSquare, Plus, Search, SearchX, UsersRound, BookOpenText } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
-import { Kalka } from "@/components/kantha/motifs";
+import { ActivityFeed, type Feed, isFeed } from "@/components/social/activity-feed";
 import { useAgo, useCount } from "@/components/social/community-format";
+import { CommunityHeader } from "@/components/social/community-nav";
 import { type MemberState, useCommunity } from "@/components/social/community-store";
 import { GroupIcon, JoinButton, OfficialBadge, RoleBadge, useKind } from "@/components/social/community-ui";
 import { NewGroupSheet, StartClubSheet } from "@/components/social/create-sheets";
 import { FollowButton } from "@/components/social/follow-button";
 import { useToast } from "@/components/toast";
-import { Avatar, Badge, Button, Chip, EmptyState, PageTitle, Rail, Tabs, field } from "@/components/ui";
+import { Avatar, Badge, Button, Chip, EmptyState, Rail, field } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { useGenreName } from "@/components/catalog/genre-ui";
 import { getBook } from "@/lib/mock-data";
@@ -27,52 +31,41 @@ import { allReaders, getPerson, useReaders } from "@/components/social/readers-s
 import { type Room, myGroupIds, nameOf, readerFilters, rooms as seedRooms, topics } from "@/lib/mock/social";
 import { groupNum } from "@/lib/dates";
 
-type Tab = "readers" | "groups" | "clubs";
+type Tab = "activity" | "readers" | "groups" | "clubs";
 type Filter = keyof typeof readerFilters;
 
-const TABS: Tab[] = ["readers", "groups", "clubs"];
+const TABS: Tab[] = ["activity", "readers", "groups", "clubs"];
 const isTab = (x: string | null): x is Tab => TABS.includes(x as Tab);
 const types = ["All", ...Array.from(new Set(seedRooms.map((r) => r.type)))];
 const label = "mb-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft";
 const isIn = (s: MemberState) => s === "member" || s === "mod" || s === "admin";
 
-export default function Community() {
+export default function CommunityPage() {
+  return (
+    <Suspense>
+      <Community />
+    </Suspense>
+  );
+}
+
+function Community() {
   const t = useT();
-  const [tab, setTab] = useState<Tab>("readers");
+  const params = useSearchParams();
+  const router = useRouter();
+  const path = usePathname();
+  const asked = params.get("tab");
+  const tab: Tab = isTab(asked) ? asked : "activity";
+  const feedParam = params.get("feed");
+  const feed: Feed = isFeed(feedParam) ? feedParam : "friends";
 
-  // Tab follows the URL hash (or ?tab=), including same-page hash links.
+  // Old hash links (/community#clubs) become the query form.
   useEffect(() => {
-    const sync = () => {
-      const h = location.hash.slice(1);
-      const q = new URLSearchParams(location.search).get("tab");
-      if (isTab(h)) setTab(h);
-      else if (isTab(q)) {
-        setTab(q);
-        history.replaceState(history.state, "", `/community#${q}`);
-      }
-    };
-    // Next's <Link> changes the hash with pushState (no hashchange event).
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.("a");
-      if (a && a.pathname === "/community" && a.hash) setTimeout(sync, 0);
-    };
-    sync();
-    window.addEventListener("hashchange", sync);
-    window.addEventListener("popstate", sync);
-    document.addEventListener("click", onClick, true);
-    return () => {
-      window.removeEventListener("hashchange", sync);
-      window.removeEventListener("popstate", sync);
-      document.removeEventListener("click", onClick, true);
-    };
-  }, []);
-
-  const change = (v: Tab) => {
-    setTab(v);
-    history.replaceState(history.state, "", `#${v}`);
-  };
+    const h = location.hash.slice(1);
+    if (isTab(h)) router.replace(`${path}?tab=${h}`, { scroll: false });
+  }, [path, router]);
 
   const purpose = {
+    activity: null,
     readers: t("Find readers and follow them", "পাঠক খুঁজুন, ফলো করুন"),
     groups: t("Talk about a topic, anytime", "যেকোনো সময় একটা বিষয় নিয়ে আলোচনা"),
     clubs: t("Read one book together, on a schedule", "সময়সূচি মেনে একসাথে একটা বই পড়া"),
@@ -80,23 +73,12 @@ export default function Community() {
 
   return (
     <>
-      <div className="relative">
-        <Kalka className="pointer-events-none absolute -top-2 right-2 h-20 w-16 text-rose opacity-15" />
-        <PageTitle>{t("Community", "কমিউনিটি")}</PageTitle>
-      </div>
+      <CommunityHeader tab={tab} />
+      {purpose && <p className="-mt-2 mb-5 text-sm text-ink-soft">{purpose}</p>}
 
-      <Tabs
-        label={t("Community", "কমিউনিটি")}
-        value={tab}
-        onChange={change}
-        tabs={[
-          { id: "readers", label: t("Readers", "পাঠক") },
-          { id: "groups", label: t("Groups", "গ্রুপ") },
-          { id: "clubs", label: t("Book clubs", "বুক ক্লাব") },
-        ]}
-      />
-      <p className="-mt-1 mb-5 text-sm text-ink-soft">{purpose}</p>
-
+      {tab === "activity" && (
+        <ActivityFeed feed={feed} onFeed={(f) => router.replace(f === "friends" ? path : `${path}?feed=${f}`, { scroll: false })} />
+      )}
       {tab === "readers" && <Readers />}
       {tab === "groups" && <Groups />}
       {tab === "clubs" && <Clubs />}
