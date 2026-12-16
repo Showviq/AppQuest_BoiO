@@ -5,6 +5,7 @@
 // count from the item, my hearts from my state). Sample items (pieces, and reviews and highlights
 // signed out) keep this device's hearts in localStorage; counts = seed + mine. Optimistic toggle.
 
+import { guestMay } from "@/components/guest-gate";
 import { Heart } from "lucide-react";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useNum, useT } from "@/components/i18n";
@@ -59,6 +60,7 @@ export function useHearts() {
         void toggleHeart(id, count(kind, id), kind === "highlight" ? "highlight" : "log").then((r) => !r.ok && r.error && toast(r.error, "error"));
         return;
       }
+      if (!guestMay("social")) return;
       const cur = read();
       const on = cur[kind].includes(id);
       write({ ...cur, [kind]: on ? cur[kind].filter((x) => x !== id) : [...cur[kind], id] });

@@ -5,6 +5,7 @@
 // database reads and writes GET /api/reviews/[id]/comments and /api/me/comments (D-039). Sample
 // reviews (signed out): seed comments for a few plus what this browser added, in localStorage.
 
+import { guestMay } from "@/components/guest-gate";
 import { useEffect, useSyncExternalStore } from "react";
 import { meApi, newId } from "@/components/me-data";
 import { findLog } from "@/components/social/readers-store";
@@ -36,6 +37,7 @@ function read(): Store {
 }
 
 function write(fn: (s: Store) => Store) {
+  if (!guestMay("social")) return;
   cache = fn(read());
   try {
     localStorage.setItem(KEY, JSON.stringify(cache));

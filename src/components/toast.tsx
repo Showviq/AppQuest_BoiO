@@ -1,5 +1,6 @@
 "use client";
 
+import { justBlocked } from "@/components/guest-gate";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { useT } from "@/components/i18n";
@@ -31,6 +32,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const show = useCallback<Show>(
     (text, kind = "info", action) => {
+      // A write held by "Sign in to save" did not happen: drop its success toast (errors still show).
+      if (kind !== "error" && justBlocked()) return;
       const id = ++next.current;
       // Keep at most 3 on screen; drop the oldest.
       setToasts((t) => [...t.slice(-2), { id, text, kind, action }]);

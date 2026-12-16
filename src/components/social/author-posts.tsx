@@ -8,6 +8,7 @@
 import { BadgeCheck, CalendarDays, MapPin, MessageCircle, ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { guestMay } from "@/components/guest-gate";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { Comments } from "@/components/social/comments";
@@ -51,6 +52,7 @@ export function AuthorPostsProvider({ children }: { children: React.ReactNode })
     setReady(true);
   }, []);
   const save = useCallback((f: (x: State) => State) => {
+    if (!guestMay("social")) return;
     setS((cur) => {
       const next = f(cur);
       try {

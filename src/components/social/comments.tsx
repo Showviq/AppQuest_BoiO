@@ -1,5 +1,6 @@
 "use client";
 
+import { guestMay } from "@/components/guest-gate";
 import { MessageCircle, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -79,7 +80,7 @@ export function Comments({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) send();
+          if (text.trim() && guestMay("social")) send();
         }}
         className={`mt-6 rounded-2xl border border-line bg-surface p-2 shadow-sm ${
           sticky ? "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-4" : ""

@@ -2,15 +2,16 @@
 
 // The reader's library. Signed in: PostgreSQL (library.entry, sessions, notes) through /api/me/*;
 // this store keeps the rules (statuses, Not finished, progress) and sends each book's new state.
-// Signed out: this browser's storage with sample books (the page carries the Demo label).
+// Signed out: saved on this device only, after the reader chose it (D-060).
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { guestMay } from "@/components/guest-gate";
 import { useMe } from "@/components/me-store";
 import { loadMyState, meApi, onMyState } from "@/components/me-data";
 import { ensureBooks } from "@/components/book-loader";
+import { DEVICE } from "@/components/device-copy";
 import { useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
-import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 import type { Entry, EntryStatus, Note, Session } from "@/lib/reader-data";
 
@@ -92,8 +93,8 @@ function migrate(raw: Record<string, Omit<Entry, "shelf"> & { shelf: string }>):
   return out;
 }
 
-const KEY = "boio-library-v2";
-const OLD_KEY = "boio-library-v1";
+// Saved on this device (signed out, D-060); starts empty. Earlier boio-library-v1/v2 held sample books.
+const KEY = DEVICE.library;
 const DAY = 86_400_000;
 const isTime = (n?: number) => typeof n === "number" && n > 1e12;
 
@@ -120,45 +121,6 @@ function autoNotFinished(lib: Library, now = Date.now()): { lib: Library; moved:
     moved.push(id);
   }
   return { lib: moved.length ? next : lib, moved };
-}
-// Seed timestamps are relative to "now" at load so the demo streak looks alive.
-const ago = (d: number) => Date.now() - d * DAY;
-
-function makeSeed(): Library {
-  return {
-    [W.himu]: {
-      shelf: "reading",
-      page: 58,
-      owned: true,
-      updated: 3,
-      sessions: [
-        { date: ago(0), pages: 12, minutes: 20 },
-        { date: ago(1), pages: 18, minutes: 30 },
-        { date: ago(2), pages: 10, minutes: 15 },
-      ],
-      notes: [{ date: ago(1), page: 40, text: "হিমুর হলুদ পাঞ্জাবি — প্রথম দেখা।" }],
-    },
-    [W["pather-panchali"]]: {
-      shelf: "reading",
-      page: 112,
-      owned: true,
-      updated: 2,
-      sessions: [
-        { date: ago(3), pages: 30, minutes: 45 },
-        { date: ago(4), pages: 22, minutes: 35 },
-        { date: ago(6), pages: 25, minutes: 40 },
-      ],
-    },
-    [W.feluda]: { shelf: "read", page: 128, rating: 4.5, favourite: true, owned: true, updated: 1, sessions: [{ date: ago(20), pages: 128, minutes: 180 }] },
-    [W["1984"]]: { shelf: "read", page: 328, rating: 5, owned: true, forSale: true, updated: 1, sessions: [{ date: ago(50), pages: 328, minutes: 420 }] },
-    [W.gitanjali]: { shelf: "want", page: 0, updated: 0 },
-    [W.alchemist]: { shelf: "want", page: 0, updated: 0 },
-    [W.srikanta]: { shelf: "none", page: 0, owned: true, updated: 0 },
-    [W.lalsalu]: { shelf: "want", page: 0, owned: true, updated: 0 },
-    // Idle 5 weeks: "Still reading?" prompt. Idle 2 months: moves to Not finished on first load.
-    [W.dipu]: { shelf: "reading", page: 30, updated: 0, sessions: [{ date: ago(35), pages: 30, minutes: 40 }] },
-    [W["padma-nadir-majhi"]]: { shelf: "reading", page: 46, updated: 0, sessions: [{ date: ago(65), pages: 46, minutes: 70 }] },
-  };
 }
 
 type Ctx = {
@@ -236,9 +198,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const commit = useCallback(
     (bookId: string, next: Library, extra?: { session?: Session; note?: Note }) => {
       if (next === latest.current) return;
-      latest.current = next;
-      setLibrary(next);
-      sync(bookId, extra);
+      const apply = () => {
+        latest.current = next;
+        setLibrary(next);
+        sync(bookId, extra);
+      };
+      if (guestMay("mine", apply)) apply();
     },
     [sync],
   );
@@ -277,10 +242,10 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       migrateBookIds();
-      const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
-      start(raw ? migrate(JSON.parse(raw)) : makeSeed()); // v1 entries are a subset of v2
+      const raw = localStorage.getItem(KEY);
+      start(raw ? migrate(JSON.parse(raw)) : {});
     } catch {
-      start(makeSeed());
+      start({});
     }
   }, [me, start]);
 

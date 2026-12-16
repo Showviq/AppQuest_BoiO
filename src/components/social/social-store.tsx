@@ -1,7 +1,7 @@
 "use client";
 
 // My social state (D-018). Signed in: PostgreSQL through /api/me/* (follows, requests, privacy, logs).
-// Signed out: this browser's storage with sample data (pages carry the Demo label).
+// Signed out: follows and requests need an account; my logs can be kept on this device (D-060).
 // - Follow graph, Instagram model: public account → follow at once;
 //   private account → "requested" until they accept (the server decides from their setting).
 // - My privacy (public/private) and incoming follow requests.
@@ -11,10 +11,11 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useT } from "@/components/i18n";
 import { loadMyState, meApi, newId, onMyState, reloadMyState } from "@/components/me-data";
 import { ensureBooks } from "@/components/book-loader";
+import { DEVICE } from "@/components/device-copy";
+import { type SaveKind, guestMay } from "@/components/guest-gate";
 import { useMe } from "@/components/me-store";
 import { refreshReaders } from "@/components/social/readers-store";
 import { useToast } from "@/components/toast";
-import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 import type { FollowState, MyLog, MyState } from "@/lib/reader-data";
 
@@ -28,20 +29,9 @@ type State = {
   logs: MyLog[];
 };
 
-const KEY = "boio-social-v1";
-const seed: State = {
-  follows: { "nusrat.reads": "following", ayesha_k: "following", "rafi.bd": "following" },
-  requests: [
-    { handle: "sadia.islam", at: Date.now() - 3_600_000 },
-    { handle: "imran.h", at: Date.now() - 86_400_000 },
-  ],
-  followers: ["nusrat.reads", "tanvir"],
-  isPrivate: false,
-  logs: [
-    { id: "m1", bookId: W.feluda, rating: 4.5, review: "ফেলুদা কখনো পুরনো হয় না।", date: "2026-11-20", created: Date.now() - 9 * 86_400_000 },
-    { id: "m2", bookId: W["1984"], rating: 5, date: "2026-10-08", created: Date.now() - 50 * 86_400_000 },
-  ],
-};
+// Signed out only my logs are kept, on this device (D-060); boio-social-v1 held sample follows and logs.
+const KEY = DEVICE.social;
+const seed: State = { follows: {}, requests: [], followers: [], isPrivate: false, logs: [] };
 
 type Ctx = State & {
   ready: boolean;
@@ -94,7 +84,8 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
 
   /** Update the screen now; signed in, `send` stores it and the readers' view is refreshed. */
   const save = useCallback(
-    (fn: (s: State) => State, send?: () => Promise<{ ok: boolean; error?: string }>) => {
+    (fn: (s: State) => State, send?: () => Promise<{ ok: boolean; error?: string }>, kind: SaveKind = "social") => {
+      if (!guestMay(kind, () => save(fn, send, kind))) return;
       const next = fn(latest.current);
       latest.current = next;
       setState(next);
@@ -149,10 +140,10 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       ),
     addLog: (l) => {
       const id = signedIn.current ? newId() : `m${Date.now()}`;
-      save((s) => ({ ...s, logs: [{ ...l, id, created: Date.now() }, ...s.logs] }), () => meApi("POST", "/api/me/logs", { ...l, id }));
+      save((s) => ({ ...s, logs: [{ ...l, id, created: Date.now() }, ...s.logs] }), () => meApi("POST", "/api/me/logs", { ...l, id }), "mine");
       return id;
     },
-    removeLog: (id) => save((s) => ({ ...s, logs: s.logs.filter((l) => l.id !== id) }), () => meApi("DELETE", `/api/me/logs/${encodeURIComponent(id)}`)),
+    removeLog: (id) => save((s) => ({ ...s, logs: s.logs.filter((l) => l.id !== id) }), () => meApi("DELETE", `/api/me/logs/${encodeURIComponent(id)}`), "mine"),
   };
 
   return <SocialCtx.Provider value={value}>{children}</SocialCtx.Provider>;

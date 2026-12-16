@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-060 | 2026-12-16 | Saving needs an account, or this device for your own reading: signed out, saving my books, progress, shelves, highlights or logs offers Sign in, Join or Save on this device (a real device copy, empty to start, no Demo label); follows, hearts, comments, groups and posts always need an account; guests no longer get sample books or follows; a new account takes the device copy | Accepted |
 | D-059 | 2026-12-16 | Community is one hub: Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs under one tab bar (Readers' highlights leave Discover, Activity leaves the side nav); authors post pieces (poem, story, essay with date and place, word caps, 3 a week); Home's middle column has every feature, the right rail (every page) holds Explore, my groups and clubs and the ad slot, Year in Books moves to the side nav; phone tabs are Home · Discover · + · Community · Me; the + sheet searches the catalog | Accepted |
 | D-058 | 2026-12-15 | Translated means a Bangla edition of a book first written in another language: original language, an into-Bangla category, or a translated author's translator credit; Bangla originals and English-language books leave the genre | Accepted |
 | D-057 | 2026-12-15 | Pen names are told in the bio, not joined to the person (Wikidata P742, or a credited name the sources put in brackets after the person's); a person's shown name is their most used spelling without a bracketed part | Accepted |
@@ -79,6 +80,16 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-060 · Sign in to save (2026-12-16)
+
+- Guests could fill in a review or highlight, see "saved", and lose it: it lived only in that browser, mixed with sample data, and never reached the account (D-036). Now every store's write path asks `guestMay(kind)` (`src/components/guest-gate.tsx`) first.
+- **My reading** (library, progress, shelves, highlights, logs): signed out, the first save opens **Save your reading** with Sign in, Join and **Save on this device**. That choice is remembered on the device; the data then lives in this browser only. It is real, not a demo: it starts empty, and Library, Diary, Shelves and Highlights carry no Demo label signed out.
+- **Between readers** (follows, hearts, comments, groups and clubs, posts): they reach other people, so they always need an account. Only Sign in and Join.
+- Sign in and Join come back to the same page (`?next=`, in-app paths only). The + sheet asks when it opens, so nothing typed is lost. A held action's own success toast is dropped.
+- Guests no longer start with sample books, shelves, highlights, follows or logs; the device stores use new keys (`boio-device-*`), so the old sample copies are not read.
+- Readers save; they do not post. The wording says "save".
+- **A new account takes the device copy** (join, profile step; `src/components/device-copy.ts`): books with their sessions and notes, logs, highlights and shelves, each with a fresh id. Anything the server refuses stays on the device and is counted in a toast. Signing in to an existing account does not merge: that account already has its own reading. This replaces D-036's "no localStorage import", which held while browser data was only samples.
 
 ### D-059 · Community hub, author pieces, Home rail, phone tabs (2026-12-16)
 

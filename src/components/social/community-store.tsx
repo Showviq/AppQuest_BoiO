@@ -5,6 +5,7 @@
 // next-book votes, threads I started and moderators I appointed.
 // One module-level store so the list and detail pages stay in sync.
 
+import { guestMay } from "@/components/guest-gate";
 import { useEffect, useState } from "react";
 import { type Club, clubs as seedClubs, myClubIds } from "@/lib/mock/clubs";
 import { type Room, type Topic, myGroupIds, rooms as seedRooms } from "@/lib/mock/social";
@@ -60,6 +61,7 @@ function load(): State {
 }
 
 function save(fn: (s: State) => State) {
+  if (!guestMay("social")) return;
   store = fn(load());
   try {
     localStorage.setItem(KEY, JSON.stringify(store));

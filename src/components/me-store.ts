@@ -37,6 +37,9 @@ function load() {
   return loading;
 }
 
+/** The cached user outside React (undefined = not known yet, null = signed out). */
+export const currentMe = () => me;
+
 /** Replace the cached user (after an edit, sign-in or sign-out). */
 export function setMe(user: MeUser | null) {
   me = user;

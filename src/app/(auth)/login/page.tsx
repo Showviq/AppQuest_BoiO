@@ -7,6 +7,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { Button, Field, PasswordInput, field } from "@/components/ui";
+import { nextPath, useNextQuery } from "@/components/guest-gate";
 
 type Method = "phone" | "email";
 
@@ -17,6 +18,7 @@ export default function Login() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
+  const nextQuery = useNextQuery();
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -50,7 +52,7 @@ export default function Login() {
         return;
       }
       toast(t("Welcome back", "আবার স্বাগতম"), "success");
-      router.push("/");
+      router.push(nextPath());
     } catch {
       setError(navigator.onLine
           ? t("Couldn’t reach Boi-O. Please try again.", "বই-ও-তে পৌঁছানো যায়নি। আবার চেষ্টা করুন।")
@@ -147,7 +149,7 @@ export default function Login() {
           </Button>
           <p className="text-center text-sm text-ink-soft">
             {t("New here?", "নতুন?")}{" "}
-            <Link href="/join" className="font-semibold text-forest underline-offset-4 hover:underline">
+            <Link href={`/join${nextQuery}`} className="font-semibold text-forest underline-offset-4 hover:underline">
               {t("Join", "যোগ দিন")}
             </Link>
           </p>

@@ -9,6 +9,10 @@ import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button, Field, PasswordInput, field } from "@/components/ui";
+import { moveDeviceCopyToAccount } from "@/components/device-copy";
+import { reloadMyState } from "@/components/me-data";
+import { refreshMe } from "@/components/me-store";
+import { nextPath, useNextQuery } from "@/components/guest-gate";
 
 type Plan = { amount: string; frequency: string; free: boolean };
 type Step = "phone" | "otp" | "profile";
@@ -52,6 +56,7 @@ export function JoinFlow({
   const router = useRouter();
   const toast = useToast();
   const t = useT();
+  const nextQuery = useNextQuery();
   const n = useNum();
   const [step, setStep] = useState<Step>(resume ? "profile" : "phone");
   const [phone, setPhone] = useState("");
@@ -107,7 +112,7 @@ export function JoinFlow({
       if (!active) toast(t("Number verified. Membership isn’t active yet.", "নম্বর যাচাই হয়েছে। মেম্বারশিপ এখনো চালু হয়নি।"));
       if (d.user.profileComplete) {
         if (active) toast(t("Welcome back", "আবার স্বাগতম"), "success");
-        router.push(reset ? "/forgot-password?verified=1" : "/");
+        router.push(reset ? "/forgot-password?verified=1" : nextPath());
       } else {
         setStep("profile");
       }
@@ -126,8 +131,14 @@ export function JoinFlow({
     setError("");
     try {
       await post("/api/auth/profile", { name, password }, t);
+      // A new account takes what this device saved while signed out (D-060).
+      const { moved, left } = await moveDeviceCopyToAccount();
+      // The next page reads the account, not what this tab knew before signing up.
+      await Promise.all([refreshMe(), reloadMyState()]);
       toast(t("Welcome to Boi-O", "বই-ও-তে স্বাগতম"), "success");
-      router.push("/");
+      if (moved) toast(t(`${moved} saved on this device, now in your account`, `এই ডিভাইসের ${n(moved)}টি এখন আপনার অ্যাকাউন্টে`), "success");
+      if (left) toast(t(`${left} couldn’t move; still on this device`, `${n(left)}টি সরানো যায়নি; এই ডিভাইসে আছে`), "error");
+      router.push(nextPath());
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -184,7 +195,7 @@ export function JoinFlow({
           </Button>
           <p className="mt-4 text-center text-sm text-ink-soft">
             {t("Have an account?", "অ্যাকাউন্ট আছে?")}{" "}
-            <Link href="/login" className="font-semibold text-forest underline-offset-4 hover:underline">
+            <Link href={`/login${nextQuery}`} className="font-semibold text-forest underline-offset-4 hover:underline">
               {t("Sign in", "সাইন ইন")}
             </Link>
           </p>

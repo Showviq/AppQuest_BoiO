@@ -3,9 +3,11 @@
 // Shelves = Letterboxd lists (D-018): user-made, public (discoverable) or private.
 // Separate from reading status (Read / Reading / Reading list live in library-store).
 // Signed in: PostgreSQL (social.shelf) through /api/me/shelves; the browser sends the whole shelf.
-// Signed out: this browser's storage with sample shelves (pages carry the Demo label).
+// Signed out: saved on this device only, after the reader chose it (D-060).
 // One shared copy for every screen that shows shelves.
 
+import { DEVICE } from "@/components/device-copy";
+import { guestMay } from "@/components/guest-gate";
 import { useEffect, useSyncExternalStore } from "react";
 import { ensureBooks } from "@/components/book-loader";
 import { useT } from "@/components/i18n";
@@ -13,7 +15,6 @@ import { loadMyState, meApi, newId, onMyState } from "@/components/me-data";
 import { useMe } from "@/components/me-store";
 import { refreshReaders } from "@/components/social/readers-store";
 import { useToast } from "@/components/toast";
-import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 import type { CustomShelf } from "@/lib/reader-data";
 
@@ -22,12 +23,8 @@ export type { CustomShelf };
 // Kantha thread colours; white text and covers read well on all of them.
 export const shelfColors = ["#2e3192", "#b4235a", "#0f766e", "#9a6500", "#5e2a84", "#c4672f", "#12143a"];
 
-const KEY = "boio-shelves-v1";
-const seed: CustomShelf[] = [
-  { id: "s1", name: "বর্ষার বই", description: "Rainy afternoon reads.", isPublic: true, color: "#2c5866", coverBookId: W["padma-nadir-majhi"], bookIds: [W["padma-nadir-majhi"], W["pather-panchali"], W["hajar-bochor"]] },
-  { id: "s2", name: "Detectives I love", isPublic: true, color: "#3b2a4a", bookIds: [W.feluda, W["misir-ali"]] },
-  { id: "s3", name: "Gift ideas", isPublic: false, color: "#b08d3c", bookIds: [W.gitanjali, W.alchemist] },
-];
+// Saved on this device (signed out, D-060); boio-shelves-v1 held sample shelves.
+const KEY = DEVICE.shelves;
 
 type Mode = "guest" | "server";
 const NONE: CustomShelf[] = [];
@@ -63,7 +60,7 @@ function start(next: Mode) {
     });
     return;
   }
-  shelves = seed;
+  shelves = NONE;
   try {
     migrateBookIds();
     const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
@@ -88,6 +85,7 @@ export function useShelves() {
 
   /** Update every screen now; signed in, store it (a refusal reloads the server's shelves). */
   const save = (next: CustomShelf[], send?: () => Promise<{ ok: boolean; error?: string }>) => {
+    if (!guestMay("mine", () => save(next, send))) return;
     shelves = next;
     emit();
     if (mode !== "server") {

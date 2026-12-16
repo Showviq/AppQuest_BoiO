@@ -9,6 +9,7 @@ import { BookOpen, ChevronRight, Highlighter, PenLine, Plus, Search, TrendingUp 
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useBookSearch } from "@/components/book-search";
+import { guestMay } from "@/components/guest-gate";
 import { ProgressForm } from "@/components/book-actions";
 import { BookCover } from "@/components/book-cover";
 import { HighlightForm } from "@/components/highlights/highlight-ui";
@@ -42,6 +43,8 @@ export function AddSheet() {
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ tab?: AddTab; bookId?: string }>).detail ?? {};
+      // Signed out: ask before the sheet opens, so nothing typed is lost (D-060).
+      if (!guestMay("mine", () => openAdd(d.tab, d.bookId))) return;
       let next = d.tab;
       if (!next) {
         try {

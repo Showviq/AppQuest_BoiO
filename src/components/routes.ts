@@ -110,10 +110,11 @@ const demoPaths = [
 const demoTabs: Record<string, string[]> = { "/community": ["groups", "clubs"] };
 
 /**
- * Real for a signed-in reader (PostgreSQL, D-036 chunk B); signed out they show sample data kept in
- * this browser, so they carry the Demo label then.
+ * Real for a signed-in reader (PostgreSQL, D-036 chunk B); signed out they still show other readers'
+ * sample data, so they carry the Demo label then. My own pages (library, diary, shelves, highlights)
+ * are real signed out too: empty, or what the reader saved on this device (D-060).
  */
-const guestDemoPaths = ["/library", "/diary", "/shelves", "/community", "/reviews", "/compose", "/profile", "/highlights"];
+const guestDemoPaths = ["/community", "/reviews", "/compose", "/profile", "/highlights/browse"];
 
 const under = (list: string[], path: string) => list.some((p) => path === p || path.startsWith(`${p}/`));
 

@@ -1,12 +1,14 @@
 "use client";
 
 // My highlights (D-027, D-040). Signed in: library.highlight through /api/me/highlights (the screen
-// updates first and goes back if the server refuses). Signed out: this device, sample data with the
-// Demo label. Every write is checked against src/lib/limits.ts: 400 characters and 60 words, a
+// updates first and goes back if the server refuses). Signed out: this device only, after the
+// reader chose it (D-060). Every write is checked against src/lib/limits.ts: 400 characters and 60 words, a
 // 500-character note, 50 per book, 30 an hour; the server runs the same checks.
 // Each highlight is public (default) or private; the last choice is remembered per device.
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { guestMay } from "@/components/guest-gate";
+import { DEVICE } from "@/components/device-copy";
 import { meApi, newId, onMyState } from "@/components/me-data";
 import { allHighlights, useReaders } from "@/components/social/readers-store";
 import { useSocial } from "@/components/social/social-store";
@@ -21,78 +23,20 @@ import {
   rateWait,
 } from "@/lib/limits";
 import { type Highlight, type HighlightVisibility, canSeeHighlight, friendHighlights } from "@/lib/mock/highlights";
-import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type { Highlight, HighlightVisibility };
 export type NewHighlight = Pick<Highlight, "bookId" | "page" | "text" | "note" | "spoiler" | "source" | "visibility">;
 /** Why a highlight was refused, in both languages. */
 export type HighlightError = [string, string];
+/** Signed out and not trying on this device: the form says why nothing was saved. */
+const SIGN_IN: HighlightError = ["Sign in to save", "সংরক্ষণ করতে সাইন ইন করুন"];
 
-const KEY = "boio-highlights-v1";
+// Saved on this device (signed out, D-060); boio-highlights-v1 held sample highlights.
+const KEY = DEVICE.highlights;
 /** The reader's last Public / Private choice, per device. */
 const VIS_KEY = "boio-highlight-visibility";
-const DAY = 86_400_000;
 
-const seed = (): Highlight[] => [
-  {
-    id: "my-1",
-    handle: "me",
-    bookId: W.himu,
-    page: 40,
-    text: "হিমুর হলুদ পাঞ্জাবি — পকেট নেই, কারণ পকেটে কিছু রাখার দরকার নেই।",
-    note: "প্রথম দেখা।",
-    spoiler: false,
-    source: "typed",
-    visibility: "public",
-    created: Date.now() - 1 * DAY,
-  },
-  {
-    id: "my-2",
-    handle: "me",
-    bookId: W["pather-panchali"],
-    page: 96,
-    text: "দুর্গা ছুটিয়া চলিল কাশবনের দিকে।",
-    spoiler: false,
-    source: "scan",
-    visibility: "private",
-    created: Date.now() - 3 * DAY,
-  },
-  {
-    id: "my-3",
-    handle: "me",
-    bookId: W["1984"],
-    page: 82,
-    text: "Freedom is the freedom to say that two plus two make four.",
-    spoiler: false,
-    source: "typed",
-    visibility: "public",
-    created: Date.now() - 6 * DAY,
-  },
-  {
-    id: "my-4",
-    handle: "me",
-    bookId: W.himu,
-    page: 77,
-    text: "রাতের ঢাকা অন্য রকম, দিনের সঙ্গে তার কোনো মিল নেই।",
-    note: "নিজের জন্য রাখলাম।",
-    spoiler: false,
-    source: "typed",
-    visibility: "private",
-    created: Date.now() - 9 * DAY,
-  },
-  {
-    id: "my-5",
-    handle: "me",
-    bookId: W.feluda,
-    page: 15,
-    text: "মগজাস্ত্র — ফেলুদার একমাত্র অস্ত্র।",
-    spoiler: false,
-    source: "typed",
-    visibility: "public",
-    created: Date.now() - 14 * DAY,
-  },
-];
 
 /** The checks every new or edited highlight passes (client now, server later). */
 export function checkHighlight(h: NewHighlight, mine: Highlight[], editing?: string): HighlightError | null {
@@ -132,7 +76,7 @@ type Ctx = {
 const HighlightsCtx = createContext<Ctx | null>(null);
 
 export function HighlightsProvider({ children }: { children: React.ReactNode }) {
-  const [highlights, setHighlights] = useState<Highlight[]>(seed);
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [ready, setReady] = useState(false);
   const [lastVisibility, setLast] = useState<HighlightVisibility>("public");
   const [server, setServer] = useState(false);
@@ -183,6 +127,7 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
 
   const add = useCallback(
     (h: NewHighlight) => {
+      if (!guestMay("mine")) return SIGN_IN;
       const clean: NewHighlight = { ...h, text: h.text.trim(), note: h.note?.trim() || undefined };
       const err = checkHighlight(clean, highlights);
       if (err) return err;
@@ -198,6 +143,7 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
 
   const update = useCallback(
     (id: string, patch: Partial<NewHighlight>) => {
+      if (!guestMay("mine")) return SIGN_IN;
       const cur = highlights.find((x) => x.id === id);
       if (!cur) return null;
       const next = { ...cur, ...patch, text: (patch.text ?? cur.text).trim(), note: (patch.note ?? cur.note)?.trim() || undefined };
@@ -213,6 +159,7 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
 
   const remove = useCallback(
     (id: string) => {
+      if (!guestMay("mine")) return;
       setHighlights((cur) => persist(cur.filter((x) => x.id !== id)));
       if (server) void meApi("DELETE", `/api/me/highlights/${id}`);
     },
@@ -221,6 +168,7 @@ export function HighlightsProvider({ children }: { children: React.ReactNode }) 
   );
   const setVisibility = useCallback(
     (id: string, v: HighlightVisibility) => {
+      if (!guestMay("mine")) return;
       setHighlights((cur) => persist(cur.map((x) => (x.id === id ? { ...x, visibility: v } : x))));
       const h = highlights.find((x) => x.id === id);
       if (server && h) void meApi("PUT", `/api/me/highlights/${id}`, { ...h, visibility: v });
