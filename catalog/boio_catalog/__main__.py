@@ -96,6 +96,10 @@ def main(argv=None) -> None:
         from .spelling_review import main as spelling_review_main
         spelling_review_main(argv[1:])
         return
+    if argv[:1] == ["ref"]:   # Boi-O reference registry: sources, claims, verify (ref.py, docs/13)
+        from .ref import main as ref_main
+        ref_main(argv[1:])
+        return
     if argv[:1] == ["notes"]:   # internal knowledge notes for works with no source (notes.py, RULES.md)
         from .notes import main as notes_main
         notes_main(argv[1:])

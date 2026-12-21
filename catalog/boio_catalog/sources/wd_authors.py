@@ -202,8 +202,9 @@ def _candidate_qids(conn) -> set[str]:
             if len(d["qids"]) <= MAX_CANDIDATES for q in d["qids"]}
 
 
-def entities(conn, client: Client) -> dict:
-    todo = sorted(_candidate_qids(conn) - _done(conn, SRC_ITEM))
+def entities(conn, client: Client, qids: set[str] | None = None) -> dict:
+    """qids: fetch these instead of the lookup candidates (the reference registry's award winners)."""
+    todo = sorted((qids if qids is not None else _candidate_qids(conn)) - _done(conn, SRC_ITEM))
     for i in range(0, len(todo), 50):
         j = client.get(WIKIDATA, {"action": "wbgetentities", "ids": "|".join(todo[i:i + 50]),
                                   "props": "labels|aliases|claims|sitelinks|descriptions", "languages": LANGS})

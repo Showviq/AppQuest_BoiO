@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-062 | 2026-12-21 | Boi-O reference registry (`ref.*`, internal): what sources say about people, works and awards, one claim per row with its source and its own words; facts are corroborated (two origins), confirmed (two source groups) or disputed; `ref verify` compares the catalog with it and never writes the catalog | Proposed |
 | D-060 | 2026-12-16 | Saving needs an account, or this device for your own reading: signed out, saving my books, progress, shelves, highlights or logs offers Sign in, Join or Save on this device (a real device copy, empty to start, no Demo label); follows, hearts, comments, groups and posts always need an account; guests no longer get sample books or follows; a new account takes the device copy | Accepted |
 | D-059 | 2026-12-16 | Community is one hub: Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs under one tab bar (Readers' highlights leave Discover, Activity leaves the side nav); authors post pieces (poem, story, essay with date and place, word caps, 3 a week); Home's middle column has every feature, the right rail (every page) holds Explore, my groups and clubs and the ad slot, Year in Books moves to the side nav; phone tabs are Home · Discover · + · Community · Me; the + sheet searches the catalog | Accepted |
 | D-058 | 2026-12-15 | Translated means a Bangla edition of a book first written in another language: original language, an into-Bangla category, or a translated author's translator credit; Bangla originals and English-language books leave the genre | Accepted |
@@ -80,6 +81,31 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-062 · Reference registry: sources of truth for verification (2026-12-21, Proposed)
+
+- **Why:** every check so far asked one source to vouch for another and threw the answer away. The registry keeps
+  each fact with its source and quote, so agreement and disagreement build up over time (docs/13-reference-registry.md).
+- **Model:** `ref.source` (one document, its origin and group), `ref.entity` (own ids), `ref.external` (QIDs, catalog
+  ids relinked after a build), `ref.claim` (prop, value, quote, tag; revoked, never deleted), `ref.claim_status`.
+- **State (local only, 2026-12-21):** 68.5k live claims on 5,653 people, 1,139 works, 5 awards.
+  - Wikidata: names, life years, works for award winners + catalog authors (246 winners fetched for it).
+  - Bangla Wikipedia intros of the 1,200 most popular authors, read in 3 rounds by AI readers: 4,340 claims,
+    5 refused by the literal quote check, 48/48 right in two random reads.
+  - NANL (library) and Rokomari (trade) spellings from each person's own editions: 2,156 people have a name
+    confirmed by two independent groups.
+  - Named books ↔ catalog: 690 confirmed credits became registry works with an author claim.
+  - Life years: 1,645 values corroborated by two sources, 106 disputed (53 people; mostly one year apart, a few
+    are a source's own error: Sudha Murthy "1921" and Jadunath Sarkar d. "1968" in Bangla Wikipedia).
+- **Rules:** quotes are checked in the stored text; a year must be Gregorian in its quote (বঙ্গাব্দ refused);
+  Wikidata aliases (কবিগুরু) are aliases, never names; BCE years (stored without sign) get no claim.
+- **Findings for the catalog (not fixed here):** authors shown as living who died (Plato, Aristotle, Aesop and
+  other ancients: no years means "living" in `enrich.is_living`; Abu Ishaque d. 2003; Amirul Islam d. 2026,
+  Ratanatanu Ghosh d. 2016, Khandakar Mahmudul Hasan d. 2021 per Bangla Wikipedia); 233 works whose
+  "First published" year is a later (often Bangla-edition) year than the original's (A Midsummer Night's Dream
+  1998 vs 1600, Devdas 1992 vs 1917); 466 award winners with no catalog page; 68 named books whose only catalog
+  work is credited to someone else and 41 possible split persons (`ref review` → .data/catalog/ref/REVIEW.md).
+  The living flag and first-published year are fixed in D-063.
 
 ### D-060 · Sign in to save (2026-12-16)
 
