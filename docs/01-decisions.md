@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-061 | 2026-12-21 | Covers for discovery: Rokomari and Open Library covers shown as small WebP copies in Boi-O's own storage (never hotlinked; a Rokomari cover only through our copy), named by checksum and cached for a year; placeholders and odd shapes dropped; Rokomari covers shown without the watermark under Rokomari's permission; publishers' own sites give author photos and covers; author photos stored the same way | Accepted |
 | D-060 | 2026-12-16 | Saving needs an account, or this device for your own reading: signed out, saving my books, progress, shelves, highlights or logs offers Sign in, Join or Save on this device (a real device copy, empty to start, no Demo label); follows, hearts, comments, groups and posts always need an account; guests no longer get sample books or follows; a new account takes the device copy | Accepted |
 | D-059 | 2026-12-16 | Community is one hub: Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs under one tab bar (Readers' highlights leave Discover, Activity leaves the side nav); authors post pieces (poem, story, essay with date and place, word caps, 3 a week); Home's middle column has every feature, the right rail (every page) holds Explore, my groups and clubs and the ad slot, Year in Books moves to the side nav; phone tabs are Home · Discover · + · Community · Me; the + sheet searches the catalog | Accepted |
 | D-058 | 2026-12-15 | Translated means a Bangla edition of a book first written in another language: original language, an into-Bangla category, or a translated author's translator credit; Bangla originals and English-language books leave the genre | Accepted |
@@ -66,6 +67,48 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-061 · Covers for discovery: Rokomari and Open Library covers as small copies in our own storage (2026-12-21)
+
+User: show covers wherever we can, as low-resolution pictures for discovery; legal review before the full public
+launch. Cover loading was too slow (Open Library's large images, hotlinked, through a redirect).
+
+- **Sources:** Rokomari product images (from the dataset already loaded; ~59k editions, about 53k listed works)
+  and Open Library covers. This supersedes "Rokomari covers are never used" (catalog plan F, sources decision).
+  Rokomari covers are stored as `rights = display_low_res`.
+- **Never hotlinked:** each cover is fetched once and kept as two WebP thumbnails (128 and 256 px wide, ~16 KB
+  together), named by the sha256 of the source image (`clean.cover_file`, `catalog.cover.file`). A Rokomari
+  cover shows only through our copy. Names never change, so browsers and the CDN cache them for a year.
+- **Checks:** an image that does not decode, is tiny, blank, square or landscape, or is shared by 5+ works
+  (a store placeholder) is not a cover. Wrong covers: the existing "wrong cover" report (patch), or
+  status `rejected` on the file (revocable, never fetched again). Later: an AI review of the top works' covers
+  for wrong, tilted or photographed ones; prefer publisher and Open Library covers over Rokomari.
+- **Storage:** `.data/covers` locally, served by the app's `/covers` route; at launch S3 behind CloudFront
+  (`covers push`, `NEXT_PUBLIC_COVER_BASE`), as planned in docs/08 and docs/11 §4.
+- **Legal review:** the Rokomari dataset card limits use to non-commercial research, and most Rokomari images
+  carry a faint rokomari.com watermark. A removal request deletes the files and sets the URL `rejected`.
+- **Rokomari's permission (user, 2026-12-21):** Boi-O has Rokomari's permission to show its covers without the
+  watermark, so a Rokomari cover is served from its copy in `.data/covers_clean` (watermark removed, same names);
+  every other file stays ours, as that folder's process also re-drew other images and damaged some text
+  (`covers serve` links the served set into `.data/covers_serve`). Without that permission a watermark is never removed or cropped
+  (it names the source). The clean copies took the existing names once, before covers went public (CDN cache
+  invalidated); a later change of a file's content gets a new name. Any other cover still beats a Rokomari one,
+  per edition and within a work's daily rotation.
+- **Publishers' own sites** (user, 2026-12-21; `publishers-site`, one adapter per publisher, first Kathaprokash):
+  author photos and book covers, matched strictly (a name on that publisher's editions; a title + author on its
+  editions). Their author photos show for living authors too, since the publisher shows them publicly as its
+  author (Wikidata photos of living people stay hidden). Their bios are stored, not shown. Publisher and Rokomari
+  covers show only as our copies; Open Library ones may show from Open Library until copied.
+- **Author photos** use the same storage (`covers mirror`), cut to a square around the face (OpenCV; the top square
+  when none is found): Wikidata portraits for the 2,000 most-read authors. Public domain / CC0 shown; CC BY and
+  CC BY-SA shown with a small © on the photo linking to its Commons page (photographer and licence in the tooltip;
+  CC BY 4.0 §3(a)(2) allows attribution by link), only for people Wikidata records as dead. Lists show the photo
+  without the mark; the author page carries it.
+- **Other open sources, checked 2026-12-21** (top 1,000 works: 60 with a clean cover, 882 Rokomari only, 58 none):
+  Open Library by ISBN finds a third, but mostly the English original's cover, not the Bangla edition (usable
+  only with a language check); Google Books needs a key and has little Bangla; Commons and the Internet Archive
+  hold only old editions; few Bangladeshi publishers run their own catalogue site. Clean covers will come from
+  publishers themselves (verified publishers adding or approving covers).
 
 ### D-052 · English titles for Bangla books (2026-12-15)
 User: every work in Bangla and in English spelling, not romanization. The Latin titles the sources give are store

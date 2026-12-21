@@ -257,6 +257,20 @@ The same tool works against RDS for PostgreSQL 17. Only `--db` changes.
 - **Backups:** automated backups with point-in-time recovery replace the nightly dump. Keep the snapshot files anyway.
 - **Trade-off:** it frees ~600 MB on the app box and gives managed backups, but costs extra per month (check current RDS pricing) and adds a network hop of about 1 ms per query. The app runs several queries per page, so a few ms per page.
 
+## Covers (D-061)
+
+Cover thumbnails are files, not database rows: the snapshot ships only their keys (`catalog.cover.file`).
+Files are named by checksum and never change, so uploads only add files.
+
+- **Launch setup (one time):** an S3 bucket (private, Block Public Access on) in the deploy AWS profile, and a
+  CloudFront distribution in front of it with Origin Access Control. Build the app with
+  `NEXT_PUBLIC_COVER_BASE=https://<distribution>.cloudfront.net`.
+- **After each `covers mirror`:** `.venv/Scripts/python -m boio_catalog covers push --bucket <bucket> --profile <profile>`
+  (`--dry` first), before loading the snapshot that refers to the new files.
+- **Without a CDN:** run `covers serve`, then copy `.data/covers_serve` (what readers get) and `.data/covers` to the
+  server's `.data/` (or set `COVER_SERVE_DIR` and `COVER_DIR`); the app's `/covers` route serves them with a
+  one-year cache. About 1 GB each.
+
 ## Extending
 
 - **A new table or column the app reads:** add the table to `READ` in `snapshot.py` (with a row filter if only some rows matter). New columns of shipped tables, and new indexes, travel automatically.

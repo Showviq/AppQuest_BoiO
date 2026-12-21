@@ -79,7 +79,7 @@ Decisions are stored for the pipeline to re-apply ([README "Decisions"](../catal
 - "New at Boimela" comes from the ISBN registry's registration dates.
 - Translations sit under the original work. A review can say which translation was read, since translation quality matters a lot to Bangla readers.
 
-## F. Covers (on hold)
+## F. Covers (started 2026-12-21, D-061)
 
 | Source | Rights |
 |---|---|
@@ -88,6 +88,6 @@ Decisions are stored for the pipeline to re-apply ([README "Decisions"](../catal
 | Open Library lookups by ISBN | Open; their API is rate-limited, so a slow background job |
 | Reader photos | Moderated; the reader grants permission when uploading |
 | Google Books thumbnails | Shown with a link back; storing them isn't allowed |
-| Rokomari | Only with permission |
+| Rokomari | Small copies for discovery (D-061); legal review before the public launch |
 
-When this starts, covers are copied to Boi-O's own storage in several sizes, with source, rights, credit and checksum. A work's cover is chosen in this order: manual choice, publisher upload, the most common Bangla edition with a cover, any edition's cover, then a generated cover.
+Covers are copied to Boi-O's own storage as small WebP thumbnails named by checksum (catalog/RULES.md "Covers"); source and rights live in `catalog.cover`, the fetch result in `clean.cover_file`. A work's cover is chosen in this order: manual choice, publisher upload, the most common Bangla edition with a cover, any edition's cover, then a generated cover.

@@ -8,7 +8,7 @@ Our own Bangla-first book database, built from open sources. Decision: [D-023](.
 |---|---|---|
 | National Library ISBN registry (`isbn.nanl.gov.bd`) | **Primary.** Authority for ISBNs, Bangla + English titles, authors, translators, publishers, registry list price | Polite crawl, 1 request/second, resumable |
 | Open Library | Work grouping, author identities (Wikidata), open covers, work descriptions | Monthly dumps, stream-filtered to Bengali + ISBN group 984 |
-| Rokomari dataset (Hugging Face) | **Secondary**: pages, edition, language, category to fill gaps; where-to-buy offers (`catalog.offer`); descriptions (stored, not shown) | One-time load. Cover images and ratings are not stored |
+| Rokomari dataset (Hugging Face) | **Secondary**: pages, edition, language, category to fill gaps; where-to-buy offers (`catalog.offer`); descriptions (stored, not shown); cover images (small copies only, D-061) | One-time load. Ratings are not stored |
 | Wikipedia / Wikidata | Book descriptions (intro of the Bangla article, English fallback; CC BY-SA 4.0) and the work's Wikidata QID | `wiki-fetch` for the most popular works, ≤1 request/second per site, resumable |
 | Wikidata (works + authors) | Work item: original language (P407/P364) and title (P1476), labels/aliases (bn, en, original language), P50 authors with their names in bn/en/native script, P577, P18 image + Commons licence (stored, not shown), bn/en sitelinks | `wikidata-fetch`: top 3000 + translated/foreign works (5000 total), ≤1 request/second, batch reads (50 ids per call), resumable |
 
@@ -110,6 +110,10 @@ WIKIMEDIA_CONTACT=<project URL or role e-mail> .venv/Scripts/python -m boio_cata
 .venv/Scripts/python -m boio_catalog build             # ~16 min, peak ~1.7 GB: run one at a time (includes series)
 .venv/Scripts/python -m boio_catalog series [--dry]    # ~35 s: recompute kinds, series and contents alone
 .venv/Scripts/python -m boio_catalog slugs             # after every build that changed works
+.venv/Scripts/python -m boio_catalog covers mirror     # ~15 covers/s, resumable: new covers → .data/covers (D-061), then apply
+.venv/Scripts/python -m boio_catalog covers stats      # files per source and status; works with a cover
+.venv/Scripts/python -m boio_catalog covers photos --top 2000   # Wikidata portraits for the most-read authors (WIKIMEDIA_CONTACT)
+.venv/Scripts/python -m boio_catalog publishers-site fetch   # publishers' own sites → raw (1 req/s), then: publishers-site match, covers apply, covers mirror
 .venv/Scripts/python -m boio_catalog search "mayurakkhi"
 .venv/Scripts/python -m boio_catalog stats
 .venv/Scripts/python -m boio_catalog review

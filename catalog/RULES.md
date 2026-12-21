@@ -557,6 +557,32 @@ comes first:
    sees the same edition that day and every tied edition gets its turn.
 
 Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serving.daily_cover`).
+
+**Covers** (D-061): Open Library and Rokomari covers, shown as small copies in Boi-O's own storage.
+- `covers mirror` fetches each cover once (listed works by popularity first) and keeps two WebP thumbnails, 128
+  and 256 px wide, named by the sha256 of the source image (`clean.cover_file`). `covers apply` (also run by
+  build) sets `catalog.cover.file`; the app shows the file, and an outside URL only for an Open Library cover not
+  copied yet. A Rokomari cover is never shown without our copy (no hotlinking a store).
+- Not a cover: an image that does not decode, a side under 80 px, a blank image, a height/width ratio outside
+  1.1–2.2, or one image on 5+ works (a store placeholder). They are dropped from `catalog.cover`.
+- `rejected` (set by a person or the curator, with a note: wrong book, tilted, a photo of the book, a removal
+  request) drops the cover and is never fetched again; setting it back to `ok` undoes it.
+- Rokomari covers carry a watermark: any other cover wins, for an edition and, within the best data level, for
+  a work's rotation (`serving.book_search`), so publisher uploads and Open Library covers replace them as they arrive.
+  Rokomari has given permission to show its covers without the watermark: the watermark-free copies in
+  `.data/covers_clean` (same names) are served for Rokomari covers only; other sources keep our own copy
+  (`covers serve` → `.data/covers_serve`, hard links; `push` uploads that). Without such permission a
+  watermark is never removed or cropped (it names the source).
+- **Publishers' own sites** (`sources/publisher_sites.py`, `clean.publisher_media`): a site author is a person when
+  exactly one person credited as author on that publisher's editions has the same Bangla or Latin name
+  (`catalog.norm`); a site book is an edition when one of that publisher's editions has the same title and its work
+  credits the site's author, in exactly one work. Measured 2026-12-21 on Kathaprokash: 259 of 468 authors, 519 of
+  1,341 books; 15 + 15 sampled, all right. Unmatched ones are not guessed (spelling differences stay out).
+  `covers apply` adds them: covers as source `publisher`; photos only for people with no Wikidata photo.
+- **Author photos**: the same files and checks, cut to a square around the face (OpenCV face finder; the top square when none is found; a head the photo itself cuts stays cut), 128 and 256 px; CC BY / CC BY-SA ones shown with a © link to the Commons page, only when the facts box says not living (`enrich.CREDIT_LICENSE`),
+  `profile.photo.copy`. Wikidata portraits (`covers photos --top N`): public domain / CC0 shown; other free
+  licences and living people stored only (tier 3). A publisher's own photo is shown for a living author.
+- Low resolution on purpose: never a full-size copy.
 A work whose chosen language has no cover gets the generated cloth cover, not another language's.
 A confirmed wrong cover (a reader's "wrong cover" report, approved by staff or the curator) is a `set cover = null` patch on each source record carrying that URL (`clean.patch`), or a `cover_block` decision on the URL when no record is found (README "Decisions"). A confirmed wrong author is likewise a `drop` patch of that name on each record crediting the person (`catalog.credit_source`), else a `drop_credit` decision.
 
