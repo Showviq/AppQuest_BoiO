@@ -205,7 +205,7 @@ def parse_title(title: str | None) -> TitleInfo:
             info.position = ("ভলিউম " if bangla else "Vol. ") + _digits(info.vol_key, bangla)
             return done("part")
     # 2. leading series number: "মাসুদ রানা ৪৫২ : কালো কুয়াশা", "মাসুদ রানা ১০১ ও ১০২: স্বর্গরাজ্য"
-    m = re.match(r"^(?P<s>[^\d:]{3,}?)\s+(?P<n>\d{1,3})(?:\s*(?:ও|,|-|–|এবং|&)\s*(?P<m>\d{1,3}))?\s*[:：\-–—]\s*(?P<t>[^\d\s].*)$", w)
+    m = re.match(r"^(?P<s>[^\d:]{3,}?)(?:\s+|(?<=সিরিজ)\s*[-–]\s*)(?P<n>\d{1,3})(?:\s*(?:ও|,|-|–|এবং|&)\s*(?P<m>\d{1,3}))?\s*[:：\-–—]\s*(?P<t>[^\d\s].*)$", w)
     if m and not _YEAR.match(m.group("n")) and not _ISSUE.search(w):
         info.series, info.base, info.marker = _strip(m.group("s")), _strip(m.group("t")), "lead"
         a, b = m.group("n"), m.group("m")
@@ -765,6 +765,22 @@ def _patch_dropped_authors(conn, schema: str) -> set:
     return {(w, pid[keys[name]]) for name, w in rows if keys.get(name) in pid}
 
 
+def edition_info(title: str, info: TitleInfo, edition_titles, tkey) -> tuple[TitleInfo, str]:
+    """The series number of a work whose own title has none, from an edition's title: রত্ন দ্বীপ, sold also
+    as "সাইমুম সিরিজ ৫৮ : রত্ন দ্বীপ" (a merge keeps the plain title). Only when what is left of the
+    edition's title is the work's title ("The 1-Page Marketing Plan" is no #1 of "The"), and only
+    when the editions agree on one series and number. → (info, the title it was read from)"""
+    if info.marker:
+        return info, title
+    squash = lambda t: (tkey(t) or "").replace(" ", "")
+    own, found = squash(title), {}
+    for t in edition_titles:
+        i = parse_title(t)
+        if i.marker in ("series", "lead") and i.series and i.base and not i.multi and own and squash(i.base) == own:
+            found.setdefault((squash(i.series), i.vol_key), (i, t))
+    return next(iter(found.values())) if len(found) == 1 else (info, title)
+
+
 def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | None = None,
             verbose: bool = False) -> dict:
     """Everything part B derives, as rows (nothing written). series_ids: a build.Resolver for
@@ -781,6 +797,14 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         tkey = Normalizer(conn, "catalog.title_key")
         tkey.cache.update(conn.execute("SELECT title, title_key FROM serving.book_search").fetchall())
     info = {w: parse_title(t) for w, (t, _) in works.items()}
+    read_from = {w: t for w, (t, _) in works.items()}   # the title each info was read from
+    others: dict[str, list[str]] = defaultdict(list)
+    for w, t in conn.execute(f"""SELECT DISTINCT e.work_id::text, e.title FROM {schema}.edition e JOIN {schema}.work w ON w.id = e.work_id
+                                 WHERE e.title <> w.title AND e.title ~ '[0-9০-৯]' ORDER BY 1, 2"""):
+        others[w].append(t)
+    for w, ts in others.items():
+        if w in info:
+            info[w], read_from[w] = edition_info(works[w][0], info[w], ts, tkey)
     wtext = {w: work_text(t) for w, (t, _) in works.items()}
     entry = {w for w, (_, k) in works.items() if k in ENTRY_KINDS}   # not works: no series, no contents
     bundle_rows = _bundles(conn, schema)   # (source, source_id, isbn13) → (title, author names)
@@ -1057,7 +1081,9 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 nk = f"t:{k}|{anchor}"
                 if nk not in series_meta:
                     names = Counter(clean(info[w].series or info[w].base) for w in comp)
-                    disp = Counter(_display_name(works[w][0], info[w]) for w in comp).most_common(1)[0][0]
+                    spelt = Counter(_display_name(read_from[w], info[w]) for w in comp)
+                    # the commonest spelling; a tie goes by the text, so a rebuild never flips the name
+                    disp = max(spelt, key=lambda n: (spelt[n], n or ""))
                     series_meta[nk] = (disp or names.most_common(1)[0][0], None, "title")
             distinct = bool(cfg and WIKI_SERIES[cfg].get("distinct_volumes"))
             for w in comp:

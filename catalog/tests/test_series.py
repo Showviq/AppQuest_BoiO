@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.series import (_SERIES_COLL, name_fold, parse_title, parse_wiki_list, sanskrit_ordinal,  # noqa: E402
+from boio_catalog.series import (_SERIES_COLL, edition_info, name_fold, parse_title, parse_wiki_list, sanskrit_ordinal,  # noqa: E402
                                  series_tag_base, wiki_clean, wikitables)
 
 # title → (kind, marker, series name or base (matching form), position text)
@@ -116,6 +116,16 @@ class SeriesTest(unittest.TestCase):
         for title, (kind, marker, name, pos) in TITLES:
             i = parse_title(title)
             self.assertEqual((i.kind, i.marker, i.series or i.base, i.position), (kind, marker, name, pos), title)
+
+    def test_number_from_an_edition(self):
+        key = lambda t: t.lower().replace("the ", "")
+        none = parse_title("রত্ন দ্বীপ")
+        i, src = edition_info("রত্ন দ্বীপ", none, ["সাইমুম সিরিজ ৫৮ : রত্ন দ্বীপ"], key)
+        self.assertEqual((i.series, i.vol_key), ("সাইমুম সিরিজ", "58"))
+        self.assertEqual(src, "সাইমুম সিরিজ ৫৮ : রত্ন দ্বীপ")
+        for ts in (["The 1-Page Marketing Plan"], ["সাইমুম সিরিজ ৫৮ : রত্ন দ্বীপ", "সাইমুম সিরিজ ৫৯ : রত্ন দ্বীপ"], ["সাইমুম সিরিজ ৫৮ : অন্য বই"]):
+            self.assertIs(edition_info("রত্ন দ্বীপ", none, ts, key)[0], none)
+        self.assertEqual(parse_title("সাইমুম সিরিজ-১২: কর্ডোভার অশ্রু").vol_key, "12")
 
     def test_single_and_collection(self):
         for t in SINGLE:
