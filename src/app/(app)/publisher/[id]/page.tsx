@@ -4,7 +4,7 @@ import { PublisherView } from "@/components/catalog/publisher-view";
 import { PAGE, filterQuery, parseFilters } from "@/lib/catalog-params";
 import { MOCK_PUBLISHERS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { getPublisher, getWorkHits, isCatalogUnavailable, listWorksCached } from "@/server/catalog/db";
+import { atPublisherEdition, getPublisher, getWorkHits, isCatalogUnavailable, listWorksCached } from "@/server/catalog/db";
 import { picksFor } from "@/lib/mock/staff-picks";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
@@ -36,7 +36,9 @@ export default async function PublisherPage({
     const [{ hits, hasMore }, claim, pickHits, reports] = await Promise.all([
       listWorksCached({ ...filters, limit: PAGE }),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
-      getWorkHits(seed.map((x) => x.workId)).catch(() => []),
+      getWorkHits(seed.map((x) => x.workId))
+        .then((h) => atPublisherEdition(h, publisher.id))
+        .catch(() => []),
       // Reports and documents are unlisted (catalog/RULES.md "Book types"): their own tab.
       listWorksCached({ ...reportFilters, limit: PAGE }).catch(() => ({ hits: [], hasMore: false })),
     ]);

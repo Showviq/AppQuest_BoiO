@@ -109,6 +109,8 @@ export type WorkHit = {
   kind?: WorkKind | null;
   /** A collection's volume label in its series ("ভলিউম ১/২"), when the series numbers volumes. */
   volume?: string | null;
+  /** Only on a publisher's list, for a work with several editions: that publisher's edition (its cover and year are shown). */
+  edition_id?: string | null;
 };
 
 export type Offer = {
@@ -700,6 +702,22 @@ export async function listWorks(p: ListParams): Promise<WorkList> {
   return res;
 }
 
+type PubRow = WorkHit & { pub_edition?: string | null; pub_year?: number | null; pub_cover?: string | null; pub_bn?: string | null; pub_en?: string | null };
+
+/** A publisher-list row: the publisher's edition (cover, year, name) over the work's (queryWorks pubJoin). */
+function asPublisherEdition(r: PubRow): WorkHit {
+  const { pub_edition, pub_year, pub_cover, pub_bn, pub_en, ...h } = r;
+  if (!pub_edition) return h;
+  return {
+    ...h,
+    edition_id: pub_edition,
+    year: pub_year ?? h.year,
+    cover_url: pub_cover ?? h.cover_url,
+    publisher_bn: pub_bn ?? null,
+    publisher_en: pub_en ?? null,
+  };
+}
+
 async function queryWorks(p: ListParams): Promise<WorkList> {
   const cols = await servingCols();
   const q = (p.q ?? "").trim();
@@ -769,8 +787,25 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
     where.push(p.anthology === "only" ? inAnthology : `NOT ${inAnthology}`);
     if (!q && p.anthology !== "only" && HAS_SETS(cols)) where.push(`NOT ${SET_VOLUME(a)}`);
   }
+  // A publisher's list shows the publisher's own edition: its cover (stored copy or Open Library, as on the
+  // book page, D-061) and year, and links to it. The best of theirs: with a cover, with an ISBN, newest.
+  let pubJoin = "";
+  let pubCols = "";
   if (isUuid(p.publisher)) {
-    where.push(`b.work_id IN (SELECT work_id FROM catalog.edition WHERE publisher_id = ${arg(p.publisher)})`);
+    const pa = arg(p.publisher);
+    where.push(`b.work_id IN (SELECT work_id FROM catalog.edition WHERE publisher_id = ${pa})`);
+    const cv = cols.has(COVER_FILES)
+      ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
+      : { url: "cv.url", where: "", order: "cv.url" };
+    pubJoin = ` LEFT JOIN LATERAL (
+        SELECT pe.id, pe.pub_year, pp.name_bn, pp.name_en,
+               (SELECT ${cv.url} FROM catalog.cover cv WHERE cv.edition_id = pe.id ${cv.where} ORDER BY ${cv.order} LIMIT 1) AS cover
+        FROM catalog.edition pe JOIN catalog.publisher pp ON pp.id = pe.publisher_id
+        WHERE pe.work_id = b.work_id AND pe.publisher_id = ${pa}
+        ORDER BY (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = pe.id ${cv.where} LIMIT 1) IS NULL,
+                 pe.isbn13 IS NULL, pe.pub_year DESC NULLS LAST, pe.id
+        LIMIT 1) pub ON b.edition_count > 1`;
+    pubCols = ", pub.id AS pub_edition, pub.pub_year AS pub_year, pub.cover AS pub_cover, pub.name_bn AS pub_bn, pub.name_en AS pub_en";
   }
 
   const whereArgs = args.length;
@@ -780,7 +815,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
   if (!q) {
     const cond = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const [list, count] = await Promise.all([
-      pool.query<WorkHit>(`SELECT ${HIT_COLS(cols)}${role} FROM serving.book_search b ${cond} ORDER BY ${orderBy(sort, cols)} ${page}`, args),
+      pool.query<WorkHit>(`SELECT ${HIT_COLS(cols)}${role}${pubCols} FROM serving.book_search b${pubJoin} ${cond} ORDER BY ${orderBy(sort, cols)} ${page}`, args),
       p.count ? pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM serving.book_search b ${cond}`, args.slice(0, whereArgs)) : null,
     ]);
     rows = list.rows;
@@ -870,7 +905,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
                ${fuzzy}
                ${seriesKeys ? "UNION ALL SELECT se.work_id FROM catalog.series_entry se WHERE se.series_id IN (SELECT id FROM ss)" : ""})
                ${where.length ? `AND ${where.join(" AND ")}` : ""})
-           SELECT ${HIT_COLS(cols)}${role} FROM b
+           SELECT ${HIT_COLS(cols)}${role}${pubCols} FROM b${pubJoin}
            -- unlisted works only on an exact title match; hidden never
            WHERE ${cols.has("visibility") ? "(b.visibility = 'listed' OR (b.visibility = 'unlisted' AND b.exact))" : "true"}
            ORDER BY ${order} ${page}`,
@@ -881,7 +916,8 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
       client.release();
     }
   }
-  return { hits: rows.slice(0, limit), hasMore: rows.length > limit, total };
+  const hits = rows.slice(0, limit);
+  return { hits: pubCols ? hits.map(asPublisherEdition) : hits, hasMore: rows.length > limit, total };
 }
 
 /** Works by id, in the order given (merged ids followed; hidden works dropped). Staff picks, Studio. */
@@ -898,6 +934,27 @@ async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
     [ok],
   );
   return new Map(rows.map(({ asked, ...h }) => [asked, h as WorkHit]));
+}
+
+/** Hits shown on a publisher's page (staff picks): each at that publisher's edition, as queryWorks does for its list. */
+export async function atPublisherEdition(hits: WorkHit[], publisherId: string): Promise<WorkHit[]> {
+  const multi = hits.filter((h) => h.edition_count > 1).map((h) => h.work_id);
+  if (!isUuid(publisherId) || !multi.length) return hits;
+  const cols = await servingCols();
+  const cv = cols.has(COVER_FILES)
+    ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
+    : { url: "cv.url", where: "", order: "cv.url" };
+  const { rows } = await pool.query<PubRow>(
+    `SELECT DISTINCT ON (pe.work_id) pe.work_id, pe.id AS pub_edition, pe.pub_year, pp.name_bn AS pub_bn, pp.name_en AS pub_en,
+            (SELECT ${cv.url} FROM catalog.cover cv WHERE cv.edition_id = pe.id ${cv.where} ORDER BY ${cv.order} LIMIT 1) AS pub_cover
+     FROM catalog.edition pe JOIN catalog.publisher pp ON pp.id = pe.publisher_id
+     WHERE pe.publisher_id = $1 AND pe.work_id = ANY($2::uuid[])
+     ORDER BY pe.work_id, (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = pe.id ${cv.where} LIMIT 1) IS NULL,
+              pe.isbn13 IS NULL, pe.pub_year DESC NULLS LAST, pe.id`,
+    [publisherId, multi],
+  );
+  const by = new Map(rows.map((r) => [r.work_id, r]));
+  return hits.map((h) => (by.has(h.work_id) ? asPublisherEdition({ ...h, ...by.get(h.work_id)!, work_id: h.work_id }) : h));
 }
 
 export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {

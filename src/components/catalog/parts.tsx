@@ -14,8 +14,9 @@ import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 export const chipLink =
   "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm text-ink transition-colors hover:border-line-strong hover:bg-surface-2";
 
-/** /book/<slug> for a list hit. */
-export const workHref = (h: Pick<WorkHit, "work_id" | "slug">) => bookHref(h.slug ?? h.work_id);
+/** /book/<slug> for a list hit; on a publisher's list, opened at that publisher's edition. */
+export const workHref = (h: Pick<WorkHit, "work_id" | "slug" | "edition_id">) =>
+  bookHref(h.slug ?? h.work_id) + (h.edition_id ? `?edition=${encodeURIComponent(h.edition_id)}` : "");
 
 const ROLE: Record<string, [string, string]> = {
   translator: ["Translator", "অনুবাদক"],
