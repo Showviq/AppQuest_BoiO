@@ -364,7 +364,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const addPages = useCallback(
     (bookId: string, pages: number, total: number) => {
       const prev = latest.current[bookId] ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
-      const page = Math.min(total, prev.page + pages);
+      // total 0 = unknown (or the catalog book still loading): count the pages, don't cap them at 0
+      const page = total > 0 ? Math.min(total, prev.page + pages) : prev.page + pages;
       const added = page - prev.page;
       if (added <= 0) return;
       const now = Date.now();
