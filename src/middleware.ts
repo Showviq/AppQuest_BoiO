@@ -66,6 +66,24 @@ function redirectTo(req: NextRequest, pathname: string) {
   return NextResponse.redirect(url, 308);
 }
 
+/**
+ * Volumes sold together ("রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)", catalog.set_bundle) are not a book: the set's old
+ * page goes to its series, which lists the volumes one by one. Null when the key is no such set.
+ */
+async function seriesOfSet(key: string): Promise<string | null> {
+  try {
+    const { rows } = await pool.query<{ key: string }>(
+      `SELECT coalesce((SELECT slug FROM catalog.slug p WHERE p.entity_type = 'series' AND p.entity_id = s.id AND p.is_primary), s.id::text) AS key
+       FROM catalog.set_bundle b JOIN catalog.series s ON s.id = b.series_id
+       WHERE b.work_id = $2::uuid OR b.work_id = (SELECT entity_id FROM catalog.slug WHERE entity_type = 'work' AND slug = lower($1))`,
+      [key, UUID.test(key) ? key : null],
+    );
+    return rows[0]?.key ?? null;
+  } catch {
+    return null; // a build without catalog.set_bundle
+  }
+}
+
 export async function middleware(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith("/admin/")) return (await isStaff(req)) ? NextResponse.next() : notFound(req);
   let [, base, raw] = req.nextUrl.pathname.split("/");
@@ -109,6 +127,8 @@ export async function middleware(req: NextRequest) {
   if (found) return (found.slug && found.slug !== key) || legacyUrl ? to(found.slug ?? key) : NextResponse.next();
   const old = Object.hasOwn(legacy, key) ? (legacy as Record<string, { slug: string }>)[key] : undefined;
   if (old) return to(old.slug);
+  const series = type === "work" ? await seriesOfSet(key) : null;
+  if (series) return redirectTo(req, `/series/${encodeURIComponent(series)}`);
   // Unknown key. (A work built after the last `slugs` run is found by its UUID, with no slug.)
   return notFound(req);
 }

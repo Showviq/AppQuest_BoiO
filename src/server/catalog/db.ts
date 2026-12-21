@@ -396,25 +396,6 @@ async function loadResolveKey(type: EntityType, key: string): Promise<{ id: stri
   return rows[0] ? { id, slug: rows[0].slug ?? null } : null;
 }
 
-/**
- * The series of a set of volumes that is no longer an entry ("রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)",
- * catalog.set_bundle), by its old id or slug. Null when unknown, or when the build has no such table.
- */
-export async function seriesOfSet(key: string): Promise<{ id: string; slug: string | null } | null> {
-  const slugs = await hasSlugs();
-  const byId = UUID.test(key);
-  if (!byId && !slugs) return null;
-  const { rows } = await pool
-    .query<{ id: string; slug: string | null }>(
-      `SELECT s.id, ${slugSql(slugs ? "series" : null, "s.id")} AS slug
-       FROM catalog.set_bundle b JOIN catalog.series s ON s.id = b.series_id
-       WHERE b.work_id = ${byId ? "$1::uuid" : "(SELECT entity_id FROM catalog.slug WHERE entity_type = 'work' AND slug = $1)"}`,
-      [key.toLowerCase()],
-    )
-    .catch(() => ({ rows: [] })); // build without catalog.set_bundle
-  return rows[0] ?? null;
-}
-
 const HIT_COLS = (cols: Set<string>) =>
   `b.work_id, b.title, b.title_rom, b.authors, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
    b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, ${COVER()} AS cover_url,

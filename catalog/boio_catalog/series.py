@@ -899,7 +899,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         return (k, cw) if k in name_to_cfg else None
     groups: dict[str, list[str]] = defaultdict(list)    # series name key → works
     for w, i in info.items():
-        if works[w][1] == "academic" or w in entry:
+        if works[w][1] == "academic" or w in entry or _BOOKS_IN_SET.search(works[w][0]):
             continue
         name = i.series or (i.base if i.marker in ("vol", "trail", "part") else None)
         if i.marker == "series" and not i.series:
@@ -927,7 +927,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     # "(Series -N)" with no name: the series is the common start of the author's titles
     unnamed: dict[str, list[str]] = defaultdict(list)
     for w, i in info.items():
-        if i.marker == "series" and not i.series and authors.get(w) and w not in entry and w not in listed:
+        if i.marker == "series" and not i.series and authors.get(w) and w not in entry and w not in listed \
+                and not _BOOKS_IN_SET.search(works[w][0]):
             head = " ".join((i.base or "").split()[:2])   # one odd title ("Family Four Pack:...") must
             unnamed[(authors[w][0], head)].append(w)      # not empty the whole author's prefix
     for _, ws in unnamed.items():

@@ -1,6 +1,6 @@
 import "server-only";
 import { notFound, permanentRedirect } from "next/navigation";
-import { type EntityType, resolveKey, seriesOfSet } from "@/server/catalog/db";
+import { type EntityType, resolveKey } from "@/server/catalog/db";
 
 const decode = (s: string) => {
   try {
@@ -28,9 +28,6 @@ export async function canonicalId(
   if (!r) {
     const old = Object.hasOwn(legacy, key) ? legacy[key] : undefined;
     if (old) permanentRedirect(`${base}/${encodeURIComponent(old.slug)}${query}`);
-    // Volumes sold together have no page of their own: their series lists them one by one.
-    const set = type === "work" ? await seriesOfSet(key) : null;
-    if (set) permanentRedirect(`/series/${encodeURIComponent(set.slug ?? set.id)}`);
     notFound();
   }
   if (r.slug && r.slug !== key) permanentRedirect(`${base}/${encodeURIComponent(r.slug)}${query}`);
