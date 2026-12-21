@@ -4,7 +4,7 @@
 // (catalog.alias variants, trigram-indexed), plus a phonetic match for the best-known
 // names so "humaiun" still finds হুমায়ূন আহমেদ. Read-only, like db.ts.
 import "server-only";
-import { catalogPool as pool } from "./db";
+import { catalogVersion, catalogPool as pool } from "./db";
 import { latinPhonKey } from "./phon";
 
 export type EntityHit = {
@@ -26,12 +26,13 @@ export type EntityHit = {
 export type EntityPage = { hits: EntityHit[]; hasMore: boolean; total?: number };
 type Kind = "person" | "publisher";
 
-const TTL = 30 * 60_000;
+/** Counts change with a new snapshot (recounted then, see rank()); the day limit only catches a claim's listing. */
+const TTL = 24 * 60 * 60_000;
 /** How many of the best-known names also get the phonetic (sound-alike) match. */
 const PHON_TOP = 4000;
 
 /** order: everyone with a listed work (search); listed: who the directory shows without a query. */
-type Rank = { at: number; order: string[]; listed: string[]; works: Map<string, number>; phon: Map<string, string[]> | null };
+type Rank = { at: number; ver: string; order: string[]; listed: string[]; works: Map<string, number>; phon: Map<string, string[]> | null };
 const g = globalThis as unknown as { entityRank?: Partial<Record<Kind, Promise<Rank>>> };
 g.entityRank ??= {};
 
@@ -70,6 +71,7 @@ function phonKeys(text: string): string[] {
 }
 
 async function load(kind: Kind): Promise<Rank> {
+  const ver = await catalogVersion();
   const { rows } = await (kind === "publisher"
     ? pool.query<{ id: string; n: number; listed?: boolean }>(PUBLISHER_RANK_SQL).catch(() => pool.query<{ id: string; n: number; listed?: boolean }>(RANK_SQL[kind]))
     : pool.query<{ id: string; n: number; listed?: boolean }>(RANK_SQL[kind]));
@@ -85,14 +87,14 @@ async function load(kind: Kind): Promise<Rank> {
     );
     for (const a of al) for (const k of phonKeys(a.norm)) phon.set(k, [...(phon.get(k) ?? []), a.id]);
   } catch {}
-  return { at: Date.now(), order, listed, works, phon };
+  return { at: Date.now(), ver, order, listed, works, phon };
 }
 
 const refreshing: Partial<Record<Kind, boolean>> = {};
 
 function rank(kind: Kind): Promise<Rank> {
   const cur = g.entityRank![kind];
-  const fresh = cur?.then((r) => Date.now() - r.at < TTL);
+  const fresh = cur && Promise.all([cur, catalogVersion()]).then(([r, v]) => Date.now() - r.at < TTL && r.ver === v);
   const next = async () => {
     const p = load(kind);
     g.entityRank![kind] = p;
