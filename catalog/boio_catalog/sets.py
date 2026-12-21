@@ -11,7 +11,9 @@ import re
 from collections import Counter
 
 _VOL = r"(?:খণ্ড|খন্ড)"
-_TOGETHER = re.compile(r"একত্রে|এক ?মলাটে")
+_TOGETHER = re.compile(r"একত্রে|এক ?মলাটে|(?<![ঀ-৿])অখণ্ড")
+_AGES = re.compile(r"\d\s*(?:years?|yrs?|বছর)", re.I)     # "Box Set (9 - 16 Years)"
+_STORIES = re.compile(r"[^\d:(]{3,}\d{1,3}(?:\s*(?:,|ও)\s*\d{1,3})+\s*:")   # "মাসুদ রানা ১২৬, ১২৭ ও ১২৮ : সংকেত"
 # the title itself says separate books: "(১-৭ খণ্ড সেট)", "বক্সসেট", "আলাদা খণ্ড"
 _SEPARATE = re.compile(r"সেট(?![ঀ-৿])|(?<![a-z])(?:box(?:ed)? ?set|set)(?![a-z])|আলাদা " + _VOL)
 _ALL = re.compile(rf"(?:সকল|সব|সমস্ত) {_VOL}")
@@ -39,17 +41,20 @@ def stated_count(w: str) -> int | None:
 
 def span(w: str, info) -> tuple[int, int | None, str] | None:
     """The volumes a title covers: (first, last or None when not said, 'sure' | 'bare' | 'loose')."""
-    if info.marker == "lead":
+    if info.marker == "lead" or _STORIES.match(w):
         return None         # "মাসুদ রানা ১০১ ও ১০২": two stories in one book
     m = _RANGE.fullmatch(info.vol_key or "") if info.multi else None
     if m and int(m.group(1)) < int(m.group(2)):
-        return int(m.group(1)), int(m.group(2)), "sure"
+        a, b = int(m.group(1)), int(m.group(2))
+        while a > 1 and re.search(rf"(?<!\d){a - 1}(?:ম|য়|য|র্থ)?\s*,\s*{a}(?!\d)", w):
+            a -= 1          # "(১ম, ২য়, ৩য় খণ্ড)" names every volume; the title's range is its last two
+        return a, b, "sure"
     if n := stated_count(w):
         return 1, n, "sure"
     if _ALL.search(w):
         return 1, None, "sure"
     m = _LOOSE.search(w)
-    if m and int(m.group("a")) < int(m.group("b")) and not info.vol_key:
+    if m and int(m.group("a")) < int(m.group("b")) and not info.vol_key and not _AGES.search(m.group()):
         return int(m.group("a")), int(m.group("b")), "loose"
     m = _BARE.search(w)
     if m and int(m.group("n")) >= 2:
@@ -86,6 +91,18 @@ def verdict(w: str, info, pages: int | None, price: float | None, known: int) ->
     if price >= SET_PRICE or known >= 2:
         return "set", (a, b)
     return ("unsure" if n >= 3 else "book"), (a, b)
+
+
+def keep_set(first: int, last: int | None, listed: set[int], top: int) -> bool:
+    """Does a set of volumes get an entry? The complete set does, as the whole work, unless its volumes
+    are there to read one by one (half of them or more). A part of a set ("১১-২০ খণ্ড", or ১-৫ of ten) is a
+    shop's bundle: never. listed: the volume numbers the catalog lists; top: the highest volume
+    known of this name and author, in any title."""
+    if first > 1 or (last is not None and last < top):
+        return False
+    if last is None:
+        return len(listed) < 2
+    return 2 * len([n for n in listed if n <= last]) < last
 
 
 # ───────────────────────── kinds of series ─────────────────────────

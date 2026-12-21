@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog.series import _named_series, _set_base, parse_title, work_text  # noqa: E402
-from boio_catalog.sets import line_tag, series_kind, set_lines, stated_count, verdict  # noqa: E402
+from boio_catalog.sets import keep_set, line_tag, series_kind, set_lines, span, stated_count, verdict  # noqa: E402
 
 # title, pages, price, volumes listed one by one → verdict, range
 CASES = [
@@ -44,6 +44,22 @@ class Sets(unittest.TestCase):
         for t, pages, price, known, want in CASES:
             with self.subTest(t):
                 self.assertEqual(verdict(work_text(t), parse_title(t), pages, price, known), want)
+
+    def test_listed_volumes_are_a_range(self):
+        for t in ("তাফসীরে তাওযীহুল কুরআন - (১ম, ২য়, ৩য় খণ্ড)", "বেহেশতী জেওর (১, ২, ৩) খণ্ড", "সহজ পাঠ (১ম, ২য়,৩য় ও ৪র্থ ভাগ)"):
+            self.assertEqual(span(work_text(t), parse_title(t))[0], 1, t)
+
+    def test_not_volumes(self):
+        for t in ("Hogwarts Library - Box Set (9 - 16 Years)", "মাসুদ রানা ১২৬, ১২৭ ও ১২৮ : সংকেত - ১, ২, ৩ খণ্ড"):
+            self.assertIsNone(span(work_text(t), parse_title(t)), t)
+
+    def test_keep_set(self):
+        self.assertTrue(keep_set(1, 9, set(), 9))                    # সত্যজিৎ রচনাবলী ১-৯, no volume listed
+        self.assertTrue(keep_set(1, 10, {1, 8}, 10))                 # 2 of 10 listed: the set says more
+        self.assertFalse(keep_set(1, 30, set(range(1, 31)), 30))     # রবীন্দ্র-রচনাবলি: its 30 volumes are there
+        self.assertFalse(keep_set(11, 20, set(), 30))                # a part of a set
+        self.assertFalse(keep_set(1, 5, set(), 10))
+        self.assertTrue(keep_set(1, None, set(), 0))                 # "সকল খণ্ড"
 
     def test_count_is_not_a_volume(self):
         self.assertEqual(stated_count(work_text("বাংলাদেশ মুক্তিযুদ্ধ জ্ঞানকোষ (১০ খন্ড)")), 10)

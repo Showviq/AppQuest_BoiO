@@ -27,7 +27,8 @@ import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from .sets import line_tag, series_kind, set_lines, stated_count, verdict
+from .contents import read_list
+from .sets import keep_set, line_tag, series_kind, set_lines, stated_count, verdict
 from .text import ENTRY_KINDS, Normalizer, clean, is_bangla, romanize_bn, strip_bundle_marker, title_phon_keys
 from .text import title_rom as rom_fold
 from .text import title_rom_close
@@ -698,8 +699,6 @@ def bundle_links(bundle_title: dict, bundle_info: dict, bundle_authors: dict, in
 
 
 WHOLE_SORT = 5000   # the whole work in one listing comes after its volumes and collections
-# A set of these is several books; anything else in volumes is one long work (a history, a তাফসীর).
-COLLECTED_WORKS = re.compile(r"সমগ্র|রচনাবল[িী]|রচনা ?সংগ্রহ|রচনা ?সম্ভার|অমনিবাস|omnibus|স্বর ?বিতান|complete works|collected works")
 
 
 def _set_base(w: str) -> str:
@@ -1133,9 +1132,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         entries[(nk, w)] = (label, n, kind[w] == "collection", "manual")
         stats["series entries from overrides"] += 1
 
-    # ── 2d. volumes sold together (RULES.md "Sets of volumes"): never a volume of the series. A set of
-    # collected works, or one whose volumes the catalog lists, is no entry at all; the set of one long
-    # work stays, as the whole work. ──
+    # ── 2d. volumes sold together (RULES.md "Sets of volumes"): never a volume of the series. The
+    # complete set stays, as the whole work, unless half its volumes are listed; a part of a set never does. ──
     of_work: dict[str, list] = defaultdict(list)
     for (nk, w) in entries:
         of_work[w].append(nk)
@@ -1149,6 +1147,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             nk_by_name.setdefault((tkey(series_meta[nk][0]), a), nk)
     tkey.prime([_set_base(wtext[w]) for w, k in kind.items() if k in ("collection", "part")])
     set_rows = []      # (work, series natural key | None, title, first, last)
+    top_of: dict[tuple, int] = defaultdict(int)     # (set name key, author) → the highest volume any title names
+    found = []
     for w in works:
         if w in entry or w in manual or not (kind[w] in ("collection", "part") or stated_count(wtext[w])):
             continue
@@ -1164,11 +1164,18 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         stats[f"sets: {what}"] += 1
         if what == "unsure":
             unsure_sets.append((w, works[w][0], nk))
-        if what != "set":
-            continue
+        # (an Arabic title before the bracket has no key: its own volumes only)
+        for author in authors.get(w, ()) if tkey(_set_base(wtext[w])) else ():
+            key = (tkey(_set_base(wtext[w])), author)
+            top_of[key] = max(top_of[key], b or 0)
+        if what == "set":
+            found.append((w, nk, a, b))
+    for w, nk, a, b in found:
         kind[w] = "collection"
-        if known >= 2 or COLLECTED_WORKS.search(wtext[w]):
-            set_rows.append((w, nk, works[w][0], a, b))
+        listed = nums_of.get(nk, set()) if nk else set()
+        top = max([0, *listed, *(top_of[(tkey(_set_base(wtext[w])), x)] for x in authors.get(w, ()) if tkey(_set_base(wtext[w])))])
+        if not keep_set(a, b, listed, top):
+            set_rows.append((w, nk, works[w][0], a, b, top))
             for x in of_work.get(w, ()):
                 entries.pop((x, w), None)
             contents.pop(w, None)
@@ -1343,6 +1350,24 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                                "AND (data ? 'parts' OR data ? 'series')"):
         stats["wikidata records with parts/series"] += 1   # linking needs matched works: see README (gap)
 
+    # ── 4b. contents a library cataloguer typed (Open Library, contents.py): the longest list of a
+    # work's editions; a Wikipedia list of the configured series stays ──
+    typed: dict[str, list] = {}
+    for w, toc in conn.execute(f"""SELECT e.work_id::text, r.data->'table_of_contents' FROM raw.record r
+            JOIN {schema}.identifier i ON i.entity_type = 'edition' AND i.scheme = 'ol_edition' AND i.value = r.source_id
+            JOIN {schema}.edition e ON e.id = i.entity_id
+            WHERE r.source = 'ol_edition' AND r.data ? 'table_of_contents' ORDER BY r.source_id"""):
+        items, why = read_list(toc)
+        if why:
+            stats[f"contents lists not used: {why}"] += 1
+        elif w in works and w not in entry and w not in contents and len(items) > len(typed.get(w, ())):
+            typed[w] = items
+    tkey.prime([t for items in typed.values() for t, _ in items])
+    for w, items in typed.items():
+        contents[w] = [(t, a, None) for t, a in items]
+        content_src[w] = "openlibrary"
+    stats["contents lists from library records"] = len(typed)
+
     # ── 5. link contents to works: title_key + the same author ──
     rows_content, n_linked = [], 0
     for cw, items in contents.items():
@@ -1362,7 +1387,9 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 # happen to share a story title (51 of 57 in curation run 12) stay unlinked, as with
                 # no candidate
                 kin = [x for x in ws if author_keys(x) & series_auth]
-                if len(ok) == 1:
+                if content_src.get(cw) == "openlibrary" and k == tkey(works[cw][0]):
+                    pass        # a collection named after its story: a work of that name is the collection again
+                elif len(ok) == 1:
                     linked = ok[0]
                     n_linked += 1
                 elif len(ok) > 1 or (kin and len(k) >= 6 and not ok and len(ws) <= 3):
@@ -1420,7 +1447,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk]) for nk in used]
     entry_rows = [(ids[nk], w, pos, sk, coll, src, *lines.get((nk, w), (None, None)))
                   for (nk, w), (pos, sk, coll, src) in entries.items()]
-    set_works = [(w, ids.get(fixed_key([nk]) if nk else None), t, a, b) for w, nk, t, a, b in set_rows]
+    set_works = [(w, ids.get(fixed_key([nk]) if nk else None), t, a, b, top) for w, nk, t, a, b, top in set_rows]
     stats["series"] = len(series_rows)
     stats["series entries"] = len(entry_rows)
     stats["collections with contents"] = len(contents)
@@ -1550,7 +1577,7 @@ def write(conn, res: dict, schema: str = "catalog") -> None:
     conn.execute(f"UPDATE {schema}.series SET search = array_to_string(names, ' ')")
     _copy(conn, f"{schema}.series_entry ({SERIES_TABLES['series_entry']})", res["entries"])
     conn.execute("DELETE FROM catalog.set_bundle WHERE work_id = ANY(%s::uuid[])", ([r[0] for r in res["sets"]],))
-    _copy(conn, "catalog.set_bundle (work_id, series_id, title, first_vol, last_vol)", res["sets"])
+    _copy(conn, "catalog.set_bundle (work_id, series_id, title, first_vol, last_vol, top_vol)", res["sets"])
     _copy(conn, f"{schema}.work_content ({SERIES_TABLES['work_content']})", res["contents"])
     _copy(conn, f"{schema}.work_relation (work_id, related_work_id, kind, detail)",
           list({(a, b, k): (a, b, k, d) for a, b, k, d in res["relations"]}.values()))

@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS catalog.work_content (
   title             text NOT NULL,
   author            text,
   contained_work_id uuid,
-  source            text NOT NULL,               -- wikipedia | wikidata | publisher | librarian
+  source            text NOT NULL,               -- wikipedia | openlibrary | owner
   PRIMARY KEY (work_id, position)
 );
 CREATE INDEX IF NOT EXISTS work_content_contained ON catalog.work_content (contained_work_id);
@@ -89,4 +89,5 @@ CREATE TABLE IF NOT EXISTS catalog.set_bundle (
   last_vol  int,                     -- null: "all volumes"
   isbns     text[] NOT NULL DEFAULT '{}'
 );
+ALTER TABLE catalog.set_bundle ADD COLUMN IF NOT EXISTS top_vol int;   -- the highest volume any title of this name and author has
 CREATE INDEX IF NOT EXISTS set_bundle_isbn ON catalog.set_bundle USING gin (isbns);

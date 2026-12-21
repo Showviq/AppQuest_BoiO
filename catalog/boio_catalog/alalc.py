@@ -116,8 +116,9 @@ def is_alalc(text: str | None) -> bool:
     return bool(text) and bool(_DIACRITIC.search(_nfc(text).lower()))
 
 
-def to_bangla(text: str | None) -> str | None:
-    """ALA-LC romanized Bangla → Bangla script; None when not confidently ALA-LC (see module doc)."""
+def to_bangla(text: str | None, sure: bool = False) -> str | None:
+    """ALA-LC romanized Bangla → Bangla script; None when not confidently ALA-LC (see module doc).
+    sure: the text around it is ALA-LC, so a title without a diacritic ("Kanaka") is read too."""
     if not text:
         return None
     s = _nfc(text).lower()
@@ -130,7 +131,7 @@ def to_bangla(text: str | None) -> str | None:
     s = re.sub(r"(?<=[^\W\d_])ṛ(?=[^aāiīuūeoṃḥ\W\d_]|$)", "r̥", s)   # bṛttānta: ṛ before a consonant is ঋ-kar
     s = re.sub(r"n(?=[gk])", "ṅ", s)                   # Bangīẏa = বঙ্গীয় (ন্গ, ন্ক do not occur)
     s = re.sub(r"\bb([āa])ml", r"b\1ṃl", s)            # Bāmlā = বাংলা (m written for ṃ)
-    if not _DIACRITIC.search(s):
+    if not sure and not _DIACRITIC.search(s):
         return None
     words = _LETTERS.findall(s)
     if not words:

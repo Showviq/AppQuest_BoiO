@@ -1472,7 +1472,8 @@ def _direct(conn, o, by, aid) -> dict:
         x, y = (o["from"], o["into"]) if a == "merge_work" else (o["a"], o["b"])
         x, y = fw(conn, x), fw(conn, y)
         for i in (x, y):
-            if not exists(conn, "work", i):
+            # a set left out of the catalog keeps its id and keys: two spellings of one set can be joined
+            if not exists(conn, "work", i) and not q1(conn, "SELECT 1 x FROM catalog.set_bundle WHERE work_id = %s", (i,)):
                 raise CurateError(f"work {i} not found")
         if x == y:
             raise CurateError("already one work" if a == "merge_work" else "these are one work now: not_same_work cannot split it")
