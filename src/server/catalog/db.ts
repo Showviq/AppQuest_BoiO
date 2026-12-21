@@ -466,7 +466,7 @@ export const SET_MIN_VOLUMES = 2;
 const AUTHOR_SETS = (person: string) =>
   `SELECT s3.series_id FROM catalog.series_entry s3 JOIN catalog.work k3 ON k3.id = s3.work_id
    JOIN serving.book_search b3 ON b3.work_id = s3.work_id
-   WHERE (k3.kind IN ('collection', 'part') OR s3.position LIKE '%খণ্ড%') AND b3.visibility = 'listed' AND ${person} = ANY(b3.author_ids)
+   WHERE (k3.kind IN ('collection', 'part') OR s3.position LIKE '%খণ্ড%') AND b3.visibility = 'listed' AND b3.author_ids @> ARRAY[${person}]
    GROUP BY s3.series_id HAVING count(*) >= ${SET_MIN_VOLUMES}`;
 /** This work (b) is a volume or boxed set of one of the person's sets. */
 const SET_VOLUME = (person: string) =>
@@ -1099,7 +1099,7 @@ async function loadPerson(id: string): Promise<Person | null> {
     cols.has("subjects")
       ? pool
           .query<{ subjects: string[] }>(
-            `SELECT b.subjects FROM serving.book_search b WHERE $1::uuid = ANY(b.author_ids) AND ${LISTED(cols)} AND NOT ${ANTHOLOGY(cols)}
+            `SELECT b.subjects FROM serving.book_search b WHERE b.author_ids @> ARRAY[$1::uuid] AND ${LISTED(cols)} AND NOT ${ANTHOLOGY(cols)}
              AND b.subjects IS NOT NULL LIMIT 400`,
             [pid],
           )

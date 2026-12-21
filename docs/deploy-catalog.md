@@ -81,6 +81,11 @@ Query times with `work_mem = 4MB` (768 MB container, shared with other jobs, so 
 | Search (`listWorks` with `q`) | 95–350 ms | 0.2–2.2 s (a common word such as আলী is the worst) |
 | Browse / rails, no query (sorts all listed works) | 95–700 ms | 0.2–1.3 s |
 
+Measured on the server (2026-12-22): fresh searches 65–250 ms (a two-word name ~750 ms). Two fixes cut the slow pages:
+`/browse` (popular, newest) sorted all 143k listed works from disk (2.7 s); `book_search_popular` / `book_search_newest`
+(002_serving.sql) read 21 rows in order (< 1 ms). A person's subjects, book counts and sets used `$1 = ANY(author_ids)`,
+which cannot use the GIN index (2.4 s per query, on every book and author page); `author_ids @> ARRAY[$1]` uses it (15 ms).
+
 Discover rails are cached for 5 minutes by the app. The `/browse` pages are not, and an index matching their `ORDER BY` would make them instant (see "For the pipeline" at the end).
 
 ## Setting up the server (t4g.micro, Ubuntu 24.04)

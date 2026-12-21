@@ -297,6 +297,13 @@ CREATE INDEX book_search_isbns         ON serving.book_search USING gin (isbns);
 CREATE INDEX book_search_authors       ON serving.book_search USING gin (author_ids);
 CREATE INDEX book_search_subjects      ON serving.book_search USING gin (subjects);
 CREATE INDEX book_search_fuzzy_words   ON serving.book_search USING gin (fuzzy_words);
+-- /browse with no query (popular and newest; DISCOVERABLE in src/server/catalog/db.ts): an index in the list's own
+-- order reads 21 rows instead of sorting every listed work (2.7 s on the 1 GB server, 2026-12-22).
+CREATE INDEX book_search_popular ON serving.book_search
+  ((authors IS NOT NULL) DESC, popularity DESC NULLS LAST, edition_count DESC, (cover_url IS NOT NULL) DESC, year DESC NULLS LAST)
+  WHERE visibility = 'listed' AND kind_hint IS DISTINCT FROM 'reference' AND backed;
+CREATE INDEX book_search_newest ON serving.book_search (registered DESC NULLS LAST, year DESC NULLS LAST)
+  WHERE visibility = 'listed' AND kind_hint IS DISTINCT FROM 'reference' AND backed AND registered IS NOT NULL;
 
 -- Every fuzzy word and how many works have it: a query word's close spellings are looked up here
 -- (a 16 MB trigram index over short words), then works are found by fuzzy_words.
