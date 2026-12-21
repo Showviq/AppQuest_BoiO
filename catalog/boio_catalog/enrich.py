@@ -1146,6 +1146,15 @@ LIVE = """SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id), e.field, coalesce
           ORDER BY coalesce(r.new_id, e.entity_id), e.field, coalesce(e.lang, ''), e.created_at DESC"""
 
 
+# Tier-3 photos shown with a credit line (D-061): Creative Commons Attribution licences allow any use that
+# names the author and licence. Only for people the facts box says are not living (the privacy rule).
+CREDIT_LICENSE = re.compile(r"(?i)^CC BY(-SA)? \d(\.\d)?( [a-z]{2})?$")
+CREDITED = """SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id)) coalesce(r.new_id, e.entity_id) AS id, e.value
+              FROM catalog.enrichment e LEFT JOIN catalog.redirect r ON r.old_id = e.entity_id
+              WHERE e.revoked_at IS NULL AND e.tier = 3 AND e.entity_type = 'person' AND e.field = 'photo'
+              ORDER BY coalesce(r.new_id, e.entity_id), e.created_at DESC"""
+
+
 def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
     """Live tier-1/2 enrichment → `schema`.person (bio_bn, bio_en, bio_source, profile) and
     `schema`.work (description, description_en, description_source 'boio' where the pipeline shows
@@ -1186,6 +1195,17 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
                 conn.execute(f"UPDATE {schema}.person SET profile = %s::jsonb || profile WHERE id = %s",
                              (json.dumps(value, ensure_ascii=False), pid))
             n[field] += 1
+    shown = {str(pid) for pid, field, *_ in rows if field == "photo"}
+    living = {str(pid): value.get("living") for pid, field, _l, value in rows if field == "facts"}
+    for pid, value in conn.execute(CREDITED).fetchall():
+        pid = str(pid)
+        if (pid in keep and pid not in shown and living.get(pid) is False
+                and CREDIT_LICENSE.match((value.get("license") or "").strip()) and value.get("page")):
+            if value.get("original"):
+                value = {**value, "url": thumb(value["original"])}
+            conn.execute(f"UPDATE {schema}.person SET profile = profile || jsonb_build_object('photo', %s::jsonb) WHERE id = %s",
+                         (json.dumps({**value, "credit": True}, ensure_ascii=False), pid))
+            n["photo (credited)"] += 1
     for pid, b in bios.items():
         if b.get("bn") or b.get("en"):
             conn.execute(f"UPDATE {schema}.person SET bio_bn = %s, bio_en = %s, bio_source = 'boio' WHERE id = %s",
