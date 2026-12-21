@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-064 | 2026-12-21 | "Md." before a one-word name stays in the person's name-node key: "Md. Zainuddin" and "Zainuddin" are joined only by book evidence, never by the name | Proposed |
+| D-063 | 2026-12-21 | A person with a death from any source is never shown as living (Wikidata author record for BCE dates, a Wikipedia lead for deaths Wikidata lacks; a disputed death stays 'uncertain'); a work's First published is Wikidata's publication year when earlier than every edition held, never moved later | Proposed |
+| D-062 | 2026-12-21 | Boi-O reference registry (`ref.*`, internal): what sources say about people, works and awards, one claim per row with its source and its own words; facts are corroborated (two origins), confirmed (two source groups) or disputed; `ref verify` compares the catalog with it and never writes the catalog | Proposed |
 | D-061 | 2026-12-21 | Covers for discovery: Rokomari and Open Library covers shown as small WebP copies in Boi-O's own storage (never hotlinked; a Rokomari cover only through our copy), named by checksum and cached for a year; placeholders and odd shapes dropped; Rokomari covers shown without the watermark under Rokomari's permission; publishers' own sites give author photos and covers; author photos stored the same way | Accepted |
 | D-060 | 2026-12-16 | Saving needs an account, or this device for your own reading: signed out, saving my books, progress, shelves, highlights or logs offers Sign in, Join or Save on this device (a real device copy, empty to start, no Demo label); follows, hearts, comments, groups and posts always need an account; guests no longer get sample books or follows; a new account takes the device copy | Accepted |
 | D-059 | 2026-12-16 | Community is one hub: Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs under one tab bar (Readers' highlights leave Discover, Activity leaves the side nav); authors post pieces (poem, story, essay with date and place, word caps, 3 a week); Home's middle column has every feature, the right rail (every page) holds Explore, my groups and clubs and the ad slot, Year in Books moves to the side nav; phone tabs are Home · Discover · + · Community · Me; the + sheet searches the catalog | Accepted |
@@ -67,6 +70,67 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-064 · "Md." before a one-word name keeps people apart (2026-12-21, Proposed)
+
+- **Why:** curation run 299 found one catalog person made of two: Zainuddin, the medieval poet (রসুল বিজয়), and
+  "Md. Zainuddin", a 2025 author. Name-node keys drop honorifics, so both spellings were one node, and no curation
+  decision could split them (`not_same_person` separates name nodes; there was only one).
+- **Rule:** when a name is one word once honorifics are removed, a leading Md./মোঃ/মো. stays in the node key
+  (`build.node_name_key`, used by `pkey`, the not-a-person check, the Wikidata name map and `series`). Titles (Dr.,
+  Prof., ড.) are still dropped: they belong to the same person. Two such nodes join only on the usual evidence
+  (RULES.md "Linking people"). Longer names are unchanged ("Md. Habibur Rahman" = "Habibur Rahman").
+- **Measured (2026-12-21, before a build):** 1,393 people with one-word names; 32 mixed "Md." and bare credits, and
+  none of the 32 had both on the same work, so the next build will split all 32 unless other evidence joins them.
+  The split sides keep their books; a wrong split is undone with a `same_person` decision.
+- **Check after the build:** the 32 persons (list in `.data/catalog/curation/mononym-md.txt`); spot-check 10.
+
+### D-063 · Dead authors shown as living; First published from a later edition (2026-12-21, Proposed)
+
+- **Living** (`enrich.is_living`, `death_elsewhere`, `intro_death_year`; RULES.md "Living people", "Cross-check"):
+  the profile record drops BCE and century-only dates, so Plato, Aristotle, Virgil, Sophocles, Aesop and Sun Tzu had
+  no dates and counted as living. The Wikidata author record of the same item keeps the death year; any death there
+  now means not living. Deaths Wikidata does not have yet (আমীরুল ইসলাম 2026) come from a Wikipedia lead: the
+  first bracket after the name, or 'মৃত্যু' / 'died' with a year in the first sentence. Checked on 1,246 profiled
+  people: where Wikidata has a death, the lead rule finds a death for 720 (713 the same year, 7 a year or a
+  disputed date apart) and the 15 it marks dead without a Wikidata death were all read: all dead (a term of office '2000–2001' or '(২০০২ - ২০০৭)' is not read as a life).
+  আবু ইসহাক was 'uncertain' by a bug: his bn lead's bracket closes before "মৃত্যু: … ২০০৩", read as birth only.
+  A disputed death (one lead gives birth only) still leaves 'living or dead: uncertain' (D-055).
+- Estimated 2026-12-21 (read-only): 11 of the 439 profiled people shown as living become not living (6 ancients,
+  4 recent deaths, আবু ইসহাক); 15 among all 1,246 Wikidata profiles. Stored boxes change only when `enrich facts`
+  and `enrich boxes` run again for those people (`--people`).
+- **First published** (`build.first_year`, RULES.md): the earliest edition held, or the work item's P577 year
+  (raw `wikidata_work_facts`, year precision or finer, Gregorian) when earlier. 227 listed works change (202 with an
+  original language other than Bangla; median 79 years earlier: A Midsummer Night's Dream 1998 → 1600, Devdas 1992
+  → 1917, গৃহদাহ 1994 → 1920). 6 have a Wikidata year later than an edition held and keep the edition's: হাজার
+  চুরাশির মা's 1970 is one Open Library record (Toronto MARC, Karuna Prakashani) against Wikidata's 1974, either can
+  be wrong. Only works whose item was fetched for enrich (selected works) have P577 stored; the `pub_year` in
+  `wikidata_work` has no precision, so it is not used.
+
+### D-062 · Reference registry: sources of truth for verification (2026-12-21, Proposed)
+
+- **Why:** every check so far asked one source to vouch for another and threw the answer away. The registry keeps
+  each fact with its source and quote, so agreement and disagreement build up over time (docs/13-reference-registry.md).
+- **Model:** `ref.source` (one document, its origin and group), `ref.entity` (own ids), `ref.external` (QIDs, catalog
+  ids relinked after a build), `ref.claim` (prop, value, quote, tag; revoked, never deleted), `ref.claim_status`.
+- **State (local only, 2026-12-21):** 68.5k live claims on 5,653 people, 1,139 works, 5 awards.
+  - Wikidata: names, life years, works for award winners + catalog authors (246 winners fetched for it).
+  - Bangla Wikipedia intros of the 1,200 most popular authors, read in 3 rounds by AI readers: 4,340 claims,
+    5 refused by the literal quote check, 48/48 right in two random reads.
+  - NANL (library) and Rokomari (trade) spellings from each person's own editions: 2,156 people have a name
+    confirmed by two independent groups.
+  - Named books ↔ catalog: 690 confirmed credits became registry works with an author claim.
+  - Life years: 1,645 values corroborated by two sources, 106 disputed (53 people; mostly one year apart, a few
+    are a source's own error: Sudha Murthy "1921" and Jadunath Sarkar d. "1968" in Bangla Wikipedia).
+- **Rules:** quotes are checked in the stored text; a year must be Gregorian in its quote (বঙ্গাব্দ refused);
+  Wikidata aliases (কবিগুরু) are aliases, never names; BCE years (stored without sign) get no claim.
+- **Findings for the catalog (not fixed here):** authors shown as living who died (Plato, Aristotle, Aesop and
+  other ancients: no years means "living" in `enrich.is_living`; Abu Ishaque d. 2003; Amirul Islam d. 2026,
+  Ratanatanu Ghosh d. 2016, Khandakar Mahmudul Hasan d. 2021 per Bangla Wikipedia); 233 works whose
+  "First published" year is a later (often Bangla-edition) year than the original's (A Midsummer Night's Dream
+  1998 vs 1600, Devdas 1992 vs 1917); 466 award winners with no catalog page; 68 named books whose only catalog
+  work is credited to someone else and 41 possible split persons (`ref review` → .data/catalog/ref/REVIEW.md).
+  The living flag and first-published year are fixed in D-063.
 
 ### D-061 · Covers for discovery: Rokomari and Open Library covers as small copies in our own storage (2026-12-21)
 
