@@ -4,3 +4,6 @@ psycopg[binary]==3.3.10
 pyarrow==26.0.1
 selectolax==1.0.2
 httpx==0.29.0
+pillow==12.0.0
+# author photos: a square around the face (covers.face_square); 4.x ships the Haar face models
+opencv-python-headless==4.10.0.84

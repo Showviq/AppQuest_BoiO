@@ -200,21 +200,29 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
 ), cvl AS (
   -- Covered editions in that language, with their data level (1 = cover and ISBN, 2 = cover only).
   -- A work whose shown language has no cover gets the generated cover, not another language's.
-  SELECT DISTINCT ON (e.id) e.work_id, e.id AS edition_id, c.url,
-         CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END AS lvl
+  -- The URL is our stored copy's key when there is one (D-061); only an Open Library cover shows without one.
+  -- rk: a Rokomari cover (watermarked); any other cover is preferred, per edition and per work (D-061).
+  SELECT DISTINCT ON (e.id) e.work_id, e.id AS edition_id, coalesce(c.file, c.url) AS url,
+         CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END AS lvl, (c.source = 'rokomari') AS rk
   FROM catalog.edition e
   JOIN catalog.work w ON w.id = e.work_id
   JOIN wl ON wl.work_id = e.work_id
   JOIN catalog.cover c ON c.edition_id = e.id
   WHERE (CASE WHEN e.lang = 'bn' THEN 1 WHEN e.lang = w.orig_lang THEN 2 ELSE 3 END) = wl.lr
-  ORDER BY e.id, c.url
+    AND (c.file IS NOT NULL OR c.source = 'openlibrary')
+  ORDER BY e.id, c.source = 'rokomari', c.file IS NULL, c.url
 ), cvb AS (
   SELECT work_id, min(lvl) AS lvl FROM cvl GROUP BY work_id
+), cvr AS (
+  -- within the best data level, Rokomari covers only when no edition there has another cover
+  SELECT cvl.work_id, bool_and(cvl.rk) AS rk FROM cvl JOIN cvb ON cvb.work_id = cvl.work_id AND cvb.lvl = cvl.lvl
+  GROUP BY cvl.work_id
 ), cv AS (
   -- The covers of the best level, in a fixed order; the app rotates among them daily (never by
   -- publisher, partner status or popularity). cover_url = the first, for old readers.
   SELECT cvl.work_id, (array_agg(cvl.url ORDER BY cvl.edition_id))[1] AS url, array_agg(cvl.url ORDER BY cvl.edition_id) AS urls
   FROM cvl JOIN cvb ON cvb.work_id = cvl.work_id AND cvb.lvl = cvl.lvl
+          JOIN cvr ON cvr.work_id = cvl.work_id AND cvr.rk = cvl.rk
   GROUP BY cvl.work_id
 )
 SELECT w.id                                  AS work_id,

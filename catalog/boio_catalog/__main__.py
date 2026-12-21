@@ -128,6 +128,14 @@ def main(argv=None) -> None:
         from .links import main as links_main
         links_main(argv[1:])
         return
+    if argv[:1] == ["publishers-site"]:   # publishers' own sites: photos and covers (sources/publisher_sites.py)
+        from .sources.publisher_sites import main as ps_main
+        ps_main(argv[1:])
+        return
+    if argv[:1] == ["covers"]:   # covers in our own storage (covers.py, D-061)
+        from .covers import main as covers_main
+        covers_main(argv[1:])
+        return
     if argv[:1] == ["snapshot"]:   # its own argument parser (snapshot.py, docs/deploy-catalog.md)
         from .snapshot import main as snapshot_main
         snapshot_main(argv[1:])

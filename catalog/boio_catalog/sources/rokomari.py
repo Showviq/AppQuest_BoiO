@@ -2,7 +2,8 @@
 
 Reference/enrichment: the dataset card limits it to non-commercial research use. Kept:
 factual fields (title, author, publisher, ISBN, edition, pages, language, category, list
-price) and the product description. Cover images and ratings are NOT stored.
+price), the product description and the cover image URL (D-061: shown only as a small copy in
+Boi-O's own storage, never hotlinked; catalog/boio_catalog/covers.py). Ratings are NOT stored.
 
 Descriptions are kept in catalog.description (source 'rokomari') but not displayed: they are
 not cleared for public use (see DISPLAY_DESCRIPTION_SOURCES in build.py).
@@ -26,7 +27,9 @@ from ..db import DATA_DIR, get_state, set_state, upsert_raw
 DIR = DATA_DIR / "rokomari"
 _URL = re.compile(r"rokomari\.com/book/(\d+)/([^/?#]+)")
 DATASET_API = "https://huggingface.co/api/datasets/sayurio/rokomari-bd-product-data"
-KEEP = ["url", "name", "productType", "specification", "price", "regularPrice", "category", "description"]
+KEEP = ["url", "name", "productType", "specification", "price", "regularPrice", "category", "description", "image"]
+# The store's own "no cover" pictures (og images, avatars, static assets) are not covers.
+_COVER = re.compile(r"^https://rokbucket\.rokomari\.io/(?!product/ogImage/)[^?#]+\.(?:jpe?g|png|webp|gif)$", re.I)
 _TAG = re.compile(r"<[^>]+>")
 # Store / SEO boilerplate, not a description of the book.
 _BOILERPLATE = re.compile(
@@ -48,6 +51,12 @@ def clean_description(s: str | None) -> str | None:
     if len(s) < MIN_DESCRIPTION or _BOILERPLATE.search(s):
         return None
     return s
+
+
+def cover_url(s: str | None) -> str | None:
+    """The product image URL when it is a real cover in Rokomari's image bucket, else None."""
+    s = (s or "").strip()
+    return s if _COVER.match(s) and "book_av" not in s else None
 
 
 def _rows():
@@ -75,6 +84,7 @@ def _rows():
                     "regular_price": r.get("regularPrice"),
                     "category": r.get("category"),
                     "description": clean_description(r.get("description")),
+                    "image": cover_url(r.get("image")),
                 }
         print(f"  read {path.name}")
 

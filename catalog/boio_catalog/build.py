@@ -72,6 +72,9 @@ from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, 
 # NANL (the national ISBN registry) is the primary source; a work with any NANL edition is
 # "verified". Rokomari-only books stay in the catalog, unverified.
 PRIORITY = {"nanl": 1, "ol_edition": 2, "rokomari": 3}
+# catalog.cover (source, rights) per record source. Rokomari covers: small copies for discovery only,
+# shown once mirrored (D-061; legal review before the public launch).
+COVER_SOURCE = {"ol_edition": ("openlibrary", "open"), "rokomari": ("rokomari", "display_low_res")}
 # Per-field exceptions. NANL's "Year" is the ISBN registration date, not publication,
 # so publication years from the others win; NANL stays the fallback.
 FIELD_PRIORITY = {
@@ -346,6 +349,7 @@ def _from_rokomari(sid: str, d: dict, fetched) -> Cand:
         description=clean_description(d.get("description")),  # cleaned at load too; re-applied so rule changes need no reload
         flags=rokomari_flags(s, bool(isbns), d.get("category"), d.get("name")),
         country=pubs.country_word(s.get("Country")),
+        cover=d.get("image"),   # D-061: shown only once copied to our storage (covers.py)
     )
 
 
@@ -2154,7 +2158,7 @@ def build(conn, refresh: bool = True) -> dict:
             for a in c.aliases:
                 aliases.append(("edition", eid, a, "romanized"))
             if c.cover and c.cover not in dec.cover_block:   # cover_block: a confirmed wrong cover
-                covers.append((eid, "openlibrary", c.cover, "open"))
+                covers.append((eid, *COVER_SOURCE[c.source], c.cover))
             elif c.cover:
                 dstats["cover_block: cover not stored"] += 1
         rk = sorted((c for c in cs if c.source == "rokomari" and c.offer_url),
@@ -2914,7 +2918,7 @@ def build(conn, refresh: bool = True) -> dict:
         ("identifier", "entity_type, entity_id, scheme, value", list({(a, b, c, d) for a, b, c, d in idents})),
         ("alias", "entity_type, entity_id, text, norm, kind", list(alias_rows.values())),
         ("subject", "work_id, subject, source", list(set(subjects_rows))),
-        ("cover", "edition_id, source, url, rights", list({(e, s): (e, s, u, r) for e, s, u, r in covers}.values())),
+        ("cover", "edition_id, source, rights, url", list({(e, s): (e, s, r, u) for e, s, r, u in covers}.values())),
         ("offer", "edition_id, seller, url, price_bdt, seen_at", offers),
         ("description", "work_id, source, lang, text, url, license", descriptions),
         ("field_source", "entity_type, entity_id, field, source, source_id", fsrc),
@@ -2933,6 +2937,7 @@ def build(conn, refresh: bool = True) -> dict:
     conn.execute((SQL_DIR / "008_profiles.sql").read_text(encoding="utf-8"))  # profiles, enrichment (idempotent)
     conn.execute((SQL_DIR / "009_publisher_profile.sql").read_text(encoding="utf-8"))   # publisher profile columns
     conn.execute((SQL_DIR / "014_credit_source.sql").read_text(encoding="utf-8"))   # catalog.credit_source
+    conn.execute((SQL_DIR / "019_covers.sql").read_text(encoding="utf-8"))   # catalog.cover.file, clean.cover_file
     for t, cols, rows in tables:
         conn.execute(f"CREATE UNLOGGED TABLE build_stage.{t} (LIKE catalog.{t} INCLUDING DEFAULTS)")
         _copy(conn, f"build_stage.{t} ({cols})", rows)
@@ -2994,6 +2999,8 @@ def build(conn, refresh: bool = True) -> dict:
         conn.execute("SET LOCAL session_replication_role = replica")   # no per-row FK triggers
         not_backed = exclude_unbacked(conn)
     print(f"write: not backed, excluded {not_backed}")
+    from .covers import apply as covers_apply
+    covers_apply(conn, refresh=False)   # catalog.cover.file: the copies in our storage (D-061)
     conn.execute("DROP SCHEMA build_stage CASCADE")
     conn.commit()
     t_vac = time.monotonic()

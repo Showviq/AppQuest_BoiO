@@ -288,11 +288,13 @@ CREATE TABLE IF NOT EXISTS catalog.subject (
 
 CREATE TABLE IF NOT EXISTS catalog.cover (
   edition_id uuid NOT NULL,
-  source     text NOT NULL,                      -- openlibrary | publisher | user | generated
+  source     text NOT NULL,                      -- openlibrary | rokomari | publisher | user | generated
   url        text NOT NULL,
-  rights     text NOT NULL,                      -- open | licensed | user_attested
+  rights     text NOT NULL,                      -- open | display_low_res | licensed | user_attested
   PRIMARY KEY (edition_id, source)
 );
+-- Our stored copy of the cover (key of clean.cover_file, 019_covers.sql); set by covers.apply (D-061).
+ALTER TABLE catalog.cover ADD COLUMN IF NOT EXISTS file text;
 
 -- Which source supplied each field value (for audits and re-ranking sources).
 CREATE TABLE IF NOT EXISTS catalog.field_source (
