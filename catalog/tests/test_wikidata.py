@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.build import WdNames, wd_names, wd_original  # noqa: E402
+from boio_catalog.build import WdNames, first_year, wd_names, wd_original  # noqa: E402
 from boio_catalog.sources.wikidata import WorkMatcher, claim_ids, is_free, year_of  # noqa: E402
 
 
@@ -98,8 +98,29 @@ class SourceTest(unittest.TestCase):
         assert amb["qid"] is None and amb["ambiguous"] == ["Q1", "Q2"]
 
 
+class FirstYearTest(unittest.TestCase):
+    Y = {"year": 1917, "precision": 9, "calendar": "gregorian"}
+
+    def test_earlier_wikidata_wins(self):
+        from collections import Counter
+        st: Counter = Counter()
+        assert first_year([1992, 2005], self.Y, st) == 1917   # Devdas: the 1992 edition is not the first
+        assert first_year([], self.Y) == 1917
+        assert st["first year from wikidata"] == 1
+
+    def test_editions_kept(self):
+        from collections import Counter
+        st: Counter = Counter()
+        later = {"year": 1974, "precision": 9, "calendar": "gregorian"}
+        assert first_year([1970, 2009], later, st) == 1970   # হাজার চুরাশির মা: later on Wikidata, left alone
+        assert st["first year: wikidata later than an edition (kept)"] == 1
+        assert first_year([1992], {"year": 1900, "precision": 7, "calendar": "gregorian"}) == 1992   # century only
+        assert first_year([1992], {"year": 1600, "precision": 9, "calendar": "julian"}) == 1992
+        assert first_year([1992], None) == 1992 and first_year([], None) is None
+
+
 if __name__ == "__main__":
-    for cls in (OriginalTest, NamesTest, SourceTest):
+    for cls in (OriginalTest, NamesTest, SourceTest, FirstYearTest):
         t = cls()
         for name in dir(t):
             if name.startswith("test_"):

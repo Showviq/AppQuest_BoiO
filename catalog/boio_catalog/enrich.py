@@ -559,8 +559,10 @@ def award_winners(conn) -> dict[str, list[dict]]:
     return out
 
 
-def is_living(p: dict) -> bool:
-    if p.get("died"):
+def is_living(p: dict, died_elsewhere: bool = False) -> bool:
+    """died_elsewhere: another source gives a death (death_elsewhere), so no dates in the profile
+    record does not make the person living."""
+    if p.get("died") or died_elsewhere:
         return False
     b = (p.get("born") or {}).get("year")
     return b is None or b >= 1906   # no death date and born within ~120 years: treat as living
@@ -589,18 +591,64 @@ def intro_life_years(text: str) -> tuple[int | None, int | None]:
     return (int(m.group(1)), None) if m else (None, None)
 
 
+_Y = r"(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)"
+# '1926 – 2003', '১৯৬৪,ঢাকা — ১১ সেপ্টেম্বর ২০২৬', '১৯৪৭- ১ অক্টোবর ২০১৩': a hyphen counts only with a
+# space beside it, and no ';' or bracket between the years (a '; পুরস্কার-১৯৯০' is no death)
+DEATH_SPAN = re.compile(_Y + r"[^;()\d]{0,30}?(?:\s-|-\s|[–—―])[^;()]{0,30}?" + _Y)
+DEATH_WORD = re.compile(r"(?:মৃত্যু|\bdied|\bd\.)\s*:?[^.;()]{0,30}?" + _Y)
+
+
+def intro_death_year(text: str) -> int | None:
+    """The death year an intro's first sentence states for its subject: a span in the bracket right
+    after the name '(1959 – 2021)', or 'মৃত্যু: ১৬ ফেব্রুয়ারি, ২০০৩' where that bracket closed before it
+    (আবু ইসহাক). A span later in the sentence is a term of office ('served during 2000–2001'); a
+    later sentence's 'his father died in 1971' is someone else; none past a 120-year life."""
+    lead = re.split(r"।|(?<=[a-z]{2})\.\s+(?=[A-Z])", text.translate(BN_DIGITS)[:400])[0]
+    m, name_len = None, 0   # brackets right after the name: '(ইংরেজি: …) (1947 – 2013)' counts both
+    for br in re.finditer(r"\(([^()]*)\)|[^()]+", lead):
+        if br.group(1) is None:
+            name_len += len(br.group(0).strip())
+            if name_len > 60:
+                break
+        elif (m := DEATH_SPAN.search(br.group(1))):
+            break
+    if m:
+        b, d = int(m.group(1)), int(m.group(2))
+        return d if 0 < d - b <= 120 else None
+    m = DEATH_WORD.search(lead)
+    if not m:
+        return None
+    d, b = int(m.group(1)), (_years(lead) or [None])[0]
+    return d if b is None or b == d or 0 < d - b <= 120 else None
+
+
 def intro_says_living(text: str) -> bool:
     """The lead gives a birth date only: '(জন্ম ২ জানুয়ারি ১৯৬০)', '(born 2 November 1935)'."""
     m = re.search(r"\(([^()]*)\)", text.translate(BN_DIGITS)[:400])
     return bool(m and re.search(r"^\s*(?:born|b\.|জন্ম)", m.group(1)) and len(_years(m.group(1))) == 1
-                and not re.search(r"[–—]", m.group(1)))
+                and not re.search(r"[–—]", m.group(1)) and intro_death_year(text) is None)
+
+
+def death_elsewhere(author: dict | None, intros) -> str | None:
+    """Why someone the Wikidata profile record gives no death is dead anyway, else None.
+    The profile drops BCE and coarser-than-year dates (Plato, Virgil, Aesop: born/died null); the
+    author record (raw 'wikidata_author', same item) keeps any death claim's year. Recent deaths
+    reach Wikipedia before Wikidata: an intro's lead stating a death year (intro_death_year)."""
+    if author and author.get("died"):
+        return "Wikidata gives a death date (before the Common Era or only to the century: no year stated here)"
+    ys = sorted({intro_death_year(t) for t in intros if t} - {None})
+    if ys:
+        return f"{ys[-1]} (a Wikipedia lead; Wikidata has no death date)"
+    return None
 
 
 def cross_check(box: dict, intros: dict) -> list[str]:
     """Remove box years that a Wikipedia intro contradicts (precision first). Returns what was withdrawn."""
     out = []
-    if box.get("died") and any(intro_says_living(t) for t in intros.values() if t):
-        out.append(f"died {box['died'].get('year')} vs intro gives a birth date only")
+    # a death from Wikidata or from another source (box not living, no died: death_elsewhere)
+    dead = box.get("died") or box.get("living") is False
+    if dead and any(intro_says_living(t) for t in intros.values() if t):
+        out.append(f"died {(box.get('died') or {}).get('year')} vs intro gives a birth date only")
         box["died"] = None
         box["living"] = True              # privacy rules of the living apply (no birthplace, no photo)…
         box["living_uncertain"] = True    # …but the death date is only disputed, so texts claim neither
@@ -632,9 +680,9 @@ def cross_check(box: dict, intros: dict) -> list[str]:
     return out
 
 
-def person_profile(conn, pid: str, prof: dict, labels: dict, winners: dict) -> dict:
+def person_profile(conn, pid: str, prof: dict, labels: dict, winners: dict, died_elsewhere: bool = False) -> dict:
     """Tier-2 facts box for one person (display-ready, CC0 / list facts only)."""
-    living = is_living(prof)
+    living = is_living(prof, died_elsewhere)
     box: dict = {"qid": prof["qid"], "living": living}
     for k in ("born", "died"):
         v = prof.get(k)
@@ -774,6 +822,12 @@ def cmd_facts(conn, out: str, people: str | None = None) -> dict:
     intros = {q: d for q, d in conn.execute(
         "SELECT source_id, data FROM raw.record WHERE source = 'wikipedia_person' AND source_id = ANY(%s)",
         (sorted(set(qmap.values())),))}
+    wd_auth = {q: d for q, d in conn.execute(
+        "SELECT source_id, data FROM raw.record WHERE source = 'wikidata_author' AND source_id = ANY(%s)",
+        (sorted(set(qmap.values())),))}
+    bn_lead = dict(conn.execute(
+        "SELECT source_id, data->>'text' FROM raw.record WHERE source = 'wikipedia_author' AND source_id = ANY(%s)",
+        ([f"bn:{d['bnwiki']}" for d in wd_auth.values() if d.get("bnwiki")],)).fetchall())
     ref = {x for p in profs.values() for k in ("birth_place", "death_place", "genres", "movements", "occupations",
                                                "notable", "languages", "citizenship") for x in p.get(k) or []}
     ref |= {a["qid"] for p in profs.values() for a in p.get("awards") or []}
@@ -804,9 +858,12 @@ def cmd_facts(conn, out: str, people: str | None = None) -> dict:
             skipped["common name (homonyms in one record possible)"] += 1
             print(f"  skip (common name): {name} {q}")
             continue
-        box = person_profile(conn, pid, p, labels, winners)
         it = intros.get(q) or {}
-        withdrawn = cross_check(box, {k: it[k]["extract"] for k in ("bn", "en") if it.get(k)})
+        texts = {k: it[k]["extract"] for k in ("bn", "en") if it.get(k)}
+        au = wd_auth.get(q) or {}
+        dead = None if p.get("died") else death_elsewhere(au, [*texts.values(), bn_lead.get(f"bn:{au.get('bnwiki')}")])
+        box = person_profile(conn, pid, p, labels, winners, died_elsewhere=bool(dead))
+        withdrawn = cross_check(box, texts)
         if withdrawn:
             skipped["box years withdrawn (sources disagree)"] += len(withdrawn)
             print(f"  disputed: {name[1] or name[0]}: " + "; ".join(withdrawn))
@@ -819,7 +876,7 @@ def cmd_facts(conn, out: str, people: str | None = None) -> dict:
         lab = p.get("labels") or {}
         add(f"Name: {lab.get('en') or name[1]} / {lab.get('bn') or name[0]}", "wikidata labels")
         if uncertain:
-            add("Living or dead: uncertain (Wikidata gives a death date, a Wikipedia lead gives a birth date only); "
+            add("Living or dead: uncertain (a source gives a death date, a Wikipedia lead gives a birth date only); "
                 "write without tense-dependent claims: no 'is', no 'was', no present roles", "cross-check")
         for k, word in (("born", "Born"), ("died", "Died")):
             v = p.get(k)
@@ -831,6 +888,8 @@ def cmd_facts(conn, out: str, people: str | None = None) -> dict:
                 place = p.get("birth_place" if k == "born" else "death_place") or []
                 pl = _label(labels, place[0]) if place and not living else None
                 add(f"{word}: {d}" + (f" in {pl.get('en')} / {pl.get('bn')}" if pl else ""), f"wikidata {('P569' if k == 'born' else 'P570')}")
+        if dead and not living:
+            add(f"Died: {dead}", "cross-check")
         pens = pen_names(conn, pid, p)   # told in the bio, never joined as the same person
         if pens:
             add("Pen names: " + "; ".join(pens), "wikidata P742 / catalog spellings")

@@ -1305,6 +1305,25 @@ def wd_original(d: dict, title: str | None) -> tuple[str | None, str | None] | N
     return clean(t), lang
 
 
+def first_year(years: list[int], published: dict | None, stats: Counter | None = None) -> int | None:
+    """A work's "First published" (catalog.work.first_year): the earliest edition year the catalog
+    holds, or the Wikidata item's publication date (P577, raw 'wikidata_work_facts') when that is
+    earlier: a classic or a translation's original (Devdas 1917, not the 1992 edition held). Only a
+    Gregorian date to the year or finer. A Wikidata year later than an edition held is left alone:
+    an edition-level date on the item or a wrong library year (হাজার চুরাশির মা: 1970 held vs
+    1974), and neither source wins on its own."""
+    low = min(years) if years else None
+    p = published or {}
+    y = p.get("year") if (p.get("precision") or 0) >= 9 and p.get("calendar") == "gregorian" else None
+    if y and (low is None or y < low):
+        if stats is not None:
+            stats["first year from wikidata"] += 1
+        return y
+    if y and y > low and stats is not None:
+        stats["first year: wikidata later than an edition (kept)"] += 1
+    return low
+
+
 def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_list: list, wd: dict,
                    norm, tkey, ol_wd: dict, fixed_q: dict | None = None,
                    name_q: dict | None = None) -> tuple[dict, list]:
@@ -2654,6 +2673,8 @@ def build(conn, refresh: bool = True) -> dict:
     from .en_titles import load_titles
     title_en_of = load_titles(conn)   # work id → English-letter title (clean.work_title_en, D-052)
     wd_stats: Counter = Counter()
+    published = {q: d for q, d in conn.execute(   # P577 of selected works' items (enrich.fetch_work_sources)
+        "SELECT source_id, data->'published' FROM raw.record WHERE source = 'wikidata_work_facts'") if d}
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
     type_stats: Counter = Counter()   # book types (RULES.md "Book types")
@@ -2768,8 +2789,9 @@ def build(conn, refresh: bool = True) -> dict:
             n_title_en += 1
             if src_rom and src_rom != en_title:
                 aliases.append(("work", wid, src_rom, "romanized"))   # search still finds the source's spelling
+        work_q = wq or (wk or {}).get("qid")   # the item stored as its wikidata identifier above
         works.append((wid, title, en_title or src_rom, subtitle,
-                      min(years) if years else None, *(desc or (None, None, None)), orig_title, orig_lang,
+                      first_year(years, published.get(work_q), wd_stats), *(desc or (None, None, None)), orig_title, orig_lang,
                       vis, btype))
         for src, s in {x for m in metas for x in m[10]}:
             subjects_rows.append((wid, s[:300], "openlibrary" if src == "ol_edition" else src))

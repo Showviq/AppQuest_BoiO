@@ -5,6 +5,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | # | Date | Decision | Status |
 |---|---|---|---|
 | D-064 | 2026-12-21 | "Md." before a one-word name stays in the person's name-node key: "Md. Zainuddin" and "Zainuddin" are joined only by book evidence, never by the name | Proposed |
+| D-063 | 2026-12-21 | A person with a death from any source is never shown as living (Wikidata author record for BCE dates, a Wikipedia lead for deaths Wikidata lacks; a disputed death stays 'uncertain'); a work's First published is Wikidata's publication year when earlier than every edition held, never moved later | Proposed |
 | D-062 | 2026-12-21 | Boi-O reference registry (`ref.*`, internal): what sources say about people, works and awards, one claim per row with its source and its own words; facts are corroborated (two origins), confirmed (two source groups) or disputed; `ref verify` compares the catalog with it and never writes the catalog | Proposed |
 | D-060 | 2026-12-16 | Saving needs an account, or this device for your own reading: signed out, saving my books, progress, shelves, highlights or logs offers Sign in, Join or Save on this device (a real device copy, empty to start, no Demo label); follows, hearts, comments, groups and posts always need an account; guests no longer get sample books or follows; a new account takes the device copy | Accepted |
 | D-059 | 2026-12-16 | Community is one hub: Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs under one tab bar (Readers' highlights leave Discover, Activity leaves the side nav); authors post pieces (poem, story, essay with date and place, word caps, 3 a week); Home's middle column has every feature, the right rail (every page) holds Explore, my groups and clubs and the ad slot, Year in Books moves to the side nav; phone tabs are Home · Discover · + · Community · Me; the + sheet searches the catalog | Accepted |
@@ -96,6 +97,28 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
   none of the 32 had both on the same work, so the next build will split all 32 unless other evidence joins them.
   The split sides keep their books; a wrong split is undone with a `same_person` decision.
 - **Check after the build:** the 32 persons (list in `.data/catalog/curation/mononym-md.txt`); spot-check 10.
+
+### D-063 · Dead authors shown as living; First published from a later edition (2026-12-21, Proposed)
+
+- **Living** (`enrich.is_living`, `death_elsewhere`, `intro_death_year`; RULES.md "Living people", "Cross-check"):
+  the profile record drops BCE and century-only dates, so Plato, Aristotle, Virgil, Sophocles, Aesop and Sun Tzu had
+  no dates and counted as living. The Wikidata author record of the same item keeps the death year; any death there
+  now means not living. Deaths Wikidata does not have yet (আমীরুল ইসলাম 2026) come from a Wikipedia lead: the
+  first bracket after the name, or 'মৃত্যু' / 'died' with a year in the first sentence. Checked on 1,246 profiled
+  people: where Wikidata has a death, the lead rule finds a death for 720 (713 the same year, 7 a year or a
+  disputed date apart) and the 15 it marks dead without a Wikidata death were all read: all dead (a term of office '2000–2001' or '(২০০২ - ২০০৭)' is not read as a life).
+  আবু ইসহাক was 'uncertain' by a bug: his bn lead's bracket closes before "মৃত্যু: … ২০০৩", read as birth only.
+  A disputed death (one lead gives birth only) still leaves 'living or dead: uncertain' (D-055).
+- Estimated 2026-12-21 (read-only): 11 of the 439 profiled people shown as living become not living (6 ancients,
+  4 recent deaths, আবু ইসহাক); 15 among all 1,246 Wikidata profiles. Stored boxes change only when `enrich facts`
+  and `enrich boxes` run again for those people (`--people`).
+- **First published** (`build.first_year`, RULES.md): the earliest edition held, or the work item's P577 year
+  (raw `wikidata_work_facts`, year precision or finer, Gregorian) when earlier. 227 listed works change (202 with an
+  original language other than Bangla; median 79 years earlier: A Midsummer Night's Dream 1998 → 1600, Devdas 1992
+  → 1917, গৃহদাহ 1994 → 1920). 6 have a Wikidata year later than an edition held and keep the edition's: হাজার
+  চুরাশির মা's 1970 is one Open Library record (Toronto MARC, Karuna Prakashani) against Wikidata's 1974, either can
+  be wrong. Only works whose item was fetched for enrich (selected works) have P577 stored; the `pub_year` in
+  `wikidata_work` has no precision, so it is not used.
 
 ### D-062 · Reference registry: sources of truth for verification (2026-12-21, Proposed)
 
