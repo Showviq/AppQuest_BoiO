@@ -71,3 +71,22 @@ CREATE INDEX IF NOT EXISTS work_content_contained ON catalog.work_content (conta
 CREATE OR REPLACE VIEW catalog.work_contained_in AS
 SELECT related_work_id AS work_id, work_id AS collection_id, detail AS position
 FROM catalog.work_relation WHERE kind = 'contains';
+
+-- How a series is laid out (sets.series_kind): story | set | parts | list.
+ALTER TABLE catalog.series ADD COLUMN IF NOT EXISTS kind text;
+-- Which publisher's set a volume is in, when two publishers number their own (volume 5 of one is not
+-- volume 5 of the other); set_tag: a second arrangement by the same publisher ("কালানুক্রমিক").
+ALTER TABLE catalog.series_entry ADD COLUMN IF NOT EXISTS set_publisher_id uuid;
+ALTER TABLE catalog.series_entry ADD COLUMN IF NOT EXISTS set_tag text;
+
+-- Volumes sold together ("রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)"): no catalog entry (RULES.md "Sets of volumes").
+-- The row sends the old page, and a scan of the set's ISBN, to the series.
+CREATE TABLE IF NOT EXISTS catalog.set_bundle (
+  work_id   uuid PRIMARY KEY,        -- the id the work had, or would have
+  series_id uuid,                    -- null: no volume of it is in the catalog
+  title     text NOT NULL,
+  first_vol int,
+  last_vol  int,                     -- null: "all volumes"
+  isbns     text[] NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS set_bundle_isbn ON catalog.set_bundle USING gin (isbns);

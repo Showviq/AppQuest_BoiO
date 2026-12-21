@@ -99,6 +99,21 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 - Not a number of the book: years ("(১৯৯৮)"), class/grade/paper/chapter (শ্রেণি, ক্লাস, পত্র), a year of study (অনার্স (পার্ট-৪)), magazine issues (a month name or "‘ ১২"), a count of volumes in a set ("৮ খণ্ড একত্রে", "7 Volume Boxed Set", "Set of 5 Vols.", "(২ ভলিউম)"). A part word must start a word (বিভাগ is not ভাগ).
 - A collection word wins over a volume number (রচনাবলী ৫ম খণ্ড is a collection, position ৫ম খণ্ড in the series রচনাবলী).
 
+**Sets of volumes** (`sets.py`, D-065): several volumes sold together are not a book.
+- A title covers several volumes when it names a range (১-৩০ খণ্ড, ভলিউম ১-১০), a count ("(৩০ খণ্ড)" is thirty volumes, never volume 30; "(১ খণ্ড)" is volume 1) or all of them (সকল খণ্ড). "একত্রে" proves nothing: "রচনাবলী (২৫ খন্ড একত্রে)" has 9,733 pages, "বেহেশতী জেওর (১-১১ খণ্ড একত্রে)" about 600. Nor does an ISBN: the ৩০-volume রবীন্দ্র-রচনাবলি has one.
+- **Set** when, in this order: 2,000+ pages; the title says সেট / বক্সসেট / আলাদা খণ্ড; 1,000+ pages for 3+ volumes without "একত্রে"; pages unknown, and 2,400+ taka or 2+ of its volumes listed one by one (never under 400 taka). "রচনাবলি - ১০ খণ্ড" is ten volumes only at 1,800+ pages or 2,400+ taka, else volume 10. Otherwise it is one book. Neither side proven for 3+ volumes: `unsure`, kept and listed by `series`.
+- A set leaves the catalog when it is collected works (সমগ্র, রচনাবলি …) or 2+ of its volumes are listed: `catalog.set_bundle` keeps its title, ISBNs and series, so its old page redirects to the series and an ISBN scan offers the volumes. The set of **one long work** whose volumes are not listed (a history in 4 volumes) stays, as the whole work.
+- A `kind` or `visibility` override keeps an entry. Volumes are never invented for a set.
+- Measured 2026-12-22: 230 titles cover several volumes: 78 sets (58 removed, 20 kept as the whole work), 140 single books, 12 unsure; all 78 and the 12 read.
+
+**Kinds of series** (`catalog.series.kind`, `sets.series_kind`): `story` (books in reading order: হিমু), `set` (volumes of collected works), `parts` (one long work), `list` (3+ authors, none with half: a publisher's or theme's series).
+
+**Publishers' own sets** (`series_entry.set_publisher_id`, `set_tag`): when two publishers both number the same volume and hold 2+ each, every volume says whose set it is in: volume 5 of ঐতিহ্য's রবীন্দ্র-রচনাবলি is another book than volume 5 of বিশ্বভারতী's. `set_tag` is a second arrangement by one publisher (কালানুক্রমিক, সুলভ).
+
+**Named without a number** (`series._named_series`): a single book by the same author whose title states a series of 3+ books ("আর্টেমিস ফাউল: দ্য টাইম প্যারাডক্স", "… ( কিশোর মুসা রবিন সিরিজ )") joins it. Its number is read ("Goosebumps : 27 …", "(Fear Street, No. 13)") only when one book claims it.
+
+**Listed by hand** (`WIKI_SERIES[…]["books"]`): Harry Potter's 8 books with the spellings of each title, Bangla and English in one series.
+
 **Series** (`catalog.series`, `catalog.series_entry` with `position` text, numeric `sort_key`, `is_collection`):
 - From titles: works whose series name or base title has the same `title_key` (তিন গোয়েন্দা ভলিউম ১২, উপন্যাস সমগ্র-২, শ্রীকান্ত ২য় পর্ব, "(Series-6)", "মাসুদ রানা ৪৫২ : কালো কুয়াশা").
 - Same main author required. Works with no author join on a shared publisher; a publisher never joins two authors (two writers' উপন্যাস সমগ্র at one publisher are two series).
@@ -249,7 +264,7 @@ Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (mer
 
 ### Backed
 
-A work is **backed** (`serving.work_backed`, the one definition) when a second source vouches for it: an edition in the ISBN registry (NANL) or Open Library; 2 or more editions; a Wikidata item for the work or for a main author; or an edition from a claimed publisher (`catalog.publisher.verified`). Any language counts the same: an English book is backed by the same evidence as a Bangla one.
+A work is **backed** (`serving.work_backed`, the one definition) when a second source vouches for it: an edition in the ISBN registry (NANL) or Open Library; 2 or more editions; a Wikidata item for the work or for a main author; or an edition from a claimed publisher (`catalog.publisher.verified`). A numbered volume is also kept when 2+ others of its series are backed (D-065): they vouch for the set. Any language counts the same: an English book is backed by the same evidence as a Bangla one.
 
 - **A work that is not backed is excluded** (user, 2026-12-13), like a store bundle (`build.exclude_unbacked`, after the swap): the work, its editions and every row about them leave `catalog.*`; then people with no credit left, publishers with no edition left and series with no book left go too. No page, not in search, lists or an ISBN scan.
 - **Nothing is lost:** `raw.*` keeps the records and `key_map` the ids, decisions and overrides stay; the build after a work gets backing brings it back with the same id and slug, and its people and publisher with it.

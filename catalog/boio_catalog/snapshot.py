@@ -90,12 +90,13 @@ READ = [
     # review.ts keyIds(): natural keys of person_link / publisher_link … items → ids
     ("catalog", "key_map", "t.entity_type IN ('person', 'publisher') AND t.natural_key IN (SELECT k FROM _qk)", {}),
     ("catalog", "bundle", None, {}),                                   # optional (007_bundle.sql)
+    ("catalog", "set_bundle", None, {}),                               # optional (004_series.sql)
     ("serving", "book_search", "{book_search_filter}", {}),
     # search's typo dictionary (db.ts listWorks); the app falls back to a trigram scan without it
     ("serving", "search_word", None, {}),
     ("serving", "search_phon", None, {}),    # its words' phonetic keys (Latin queries by sound)
 ]
-OPTIONAL = {"bundle", "key_map", "search_word", "search_phon"}
+OPTIONAL = {"bundle", "set_bundle", "key_map", "search_word", "search_phon"}
 # Never shipped: raw.*, build_stage.*, catalog.field_source, catalog.description (not read; Rokomari
 # text is not cleared for publication), key_map beyond the review keys.
 
@@ -300,6 +301,8 @@ def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
     conn.execute("ALTER TABLE _e ADD PRIMARY KEY (id)")
     conn.execute("""CREATE TEMP TABLE _wk AS SELECT id FROM _w
                     UNION SELECT old_id FROM catalog.redirect WHERE entity_type = 'work' AND new_id IN (SELECT id FROM _w)""")
+    if _exists(conn, "catalog.set_bundle"):   # a removed set's old page redirects to its series (canonical.ts)
+        conn.execute("INSERT INTO _wk SELECT work_id FROM catalog.set_bundle WHERE series_id IS NOT NULL ON CONFLICT DO NOTHING")
     conn.execute("ALTER TABLE _wk ADD PRIMARY KEY (id)")
     # review.ts pairKeys(): "kind:a|b" → a, b (split at the first '|')
     conn.execute("""CREATE TEMP TABLE _qk AS

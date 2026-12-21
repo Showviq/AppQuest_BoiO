@@ -3034,7 +3034,9 @@ def build(conn, refresh: bool = True) -> dict:
         conn.execute("INSERT INTO catalog.field_source SELECT * FROM build_stage.field_source")
     with conn.transaction():
         conn.execute("SET LOCAL session_replication_role = replica")   # no per-row FK triggers
+        sets = exclude_sets(conn)
         not_backed = exclude_unbacked(conn)
+    print(f"write: sets of volumes, excluded {sets}")
     print(f"write: not backed, excluded {not_backed}")
     from .covers import apply as covers_apply
     covers_apply(conn, refresh=False)   # catalog.cover.file: the copies in our storage (D-061)
@@ -3147,12 +3149,42 @@ def exclude_unbacked(conn) -> dict:
     PUBLISHER_LISTED_WORKS → unlisted (claimed and overridden ones stay as they are)."""
     if conn.execute("SELECT to_regclass('serving.work_backed')").fetchone()[0] is None:
         raise RuntimeError("build: serving.work_backed is missing: run `python -m boio_catalog migrate` first")
-    q = conn.execute
-    q("""CREATE TEMP TABLE x_work ON COMMIT DROP AS
+    st = _exclude_works(conn, """
+         WITH bs AS (SELECT DISTINCT se.series_id, se.work_id, se.position FROM catalog.series_entry se
+                     JOIN serving.work_backed b ON b.work_id = se.work_id WHERE se.position IS NOT NULL),
+              -- a numbered volume whose series has 2+ backed ones is vouched for by them (D-065)
+              ok AS (SELECT se.work_id FROM catalog.series_entry se WHERE se.position IS NOT NULL
+                     AND (SELECT count(*) FROM bs WHERE bs.series_id = se.series_id) >= 2)
          SELECT w.id FROM catalog.work w
          WHERE NOT EXISTS (SELECT 1 FROM serving.work_backed b WHERE b.work_id = w.id)
+           AND w.id NOT IN (SELECT work_id FROM ok)
            AND NOT EXISTS (SELECT 1 FROM catalog.override o
                            WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""")
+    # a series found from titles with one book left links nothing
+    st["series of one book"] = conn.execute("""
+        DELETE FROM catalog.series s WHERE s.source = 'title'
+          AND (SELECT count(*) FROM catalog.series_entry e WHERE e.series_id = s.id) < 2
+          AND NOT EXISTS (SELECT 1 FROM catalog.override o WHERE o.entity_type = 'series' AND o.entity_id = s.id)""").rowcount
+    conn.execute("DELETE FROM catalog.series_entry e WHERE NOT EXISTS (SELECT 1 FROM catalog.series s WHERE s.id = e.series_id)")
+    return st
+
+
+def exclude_sets(conn) -> dict:
+    """RULES.md "Sets of volumes": volumes sold together (catalog.set_bundle, series.py) leave like a
+    store bundle. The row stays: the old page redirects to the series, and an ISBN scan opens it."""
+    conn.execute("""UPDATE catalog.set_bundle s SET isbns = ARRAY(SELECT isbn13 FROM catalog.edition e
+                    WHERE e.work_id = s.work_id AND isbn13 IS NOT NULL ORDER BY 1)
+                    WHERE EXISTS (SELECT 1 FROM catalog.work w WHERE w.id = s.work_id)""")
+    return _exclude_works(conn, """SELECT s.work_id AS id FROM catalog.set_bundle s JOIN catalog.work w ON w.id = s.work_id
+         WHERE NOT EXISTS (SELECT 1 FROM catalog.override o
+                           WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""")
+
+
+def _exclude_works(conn, which: str) -> dict:
+    """Take the works a query names out of catalog.*, with everything left empty by it."""
+    q = conn.execute
+    q("DROP TABLE IF EXISTS x_work, x_ed, x_person, x_pub")
+    q(f"CREATE TEMP TABLE x_work ON COMMIT DROP AS {which}")
     q("CREATE TEMP TABLE x_ed ON COMMIT DROP AS SELECT e.id FROM catalog.edition e JOIN x_work x ON x.id = e.work_id")
     q("CREATE UNIQUE INDEX ON x_work (id)")
     q("CREATE UNIQUE INDEX ON x_ed (id)")

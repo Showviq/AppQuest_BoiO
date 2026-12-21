@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-065 | 2026-12-22 | Volumes sold together have no entry of their own (the numbered volumes do); series have a kind (story, set, parts, list); each publisher's set is kept apart; stars stay on books and volumes, a series gets hearts and written reviews | Accepted |
 | D-064 | 2026-12-21 | "Md." before a one-word name stays in the person's name-node key: "Md. Zainuddin" and "Zainuddin" are joined only by book evidence, never by the name | Proposed |
 | D-063 | 2026-12-21 | A person with a death from any source is never shown as living (Wikidata author record for BCE dates, a Wikipedia lead for deaths Wikidata lacks; a disputed death stays 'uncertain'); a work's First published is Wikidata's publication year when earlier than every edition held, never moved later | Proposed |
 | D-062 | 2026-12-21 | Boi-O reference registry (`ref.*`, internal): what sources say about people, works and awards, one claim per row with its source and its own words; facts are corroborated (two origins), confirmed (two source groups) or disputed; `ref verify` compares the catalog with it and never writes the catalog | Proposed |
@@ -70,6 +71,21 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-065 · Series, sets and volumes (2026-12-22)
+
+- **Why:** "রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)" was a book you could rate, next to its own 30 volumes, 8 smaller bundles and
+  another publisher's 32 volumes. Harry Potter lacked books 3-5; "(৩০ খণ্ড)" was read as volume 30.
+- **Sets:** volumes sold together are no entry. Page count, price and the listed volumes decide, never the word
+  "একত্রে" or an ISBN alone. The set of one long work whose volumes are not listed stays, as the whole work.
+  Old pages redirect to the series; a scan of the set's ISBN offers its volumes. Rules: RULES.md "Sets of volumes".
+- **Kinds:** story, set, parts, list; the series page is laid out by kind.
+- **Publishers' sets:** one page per series; a volume says whose set it is in when two publishers number their own.
+- **Backing:** a numbered volume is kept when 2+ others of its series are backed (narrows D-045).
+- **Ratings (next step):** stars stay on books and volumes; the series shows the average across them. A series gets a
+  heart and written reviews without stars: a second star rating would compete with its books'.
+- **Edits (next step):** any signed-in reader may suggest an edit on a series page; staff approve. A librarian role
+  (safe fixes applied directly, logged, undoable) waits until the queue outgrows staff.
 
 ### D-064 · "Md." before a one-word name keeps people apart (2026-12-21, Proposed)
 
