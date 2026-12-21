@@ -9,7 +9,7 @@ import { useNum, useT } from "@/components/i18n";
 import { isOwned, isRead, useLibrary } from "@/components/library-store";
 import { useToast } from "@/components/toast";
 import { Button, IconButton, Progress } from "@/components/ui";
-import { volumeNo } from "@/lib/catalog-series";
+import { bookTitleInSeries, volumeNo } from "@/lib/catalog-series";
 import type { SeriesItem } from "@/server/catalog/db";
 
 /** "Want all" adds one book per request, so it is offered up to this many. */
@@ -19,7 +19,7 @@ const WANT_MAX = 40;
  * How far the reader is in this list: read (or, for a set, owned) out of the books here, the next one,
  * and "Want all". Entries with the same number (two translations of one book) count once.
  */
-export function SeriesProgress({ items, set }: { items: SeriesItem[]; set: boolean }) {
+export function SeriesProgress({ items, series, set }: { items: SeriesItem[]; series: string; set: boolean }) {
   const t = useT();
   const num = useNum();
   const toast = useToast();
@@ -53,7 +53,7 @@ export function SeriesProgress({ items, set }: { items: SeriesItem[]; set: boole
           <Progress value={(read / units.length) * 100} className="mt-1.5" />
           {next && (
             <Link href={workHref(next)} className="mt-1 block truncate text-forest underline-offset-4 hover:underline">
-              {t("Next", "এরপর")}: {next.title}
+              {t("Next", "এরপর")}: {bookTitleInSeries(next.title, series)}
             </Link>
           )}
         </div>

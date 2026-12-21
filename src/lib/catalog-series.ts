@@ -129,3 +129,16 @@ export function volumeOwnName(title: string, series: string): string | null {
   const rest = title.slice(cut).replace(NUMBERING, " ").replace(/[()[\]:,–—|-]+/g, " ").replace(/\s+/g, " ").trim();
   return rest.replace(/[^\p{L}]/gu, "").length >= 3 ? rest : null;
 }
+
+/** A book's title without the bracket or prefix that repeats its series: "গ্যাংটকে গণ্ডগোল ( ফেলুদা সিরিজ ৫ )". */
+export function bookTitleInSeries(title: string, series: string): string {
+  const want = fold(series);
+  const out = title
+    .replace(/\s*[([]([^()[\]]*)[)\]]/g, (all, inside: string) => (/সিরিজ|series/i.test(inside) || (want && fold(inside).startsWith(want)) ? "" : all))
+    .replace(/\s+/g, " ")
+    .trim();
+  // "সাইমুম সিরিজ ১৬ : মধ্য এশিয়ায় কালোমেঘ", "Diary of a Wimpy Kid 9 : Long Haul"
+  const lead = /^(.+?)\s*(?:সিরিজ|series)?\s*[-–]?\s*[\d০-৯]+\s*[:–-]\s*(\S.+)$/i.exec(out);
+  if (lead && want && fold(lead[1]).replace(/সিরিজ$|series$/, "") === want.replace(/সিরিজ$|series$/, "")) return lead[2];
+  return out || title;
+}

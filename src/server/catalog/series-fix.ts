@@ -58,11 +58,11 @@ export async function applySeriesFix(c: PoolClient, series: string, f: SeriesFix
   return { ...f.data, was };
 }
 
-/** Put back what the live series fixes of one queue item replaced, newest first. */
+/** Put back what the live series fixes of one queue item replaced, newest first (`was`: only the app's own apply live). */
 export async function undoSeriesFixes(c: PoolClient, source: string) {
   const { rows } = await c.query(
     `SELECT kind, subject_id, object_id, data->'was' AS was FROM catalog.decision
-     WHERE source = $1 AND revoked_at IS NULL AND kind LIKE 'series\\_%' ORDER BY id DESC`,
+     WHERE source = $1 AND revoked_at IS NULL AND kind LIKE 'series\\_%' AND data ? 'was' ORDER BY id DESC`,
     [source],
   );
   for (const d of rows) {

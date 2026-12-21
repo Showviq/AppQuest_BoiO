@@ -99,12 +99,16 @@ export async function seriesSocial(viewer: string | null, seriesId: string): Pro
   };
 }
 
+/** Fewer hearted series than this make no row. */
+const LOVED_MIN = 4;
+
 /** The most hearted series, for Discover. */
 export async function lovedSeries(limit = 12): Promise<SeriesHit[]> {
   const top = await sql<{ id: string }>`
     SELECT h.series_id AS id FROM library.series_heart h JOIN catalog.series s ON s.id = h.series_id
     GROUP BY 1 ORDER BY count(*) DESC, max(h.created_at) DESC LIMIT ${limit}`.execute(db);
   const ids = top.rows.map((r) => r.id);
+  if (ids.length < LOVED_MIN) return [];
   const cards = new Map((await seriesCards(ids)).map((c) => [c.id, c]));
   return ids.map((id) => cards.get(id)).filter((c): c is SeriesHit => !!c);
 }

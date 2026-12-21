@@ -114,7 +114,7 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 
 **Fixes by people** (`catalog.decision` kinds `series_add` {pos}, `series_drop`, `series_name` {title}, `series_kind` {kind}, `same_series`; `series.series_fixes`): applied last, over everything the rules decided. They come from approved suggestions on the series page (D-066).
 
-**Listed by hand** (`WIKI_SERIES[…]["books"]`): Harry Potter's 8 books with the spellings of each title, Bangla and English in one series.
+**Listed by hand** (`WIKI_SERIES[…]["books"]`): Harry Potter's 8 books with the spellings of each title, Bangla and English in one series. `unnumbered` lists (কাকাবাবু, প্রোফেসর শঙ্কু, টেনিদা, ঘনাদা, ঋজুদা, শুভ্র) join books that carry no number; none is made up.
 
 **Series** (`catalog.series`, `catalog.series_entry` with `position` text, numeric `sort_key`, `is_collection`):
 - From titles: works whose series name or base title has the same `title_key` (তিন গোয়েন্দা ভলিউম ১২, উপন্যাস সমগ্র-২, শ্রীকান্ত ২য় পর্ব, "(Series-6)", "মাসুদ রানা ৪৫২ : কালো কুয়াশা").

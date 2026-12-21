@@ -14,7 +14,7 @@ import { Kalka } from "@/components/kantha/motifs";
 import { Sheet } from "@/components/sheet";
 import { BackButton, Badge, Button, Card, EmptyState, Tabs } from "@/components/ui";
 import { SERIES_KIND_LABEL } from "@/lib/catalog-review";
-import { type SetGroup, type Slot, isGenericSeries, largerSection, majorAuthors, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
+import { type SetGroup, type Slot, bookTitleInSeries, isGenericSeries, largerSection, majorAuthors, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
 import { bookHref } from "@/lib/links";
 import type { Series, SeriesItem } from "@/server/catalog/db";
 
@@ -92,14 +92,14 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
             ]}
           />
           <div role="tabpanel" aria-label={tab === "books" ? booksTitle : volTitle}>
-            <SeriesProgress key={tab} items={tab === "books" ? books : collections} set={false} />
-            {tab === "books" ? <BookList items={books} onAdd={add} /> : <VolumeList items={collections} series={series.title} onAdd={add} />}
+            <SeriesProgress key={tab} items={tab === "books" ? books : collections} series={series.title} set={false} />
+            {tab === "books" ? <BookList items={books} series={series.title} onAdd={add} /> : <VolumeList items={collections} series={series.title} onAdd={add} />}
           </div>
         </div>
       ) : books.length > 0 ? (
         <Section id="s-books" title={booksTitle} count={books.length}>
-          <SeriesProgress items={books} set={false} />
-          <BookList items={books} onAdd={add} />
+          <SeriesProgress items={books} series={series.title} set={false} />
+          <BookList items={books} series={series.title} onAdd={add} />
         </Section>
       ) : (
         collections.length > 0 && (
@@ -144,7 +144,7 @@ function SetVolumes({ items, series, onAdd }: { items: SeriesItem[]; series: str
         />
       )}
       <div role={groups.length > 1 ? "tabpanel" : undefined} aria-label={groups.length > 1 ? label(shown) : undefined}>
-        <SeriesProgress key={`p-${shown.key}`} items={shown.items} set />
+        <SeriesProgress key={`p-${shown.key}`} items={shown.items} series={series} set />
         <VolumeList key={shown.key} items={shown.items} series={series} onAdd={onAdd} />
       </div>
     </div>
@@ -205,7 +205,7 @@ function MoreButton({ left, onClick }: { left: number; onClick: () => void }) {
 }
 
 /** Books in series order; those without a number come last under their own label. */
-function BookList({ items, onAdd }: { items: SeriesItem[]; onAdd: OnAdd }) {
+function BookList({ items, series, onAdd }: { items: SeriesItem[]; series: string; onAdd: OnAdd }) {
   const t = useT();
   const slots = useMemo(() => withGaps(items, false), [items]);
   const { shown, left, more } = usePaged(slots);
@@ -219,7 +219,7 @@ function BookList({ items, onAdd }: { items: SeriesItem[]; onAdd: OnAdd }) {
             "gap" in s ? (
               <GapRow key={slotKey(s)} gap={s.gap} onAdd={onAdd} />
             ) : (
-              <BookRow key={slotKey(s)} h={s.h} label={s === firstLoose && numbered ? t("Not numbered", "ক্রমহীন") : undefined} />
+              <BookRow key={slotKey(s)} h={s.h} series={series} label={s === firstLoose && numbered ? t("Not numbered", "ক্রমহীন") : undefined} />
             ),
           )}
         </ol>
@@ -245,7 +245,7 @@ function NumberBadge({ position }: { position: string | null }) {
   );
 }
 
-function BookRow({ h, label }: { h: SeriesItem; label?: string }) {
+function BookRow({ h, series, label }: { h: SeriesItem; series: string; label?: string }) {
   const t = useT();
   const num = useNum();
   return (
@@ -255,7 +255,7 @@ function BookRow({ h, label }: { h: SeriesItem; label?: string }) {
         <NumberBadge position={h.position} />
         <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="font-serif leading-snug">{h.title}</p>
+          <p className="font-serif leading-snug">{bookTitleInSeries(h.title, series)}</p>
           <p className="truncate text-sm text-forest">{h.authors ?? t("Unknown author", "লেখক অজানা")}</p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {h.year ? <span>{num(h.year)}</span> : null}
