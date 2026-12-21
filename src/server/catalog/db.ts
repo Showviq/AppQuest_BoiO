@@ -6,7 +6,7 @@ import "server-only";
 import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-offers";
 import { Pool } from "pg";
 import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Genre, type Period } from "@/lib/genres";
-import { majorAuthors } from "@/lib/catalog-series";
+import { majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, bookType } from "@/lib/book-types";
 import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
@@ -258,8 +258,8 @@ export type SeriesRef = {
 };
 /** A collection's listed contents on the series page (titles; key set when the catalog linked the work). */
 export type SeriesContent = { title: string; key: string | null };
-export type SeriesItem = WorkHit & { position: string | null; kind: WorkKind; contents?: SeriesContent[] };
-export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; books: SeriesItem[]; collections: SeriesItem[] };
+export type SeriesItem = WorkHit & Pick<Placed, "position" | "sort_key" | "set_publisher" | "set_tag"> & { kind: WorkKind; contents?: SeriesContent[] };
+export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind; books: SeriesItem[]; collections: SeriesItem[] };
 
 export type Sort = "relevance" | "popular" | "newest";
 /**
@@ -1782,15 +1782,19 @@ export async function getSeries(id: string): Promise<Series | null> {
   if (!isUuid(id)) return null;
   const sid = await resolveId(id);
   const cols = await servingCols();
-  const s = await pool.query<{ id: string; slug: string | null; title: string; title_rom: string | null }>(
-    `SELECT id, ${slugSql(cols.has(SLUGS) ? "series" : null, "id")} AS slug, title, title_rom FROM catalog.series WHERE id = $1`,
+  // to_jsonb: a snapshot built before these columns existed still reads (null).
+  const s = await pool.query<{ id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind }>(
+    `SELECT id, ${slugSql(cols.has(SLUGS) ? "series" : null, "id")} AS slug, title, title_rom, coalesce(to_jsonb(s)->>'kind', 'story') AS kind
+     FROM catalog.series s WHERE id = $1`,
     [sid],
   );
   if (!s.rows[0]) return null;
   const { rows } = await pool.query<SeriesItem & { is_collection: boolean }>(
-    `SELECT ${HIT_COLS(cols)}, se.position, se.is_collection
+    `SELECT ${HIT_COLS(cols)}, se.position, se.sort_key::float8 AS sort_key, se.is_collection, to_jsonb(se)->>'set_tag' AS set_tag,
+            CASE WHEN sp.id IS NOT NULL THEN json_build_object('id', sp.id, 'name', coalesce(sp.name_bn, sp.name_en)) END AS set_publisher
      FROM catalog.series_entry se
      JOIN serving.book_search b ON b.work_id = se.work_id
+     LEFT JOIN catalog.publisher sp ON sp.id = (to_jsonb(se)->>'set_publisher_id')::uuid
      WHERE se.series_id = $1 AND ${NOT_HIDDEN(cols)}
      ORDER BY se.sort_key NULLS LAST, b.title, b.work_id
      LIMIT 1000`,
@@ -1903,9 +1907,16 @@ export async function authorSets(personId: string): Promise<SeriesHit[]> {
 }
 
 async function loadAuthorSets(personId: string): Promise<SeriesHit[]> {
-  if (!isUuid(personId)) return [];
+  if (!isUuid(personId) || !HAS_SETS(await servingCols())) return [];
+  return seriesHits(AUTHOR_SETS("$1::uuid"), personId);
+}
+
+/** Cards of these series, in no given order. */
+export const seriesCards = (ids: string[]): Promise<SeriesHit[]> => (ids.length ? seriesHits("SELECT unnest($1::uuid[])", ids) : Promise.resolve([]));
+
+/** Series cards for the ids a subquery returns, largest first. */
+async function seriesHits(idsSql: string, param: unknown): Promise<SeriesHit[]> {
   const cols = await servingCols();
-  if (!HAS_SETS(cols)) return [];
   const { rows } = await pool.query<SeriesHit>(
     `SELECT s.id, ${slugSql(cols.has(SLUGS) ? "series" : null, "s.id")} AS slug, s.title, s.title_rom, false AS strong,
             e.books, e.collections, coalesce(e.covers, '[]') AS covers, NULL::text AS authors
@@ -1919,9 +1930,9 @@ async function loadAuthorSets(personId: string): Promise<SeriesHit[]> {
                  ORDER BY (b2.cover_url IS NOT NULL) DESC, s2.sort_key NULLS LAST LIMIT 3) x) AS covers
        FROM catalog.series_entry se JOIN serving.book_search b ON b.work_id = se.work_id
        WHERE se.series_id = s.id AND ${LISTED(cols)}) e
-     WHERE s.id IN (${AUTHOR_SETS("$1::uuid")})
+     WHERE e.books + e.collections > 0 AND s.id IN (${idsSql})
      ORDER BY e.books + e.collections DESC, s.title`,
-    [personId],
+    [param],
   );
   return rows;
 }

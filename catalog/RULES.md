@@ -112,6 +112,8 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 
 **Named without a number** (`series._named_series`): a single book by the same author whose title states a series of 3+ books ("আর্টেমিস ফাউল: দ্য টাইম প্যারাডক্স", "… ( কিশোর মুসা রবিন সিরিজ )") joins it. Its number is read ("Goosebumps : 27 …", "(Fear Street, No. 13)") only when one book claims it.
 
+**Fixes by people** (`catalog.decision` kinds `series_add` {pos}, `series_drop`, `series_name` {title}, `series_kind` {kind}, `same_series`; `series.series_fixes`): applied last, over everything the rules decided. They come from approved suggestions on the series page (D-066).
+
 **Listed by hand** (`WIKI_SERIES[…]["books"]`): Harry Potter's 8 books with the spellings of each title, Bangla and English in one series.
 
 **Series** (`catalog.series`, `catalog.series_entry` with `position` text, numeric `sort_key`, `is_collection`):

@@ -53,7 +53,7 @@ export function NotificationList() {
   if (!list.length) return <EmptyState compact icon={UsersRound} title={t("Nothing yet", "এখনো কিছু নেই")} />;
 
   const what = (n: Notification) => {
-    const book = n.bookId ? getBook(n.bookId)?.title : undefined;
+    const book = n.series?.title ?? (n.bookId ? getBook(n.bookId)?.title : undefined);
     switch (n.kind) {
       case "heart":
         return t("hearted your review", "আপনার রিভিউতে হার্ট দিয়েছেন") + (book ? ` · ${book}` : "");
@@ -74,7 +74,9 @@ export function NotificationList() {
     }
   };
   const href = (n: Notification) =>
-    n.kind === "heart" || n.kind === "comment" || n.kind === "reply"
+    n.series
+      ? `/series/${n.series.id}#reviews`
+      : n.kind === "heart" || n.kind === "comment" || n.kind === "reply"
       ? `/review/${n.objectId}${n.kind === "heart" ? "" : "#comments"}`
       : n.kind === "shelf_saved"
         ? `/shelves/${n.objectId}`

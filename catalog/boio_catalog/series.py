@@ -682,6 +682,24 @@ def _named_series(w: str) -> list[str]:
     return [x for x in out if len(x) >= 4]
 
 
+def series_fixes(conn) -> list[dict]:
+    """Live series_* / same_series decisions, oldest first: [{kind, series, into, work, data}]. series
+    and into are natural keys, which survive a merge as the id does not: those stored with the decision
+    (data.keys, data.into_keys), else the id's in catalog.key_map. A merged work is followed."""
+    rows = conn.execute("""
+        SELECT d.kind, d.data, coalesce(r.new_id, d.object_id)::text,
+               (SELECT array_agg(k.natural_key ORDER BY k.natural_key) FROM catalog.key_map k
+                WHERE k.entity_type = 'series' AND k.id = d.subject_id),
+               (SELECT array_agg(k.natural_key ORDER BY k.natural_key) FROM catalog.key_map k
+                WHERE k.entity_type = 'series' AND k.id = d.object_id)
+        FROM catalog.decision d
+        LEFT JOIN catalog.redirect r ON r.entity_type = 'work' AND r.old_id = d.object_id
+        WHERE d.revoked_at IS NULL AND (starts_with(d.kind, 'series_') OR d.kind = 'same_series')
+        ORDER BY d.id""").fetchall()
+    return [{"kind": k, "data": d or {}, "work": w, "series": (d or {}).get("keys") or s or [],
+             "into": (d or {}).get("into_keys") or i or []} for k, d, w, s, i in rows]
+
+
 def _patch_dropped_authors(conn, schema: str) -> set:
     """(work, person) of author credits a person removed with a clean.patch (`drop` on a record's
     authors): series author inference must not add them back, as with drop_credit decisions."""
@@ -1133,6 +1151,50 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             del entries[(nk, w)]
             stats["series dropped: one book left"] += 1
 
+    # ── 2e'. fixes people made on series pages (catalog.decision series_*; app review.ts) ──
+    fixes = series_fixes(conn)
+    fixed_kind: dict[str, str] = {}
+    joined: dict[str, str] = {}   # a merged series' key → the key it went into
+
+    def fixed_key(keys: list[str]) -> str | None:
+        """The series a fix means, among the keys its id had: the one that exists now."""
+        for k in keys:
+            while k in joined:
+                k = joined[k]
+            if k in series_meta:
+                return k
+        return None
+
+    for f in fixes:
+        nk, w = fixed_key(f["series"]), f["work"]
+        if nk is None:
+            stats["fixes: series is gone"] += 1
+            continue
+        if f["kind"] == "same_series":
+            into = fixed_key(f["into"])
+            if into is None or into == nk:
+                stats["fixes: series is gone"] += 1
+                continue
+            for (x, y) in [k for k in entries if k[0] == nk]:
+                e = entries.pop((x, y))
+                entries.setdefault((into, y), e)
+            joined[nk] = into
+        elif f["kind"] == "series_drop":
+            entries.pop((nk, w), None)
+        elif f["kind"] == "series_add" and w in works and nk in series_meta:
+            n = f["data"].get("pos")
+            old = entries.get((nk, w))
+            pos = (bn_ordinal(int(n)) + " খণ্ড" if kind[w] != "single" and is_bangla(works[w][0]) and float(n).is_integer()
+                   else _digits(f"{n:g}", is_bangla(works[w][0]))) if n else (old[0] if old else None)
+            entries[(nk, w)] = (pos, float(n) if n else (old[1] if old else None), kind[w] == "collection", "manual")
+        elif f["kind"] == "series_name" and nk in series_meta:
+            series_meta[nk] = (f["data"]["title"], None, series_meta[nk][2])
+        elif f["kind"] == "series_kind":
+            fixed_kind[nk] = f["data"]["kind"]
+        else:
+            continue
+        stats[f"fixes: {f['kind']}"] += 1
+
     # ── 2f. kind of series; each publisher's own set ──
     in_nk: dict[str, list] = defaultdict(list)
     for (nk, w) in entries:
@@ -1143,6 +1205,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         cfg = WIKI_SERIES.get(nk[5:]) if nk.startswith("wiki:") else None
         skind[nk] = k = series_kind([(kind[w], (authors.get(w) or [None])[0], entries[(nk, w)][2]) for w in ws],
                                     bool(cfg and cfg.get("distinct_volumes")))
+        skind[nk] = k = fixed_kind.get(nk, k)
         stats[f"series kind {k}"] += 1
         if k not in ("set", "parts"):
             continue
@@ -1276,11 +1339,19 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
 
     # ── ids ──
     resolver = series_ids or Resolver(conn, "series")
-    ids = dict(zip(used, resolver.resolve([[nk] for nk in used])))
+    # a merged series' id redirects to the one it went into: its links, hearts and reviews follow
+    into_keys: dict[str, list[str]] = defaultdict(list)
+    for k in joined:
+        end = k
+        while end in joined:
+            end = joined[end]
+        into_keys[end].append(k)
+    keep = {str(resolver.key_to_id[nk]) for nk in into_keys if nk in resolver.key_to_id}
+    ids = dict(zip(used, resolver.resolve([[nk, *into_keys.get(nk, ())] for nk in used], prefer=keep)))
     series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk]) for nk in used]
     entry_rows = [(ids[nk], w, pos, sk, coll, src, *lines.get((nk, w), (None, None)))
                   for (nk, w), (pos, sk, coll, src) in entries.items()]
-    set_works = [(w, ids.get(nk), t, a, b) for w, nk, t, a, b in set_rows]
+    set_works = [(w, ids.get(fixed_key([nk]) if nk else None), t, a, b) for w, nk, t, a, b in set_rows]
     stats["series"] = len(series_rows)
     stats["series entries"] = len(entry_rows)
     stats["collections with contents"] = len(contents)

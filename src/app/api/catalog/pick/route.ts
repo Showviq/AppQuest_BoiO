@@ -4,13 +4,13 @@ import { pickEntities } from "@/server/catalog/review";
 
 export const dynamic = "force-dynamic";
 
-/** Typeahead for pickers (report "duplicate of…", review queue): works, people or publishers. */
+/** Typeahead for pickers (report "duplicate of…", review queue): works, people, publishers or series. */
 export async function GET(req: NextRequest) {
   const type = req.nextUrl.searchParams.get("type");
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 120);
   if (q.length < 2) return NextResponse.json({ hits: [] });
   try {
-    if (type === "person" || type === "publisher") return NextResponse.json({ hits: await pickEntities(type, q) });
+    if (type === "person" || type === "publisher" || type === "series") return NextResponse.json({ hits: await pickEntities(type, q) });
     const hits = (await suggestWorks(q)).map((h) => ({
       id: h.work_id,
       label: h.title,

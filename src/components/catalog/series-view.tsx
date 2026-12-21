@@ -1,14 +1,20 @@
 "use client";
 
-import { ChevronDown, Library } from "lucide-react";
+import { ChevronDown, Flag, Library, Plus } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
-import { SeriesStack, seriesCount, toLatin, useVolumeLabel, workHref } from "@/components/catalog/parts";
+import { SeriesStack, seriesCount, toLatin, workHref } from "@/components/catalog/parts";
+import { OwnTick, ReadTick, SeriesProgress } from "@/components/catalog/series-progress";
+import { SeriesHeartLine, SeriesReviews, useSeriesSocial } from "@/components/catalog/series-social";
+import { SeriesSuggestForm, type SuggestPreset } from "@/components/catalog/series-suggest";
+import { guestMay } from "@/components/guest-gate";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
+import { Sheet } from "@/components/sheet";
 import { BackButton, Badge, Button, Card, EmptyState, Tabs } from "@/components/ui";
-import { largerSection, majorAuthors } from "@/lib/catalog-series";
+import { SERIES_KIND_LABEL } from "@/lib/catalog-review";
+import { type SetGroup, type Slot, isGenericSeries, largerSection, majorAuthors, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
 import { bookHref } from "@/lib/links";
 import type { Series, SeriesItem } from "@/server/catalog/db";
 
@@ -16,16 +22,21 @@ const PAGE = 24;
 type Tab = "books" | "volumes";
 
 /**
- * /series/<slug>: header with counts, then two lists: the books in order (number badges,
- * unnumbered ones last) and the volumes / collections (each with what it holds, collapsed).
- * Tabs when the series has both; long lists grow with "Show more".
+ * /series/<slug>, laid out by kind. Story and list: the books in order and the omnibus volumes, in tabs.
+ * Set and parts: volumes named by number ("৫ম খণ্ড"), a tab per publisher when several number their own.
+ * Missing numbers are grey rows that open "Suggest an edit" with the number filled in.
  */
-export function SeriesView({ series }: { series: Series }) {
+export function SeriesView({ series, staff }: { series: Series; staff: boolean }) {
   const t = useT();
   const num = useNum();
   const { books, collections } = series;
+  const isSet = series.kind === "set" || series.kind === "parts";
   // Opens on the larger list (তিন গোয়েন্দা: its omnibus volumes).
   const [tab, setTab] = useState<Tab>(largerSection(books.length, collections.length));
+  const social = useSeriesSocial(series.id);
+  const [preset, setPreset] = useState<SuggestPreset | null>(null);
+  const suggest = (p: SuggestPreset) => guestMay("social") && setPreset(p);
+  const add = (n: number) => suggest({ reason: "missing_book", pos: n });
   const all = useMemo(() => [...books, ...collections], [books, collections]);
   const covers = useMemo(
     () =>
@@ -42,7 +53,7 @@ export function SeriesView({ series }: { series: Series }) {
       ]),
     [books, collections],
   );
-  const both = books.length > 0 && collections.length > 0;
+  const both = !isSet && books.length > 0 && collections.length > 0;
   const booksTitle = t("Books", "বই");
   const volTitle = t("Volumes & collections", "ভলিউম ও সংকলন");
 
@@ -54,18 +65,22 @@ export function SeriesView({ series }: { series: Series }) {
         {all.length > 0 && <SeriesStack covers={covers} />}
         <div className="relative min-w-0 flex-1">
           <Badge tone="gold">
-            <Library size={12} aria-hidden /> {t("Series", "সিরিজ")}
+            <Library size={12} aria-hidden /> {t(...SERIES_KIND_LABEL[series.kind])}
           </Badge>
-          <h1 className="mt-1 break-words font-serif text-3xl leading-tight lg:text-4xl">{series.title}</h1>
+          <h1 className="mt-1 break-words font-serif text-3xl leading-tight lg:text-4xl">{seriesName(series.title, authors)}</h1>
           {series.title_rom && <p className="text-sm text-ink-soft">{series.title_rom}</p>}
-          {authors && <p className="mt-0.5 truncate font-medium text-forest">{authors}</p>}
-          <p className="mt-1 text-sm text-ink-soft">{seriesCount(t, num, books.length, collections.length)}</p>
+          {authors && !isGenericSeries(series.title) && <p className="mt-0.5 truncate font-medium text-forest">{authors}</p>}
+          <p className="mt-1 text-sm text-ink-soft">{isSet ? t(`${num(all.length)} ${all.length === 1 ? "volume" : "volumes"}`, `${num(all.length)}টি খণ্ড`) : seriesCount(t, num, books.length, collections.length)}</p>
         </div>
       </header>
 
+      <SeriesHeartLine id={series.id} social={social} />
+
       {all.length === 0 && <EmptyState icon={Library} title={t("No books listed yet", "এখনো কোনো বই তালিকায় নেই")} />}
 
-      {both ? (
+      {isSet ? (
+        all.length > 0 && <SetVolumes items={all} series={series.title} onAdd={add} />
+      ) : both ? (
         <div className="mt-6">
           <Tabs<Tab>
             label={t("Series lists", "সিরিজের তালিকা")}
@@ -77,23 +92,82 @@ export function SeriesView({ series }: { series: Series }) {
             ]}
           />
           <div role="tabpanel" aria-label={tab === "books" ? booksTitle : volTitle}>
-            {tab === "books" ? <BookList items={books} /> : <VolumeList items={collections} />}
+            <SeriesProgress key={tab} items={tab === "books" ? books : collections} set={false} />
+            {tab === "books" ? <BookList items={books} onAdd={add} /> : <VolumeList items={collections} series={series.title} onAdd={add} />}
           </div>
         </div>
       ) : books.length > 0 ? (
         <Section id="s-books" title={booksTitle} count={books.length}>
-          <BookList items={books} />
+          <SeriesProgress items={books} set={false} />
+          <BookList items={books} onAdd={add} />
         </Section>
       ) : (
         collections.length > 0 && (
           <Section id="s-vol" title={volTitle} count={collections.length}>
-            <VolumeList items={collections} />
+            <VolumeList items={collections} series={series.title} onAdd={add} />
           </Section>
         )
       )}
+
+      <SeriesReviews id={series.id} social={social} />
+
+      <div className="mt-10 border-t border-line pt-4">
+        <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => suggest({})}>
+          <Flag size={16} aria-hidden /> {t("Suggest an edit", "সংশোধনের প্রস্তাব")}
+        </Button>
+      </div>
+      <Sheet open={!!preset} onClose={() => setPreset(null)} title={t("Suggest an edit", "সংশোধনের প্রস্তাব")}>
+        {preset && <SeriesSuggestForm series={series} staff={staff} preset={preset} onDone={() => setPreset(null)} />}
+      </Sheet>
     </>
   );
 }
+
+type OnAdd = (n: number) => void;
+
+/** A set's volumes, one publisher's set at a time. */
+function SetVolumes({ items, series, onAdd }: { items: SeriesItem[]; series: string; onAdd: OnAdd }) {
+  const t = useT();
+  const num = useNum();
+  const groups = useMemo(() => setGroups(items), [items]);
+  const [key, setKey] = useState(groups[0].key);
+  const label = (g: SetGroup<SeriesItem>) => [g.name ?? t("Others", "অন্যান্য"), g.tag].filter(Boolean).join(" · ");
+  const shown = groups.find((g) => g.key === key) ?? groups[0];
+  return (
+    <div className="mt-6">
+      {groups.length > 1 && (
+        <Tabs
+          label={t("Publishers", "প্রকাশক")}
+          value={shown.key}
+          onChange={setKey}
+          tabs={groups.map((g) => ({ id: g.key, label: `${label(g)} ${num(g.items.length)}` }))}
+        />
+      )}
+      <div role={groups.length > 1 ? "tabpanel" : undefined} aria-label={groups.length > 1 ? label(shown) : undefined}>
+        <SeriesProgress key={`p-${shown.key}`} items={shown.items} set />
+        <VolumeList key={shown.key} items={shown.items} series={series} onAdd={onAdd} />
+      </div>
+    </div>
+  );
+}
+
+/** Numbers with no book here: one row for a run of them. */
+function GapRow({ gap: [a, b], onAdd }: { gap: [number, number]; onAdd: OnAdd }) {
+  const t = useT();
+  const num = useNum();
+  const range = a === b ? num(a) : `${num(a)}–${num(b)}`;
+  return (
+    <li className="flex min-h-14 items-center gap-3 py-2 text-ink-soft">
+      <span className="grid h-10 min-w-10 shrink-0 place-items-center rounded-full border border-dashed border-line-strong px-2 font-display text-sm tabular-nums">{range}</span>
+      <span className="min-w-0 flex-1 text-sm">{t("Not listed yet", "এখনো তালিকায় নেই")}</span>
+      <Button variant="ghost" size="sm" onClick={() => onAdd(a)} aria-label={t(`Add this book: ${range}`, `বইটি যোগ করুন: ${range}`)}>
+        <Plus size={16} aria-hidden /> {t("Add this book", "বইটি যোগ করুন")}
+      </Button>
+    </li>
+  );
+}
+
+const slotKey = (s: Slot<SeriesItem>) => ("gap" in s ? `gap-${s.gap[0]}` : s.h.work_id);
 
 function Section({ id, title, count, children }: { id: string; title: string; count: number; children: React.ReactNode }) {
   const num = useNum();
@@ -131,19 +205,23 @@ function MoreButton({ left, onClick }: { left: number; onClick: () => void }) {
 }
 
 /** Books in series order; those without a number come last under their own label. */
-function BookList({ items }: { items: SeriesItem[] }) {
+function BookList({ items, onAdd }: { items: SeriesItem[]; onAdd: OnAdd }) {
   const t = useT();
-  const numbered = items.filter((h) => h.position);
-  const loose = items.filter((h) => !h.position);
-  const { shown, left, more } = usePaged([...numbered, ...loose]);
-  const firstLoose = shown.find((h) => !h.position);
+  const slots = useMemo(() => withGaps(items, false), [items]);
+  const { shown, left, more } = usePaged(slots);
+  const firstLoose = shown.find((s) => "h" in s && !s.h.position);
+  const numbered = items.some((h) => h.position);
   return (
     <>
       <Card className="px-4">
         <ol className="divide-y divide-line">
-          {shown.map((h) => (
-            <BookRow key={h.work_id} h={h} label={h === firstLoose && numbered.length ? t("Not numbered", "ক্রমহীন") : undefined} />
-          ))}
+          {shown.map((s) =>
+            "gap" in s ? (
+              <GapRow key={slotKey(s)} gap={s.gap} onAdd={onAdd} />
+            ) : (
+              <BookRow key={slotKey(s)} h={s.h} label={s === firstLoose && numbered ? t("Not numbered", "ক্রমহীন") : undefined} />
+            ),
+          )}
         </ol>
       </Card>
       <MoreButton left={left} onClick={more} />
@@ -182,6 +260,7 @@ function BookRow({ h, label }: { h: SeriesItem; label?: string }) {
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {h.year ? <span>{num(h.year)}</span> : null}
             {h.kind === "part" && <Badge>{t("Volume", "খণ্ড")}</Badge>}
+            <ReadTick id={h.work_id} />
           </p>
         </div>
       </Link>
@@ -189,15 +268,14 @@ function BookRow({ h, label }: { h: SeriesItem; label?: string }) {
   );
 }
 
-function VolumeList({ items }: { items: SeriesItem[] }) {
-  const { shown, left, more } = usePaged([...items.filter((h) => h.position), ...items.filter((h) => !h.position)]);
+function VolumeList({ items, series, onAdd }: { items: SeriesItem[]; series: string; onAdd: OnAdd }) {
+  const slots = useMemo(() => withGaps(items, true), [items]);
+  const { shown, left, more } = usePaged(slots);
   return (
     <>
       <Card className="px-4">
         <ol className="divide-y divide-line">
-          {shown.map((h) => (
-            <VolumeRow key={h.work_id} h={h} />
-          ))}
+          {shown.map((s) => ("gap" in s ? <GapRow key={slotKey(s)} gap={s.gap} onAdd={onAdd} /> : <VolumeRow key={slotKey(s)} h={s.h} series={series} />))}
         </ol>
       </Card>
       <MoreButton left={left} onClick={more} />
@@ -205,11 +283,13 @@ function VolumeList({ items }: { items: SeriesItem[] }) {
   );
 }
 
-/** A collection: cover, title, volume badge; what it holds opens below. */
-function VolumeRow({ h }: { h: SeriesItem }) {
+/** A volume: its number as the name ("৫ম খণ্ড"), what else its title says below; contents open below that. */
+function VolumeRow({ h, series }: { h: SeriesItem; series: string }) {
   const t = useT();
   const num = useNum();
-  const vol = useVolumeLabel()(h.position);
+  const n = volumeNo(h, true);
+  const vol = n != null && h.position ? t(`Volume ${n}`, /^[\d০-৯.]+$/.test(h.position) ? `খণ্ড ${num(n)}` : h.position) : null;
+  const own = vol ? volumeOwnName(h.title, series) : null;
   const [open, setOpen] = useState(false);
   const contents = h.contents ?? [];
   const id = `vol-${h.work_id}`;
@@ -219,13 +299,15 @@ function VolumeRow({ h }: { h: SeriesItem }) {
         <Link href={workHref(h)} className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-surface-2">
           <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} size="sm" />
           <div className="min-w-0 flex-1">
-            <p className="font-serif leading-snug">{h.title}</p>
+            <p className="font-serif leading-snug">{vol ?? h.title}</p>
+            {own && <p className="truncate text-sm text-ink-soft">{own}</p>}
             <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-              {vol ? <Badge tone="forest">{vol}</Badge> : h.position ? <Badge tone="forest">{h.position}</Badge> : null}
               {h.year ? <span>{num(h.year)}</span> : null}
+              <ReadTick id={h.work_id} />
             </p>
           </div>
         </Link>
+        <OwnTick id={h.work_id} name={vol ?? h.title} />
         {contents.length > 0 && (
           <button
             type="button"

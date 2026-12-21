@@ -4,6 +4,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-067 | 2026-12-22 | Series hearts and written reviews without stars, one review per reader; a series shows the average its books earned, each reader counted once, after 5 readers; progress, next book, Want all and "I own this volume" on the series page; Loved series in Discover | Accepted |
+| D-066 | 2026-12-22 | Suggest an edit needs an account, on every catalog page; series pages get their own reasons (missing book, doesn't belong, wrong number, wrong name, duplicate, wrong kind); staff approve, a fix shows at once, is re-applied at every build and can be undone; a librarian role comes later | Accepted |
 | D-065 | 2026-12-22 | Volumes sold together have no entry of their own (the numbered volumes do); series have a kind (story, set, parts, list); each publisher's set is kept apart; stars stay on books and volumes, a series gets hearts and written reviews | Accepted |
 | D-064 | 2026-12-21 | "Md." before a one-word name stays in the person's name-node key: "Md. Zainuddin" and "Zainuddin" are joined only by book evidence, never by the name | Proposed |
 | D-063 | 2026-12-21 | A person with a death from any source is never shown as living (Wikidata author record for BCE dates, a Wikipedia lead for deaths Wikidata lacks; a disputed death stays 'uncertain'); a work's First published is Wikidata's publication year when earlier than every edition held, never moved later | Proposed |
@@ -71,6 +73,16 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-067 · Hearts, reviews and progress on a series (2026-12-22)
+- Stars stay on books and volumes: a second star score for the whole would compete with them. The series page shows the average of its books' ratings (each reader's own average first, so one reader of 40 volumes counts once), hidden under 5 readers.
+- One written review per reader and series (spoiler flag, hearts, comments: the same threads as book reviews through `library.review_ref`). Writing again edits it.
+- A merged series passes its hearts and reviews on (`ops.reconcile_series_ids`, called by `ops.reconcile_catalog_ids`).
+
+### D-066 · Who suggests, who decides (2026-12-22)
+- Signed-in readers suggest; staff approve in the review queue. A later librarian role (invited, or earned by approved suggestions) may apply safe fixes; merges, removals and kinds stay with staff.
+- Series fixes are `catalog.decision` rows (`series_add`, `series_drop`, `series_name`, `series_kind`, `same_series`): shown at once except a merge, which waits for the next build.
+- Missing numbers show as grey rows to everyone, unless fewer than a third of the numbers are known.
 
 ### D-065 · Series, sets and volumes (2026-12-22)
 

@@ -107,12 +107,15 @@ function useServerThread(id: string, on: boolean) {
   return threads.get(id) ?? { comments: [], off: false, loaded: false };
 }
 
-/** One review's thread: comments, count, whether comments are off, and actions. */
-export function useReviewThread(id: string) {
+/**
+ * One review's thread: comments, count, whether comments are off, and actions. `always`: read it from
+ * the database signed out too (series reviews have no sample data).
+ */
+export function useReviewThread(id: string, always = false) {
   const s = useStore();
   const talk = useTalk();
   const toast = useToast();
-  const db = talk.server && isServerItem(id);
+  const db = always || (talk.server && isServerItem(id));
   const th = useServerThread(id, db);
   if (db) {
     return {

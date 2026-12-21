@@ -3,7 +3,7 @@
 import { Feather, Library, ScanBarcode, Store } from "lucide-react";
 import Link from "next/link";
 import { GenreGrid } from "@/components/catalog/genre-ui";
-import { WorkTile } from "@/components/catalog/parts";
+import { SeriesTile, WorkTile } from "@/components/catalog/parts";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
 import { RailHead, ShelfTile } from "@/components/home/parts";
 import { useT } from "@/components/i18n";
@@ -11,13 +11,13 @@ import { Lotus } from "@/components/kantha/motifs";
 import { Avatar, PageTitle, Rail } from "@/components/ui";
 import { publicShelves, useReaders } from "@/components/social/readers-store";
 import { popularAuthors } from "@/lib/search";
-import type { Rail as CatalogRail } from "@/server/catalog/db";
+import type { Rail as CatalogRail, SeriesHit } from "@/server/catalog/db";
 import { mockAuthorHref } from "@/lib/links";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { usePersonPhotos } from "@/components/catalog/person-photos";
 import { topGenres } from "@/lib/genres";
 
-export function DiscoverView({ rails, counts = {} }: { rails: CatalogRail[]; counts?: Record<string, number> }) {
+export function DiscoverView({ rails, counts = {}, loved = [] }: { rails: CatalogRail[]; counts?: Record<string, number>; loved?: SeriesHit[] }) {
   const t = useT();
   useReaders();
   const shelves = [...publicShelves()].sort((a, b) => b.saves - a.saves);
@@ -84,6 +84,19 @@ export function DiscoverView({ rails, counts = {} }: { rails: CatalogRail[]; cou
       </section>
 
       {rails.map(bookRail)}
+
+      {loved.length > 0 && (
+        <section aria-labelledby="h-d-series" className="mt-10">
+          <RailHead id="h-d-series" title={t("Loved series", "প্রিয় সিরিজ")} />
+          <Rail className="gap-4 pb-2 pt-1">
+            {loved.map((s) => (
+              <li key={s.id} className="w-28 shrink-0">
+                <SeriesTile s={s} />
+              </li>
+            ))}
+          </Rail>
+        </section>
+      )}
 
       <section aria-labelledby="h-d-shelves" className="mt-10">
         <RailHead id="h-d-shelves" title={t("Popular shelves", "জনপ্রিয় শেলফ")} href="/search?type=shelf" />

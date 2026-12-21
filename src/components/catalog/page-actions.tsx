@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { EntityPicker } from "@/components/catalog/entity-picker";
+import { guestMay } from "@/components/guest-gate";
 import { useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Chip, Field, buttonClass, field, textareaField } from "@/components/ui";
-import { type Choice, type EntityKind, type NoteKind, type PageClaim, REPORT_REASONS, STAFF_NOTE, type WorkEditable } from "@/lib/catalog-review";
+import { type Choice, type EntityKind, type PageClaim, REPORT_REASONS, STAFF_NOTE, type WorkEditable } from "@/lib/catalog-review";
 
-async function post(url: string, body: unknown): Promise<string | null> {
+export async function post(url: string, body: unknown): Promise<string | null> {
   try {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (r.ok) return null;
@@ -24,7 +25,7 @@ async function post(url: string, body: unknown): Promise<string | null> {
 /**
  * Footer of a book / author / publisher page: "Suggest an edit", "Claim this page" (authors,
  * publishers) and, for a verified owner of this book, "Edit" (docs/07-catalog-plan.md D).
- * Catalog staff also get "Note for the curator" (series pages too: staff only there).
+ * Catalog staff also get "Note for the curator". Series pages have their own form (series-suggest.tsx).
  */
 export function CatalogPageActions({
   type,
@@ -33,7 +34,7 @@ export function CatalogPageActions({
   editable,
   staff = false,
 }: {
-  type: NoteKind;
+  type: EntityKind;
   id: string;
   claim?: PageClaim;
   editable?: WorkEditable | null;
@@ -51,7 +52,7 @@ export function CatalogPageActions({
           <PenLine size={16} aria-hidden /> {t("Edit", "সম্পাদনা")}
         </Button>
       )}
-      <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => setOpen("report")}>
+      <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => guestMay("social") && setOpen("report")}>
         <Flag size={16} aria-hidden /> {t("Suggest an edit", "সংশোধনের প্রস্তাব")}
       </Button>
       {claim &&
@@ -99,7 +100,7 @@ export function CatalogPageActions({
   );
 }
 
-function ReportForm({ type, id, staff, onDone }: { type: NoteKind; id: string; staff: boolean; onDone: () => void }) {
+function ReportForm({ type, id, staff, onDone }: { type: EntityKind; id: string; staff: boolean; onDone: () => void }) {
   const t = useT();
   const toast = useToast();
   const [reason, setReason] = useState<string | null>(staff ? STAFF_NOTE : null);
@@ -108,7 +109,7 @@ function ReportForm({ type, id, staff, onDone }: { type: NoteKind; id: string; s
   const [busy, setBusy] = useState(false);
   const reasons = [
     ...(staff ? [{ id: STAFF_NOTE, label: ["Note for the curator", "কিউরেটরের জন্য নোট"] as [string, string] }] : []),
-    ...(type === "series" ? [] : REPORT_REASONS.filter((r) => !r.ownerOnly && r.types.includes(type))),
+    ...REPORT_REASONS.filter((r) => !r.ownerOnly && r.types.includes(type)),
   ];
   const staffNote = reason === STAFF_NOTE;
   const ok = reason && (!(reason === "other" || staffNote) || note.trim()) && (reason !== "duplicate" || target || note.trim());
@@ -138,10 +139,10 @@ function ReportForm({ type, id, staff, onDone }: { type: NoteKind; id: string; s
           </div>
         </fieldset>
       )}
-      {(reason === "duplicate" || (staffNote && type !== "series")) && (
+      {(reason === "duplicate" || staffNote) && (
         <div className="mt-4">
           <EntityPicker
-            type={type as EntityKind}
+            type={type}
             exclude={id}
             value={target}
             onChange={setTarget}
