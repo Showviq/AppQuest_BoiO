@@ -85,6 +85,8 @@ Measured on the server (2026-12-22): fresh searches 65–250 ms (a two-word name
 `/browse` (popular, newest) sorted all 143k listed works from disk (2.7 s); `book_search_popular` / `book_search_newest`
 (002_serving.sql) read 21 rows in order (< 1 ms). A person's subjects, book counts and sets used `$1 = ANY(author_ids)`,
 which cannot use the GIN index (2.4 s per query, on every book and author page); `author_ids @> ARRAY[$1]` uses it (15 ms).
+A person's book counts per role joined their works to all of `book_search` (hash join, 1.6 s); looking their works
+up by key takes 0.12 s.
 
 Discover rails are cached for 5 minutes by the app. The `/browse` pages are not, and an index matching their `ORDER BY` would make them instant (see "For the pipeline" at the end).
 

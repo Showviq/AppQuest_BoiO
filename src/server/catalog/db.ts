@@ -1086,11 +1086,14 @@ async function loadPerson(id: string): Promise<Person | null> {
     // Book counts per role, of the works their page lists (listed only, as listWorks shows them);
     // anthologies they wrote for (not edited) count apart ("Appears in").
     pool.query<{ role: string; works: number }>(
-      `WITH r AS (
-         SELECT c.role, e.work_id, coalesce(${ANTHOLOGY(cols)}, false) AND c.role = 'author' AND NOT ${EDITS("$1::uuid")} AS anth
-         FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
-         JOIN serving.book_search b ON b.work_id = e.work_id
-         WHERE c.person_id = $1 AND ${LISTED(cols)}
+      // Their works first, then book_search by key: joined directly, the planner hashes all of book_search
+      // (1.6 s on the server for a prolific author; 0.12 s this way).
+      `WITH pw AS MATERIALIZED (
+         SELECT c.role, e.work_id FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = $1),
+       r AS (
+         SELECT c.role, c.work_id, coalesce(${ANTHOLOGY(cols)}, false) AND c.role = 'author' AND NOT ${EDITS("$1::uuid")} AS anth
+         FROM pw c JOIN serving.book_search b ON b.work_id = c.work_id
+         WHERE b.work_id = ANY (ARRAY(SELECT DISTINCT work_id FROM pw)) AND ${LISTED(cols)}
            ${HAS_SETS(cols) ? `AND NOT (c.role = 'author' AND ${SET_VOLUME("$1::uuid")})` : ""})
        SELECT CASE WHEN anth THEN 'anthology' ELSE role END AS role, count(DISTINCT work_id)::int AS works
        FROM r GROUP BY 1 ORDER BY works DESC`,
