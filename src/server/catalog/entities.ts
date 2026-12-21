@@ -88,6 +88,8 @@ async function load(kind: Kind): Promise<Rank> {
   return { at: Date.now(), order, listed, works, phon };
 }
 
+const refreshing: Partial<Record<Kind, boolean>> = {};
+
 function rank(kind: Kind): Promise<Rank> {
   const cur = g.entityRank![kind];
   const fresh = cur?.then((r) => Date.now() - r.at < TTL);
@@ -98,7 +100,18 @@ function rank(kind: Kind): Promise<Rank> {
     return p;
   };
   if (!cur) return next();
-  return fresh!.then((ok) => (ok ? cur : next().catch(() => cur)));
+  // Stale: answer with the old ranking at once and recount in the background (~1–8 s on the server), so
+  // no visitor waits for it. The previous one stays until the new one is ready.
+  return fresh!.then((ok) => {
+    if (!ok && !refreshing[kind]) {
+      refreshing[kind] = true;
+      load(kind)
+        .then((r) => (g.entityRank![kind] = Promise.resolve(r)))
+        .catch(() => {})
+        .finally(() => (refreshing[kind] = false));
+    }
+    return cur;
+  });
 }
 
 async function details(kind: Kind, ids: string[], works: Map<string, number>): Promise<EntityHit[]> {

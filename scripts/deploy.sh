@@ -30,5 +30,5 @@ ssh -i "$KEY" "$HOST" 'set -e
   sudo systemctl start boio && sleep 5 && systemctl is-active boio'
 # Warm the catalog caches (genre counts, Discover and genre rails, kept on disk per catalog
 # snapshot) so no visitor waits for them. Run again after `snapshot load`.
-ssh -i "$KEY" "$HOST" 'for p in discover genre/novel genre/short-stories genre/poetry genre/classics genre/thriller-mystery genre/sf-fantasy genre/romance genre/historical-fiction; do curl -s -o /dev/null -m 120 "http://127.0.0.1:3000/$p" || true; done'
+ssh -i "$KEY" "$HOST" 'for p in discover authors publishers genre/novel genre/short-stories genre/poetry genre/classics genre/thriller-mystery genre/sf-fantasy genre/romance genre/historical-fiction; do curl -s -o /dev/null -m 120 "http://127.0.0.1:3000/$p" || true; done'
 echo "Deployed: https://65-0-242-101.sslip.io"
