@@ -96,7 +96,8 @@ function Library() {
 
   const quick = (b: Book, e: Entry, n: number) => {
     addPages(b.id, n, b.pages);
-    if (e.page + n >= b.pages) {
+    // An unknown total (0, also while the catalog book loads) never finishes the book.
+    if (b.pages > 0 && e.page + n >= b.pages) {
       toast(t("Finished! Marked as read", "শেষ! পড়া হয়েছে"), "success");
       setLogFor(b.id);
     } else toast(`+${num(n)} ${n === 1 ? t("page", "পৃষ্ঠা") : t("pages", "পৃষ্ঠা")}`, "success");
@@ -141,7 +142,7 @@ function Library() {
         ) : (
           <Rail bleed={false} label={t("Reading now", "এখন পড়ছি")} className="gap-3 pb-1">
             {reading.map(({ id, e, b }) => {
-              const pct = Math.round((e.page / b.pages) * 100);
+              const pct = b.pages > 0 ? Math.min(100, Math.round((e.page / b.pages) * 100)) : null;
               return (
                 <li
                   key={id}
@@ -159,12 +160,15 @@ function Library() {
                     </Link>
                     <p className="truncate text-xs opacity-75">{b.author}</p>
                     <div className="mt-2 flex items-center gap-2">
-                      <span className="relative grid place-items-center">
-                        <Ring value={pct / 100} size={40} />
-                        <span className="absolute text-2xs font-bold tabular-nums">{num(pct)}%</span>
-                      </span>
+                      {pct !== null && (
+                        <span className="relative grid place-items-center">
+                          <Ring value={pct / 100} size={40} />
+                          <span className="absolute text-2xs font-bold tabular-nums">{num(pct)}%</span>
+                        </span>
+                      )}
                       <span className="text-sm tabular-nums">
-                        {t("p.", "পৃ.")} {num(e.page)} <span className="opacity-70">/ {num(b.pages)}</span>
+                        {t("p.", "পৃ.")} {num(e.page)}
+                        {pct !== null && <span className="opacity-70"> / {num(b.pages)}</span>}
                       </span>
                     </div>
                     <div className="mt-auto flex gap-2 pt-2">

@@ -36,7 +36,7 @@ export function isCatalogUnavailable(e: unknown): boolean {
 
 /** The live catalog snapshot (snap_meta, catalog/boio_catalog/snapshot.py), "local" on a build DB. Checked once a minute. */
 let catalogVer: { at: number; v: string } | null = null;
-async function catalogVersion(): Promise<string> {
+export async function catalogVersion(): Promise<string> {
   if (catalogVer && Date.now() - catalogVer.at < 60_000) return catalogVer.v;
   let v = "local";
   try {
