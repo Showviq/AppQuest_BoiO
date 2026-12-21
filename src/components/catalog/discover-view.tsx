@@ -13,6 +13,8 @@ import { publicShelves, useReaders } from "@/components/social/readers-store";
 import { popularAuthors } from "@/lib/search";
 import type { Rail as CatalogRail } from "@/server/catalog/db";
 import { mockAuthorHref } from "@/lib/links";
+import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
+import { usePersonPhotos } from "@/components/catalog/person-photos";
 import { topGenres } from "@/lib/genres";
 
 export function DiscoverView({ rails, counts = {} }: { rails: CatalogRail[]; counts?: Record<string, number> }) {
@@ -20,6 +22,7 @@ export function DiscoverView({ rails, counts = {} }: { rails: CatalogRail[]; cou
   useReaders();
   const shelves = [...publicShelves()].sort((a, b) => b.saves - a.saves);
   const authors = popularAuthors().slice(0, 10);
+  const photos = usePersonPhotos(authors.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
   const bookRail = (r: CatalogRail) => (
     <section key={r.id} aria-labelledby={`h-d-${r.id}`} className="mt-10">
       <RailHead id={`h-d-${r.id}`} title={t(...r.title)} href={r.href} more={t("See all", "সব দেখুন")} />
@@ -99,7 +102,7 @@ export function DiscoverView({ rails, counts = {} }: { rails: CatalogRail[]; cou
           {authors.map((a) => (
             <li key={a.id} className="w-20 shrink-0">
               <Link href={mockAuthorHref(a.id)} className="group flex flex-col items-center gap-1.5 text-center">
-                <Avatar name={a.nameAlt} size="lg" />
+                <Avatar name={a.nameAlt} size="lg" photo={photos[MOCK_PEOPLE[a.id]?.id ?? ""]} />
                 <span className="line-clamp-2 text-xs leading-tight group-hover:text-forest">{a.name}</span>
               </Link>
             </li>

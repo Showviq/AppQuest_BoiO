@@ -7,7 +7,8 @@ import type { RelatedWork, Work, WorkHit } from "@/server/catalog/db";
 
 export function bookFromWork(w: Work): Book {
   const demo = getBook(w.id);
-  if (demo?.enriched) return demo;
+  const coverUrl = w.editions.find((e) => e.cover_url)?.cover_url ?? null;
+  if (demo?.enriched) return { ...demo, coverUrl: coverUrl ?? demo.coverUrl };
   const authors = w.authors.filter((a) => a.role === "author");
   const pages = Math.max(0, ...w.editions.map((e) => e.pages ?? 0));
   const lang = w.editions[0]?.lang;
@@ -28,7 +29,7 @@ export function bookFromWork(w: Work): Book {
     readingNow: 0,
     aliases: [],
     cover: clothFor(w.id),
-    coverUrl: w.editions.find((e) => e.cover_url)?.cover_url ?? null,
+    coverUrl,
     blurb: "",
   };
 }
@@ -61,7 +62,7 @@ export function bookFromRelated(r: RelatedWork): Book {
 /** A search/list hit as a Book (GET /api/books fills the device's book list with these). */
 export function bookFromHit(h: WorkHit): Book {
   const demo = getBook(h.work_id);
-  if (demo?.enriched) return demo;
+  if (demo?.enriched) return { ...demo, coverUrl: h.cover_url ?? demo.coverUrl };
   return {
     id: h.work_id,
     slug: h.slug ?? h.work_id,

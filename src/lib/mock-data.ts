@@ -17,6 +17,10 @@ export type Book = {
   enriched?: boolean;
   /** An open cover image, when the catalog has one. */
   coverUrl?: string | null;
+  /** When this device last got the book from the catalog (ms); remembered books only. */
+  seenAt?: number;
+  /** The cover is known only to this device (a demo book's catalog cover): shown after the page loads, so the server's HTML matches. */
+  deviceCover?: boolean;
   title: string; // display title (original language)
   titleAlt: string; // English / transliterated title
   author: string;
@@ -297,39 +301,66 @@ function loadKnown() {
   } catch {}
 }
 
-/** Remember a catalog work so lists (library, diary, profile …) can show it. Cheap to call on every render. */
-export function rememberBook(b: Book) {
-  if (b.enriched) return;
-  loadKnown();
-  const prev = known.get(b.id);
-  if (prev && JSON.stringify(prev) === JSON.stringify(b)) return;
-  known.set(b.id, b);
+/** Remembered books older than this are fetched again (covers rotate daily and get added). */
+const FRESH_MS = 24 * 60 * 60 * 1000;
+
+function saveKnown() {
   try {
     localStorage.setItem(KNOWN, JSON.stringify([...known.values()].slice(-500)));
   } catch {}
 }
 
-/** Remember many at once (one write to storage). */
+/** Same book, ignoring when it was seen. */
+const sameBook = (a: Book, b: Book) => JSON.stringify({ ...a, seenAt: 0 }) === JSON.stringify({ ...b, seenAt: 0 });
+
+/**
+ * Remember a catalog work so lists (library, diary, profile …) can show it. Cheap to call on every render.
+ * A demo book is remembered too, for its catalog cover (getBook adds it to the demo data).
+ */
+export function rememberBook(b: Book) {
+  loadKnown();
+  const prev = known.get(b.id);
+  if (prev && sameBook(prev, b)) return;
+  known.set(b.id, { ...b, seenAt: Date.now() });
+  saveKnown();
+}
+
+/** Remember many at once (one write to storage); newer data replaces what this device had. */
 export function rememberBooks(list: Book[]) {
   loadKnown();
   let changed = false;
+  const now = Date.now();
   for (const b of list) {
-    if (b.enriched || known.has(b.id)) continue;
-    known.set(b.id, b);
+    const prev = known.get(b.id);
+    if (prev && sameBook(prev, b) && now - (prev.seenAt ?? 0) < FRESH_MS) continue;
+    known.set(b.id, { ...b, seenAt: now });
     changed = true;
   }
-  if (!changed) return;
-  try {
-    localStorage.setItem(KNOWN, JSON.stringify([...known.values()].slice(-500)));
-  } catch {}
+  if (changed) saveKnown();
 }
 
-/** A book by work id, slug or old demo id: demo books first, then remembered catalog works. */
+/** True when this device has no recent copy of the book (book-loader fetches it again). */
+export function isStale(key: string): boolean {
+  loadKnown();
+  const k = known.get(workIdFor(key));
+  return !k || Date.now() - (k.seenAt ?? 0) > FRESH_MS;
+}
+
+// Demo books with their catalog cover, one object per cover so React sees a stable value.
+const withCover = new Map<string, Book>();
+
+/** A book by work id, slug or old demo id: demo books first (with the catalog's cover), then remembered catalog works. */
 export function getBook(key: string): Book | undefined {
   const id = workIdFor(key);
   const demo = books.find((b) => b.id === id || b.slug === key);
-  if (demo) return demo;
   loadKnown();
+  if (demo) {
+    const url = known.get(demo.id)?.coverUrl;
+    if (!url) return demo;
+    const k = `${demo.id}|${url}`;
+    if (!withCover.has(k)) withCover.set(k, { ...demo, coverUrl: url, deviceCover: true });
+    return withCover.get(k);
+  }
   return known.get(id) ?? [...known.values()].find((b) => b.slug === key);
 }
 

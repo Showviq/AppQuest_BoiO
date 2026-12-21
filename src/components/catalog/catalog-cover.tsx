@@ -1,5 +1,6 @@
 import { BookCover } from "@/components/book-cover";
 import { ExternalImg } from "@/components/external-media";
+import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
 
 /** The generated cover's cloth colour for a work: always the same one. */
@@ -23,7 +24,10 @@ export function hash(s: string) {
   return Math.abs(h);
 }
 
-/** Real cover when we have an open one, else the generated cloth cover. */
+// Display widths in CSS px per size, for the browser's pick between the 128 and 256 px copies.
+const SIZES = { sm: "56px", md: "112px", lg: "160px" };
+
+/** Real cover when we have one (url: our stored copy's key or an outside URL), else the generated cloth cover. */
 export function CatalogCover({
   id,
   title,
@@ -46,7 +50,12 @@ export function CatalogCover({
     // a cover that fails to load is reported and replaced by the generated cloth cover
     return (
       <ExternalImg
-        src={url}
+        src={coverSrc(url, size === "sm" ? 128 : 256)}
+        srcSet={coverSrcSet(url)}
+        sizes={fill ? "(max-width: 640px) 34vw, 160px" : SIZES[size]}
+        width={256}
+        height={384}
+        decoding="async"
         kind="cover"
         entity={{ type: "work", id }}
         fallback={cloth}

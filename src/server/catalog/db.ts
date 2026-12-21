@@ -327,6 +327,8 @@ const PIECES = "#catalog.piece";
 const SEARCH_WORDS = "#serving.search_word";
 /** Pseudo-column in servingCols(): words' phonetic keys exist (serving.search_phon, 002_serving.sql). */
 const SEARCH_PHON = "#serving.search_phon";
+/** Pseudo-column in servingCols(): catalog.cover.file exists (stored cover copies, D-061, catalog/sql/019_covers.sql). */
+const COVER_FILES = "#catalog.cover.file";
 let colCache: { at: number; cols: Set<string> } | null = null;
 async function servingCols(): Promise<Set<string>> {
   if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
@@ -342,8 +344,9 @@ async function servingCols(): Promise<Set<string>> {
      UNION ALL SELECT $5 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.publisher') AND attname = 'visibility' AND NOT attisdropped)
      UNION ALL SELECT $6 WHERE to_regclass('catalog.piece_in_live') IS NOT NULL
      UNION ALL SELECT $7 WHERE to_regclass('serving.search_word') IS NOT NULL
-     UNION ALL SELECT $8 WHERE to_regclass('serving.search_phon') IS NOT NULL`,
-    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES, SEARCH_WORDS, SEARCH_PHON],
+     UNION ALL SELECT $8 WHERE to_regclass('serving.search_phon') IS NOT NULL
+     UNION ALL SELECT $9 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.cover') AND attname = 'file' AND NOT attisdropped)`,
+    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES, SEARCH_WORDS, SEARCH_PHON, COVER_FILES],
   );
   colCache = { at: Date.now(), cols: new Set(rows.map((r) => r.attname)) };
   return colCache.cols;
@@ -556,7 +559,7 @@ export async function genreCounts(): Promise<Record<string, number>> {
   }
 }
 
-export type TopAuthor = { id: string; slug: string | null; name: string; alt: string | null; works: number };
+export type TopAuthor = { id: string; slug: string | null; name: string; alt: string | null; works: number; photo: string | null };
 
 /** People with the most listed works in these genres (popular ones first on ties). */
 export async function topAuthors(slugs: string[], limit = 12): Promise<TopAuthor[]> {
@@ -575,13 +578,26 @@ async function queryTopAuthors(slugs: string[], limit: number): Promise<TopAutho
        WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)}
        GROUP BY x.id ORDER BY works DESC, pop DESC LIMIT $2)
      SELECT p.id, ${slug} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
-            CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, a.works
+            CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, a.works,
+            p.profile->'photo'->>'copy' AS photo
      FROM a JOIN catalog.person p ON p.id = a.id
      WHERE coalesce(p.name_bn, p.name_rom) IS NOT NULL
      ORDER BY a.works DESC, a.pop DESC`,
     [names, limit],
   );
   return rows;
+}
+
+/** People's photos (stored copies, D-061) by id, for lists that know only the id (the demo authors). */
+export async function personPhotos(ids: string[]): Promise<Record<string, string>> {
+  const uuids = ids.filter((id) => /^[0-9a-f-]{36}$/.test(id)).slice(0, 60);
+  if (!uuids.length) return {};
+  const { rows } = await pool.query<{ id: string; photo: string }>(
+    `SELECT id::text, profile->'photo'->>'copy' AS photo FROM catalog.person
+     WHERE id = ANY($1::uuid[]) AND profile->'photo' ? 'copy'`,
+    [uuids],
+  );
+  return Object.fromEntries(rows.map((r) => [r.id, r.photo]));
 }
 
 /** About the author on a book page: life years, catalog book count and more of their books. */
@@ -869,9 +885,10 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
 }
 
 /** Works by id, in the order given (merged ids followed; hidden works dropped). Staff picks, Studio. */
-export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {
+/** Works by id, keyed by the id asked: a merged work (catalog.redirect) answers for its old id. */
+async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
   const ok = [...new Set(ids.filter(isUuid))];
-  if (!ok.length) return [];
+  if (!ok.length) return new Map();
   const cols = await servingCols();
   const { rows } = await pool.query<WorkHit & { asked: string }>(
     `SELECT x.asked::text AS asked, ${HIT_COLS(cols)}
@@ -880,8 +897,21 @@ export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {
      WHERE ${NOT_HIDDEN(cols)}`,
     [ok],
   );
-  const by = new Map(rows.map(({ asked, ...h }) => [asked, h as WorkHit]));
+  return new Map(rows.map(({ asked, ...h }) => [asked, h as WorkHit]));
+}
+
+export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {
+  const by = await workHitsByAsked(ids);
   return ids.flatMap((id) => (by.get(id) ? [by.get(id)!] : []));
+}
+
+/**
+ * The same, each under the id it was asked by, so a device's lists and the demo books (keyed by that id)
+ * still find a merged work's title and cover.
+ */
+export async function getWorkHitsAsAsked(ids: string[]): Promise<WorkHit[]> {
+  const by = await workHitsByAsked(ids);
+  return [...by].map(([asked, h]) => ({ ...h, work_id: asked }));
 }
 
 /** Typeahead: a handful of best matches. */
@@ -961,7 +991,9 @@ export type PersonProfile = {
   awards?: (Label & { year: number | null })[];
   genres?: Label[];
   notable?: (Label & { work_id: string | null })[];
-  photo?: { url: string; page: string | null; license: string | null; artist: string | null };
+  /** copy: our stored copy (D-061); source "publisher": from the publisher's own site. */
+  /** credit: a licence that asks to name the photographer (CC BY / BY-SA), credited on the photo. */
+  photo?: { url: string; copy?: string; page: string | null; license: string | null; artist: string | null; source?: string; credit?: boolean };
   living?: boolean;
 };
 export type Person = {
@@ -1158,7 +1190,13 @@ async function loadWork(id: string): Promise<Work | null> {
   delete w.rows[0].kind_hint;
 
   // a hidden publisher (no page) is shown as text, not linked
-  const pubId = (await servingCols()).has(PUB_PROFILE) ? "CASE WHEN pb.visibility = 'hidden' THEN NULL ELSE e.publisher_id END" : "e.publisher_id";
+  const cols = await servingCols();
+  // An edition's cover: another source before Rokomari's (watermarked), our stored copy first; a Rokomari
+  // or publisher cover only as a stored copy (D-061).
+  const cover = cols.has(COVER_FILES)
+    ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
+    : { url: "cv.url", where: "", order: "cv.url" };
+  const pubId = cols.has(PUB_PROFILE) ? "CASE WHEN pb.visibility = 'hidden' THEN NULL ELSE e.publisher_id END" : "e.publisher_id";
   const [authors, editions, subjects, translations, related] = await Promise.all([
     workPeople(wid),
     pool.query<Omit<Edition, "offers">>(
@@ -1166,10 +1204,10 @@ async function loadWork(id: string): Promise<Work | null> {
               ${slugOf("publisher", pubId)} AS publisher_slug,
               coalesce(e.extra->>'publisher_status' IN ('confirmed_self', 'likely_self'), false) AS self_published,
               e.pub_year, e.pages, e.lang, e.format, e.edition_stmt, e.price_bdt::text, e.price_date::text,
-              (SELECT url FROM catalog.cover cv WHERE cv.edition_id = e.id ORDER BY url LIMIT 1) AS cover_url,
+              (SELECT ${cover.url} FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where} ORDER BY ${cover.order} LIMIT 1) AS cover_url,
               coalesce((SELECT json_agg(json_build_object('id', c.person_id, 'role', c.role) ORDER BY c.role, c.position)
                         FROM catalog.contribution c WHERE c.edition_id = e.id), '[]') AS credits,
-              CASE WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id)
+              CASE WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where})
                    THEN CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END
                    ELSE CASE WHEN e.isbn13 IS NOT NULL THEN 3 ELSE 4 END END AS level,
               coalesce((SELECT array_agg(i.value) FROM catalog.identifier i

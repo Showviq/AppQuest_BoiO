@@ -20,6 +20,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { buttonClass, cn, type ButtonSize, type ButtonVariant } from "@/components/button-class";
 import { crumbsFor } from "@/components/routes";
 import { useNum, useT } from "@/components/i18n";
+import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import { countChars, countWords } from "@/lib/limits";
 import { groupNum } from "@/lib/dates";
 
@@ -699,9 +700,41 @@ export function Chip({
 const avatarSizes = { xs: "size-5 text-[0.6rem]", sm: "size-9 text-sm", md: "size-12 text-lg", lg: "size-20 text-3xl" };
 const avatarTints = ["#1f3d2b", "#8c2b25", "#2c5866", "#b08d3c", "#3b2a4a", "#56713f"];
 
-/** Initial-letter avatar with a stable tint per name; the picture instead when `src` is given. */
-export function Avatar({ name, size = "md", src }: { name: string; size?: keyof typeof avatarSizes; src?: string | null }) {
+const avatarPx = { xs: 20, sm: 36, md: 48, lg: 80 };
+
+/** Portraits are taller than the circle: show their top (the head), cut only where the photo itself is. */
+export const portraitClass = "shrink-0 rounded-full bg-surface-2 object-cover object-top";
+
+/**
+ * Initial-letter avatar with a stable tint per name; the picture instead when `src` is given, or `photo`
+ * (an author photo's stored copy, D-061).
+ */
+export function Avatar({
+  name,
+  size = "md",
+  src,
+  photo,
+}: {
+  name: string;
+  size?: keyof typeof avatarSizes;
+  src?: string | null;
+  photo?: string | null;
+}) {
   const tint = avatarTints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % avatarTints.length];
+  if (photo)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- small, already resized, served with cache headers
+      <img
+        src={coverSrc(photo, 128)}
+        srcSet={coverSrcSet(photo)}
+        sizes={`${avatarPx[size]}px`}
+        alt=""
+        aria-hidden
+        loading="lazy"
+        decoding="async"
+        className={cn(portraitClass, avatarSizes[size])}
+      />
+    );
   if (src)
     return (
       // eslint-disable-next-line @next/next/no-img-element -- small, already resized, served with cache headers

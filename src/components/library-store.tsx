@@ -13,6 +13,7 @@ import { DEVICE } from "@/components/device-copy";
 import { useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
+import { books } from "@/lib/mock-data";
 import type { Entry, EntryStatus, Note, Session } from "@/lib/reader-data";
 
 export type { Entry, EntryStatus, Note, Session };
@@ -218,8 +219,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         setNotices(moved);
         for (const id of moved) sync(id);
       }
-      // Books first seen on this device: fetch their cards, then show them.
-      void ensureBooks(Object.keys(lib)).then((added) => added && setLibrary({ ...latest.current }));
+      // Books first seen on this device: fetch their cards, then show them. The demo books too, for
+      // their catalog covers (Home's rails).
+      void ensureBooks([...Object.keys(lib), ...books.map((b) => b.id)]).then((added) => added && setLibrary({ ...latest.current }));
     },
     [sync],
   );

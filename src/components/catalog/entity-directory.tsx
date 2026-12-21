@@ -27,7 +27,7 @@ export function EntityRow({ kind, h }: { kind: Kind; h: EntityHit }) {
   return (
     <Link href={entityHref(kind, h)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-surface-2">
       {kind === "person" ? (
-        <Avatar name={h.alt ?? h.name} />
+        <Avatar name={h.alt ?? h.name} photo={h.photo} />
       ) : (
         <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-forest-soft font-serif text-lg text-forest">
           {[...h.name][0]}

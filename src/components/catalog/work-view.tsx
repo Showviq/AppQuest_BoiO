@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookActions } from "@/components/book-actions";
 import { CatalogCover, clothFor } from "@/components/catalog/catalog-cover";
 import { ExternalImg } from "@/components/external-media";
+import { coverSrc } from "@/lib/cover-src";
 
 import { KindBadge, SeriesLines, WorkStructure } from "@/components/catalog/work-structure";
 import { useLang, useNum, useT } from "@/components/i18n";
@@ -810,7 +811,7 @@ function FormatBadge({ format }: { format: string | null }) {
 function EditionThumb({ work, e }: { work: Work; e: Edition }) {
   const cloth = <span aria-hidden className="block aspect-[2/3] w-9 shrink-0 rounded-sm shadow-xs" style={{ background: clothFor(work.id).bg }} />;
   if (!e.cover_url) return cloth;
-  return <ExternalImg src={e.cover_url} kind="cover" entity={{ type: "work", id: work.id }} fallback={cloth} alt="" loading="lazy" className="aspect-[2/3] w-9 shrink-0 rounded-sm object-cover shadow-xs" />;
+  return <ExternalImg src={coverSrc(e.cover_url, 128)} kind="cover" entity={{ type: "work", id: work.id }} fallback={cloth} alt="" loading="lazy" className="aspect-[2/3] w-9 shrink-0 rounded-sm object-cover shadow-xs" />;
 }
 
 /**

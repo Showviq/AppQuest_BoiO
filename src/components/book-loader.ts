@@ -1,16 +1,17 @@
 "use client";
 
 // Lists hold work ids; titles and covers come from the device's book list (getBook). Books this
-// device has not seen (another reader's log, my library on a new phone) are fetched once here.
+// device has not seen (another reader's log, my library on a new phone), or saw over a day ago (covers
+// rotate daily and get added), are fetched once per visit here.
 
-import { type Book, getBook, rememberBooks } from "@/lib/mock-data";
+import { type Book, isStale, rememberBooks } from "@/lib/mock-data";
 
 const asked = new Set<string>();
 const CHUNK = 100;
 
-/** Fetch the books this device doesn't know yet. Resolves true when any were added. */
+/** Fetch the books this device doesn't know yet or knows from over a day ago. Resolves true when any were added. */
 export async function ensureBooks(ids: Iterable<string>): Promise<boolean> {
-  const missing = [...new Set(ids)].filter((id) => id && !asked.has(id) && !getBook(id));
+  const missing = [...new Set(ids)].filter((id) => id && !asked.has(id) && isStale(id));
   if (!missing.length) return false;
   missing.forEach((id) => asked.add(id));
   let added = false;

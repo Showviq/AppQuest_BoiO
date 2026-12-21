@@ -20,6 +20,8 @@ export type EntityHit = {
   died?: number | null;
   /** Claimed by a verified author or publisher (catalog.owner). */
   verified: boolean;
+  /** A person's photo, our stored copy (D-061); only photos that may be shown are in the profile. */
+  photo?: string | null;
 };
 export type EntityPage = { hits: EntityHit[]; hasMore: boolean; total?: number };
 type Kind = "person" | "publisher";
@@ -104,7 +106,7 @@ async function details(kind: Kind, ids: string[], works: Map<string, number>): P
   const sql =
     kind === "person"
       ? `SELECT p.id::text, coalesce(p.name_bn, p.name_rom) AS name, CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt,
-                p.born, p.died,
+                p.born, p.died, p.profile->'photo'->>'copy' AS photo,
                 (SELECT slug FROM catalog.slug s WHERE s.entity_type = 'person' AND s.entity_id = p.id AND s.is_primary) AS slug,
                 EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_type = 'person' AND o.entity_id = p.id) AS verified
          FROM catalog.person p WHERE p.id = ANY($1::uuid[])`

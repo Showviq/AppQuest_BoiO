@@ -8,11 +8,14 @@ export const BOOK_OF_THE_WEEK = W.feluda;
 
 const isBook = (b: Book | undefined): b is Book => Boolean(b);
 
+/** The demo books as getBook gives them: with the catalog's cover once this device has it. */
+const shown = () => books.map((b) => getBook(b.id) ?? b);
+
 /** Most-rated books, top 10. */
-export const popularThisWeek = () => [...books].sort((a, b) => b.ratings - a.ratings).slice(0, 10);
+export const popularThisWeek = () => shown().sort((a, b) => b.ratings - a.ratings).slice(0, 10);
 
 /** Newest first. */
-export const newReleases = () => [...books].sort((a, b) => b.year - a.year).slice(0, 8);
+export const newReleases = () => shown().sort((a, b) => b.year - a.year).slice(0, 8);
 
 type LibraryLike = Record<string, { shelf: string; rating?: number; favourite?: boolean }>;
 
@@ -30,7 +33,7 @@ export function pickedFor(library: LibraryLike): { book: Book; because?: Book }[
   const out: { book: Book; because?: Book }[] = [];
   const taken = new Set(Object.keys(library));
   for (const seed of seeds) {
-    const near = books
+    const near = shown()
       .filter((b) => !taken.has(b.id) && b.id !== seed.id)
       .map((b) => ({
         b,
@@ -44,7 +47,7 @@ export function pickedFor(library: LibraryLike): { book: Book; because?: Book }[
     }
   }
   // Top up with well-rated books the reader hasn't touched.
-  for (const b of [...books].sort((a, b) => b.rating - a.rating)) {
+  for (const b of shown().sort((a, b) => b.rating - a.rating)) {
     if (out.length >= 8) break;
     if (taken.has(b.id)) continue;
     taken.add(b.id);

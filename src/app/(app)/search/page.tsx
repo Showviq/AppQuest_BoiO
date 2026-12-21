@@ -22,6 +22,8 @@ import {
 } from "@/lib/search";
 import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 import { bookHref, mockAuthorHref, mockPublisherHref, seriesHref } from "@/lib/links";
+import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
+import { usePersonPhotos } from "@/components/catalog/person-photos";
 
 const RECENT = "boio-recent-searches";
 const isLatin = (s: string) => /^[\x00-\x7F]*$/.test(s);
@@ -173,6 +175,7 @@ function SearchInner() {
   }, [q, opts, bookHints, seriesHints, t, n]);
   const mock = useMemo(() => searchAll(submitted, opts), [submitted, opts]);
   const results = useMemo(() => ({ ...mock, book: books }), [mock, books]);
+  const authorPhotos = usePersonPhotos(mock.author.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
   const shownSeries = submitted ? series : [];
   const strongSeries = shownSeries.filter((x) => x.strong);
   const weakSeries = shownSeries.filter((x) => !x.strong);
@@ -449,7 +452,7 @@ function SearchInner() {
                         results.author.slice(0, limit).map((a) => {
                           const r = authorRating(a);
                           return (
-                            <Row key={a.id} href={mockAuthorHref(a.id)} lead={<Avatar name={a.nameAlt} />}>
+                            <Row key={a.id} href={mockAuthorHref(a.id)} lead={<Avatar name={a.nameAlt} photo={authorPhotos[MOCK_PEOPLE[a.id]?.id ?? ""]} />}>
                               <p className="font-medium">{a.name}</p>
                               <p className="text-sm text-ink-soft">
                                 {a.nameAlt} · {n(a.bookIds.length)} {t("books", "বই")}

@@ -1,3 +1,5 @@
+import { AfterMount } from "@/components/after-mount";
+import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
 
 const sizes = {
@@ -12,17 +14,29 @@ const widths = { sm: "w-14", md: "w-28", lg: "w-40" };
  * `fill` makes it take its container's width (for grids that must shrink on narrow screens).
  */
 export function BookCover({ book, size = "md", fill = false }: { book: Book; size?: keyof typeof sizes; fill?: boolean }) {
+  const cloth = <Cloth book={book} size={size} fill={fill} />;
   if (book.coverUrl) {
-    return (
+    const img = (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={book.coverUrl}
+        src={coverSrc(book.coverUrl, size === "sm" ? 128 : 256)}
+        srcSet={coverSrcSet(book.coverUrl)}
+        sizes={fill ? "(max-width: 640px) 34vw, 160px" : { sm: "56px", md: "112px", lg: "160px" }[size]}
+        width={256}
+        height={384}
+        decoding="async"
         alt={`${book.title} — ${book.author}`}
         loading="lazy"
         className={`aspect-[2/3] shrink-0 rounded-md object-cover shadow ${fill ? "w-full" : widths[size]}`}
       />
     );
+    return book.deviceCover ? <AfterMount fallback={cloth}>{img}</AfterMount> : img;
   }
+  return cloth;
+}
+
+/** The generated cloth cover. */
+function Cloth({ book, size, fill }: { book: Book; size: keyof typeof sizes; fill: boolean }) {
   return (
     <div
       role="img"

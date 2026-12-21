@@ -118,7 +118,7 @@ export function GenreView({
             {authors.map((a) => (
               <li key={a.id} className="w-20 shrink-0">
                 <Link href={authorHref(a.slug ?? a.id)} className="group flex flex-col items-center gap-1.5 text-center">
-                  <Avatar name={a.alt ?? a.name} size="lg" />
+                  <Avatar name={a.alt ?? a.name} size="lg" photo={a.photo} />
                   <span className="line-clamp-2 text-xs leading-tight group-hover:text-forest">{a.name}</span>
                   <span className="text-2xs tabular-nums text-ink-soft">
                     {num(a.works)} {t("books", "বই")}

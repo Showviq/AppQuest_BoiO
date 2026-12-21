@@ -1,6 +1,8 @@
 "use client";
 
 import { ExternalImg } from "@/components/external-media";
+import { portraitClass } from "@/components/ui";
+import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 
 // An author's bio and facts box (catalog/RULES.md "Author profiles and AI summaries"), used by
 // About the author (book page) and the /author page. The bio is a Boi-O summary written from
@@ -169,16 +171,22 @@ export function AuthorFacts({ person }: { person: Person }) {
   );
 }
 
-/** A public-domain photo (facts box), with its licence as the image title. */
+/**
+ * An author's photo, with its licence as the image title. A photo whose licence asks for a credit carries a
+ * small © linking to its Commons page (photographer and licence there and in the tooltip; CC BY 4.0 §3(a)(2)).
+ */
 export function AuthorPhoto({ person, size = 80 }: { person: Person; size?: number }) {
   const t = useT();
   const ph = person.profile?.photo;
   if (!ph?.url) return null;
   const name = person.name_bn ?? person.name_rom ?? "";
-  return (
+  const img = (
     // a photo that fails to load is reported and simply not shown
     <ExternalImg
-      src={ph.url}
+      src={ph.copy ? coverSrc(ph.copy, size > 64 ? 256 : 128) : ph.url}
+      srcSet={ph.copy ? coverSrcSet(ph.copy) : undefined}
+      sizes={`${size}px`}
+      decoding="async"
       kind="photo"
       entity={{ type: "person", id: person.id }}
       alt={t(`Photo of ${person.name_rom ?? name}`, `${name}-এর ছবি`)}
@@ -186,8 +194,25 @@ export function AuthorPhoto({ person, size = 80 }: { person: Person; size?: numb
       width={size}
       height={size}
       loading="lazy"
-      className="shrink-0 rounded-full object-cover"
+      className={portraitClass}
       style={{ width: size, height: size }}
     />
+  );
+  if (!ph.credit || !ph.page) return img;
+  const credit = t(`Photo: ${ph.artist ?? "Wikimedia Commons"} · ${ph.license ?? ""}`, `ছবি: ${ph.artist ?? "উইকিমিডিয়া কমন্স"} · ${ph.license ?? ""}`);
+  return (
+    <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
+      {img}
+      <a
+        href={ph.page}
+        target="_blank"
+        rel="noopener noreferrer license"
+        title={credit}
+        aria-label={credit}
+        className="absolute bottom-0 right-0 grid size-4 place-items-center rounded-full bg-surface text-[9px] leading-none text-ink-soft/70 ring-1 ring-line hover:text-ink"
+      >
+        ©
+      </a>
+    </span>
   );
 }
