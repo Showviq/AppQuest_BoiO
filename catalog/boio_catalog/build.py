@@ -271,9 +271,24 @@ def person_key_text(name: str) -> str:
 PERSON_TAGS: dict[tuple[str, str, str], str] = {}
 
 
+# "Md." before a one-word name: Md. Zainuddin (2025) is not Zainuddin, the medieval poet. With nothing else in
+# the name, Md. is the only part that tells them apart, so it stays in the name-node key (RULES.md "Linking
+# people"); a title before it (Dr., Prof.) still goes. Two such nodes join only on the build's evidence.
+_MD_LEAD = re.compile(r"^(?:(?:dr|prof|professor|engr|ড|ডঃ|ডা|প্রফেসর|অধ্যাপক)[.:ঃ]?\s+)*(?:md|মোঃ|মো)[.:ঃ]?\s+", re.I)
+
+
+def node_name_key(norm, name: str) -> str | None:
+    """The normalised name a name node is keyed by (without a record tag): see _MD_LEAD."""
+    rest = person_key_text(name)
+    k = norm(rest)
+    if k and len(rest.split()) == 1 and _MD_LEAD.match(name):
+        k = "md " + k
+    return k
+
+
 def pkey(norm, name: str, c=None) -> str | None:
     """The name-node key of one credit: the normalised name, plus "#<tag>" when the record `c` tags it."""
-    k = norm(person_key_text(name))
+    k = node_name_key(norm, name)
     if k and c is not None:
         t = PERSON_TAGS.get((c.source, c.source_id, name))
         if t:
@@ -1329,7 +1344,7 @@ def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_li
                                 found["n:" + k].add(a)
                                 display.setdefault("n:" + k, name)
     for name, q in (name_q or {}).items():
-        k = norm(person_key_text(name))
+        k = node_name_key(norm, name)
         if k and "n:" + k in pdsu.p:
             found["n:" + k].add(q)
             display.setdefault("n:" + k, name)
@@ -1738,7 +1753,7 @@ def build(conn, refresh: bool = True) -> dict:
         for c in cands:
             for role in ("authors", "translators", "editors"):
                 names = getattr(c, role)
-                hit = [(n, dec.not_person.get("n:" + (norm(person_key_text(n)) or ""))) for n in names]
+                hit = [(n, dec.not_person.get("n:" + (node_name_key(norm, n) or ""))) for n in names]
                 if role == "authors" and not any(not lab for _, lab in hit):
                     # no person author: an organisation stays as corporate author (বাংলা একাডেমি,
                     # Bangladesh Bureau of Statistics, a conference); publishers, groups, junk still go

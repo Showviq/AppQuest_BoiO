@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-064 | 2026-12-21 | "Md." before a one-word name stays in the person's name-node key: "Md. Zainuddin" and "Zainuddin" are joined only by book evidence, never by the name | Proposed |
 | D-062 | 2026-12-21 | Boi-O reference registry (`ref.*`, internal): what sources say about people, works and awards, one claim per row with its source and its own words; facts are corroborated (two origins), confirmed (two source groups) or disputed; `ref verify` compares the catalog with it and never writes the catalog | Proposed |
 | D-060 | 2026-12-16 | Saving needs an account, or this device for your own reading: signed out, saving my books, progress, shelves, highlights or logs offers Sign in, Join or Save on this device (a real device copy, empty to start, no Demo label); follows, hearts, comments, groups and posts always need an account; guests no longer get sample books or follows; a new account takes the device copy | Accepted |
 | D-059 | 2026-12-16 | Community is one hub: Activity · Reviews · Highlights · Pieces · Readers · Groups · Clubs under one tab bar (Readers' highlights leave Discover, Activity leaves the side nav); authors post pieces (poem, story, essay with date and place, word caps, 3 a week); Home's middle column has every feature, the right rail (every page) holds Explore, my groups and clubs and the ad slot, Year in Books moves to the side nav; phone tabs are Home · Discover · + · Community · Me; the + sheet searches the catalog | Accepted |
@@ -81,6 +82,20 @@ Latin title or only library romanization, the top 5,000, translations): 20,657 t
 - **Not done:** the remaining ~71k less popular works keep their store or registry title.
 
 ---
+
+### D-064 · "Md." before a one-word name keeps people apart (2026-12-21, Proposed)
+
+- **Why:** curation run 299 found one catalog person made of two: Zainuddin, the medieval poet (রসুল বিজয়), and
+  "Md. Zainuddin", a 2025 author. Name-node keys drop honorifics, so both spellings were one node, and no curation
+  decision could split them (`not_same_person` separates name nodes; there was only one).
+- **Rule:** when a name is one word once honorifics are removed, a leading Md./মোঃ/মো. stays in the node key
+  (`build.node_name_key`, used by `pkey`, the not-a-person check, the Wikidata name map and `series`). Titles (Dr.,
+  Prof., ড.) are still dropped: they belong to the same person. Two such nodes join only on the usual evidence
+  (RULES.md "Linking people"). Longer names are unchanged ("Md. Habibur Rahman" = "Habibur Rahman").
+- **Measured (2026-12-21, before a build):** 1,393 people with one-word names; 32 mixed "Md." and bare credits, and
+  none of the 32 had both on the same work, so the next build will split all 32 unless other evidence joins them.
+  The split sides keep their books; a wrong split is undone with a `same_person` decision.
+- **Check after the build:** the 32 persons (list in `.data/catalog/curation/mononym-md.txt`); spot-check 10.
 
 ### D-062 · Reference registry: sources of truth for verification (2026-12-21, Proposed)
 

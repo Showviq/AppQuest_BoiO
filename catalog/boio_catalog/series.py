@@ -631,9 +631,9 @@ def _patch_dropped_authors(conn, schema: str) -> set:
             WHERE p.op = 'drop' AND p.field = 'authors' AND p.revoked_at IS NULL""").fetchall()
     if not rows:
         return set()
-    from .build import person_key_text
+    from .build import node_name_key
     norm = Normalizer(conn)
-    keys = {name: "n:" + k for name, _ in rows if (k := norm(person_key_text(name)))}
+    keys = {name: "n:" + k for name, _ in rows if (k := node_name_key(norm, name))}
     pid = dict(conn.execute(
         """SELECT k.natural_key, coalesce(r.new_id, k.id)::text FROM catalog.key_map k
            LEFT JOIN catalog.redirect r ON r.old_id = k.id
