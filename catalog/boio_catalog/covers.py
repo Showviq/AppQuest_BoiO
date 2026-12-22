@@ -43,7 +43,10 @@ PLACEHOLDER_WORKS = 5          # one image on this many different works = a "no 
 USER_AGENT = "BoiO-catalog/1.0 (book cover thumbnails" + (f"; {os.environ['WIKIMEDIA_CONTACT']})" if os.environ.get("WIKIMEDIA_CONTACT") else ")")
 # Publishers' own shops: seconds between covers, one at a time. The first refusal (403, 429) ends that shop for the run.
 SHOPS = {"esales.banglaacademy.gov.bd": 0.5, "uplbooks.com": 0.5, "www.uplbooks.com": 0.5, "oitijjhya.com": 0.5,
-         "assets.professorsprokashon.com": 0.5, "www.prothoma.com": 5.0}
+         "assets.professorsprokashon.com": 0.5, "www.prothoma.com": 5.0,
+         **dict.fromkeys(("admin.somoy.com", "anindyaprokash.com", "mowlabrothers.com", "www.utsoprokashan.com", "shahityaprakash.com.bd",
+                          "anupranon.com", "adarsha.bd", "gyankoshprokashoni.com", "ftp.guardianpubs.com",
+                          "bucketstore7.s3-ap-southeast-2.amazonaws.com"), 0.5)}
 # Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
 # policy refuses bursts with 403), and a pause after each request.
 HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1,

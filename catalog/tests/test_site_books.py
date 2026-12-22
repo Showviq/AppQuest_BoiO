@@ -26,6 +26,13 @@ class Readers(unittest.TestCase):
         b = S.upl(page, {"url": "https://uplbooks.com/shop/9789849991403-seven-monsoons-1"})
         self.assertEqual((b["authors"], b["editors"], b["translators"]), (["A B"], ["Rubana Huq"], ["Kaiser Haq"]))
 
+    def test_tidy_roles_and_printing_year(self):
+        b = S.tidy({"title": "আকবর", "authors": ["অনুবাদ শিশির কুমার দাশ", "মূল লরেন বিনিয়ান"]})
+        self.assertEqual((b["authors"], b["translators"]), (["লরেন বিনিয়ান"], ["শিশির কুমার দাশ"]))
+        self.assertEqual(S.tidy({"title": "ক", "isbn": "9789840764778", "year": 1999, "printing": "Revised Edition : March 2023"})["year"], 2023)
+        self.assertIsNone(S.tidy({"title": "ক", "isbn": "9789840764242", "year": 1966})["year"])
+        self.assertEqual(S.tidy({"title": "ক", "isbn": "9840734962", "year": 1984})["year"], 1984)
+
     def test_json_ld_and_state_pages(self):
         page = '<script type="application/ld+json">{"@type": "Book", "name": "ক খ", "author": [{"name": "গ ঘ"}], "isbn": "978-984-9266-10-5", "numberOfPages": 96, "datePublished": "2019-02-01", "image": "https://x/y.jpg"}</script>'
         b = S.adarsha(page, {"url": "https://adarsha.bd/1s2e63/k"})
@@ -46,6 +53,20 @@ class Readers(unittest.TestCase):
         self.assertIsNone(S.year("১২৩৪"))
         self.assertIsNone(S.pages("0"))
         self.assertEqual(S.names("আবদুল হক ও আনিসুজ্জামান"), ["আবদুল হক", "আনিসুজ্জামান"])
+
+
+class Near(unittest.TestCase):
+    def test_one_book(self):
+        for a, b in (("মমি উপত্যাকা ও অন্যান্য আলোকিত নগর", "মমি উপত্যকা ও অন্যান্য আলোকিত নগর"), ("হ্যামলেট: ডেনমার্কের যুবরাজ", "হ্যামলেট"),
+                     ("বাংলাদেশের ইতিহাস : সেনযুগ (বাংলাদেশ জন-ইতিহাস গ্রন্থমালা #৯)", "বাংলাদেশের ইতিহাস সেনযুগ"),
+                     ("আহার বাহার ২য় খণ্ড", "আহার বাহার (দ্বিতীয় খণ্ড)")):
+            self.assertEqual(S.near(a, b), 1, (a, b))
+
+    def test_other_volume_or_book(self):
+        for a, b in (("ইতিহাস পাঠ-৫", "ইতিহাস পাঠ-৬"), ("কবিতায় এপার ওপার", "কবিতায় এপার ওপার-২"), ("রিবিট ও দুলাল", "রিবিট"), ("মুক্তিযুদ্ধ কোষ ১২শ খণ্ড", "মুক্তিযুদ্ধ কোষ (১২ খণ্ড একত্রে)"),
+                     ("ইউক্রেনের রূপকথা", "ইরানের রূপকথা"), ("আহার বাহার প্রথম খণ্ড", "আহার বাহার ২য় খণ্ড"),
+                     ("বাংলাদেশের ইতিহাস : সেনযুগ", "বাংলাদেশের ইতিহাস : পালযুগ"), ("হবিগঞ্জের মরমি সাহিত্য", "হবিগঞ্জের মরমি সাধক")):
+            self.assertLess(S.near(a, b), 0.85, (a, b))
 
 
 if __name__ == "__main__":

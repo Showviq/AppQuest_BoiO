@@ -485,6 +485,45 @@ PACKAGE = re.compile(r"(?:বর্ষ|মাসিক|ত্রৈমাসি�
 SURE = re.compile(r"isbn|title\+author")   # how a match list says it matched; the rest needs the author to agree
 
 
+ORDINAL = {w: n for n, ws in enumerate(("প্রথম first", "দ্বিতীয় second", "তৃতীয় third", "চতুর্থ fourth", "পঞ্চম fifth", "ষষ্ঠ sixth", "সপ্তম seventh",
+                                        "অষ্টম eighth", "নবম ninth", "দশম tenth"), 1) for w in unicodedata.normalize("NFC", ws).split()}
+
+
+def volumes(title: str) -> list[int]:
+    """The volume or part numbers in a title, in figures or words; years are not among them."""
+    t = unicodedata.normalize("NFC", title).translate(_DIGITS).lower()
+    return sorted([int(x) for x in re.findall(r"\d+", t) if len(x) < 4] + [n for w, n in ORDINAL.items() if w in t.split() or f"({w}" in t])
+
+
+def near(a: str, b: str) -> float:
+    """How surely two titles by one author are one book: 1 the same but for a subtitle, a series note in brackets or
+    spelling; between 0.85 and 0.9 a person should look; 0 other volumes or other books."""
+    def cut(t, sub):
+        t = re.sub(r"\((?![^)]*(?:খণ্ড|খন্ড|ভাগ|পর্ব))(?!\s*[০-৯\d]+\s*\))[^)]*\)?", " ", t)
+        return re.sub(r"\s*[:;].*$", "", t) if sub else t
+
+    def flat(t):
+        return re.sub(r"[^\w\u0980-\u09ff]", "", unicodedata.normalize("NFC", t).lower())
+    x, y = cut(a, False), cut(b, False)
+    if volumes(x) != volumes(y) or any(re.search(r"একত্রে|সেট", t) for t in (a, b)):
+        return 0
+    subs = [t.split(":", 1) for t in (x, y) if ":" in t]
+    if len(subs) == 2 and flat(subs[0][0]) == flat(subs[1][0]) and SequenceMatcher(None, flat(subs[0][1]), flat(subs[1][1])).ratio() < 0.8:
+        return 0   # two parts of one line of books
+    fx, fy = flat(x), flat(y)
+    if min(len(fx), len(fy)) < 4:
+        return 0
+    if fx == fy or (flat(cut(a, True)) == fy or fx == flat(cut(b, True))) and min(len(fx), len(fy)) >= 6:
+        return 1
+    m = SequenceMatcher(None, fx, fy)
+    q = m.ratio() if m.real_quick_ratio() >= 0.85 and m.quick_ratio() >= 0.85 else 0
+    return 1 if q >= 0.9 and min(len(fx), len(fy)) >= 8 else q if q >= 0.85 else 0
+
+
+def bangla(v: str) -> bool:
+    return bool(re.search(r"[\u0980-\u09ff]", v or ""))
+
+
 def similar(k: str, others: set[str]) -> bool:
     """One title within the other, or nearly the same letters."""
     return any(k in o or o in k or SequenceMatcher(None, k, o).ratio() >= 0.6 for o in others if o)
@@ -542,7 +581,9 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
         for x in v:
             if x[4]:
                 by_title[tkey(x[3])].add(w)
+    own = list(dict.fromkeys((x[3], w) for w, v in eds.items() for x in v if x[4] and x[3]))
     out, st, look, seen = [], Counter(), [], set()
+    used = Counter(x for b in rows if (x := isbn13(b.get("isbn"))))
     for b in rows:
         m = matches.get(b["url"]) or {}
         names_here = [n for f in ("authors", "translators", "editors") for n in b.get(f) or [] if n not in ("অন্যান্য", "others")]
@@ -561,8 +602,11 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
         if re.search(r"সেট|একত্রে", m.get("our_title") or "") and m.get("status", "").startswith("excluded"):
             st["skipped: a whole set, left out on purpose"] += 1
             continue
-        if num and num in by_isbn and not (similar(k, {tkey(x[3]) for x in eds[by_isbn[num]]}) or agree(by_isbn[num])
-                                           or by_isbn[num] == m.get("work_id")):
+        if num and used[num] > 1:
+            st["(isbn left out: the site has it on two books)"] += 1
+            num = None
+        if num and num in by_isbn and not (similar(k, {tkey(x[3]) for x in eds[by_isbn[num]]}) or by_isbn[num] == m.get("work_id")
+                                           or agree(by_isbn[num]) and all(bangla(b["title"]) != bangla(x[3]) for x in eds[by_isbn[num]])):
             st["(isbn left out: we have it on another title)"] += 1
             look.append(("isbn", b["title"], num, eds[by_isbn[num]][0][3], b["url"]))
             num = None
@@ -581,7 +625,19 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
                 st["skipped: matched before, but the authors differ or are unknown"] += 1
                 look.append(("author", b["title"], sorted(people), eds[old][0][3], sorted(who[old])[:3]))
                 continue
+        if not w and people:
+            q, x = max(((near(b["title"], t), v) for t, v in own if len(t) < 3 * len(b["title"]) + 40), default=(0, None), key=lambda z: (z[0] and agree(z[1]), z[0]))
+            if q and agree(x):
+                if q < 1:
+                    st["skipped: nearly a title we hold by the same person"] += 1
+                    look.append(("near", b["title"], sorted(people), next(t for t, v in own if v == x), ""))
+                    continue
+                w = x
         joins = None
+        if w and num and all(x[1] != num for x in eds[w]) and any(
+                x[1] and any(i.startswith("nanl:") for i in idents[x[0]]) and (not b.get("year") or not x[2] or abs(x[2] - b["year"]) <= 1) for x in eds[w]):
+            st["(isbn left out: the registry has another for this printing)"] += 1
+            num = None
         if w:
             fit = [x for x in eds[w] if x[4] is not False and idents[x[0]] and (not num or x[1] in (None, num))]
             fit.sort(key=lambda x: (x[1] != num, abs((x[2] or 0) - (b.get("year") or 0))))
@@ -617,6 +673,17 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
 def tidy(b: dict) -> dict:
     """What every site does now and then: the translator or editor given as the author too, the author after the title."""
     b = dict(b)
+    for f in ("authors", "translators", "editors"):
+        b[f] = list(b.get(f) or [])
+    for n in b["authors"][:]:   # "অনুবাদ শিশির কুমার দাশ", "মূল লরেন বিনিয়ান" typed into the author field
+        m = re.match(r"(অনুবাদক?|ভাষান্তর|রূপান্তর|সম্পাদনা|সম্পাদক|সম্পাদিত|মূল)\s*[:ঃ-]?\s+(.{3,})$|(.{3,}?)\s*\((অনুবাদক?|সম্পাদক|সম্পাদিত|মূল)\)$", n)
+        if m:
+            role, name = m.group(1) or m.group(4), (m.group(2) or m.group(3)).strip()
+            b["authors"].remove(n)
+            b["authors" if role == "মূল" else "editors" if role.startswith("সম্পাদ") else "translators"].append(name)
+    b["year"] = year(b.get("printing")) or b.get("year")   # the number is the current printing's, so the year must be too
+    if re.match(r"97[89]", b.get("isbn") or "") and (b["year"] or 9999) < 2005:
+        b["year"] = None       # 13-digit numbers began in 2007: this is the first edition's year
     others = {*(b.get("translators") or []), *(b.get("editors") or [])}
     b["authors"] = [n for n in b.get("authors") or [] if n not in others]
     m = re.match(r"(.{2,}?)\s*[-–—]\s+(.+)$", b["title"])

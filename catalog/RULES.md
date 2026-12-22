@@ -644,6 +644,10 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
     differences. It `joins` that record: it fills blanks, never replaces a value, and brings the cover.
   - a reprint (another ISBN, or a year more than one apart) is another edition of the work, never an ISBN on the old one.
   - an ISBN we hold on a different book by different people is left out (the registry's word stands).
+  - an ISBN the site shows on two books is left out, and so is one that differs from the national registry's for the
+    same printing. A 13-digit ISBN with a year before 2005 loses the year (it is the first edition's).
+  - a shop that sells other houses' books too: only its own are taken; one it does not label can join, never be new.
+  - sites whose rules (robots.txt) refuse AI readers by name are not read, under any client name.
   - a new book needs someone named; the same short title with other names, a package or a whole set is skipped, not guessed.
   - A book we held and left out (one shop only) is listed then: its publisher is the second source.
 - **Which cover wins**: the publisher's own, then Open Library, then Rokomari (the fallback). Publishers' covers are low
