@@ -144,7 +144,8 @@ def magazine_of(title: str, magazines: list[dict] | None = None) -> tuple[dict, 
 def place(works: dict[str, tuple[str, bool]], ours: set[str], magazines: list[dict] | None = None):
     """works: periodical work → (title, has a cover); ours: those purok added → {magazine key: [(work, position, sort key)]}.
     One entry per issue (a shop lists some twice: the one with a cover stays), and none for a magazine known
-    from the shops alone with fewer than MIN_SHOP_ISSUES."""
+    from the shops alone with fewer than MIN_SHOP_ISSUES, unless the list marks it popular."""
+    popular = {m["key"] for m in (listed() if magazines is None else magazines) if m.get("popular")}
     out: dict[str, dict] = {}
     seen: dict[str, dict] = {}
     for w, (title, cover) in sorted(works.items(), key=lambda x: (x[0] in ours, not x[1][1], x[1][0], x[0])):
@@ -160,4 +161,4 @@ def place(works: dict[str, tuple[str, bool]], ours: set[str], magazines: list[di
         seen[mag["key"]][slot] = w
         out.setdefault(mag["key"], {})[w] = (pos, sk)
     return {k: [(w, *v) for w, v in sorted(es.items(), key=lambda e: (e[1][1] is None, e[1][1] or 0, e[0]))]
-            for k, es in out.items() if len(es) >= MIN_SHOP_ISSUES or any(w in ours for w in es)}
+            for k, es in out.items() if len(es) >= MIN_SHOP_ISSUES or k in popular or any(w in ours for w in es)}

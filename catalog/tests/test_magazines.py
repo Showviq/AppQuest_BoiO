@@ -36,6 +36,7 @@ class Issues(unittest.TestCase):
     def test_place(self):
         shop = {str(i): (f"দেশ - {m} ২০১২", False) for i, m in enumerate(("মে", "জুন", "জুলাই", "আগস্ট", "মার্চ"))}
         self.assertEqual(place(shop, set(), MAGS), {})                                    # 5 from a shop: no page
+        self.assertEqual(len(place(shop, set(), [{**MAGS[0], "popular": True}])["desh"]), 5)
         self.assertEqual(len(place({**shop, "x": ("দেশ মে ‘ ১২", True)}, set(), MAGS)), 0)  # a double is not a sixth
         self.assertEqual(len(place({**shop, "x": ("দেশ - মার্চ ২০১৪", False)}, {"x"}, MAGS)["desh"]), 6)
         six = place({**shop, "y": ("দেশ - এপ্রিল ২০১২", False)}, set(), MAGS)["desh"]

@@ -291,7 +291,7 @@ A work is **backed** (`serving.work_backed`, the one definition) when a second s
 A magazine has one page, a series of kind `magazine`, and its issues are listed there (`boio_catalog/magazines.py`; D-076, user 2026-12-22).
 
 - **Which:** the list in `magazines.json`, kept by people, each with the sources it was read from. Popular magazines only; exam digests, trade papers, catalogues and calendars filed beside them by a shop are not on it.
-- **How many issues:** 6 or more from the shops' and libraries' records. An issue from `purok` lifts the minimum.
+- **How many issues:** 6 or more from the shops' and libraries' records. An issue from `purok` lifts the minimum. So does `popular` in the list, for a well-known magazine our sources hardly have (কিশোর আলো, দেশ; user 2026-12-22).
 - **An issue** is a periodical whose title starts with the magazine's name, followed by a date, a number or punctuation (`দেশ বিদেশ - মে ’১২` is no issue of দেশ). Its place comes from its title: date (Bangla months too), then volume and number, then year. A shop's second listing of one issue is left out.
 - Issues are backed by the list, stay `unlisted`, and issues of any other magazine stay out of the catalog.
 - The page shows only what a source states: publisher, frequency, first and last year (`catalog.series.about`).
