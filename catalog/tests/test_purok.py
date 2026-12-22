@@ -129,8 +129,16 @@ class SiteRecords(unittest.TestCase):
 
 class Names(unittest.TestCase):
     def test_a_shop_page_is_no_evidence_that_two_names_are_one(self):
-        from boio_catalog.build import one_name_edges
+        from boio_catalog.build import DSU, link_alike, one_name_edges, shop_edges
         self.assertEqual(one_name_edges([("nanl", "n:marquez"), ("purok", "n:কবীর চৌধুরী")]), [])
+        self.assertEqual(shop_edges([("nanl", "n:marquez"), ("purok", "n:কবীর চৌধুরী")]), {("n:marquez", "n:কবীর চৌধুরী")})
+        d = DSU()
+        link_alike(d, {("n:marquez", "n:কবীর"), ("n:kabir", "n:কবীর")}, lambda a, b: a == "n:kabir", {"n:কবীর"})
+        self.assertEqual((d.find("n:kabir") == d.find("n:কবীর"), d.find("n:marquez") == d.find("n:কবীর")), (True, False))
+        d = DSU()
+        link_alike(d, {("n:a", "n:b"), ("n:a", "n:shop"), ("n:b", "n:shop")}, lambda a, b: True, {"n:a", "n:b"})
+        self.assertNotEqual(d.find("n:a"), d.find("n:b"))
+        self.assertIn(d.find("n:shop"), (d.find("n:a"), d.find("n:b")))
         self.assertEqual(one_name_edges([("nanl", "n:kabir"), ("rokomari", "n:কবীর"), ("rokomari", "n:x")]), [("n:kabir", "n:কবীর")])
 
 

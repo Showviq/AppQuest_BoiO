@@ -1041,6 +1041,30 @@ def one_name_edges(named: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return [(a, b) for a in per.values() for b in per.values() if a < b]
 
 
+def shop_edges(named: list[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The pairs of one edition with a name from purok on one side: joined only when the two sound alike, however many
+    books they share (link_alike)."""
+    shop, rest = {n for s, n in named if s == "purok"}, {n for s, n in named if s != "purok"}
+    return {(min(a, b), max(a, b)) for a in shop for b in rest if a != b}
+
+
+def link_alike(dsu: DSU, pairs, alike, known: set) -> int:
+    """Join each pair that sounds alike, unless both sides are already `known` by a Bangla name from another source: two
+    people called মুহম্মদ শহীদুল্লাহ stay two whatever a shop calls them."""
+    named: set = {dsu.find(n) for n in known}
+    n = 0
+    for a, b in sorted(pairs):
+        ra, rb = dsu.find(a), dsu.find(b)
+        if ra == rb or ra in named and rb in named or not alike(a, b):
+            continue
+        r = dsu.union(ra, rb)
+        if r is not None:
+            n += 1
+            if ra in named or rb in named:
+                named.add(r)
+    return n
+
+
 def _link_names(dsu: DSU, review: list, nodes_bn: dict, edges: Counter, kind: str, display: dict,
                 names_ok=None) -> None:
     """Union name nodes along edges, strongest first. A weak (single-evidence) edge that would
@@ -1150,7 +1174,7 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
 
 
 def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, tkey,
-                  p_bn: dict, p_counts: dict, p_display: dict) -> list[tuple[str, str]]:
+                  p_bn: dict, p_counts: dict, p_display: dict, firm: set | None = None) -> list[tuple[str, str]]:
     """Step 3b: join romanized-only people to Bangla-named people. NANL and Open Library often
     give only an English spelling ("Bibhutibushan bandopadhyay"), so without this পথের পাঁচালী
     splits into one work per spelling. Evidence needed, all of it:
@@ -1164,7 +1188,8 @@ def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, t
         (< 6 letters) need 2+ such titles;
       * the romanized side has no Bangla name yet and matches exactly one Bangla person.
     Only romanized-only clusters move, each into one Bangla cluster, so two Bangla-named
-    people are never joined here. Near misses go to review. Returns the links made
+    people are never joined here. A spelling only publishers' shops use (not in firm) makes no name common
+    and no match ambiguous. Near misses go to review. Returns the links made
     (romanized display name, Bangla display name)."""
     bn_roots = {pdsu.find(n) for n, b in p_bn.items() if b}
     nkey: dict[str, str] = {}          # main phonetic key
@@ -1174,7 +1199,8 @@ def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, t
         if ks:
             nkey[node], nkeys[node] = ks[0], ks
     # how many different Bangla-named people (clusters) carry each key
-    common = Counter(k for k, _ in {(nkey[n], pdsu.find(n)) for n in nkey if p_bn.get(n)})
+    common = Counter(k for k, _ in {(nkey[n], pdsu.find(n)) for n in nkey if p_bn.get(n) and (firm is None or n in firm)})
+    firm_roots = {pdsu.find(n) for n in (p_bn if firm is None else firm) if p_bn.get(n)}
 
     # (title, author node). A title is the edition's title_key (the work-grouping key, step 5) or
     # one of its phonetic keys ("~" + key, from the title and the romanized title). tdsu ties an
@@ -1245,6 +1271,8 @@ def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, t
                 ok.append(rb)
             elif not exact and len(close & sole) >= 2 and n_people < SCRIPT_LINK_COMMON_NAME:
                 ok.append(rb)
+        if len(ok) > 1:
+            ok = [b for b in ok if b in firm_roots] or ok
         if len(ok) == 1:
             if pdsu.union(ok[0], ra) is None:  # Bangla root stays the root; None: a decision forbids it
                 continue
@@ -1964,6 +1992,8 @@ def build(conn, refresh: bool = True) -> dict:
     p_display: dict[str, str] = {}
     p_counts: dict[str, Counter] = defaultdict(Counter)
     edges: Counter = Counter()
+    p_shop: set = set()     # pairs with a publisher's shop on one side
+    p_firm: set = set()     # spellings some source other than purok uses
 
     def pnode(name: str, c=None) -> str | None:
         k = pkey(norm, name, c)
@@ -1974,6 +2004,8 @@ def build(conn, refresh: bool = True) -> dict:
         p_bn[node] = p_bn.get(node, False) or is_bangla(name)
         p_display.setdefault(node, name)
         p_counts[node][name] += 1
+        if c is None or c.source != "purok":
+            p_firm.add(node)
         return node
 
     for g in ed_groups:
@@ -1987,6 +2019,7 @@ def build(conn, refresh: bool = True) -> dict:
             if len(nodes) == 1:
                 sole.append((c.source, nodes[0]))
         edges.update(one_name_edges(sole))
+        p_shop |= shop_edges(sole)
     ol_person = {}  # node → ol author key
     for key, a in ol["authors"].items():
         nodes = [pnode(n) for n in [a["name"], *a["alt"]] if n]
@@ -2017,10 +2050,18 @@ def build(conn, refresh: bool = True) -> dict:
     # same_person / not_same_person decisions: vetoes hold for every rule below (names, sound, Wikidata)
     print(f"people: decisions {decisions.link_decisions(pdsu, dec.not_same['person'], dec.same['person'])}")
     _link_names(pdsu, review, p_bn, edges, "person_link", p_display, names_ok)
+    p_known = {n for n in p_firm if p_bn.get(n)}
+    p_text = lambda n: person_key_text(p_counts[n].most_common(1)[0][0])
+    p_key = {n: (name_keys(p_text(n)) or [""])[0] for n in p_known | {n for e in p_shop for n in e}}
+    p_common = Counter(k for k, _ in {(p_key[n], pdsu.find(n)) for n in p_known})
+    # a common name (মতিউর রহমান: an editor, a professor) needs more than a shop's word
+    n_shop = link_alike(pdsu, p_shop, lambda a, b: max(p_common[p_key[a]], p_common[p_key[b]]) < SCRIPT_LINK_COMMON_NAME
+                        and names_compatible(p_text(a), p_text(b)), p_known)
+    print(f"people: {n_shop} spellings from publishers' shops joined to the same edition's author")
     print(f"people: single-ISBN links held back for unlike names (to review): {dict(weak_dropped)}")
     del edges
     n_review = len(review)
-    n_script = len(_link_scripts(pdsu, review, ed_groups, cands, norm, tkey, p_bn, p_counts, p_display))
+    n_script = len(_link_scripts(pdsu, review, ed_groups, cands, norm, tkey, p_bn, p_counts, p_display, p_firm))
     print(f"people: {n_script} romanized names joined to Bangla names by sound + shared title, "
           f"{len(review) - n_review} near misses to review ({_mem()} MB)")
     n_review = len(review)

@@ -658,7 +658,9 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
     people replace ours. What cannot be settled waits in `catalog.review_queue` (kind `site_book`) and is not listed.
   - a picture a site uses for two books is not a cover.
   - a `purok` record is never evidence that two different names are one person or one publisher (`build.one_name_edges`):
-    shops put the translator where the author goes, and two such books are enough to fuse the two.
+    shops put the translator where the author goes, and two such books are enough to fuse the two. A shop's spelling joins the
+    author of the same edition only when the two sound alike, the name is not a common one, and they are not two people
+    we already hold by Bangla names (`build.link_alike`); a spelling only shops use never makes a name common or ambiguous.
 - **Which cover wins**: the publisher's own, then Open Library, then Rokomari (the fallback). Publishers' covers are low
   resolution, for discovery, while the app is small and until a partnership; they go when asked:
   `covers takedown publisher|work|url|site VALUE --reason "…" [--yes]` removes them from the catalog and our storage,
