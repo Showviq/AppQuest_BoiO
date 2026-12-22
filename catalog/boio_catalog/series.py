@@ -598,6 +598,27 @@ def pick_anchor(anchors: Counter, created) -> str:
     return min(old, key=lambda a: (known[a], a)) if old else min(anchors, key=lambda a: (-anchors[a], a))
 
 
+def keys_before(used, key_to_id: dict, merged) -> dict[str, list[str]]:
+    """Title series → the keys they had under a person or publisher since merged into the one that names them
+    now, so the old id redirects. merged: (old id, new id) pairs. An id another series still uses is left alone."""
+    into = {str(o): str(n) for o, n in merged}
+    live = {key_to_id[k]: k for k in used if k in key_to_id}
+    now = set(used)
+    out: dict[str, list[str]] = defaultdict(list)
+    for k in sorted(key_to_id):
+        head, _, a = k.rpartition("|")
+        if not head or a not in into or k in now:
+            continue
+        seen = set()
+        while a in into and a not in seen:
+            seen.add(a)
+            a = into[a]
+        nk = f"{head}|{a}"
+        if nk in now and live.get(key_to_id[k], nk) == nk:
+            out[nk].append(k)
+    return out
+
+
 # ───────────────────────── compute ─────────────────────────
 
 
@@ -791,8 +812,9 @@ def edition_info(title: str, info: TitleInfo, edition_titles, tkey) -> tuple[Tit
 
 
 def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | None = None,
-            verbose: bool = False) -> dict:
-    """Everything part B derives, as rows (nothing written). series_ids: a build.Resolver for
+            verbose: bool = False, merged=()) -> dict:
+    """Everything part B derives, as rows (nothing written). merged: people and publishers this build merged,
+    not in catalog.redirect yet, as (old id, new id). series_ids: a build.Resolver for
     entity 'series' (a fresh one when None); tkey: a catalog.title_key Normalizer whose cache
     already holds the work titles (build passes its own; otherwise it is seeded from
     serving.book_search.title_key)."""
@@ -1534,6 +1556,9 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         while k in joined:
             k = joined[k]
         into_keys[k] += sorted(o for o in others if o in resolver.key_to_id and o not in taken)
+    known = conn.execute("SELECT old_id, new_id FROM catalog.redirect WHERE entity_type IN ('person', 'publisher')").fetchall()
+    for k, old in keys_before(used, resolver.key_to_id, [*known, *merged]).items():
+        into_keys[k] += [o for o in old if o not in taken and o not in into_keys[k]]
     keep = {str(resolver.key_to_id[nk]) for nk in into_keys if nk in resolver.key_to_id}
     ids = dict(zip(used, resolver.resolve([[nk, *into_keys.get(nk, ())] for nk in used], prefer=keep)))
     series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk],

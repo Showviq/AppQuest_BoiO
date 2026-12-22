@@ -209,5 +209,19 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual(name_fold("Satyajit  Ray"), name_fold("satyajit ray"))
 
 
+class KeysBefore(unittest.TestCase):
+    """A series keeps its links when the person who names it is merged into another."""
+
+    def test_old_person(self):
+        from boio_catalog.series import keys_before
+        ids = {"t:x|a": 1, "t:x|c": 2, "t:y|a": 3, "t:z|c": 4, "t:z|b": 4, "wiki:q": 5}
+        merged = [("a", "b"), ("b", "c")]
+        self.assertEqual(keys_before(["t:x|c", "t:z|c"], ids, merged), {"t:x|c": ["t:x|a"], "t:z|c": ["t:z|b"]})
+        # the old id still belongs to another live series: left alone
+        self.assertEqual(keys_before(["t:x|c", "t:w|d"], {**ids, "t:w|d": 1}, merged), {})
+        # the series is new under this name: it takes its old id back
+        self.assertEqual(keys_before(["t:y|c"], ids, merged), {"t:y|c": ["t:y|a"]})
+
+
 if __name__ == "__main__":
     unittest.main()

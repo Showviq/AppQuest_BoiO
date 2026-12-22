@@ -3069,7 +3069,7 @@ def build(conn, refresh: bool = True) -> dict:
     gc.collect()
     t_series = time.monotonic()
     s_ids = Resolver(conn, "series")
-    sres = series_compute(conn, "build_stage", s_ids, tkey, verbose=True)
+    sres = series_compute(conn, "build_stage", s_ids, tkey, verbose=True, merged=[*p_ids.redirects, *b_ids.redirects])
     series_write(conn, sres, "build_stage")
     conn.commit()
     review += sres["review"]
