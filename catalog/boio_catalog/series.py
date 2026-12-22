@@ -790,6 +790,10 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     from .build import Resolver
     t0 = time.monotonic()
     works, authors, pubs, pnames, bnames, manual = _load(conn, schema)
+    editors: dict[str, list[str]] = defaultdict(list)
+    for w, p in conn.execute(f"""SELECT DISTINCT e.work_id::text, c.person_id::text FROM {schema}.edition e
+            JOIN {schema}.contribution c ON c.edition_id = e.id AND c.role = 'editor' ORDER BY 1, 2"""):
+        editors[w].append(p)
     lists = {d.get("series"): d for _, d in conn.execute(
         "SELECT source_id, data FROM raw.record WHERE source = 'wikipedia_list'") if d.get("series")}
     if tkey is None:
@@ -1046,8 +1050,13 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         # A configured series is one component (its evidence is checked per work below). Otherwise
         # works join on a shared main author; a work with no author joins on a shared publisher.
         # Publishers never join two authors: "উপন্যাস সমগ্র ২য় খণ্ড" of two writers at one
-        # publisher are two series.
+        # publisher are two series. A volume with no author, or an anthology (3+ authors), also joins
+        # on its editor, whom another volume may credit as the author (জনগল্প ৭১, রহস্যলীনা).
         seen_a, seen_p = {}, {}
+        people = defaultdict(list)
+        for w in ws:
+            for p in {*authors.get(w, ()), *editors.get(w, ())}:
+                people[p].append(w)
         for w in ws:
             if cfg:
                 parent[find(w)] = find(ws[0])
@@ -1057,6 +1066,11 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                     parent[find(w)] = find(seen_a[a])
                 else:
                     seen_a[a] = w
+            if not 1 <= len(authors.get(w, ())) <= 2:
+                for p in editors.get(w, ()):
+                    for x in people[p]:
+                        if p in authors.get(x, ())[:1] or not 1 <= len(authors.get(x, ())) <= 2:
+                            parent[find(w)] = find(x)
             if not authors.get(w):
                 for p in pubs.get(w, ()):
                     if p in seen_p:
@@ -1076,7 +1090,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 nk = "wiki:" + cfg
             else:
                 anchor = Counter(a for w in comp for a in authors.get(w, ())[:1]).most_common(1)
-                anchor = anchor[0][0] if anchor else Counter(p for w in comp for p in pubs.get(w, ())).most_common(1)[0][0]
+                anchor = anchor or Counter(p for w in comp for p in sorted(pubs.get(w, ()))).most_common(1)
+                anchor = (anchor or Counter(p for w in comp for p in editors.get(w, ())).most_common(1))[0][0]
                 nk = f"t:{k}|{anchor}"
                 if nk not in series_meta:
                     names = Counter(clean(info[w].series or info[w].base) for w in comp)

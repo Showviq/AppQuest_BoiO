@@ -119,7 +119,7 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
 
 **Series** (`catalog.series`, `catalog.series_entry` with `position` text, numeric `sort_key`, `is_collection`):
 - From titles: works whose series name or base title has the same `title_key` (তিন গোয়েন্দা ভলিউম ১২, উপন্যাস সমগ্র-২, শ্রীকান্ত ২য় পর্ব, "(Series-6)", "মাসুদ রানা ৪৫২ : কালো কুয়াশা").
-- Same main author required. Works with no author join on a shared publisher; a publisher never joins two authors (two writers' উপন্যাস সমগ্র at one publisher are two series).
+- Same main author required. Works with no author join on a shared publisher, or on their editor (so do anthologies of 3+ authors), whom another volume may credit as its author; a publisher never joins two authors (two writers' উপন্যাস সমগ্র at one publisher are two series).
 - At least 2 distinct positions.
 - An unnamed "(Series N)" group is named by the common start of the author's titles (Harry Potter).
 - Configured series (`WIKI_SERIES`: তিন গোয়েন্দা, মাসুদ রানা, ফেলুদা, হিমু, মিসির আলি, ব্যোমকেশ, শার্লক হোমস, স্বরবিতান) need one of their configured authors or publishers. Every spelling in `aliases` is the same series (রবীন্দ্রনাথের স্বরবিতান = স্বরবিতান).

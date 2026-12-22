@@ -1345,6 +1345,17 @@ def first_year(years: list[int], published: dict | None, stats: Counter | None =
     return low
 
 
+def best_ol_author(keys: set[str], authors: dict, qid: str | None) -> str | None:
+    """Of the Open Library author records joined in one person, the one that speaks for them: tied to the
+    person's Wikidata item, else to any, else with life years. Open Library often holds a writer twice, and
+    only one of the two knows the item (জসীম উদদীন: OL660A does, OL3877A does not)."""
+    def rank(k: str):
+        a = authors.get(k) or {}
+        q = a.get("wikidata")
+        return (not (qid and q == qid), not q, not a.get("born"), not a.get("died"), len(k), k)
+    return min(keys, key=rank, default=None)
+
+
 def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_list: list, wd: dict,
                    norm, tkey, ol_wd: dict, fixed_q: dict | None = None,
                    name_q: dict | None = None) -> tuple[dict, list]:
@@ -2908,7 +2919,7 @@ def build(conn, refresh: bool = True) -> dict:
             en = [name_en_of[k] for k in (spelling_key(x) for x in bn + rom) if k in name_en_of][:1]
             named_en += bool(en)
             rom = en or rom
-        olk = next((ol_person[n] for n in cl if n in ol_person), None)
+        olk = best_ol_author({ol_person[n] for n in cl if n in ol_person}, ol["authors"], pid_wd.get(pid))
         oa = ol["authors"].get(olk, {}) if olk else {}
         persons.append((pid, bn[0] if bn else None, rom[0] if rom else None, oa.get("born"), oa.get("died"),
                         oa.get("wikidata") or pid_wd.get(pid), olk))
