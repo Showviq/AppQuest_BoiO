@@ -127,5 +127,12 @@ class SiteRecords(unittest.TestCase):
         self.assertEqual(purok.problems({**d, "basis": "source"}), [])
 
 
+class Names(unittest.TestCase):
+    def test_a_shop_page_is_no_evidence_that_two_names_are_one(self):
+        from boio_catalog.build import one_name_edges
+        self.assertEqual(one_name_edges([("nanl", "n:marquez"), ("purok", "n:কবীর চৌধুরী")]), [])
+        self.assertEqual(one_name_edges([("nanl", "n:kabir"), ("rokomari", "n:কবীর"), ("rokomari", "n:x")]), [("n:kabir", "n:কবীর")])
+
+
 if __name__ == "__main__":
     unittest.main()

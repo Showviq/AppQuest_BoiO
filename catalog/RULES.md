@@ -650,6 +650,15 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   - sites whose rules (robots.txt) refuse AI readers by name are not read, under any client name.
   - a new book needs someone named; the same short title with other names, a package or a whole set is skipped, not guessed.
   - A book we held and left out (one shop only) is listed then: its publisher is the second source.
+  - one edition of ours, one page: when two pages match it the title nearest ours keeps it, the same book again is left
+    out, another book stands alone. Annuals of two years ("একুশের প্রবন্ধ ২০২১", "২০২২") are two books. An edition of
+    ours without a publisher is joined only when its number or year agrees.
+  - who made a book is read, not guessed: unclear ones are settled by a person from the page and the cover (`--fixes`,
+    kept in `.data/catalog/publisher-sites/fixes.jsonl`). `credits` in a settled book means its cover was read: those
+    people replace ours. What cannot be settled waits in `catalog.review_queue` (kind `site_book`) and is not listed.
+  - a picture a site uses for two books is not a cover.
+  - a `purok` record is never evidence that two different names are one person or one publisher (`build.one_name_edges`):
+    shops put the translator where the author goes, and two such books are enough to fuse the two.
 - **Which cover wins**: the publisher's own, then Open Library, then Rokomari (the fallback). Publishers' covers are low
   resolution, for discovery, while the app is small and until a partnership; they go when asked:
   `covers takedown publisher|work|url|site VALUE --reason "…" [--yes]` removes them from the catalog and our storage,

@@ -1030,6 +1030,17 @@ def registry_isbn_fix(cands: list[Cand], with_isbn: list[list[int]], without: li
     return moves
 
 
+def one_name_edges(named: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """[(source, name node)] of one edition → the pairs its sources call by two names: evidence that the two are one.
+    Not from purok: a publisher's shop often puts the translator where the author goes, and two such books once made
+    কবীর চৌধুরী and García Márquez, আল মাহমুদ and ফরিদুর রেজা সাগর one person each."""
+    per: dict[str, str] = {}
+    for source, node in named:
+        if source != "purok":
+            per.setdefault(source, node)
+    return [(a, b) for a in per.values() for b in per.values() if a < b]
+
+
 def _link_names(dsu: DSU, review: list, nodes_bn: dict, edges: Counter, kind: str, display: dict,
                 names_ok=None) -> None:
     """Union name nodes along edges, strongest first. A weak (single-evidence) edge that would
@@ -1966,7 +1977,7 @@ def build(conn, refresh: bool = True) -> dict:
         return node
 
     for g in ed_groups:
-        sole = {}
+        sole = []
         for i in g:
             c = cands[i]
             nodes = [pnode(n, c) for n in c.authors]
@@ -1974,12 +1985,8 @@ def build(conn, refresh: bool = True) -> dict:
                 pnode(n, c)
             nodes = [n for n in nodes if n]
             if len(nodes) == 1:
-                sole.setdefault(c.source, nodes[0])
-        vals = list(sole.values())
-        for a in vals:
-            for b in vals:
-                if a < b:
-                    edges[(a, b)] += 1
+                sole.append((c.source, nodes[0]))
+        edges.update(one_name_edges(sole))
     ol_person = {}  # node → ol author key
     for key, a in ol["authors"].items():
         nodes = [pnode(n) for n in [a["name"], *a["alt"]] if n]
@@ -2137,7 +2144,7 @@ def build(conn, refresh: bool = True) -> dict:
 
     n_dist = 0
     for g in ed_groups:
-        per_src = {}
+        named = []
         for i in g:
             n = bnode(cands[i].publisher, cands[i].source)
             if cands[i].publisher_src:
@@ -2147,12 +2154,8 @@ def build(conn, refresh: bool = True) -> dict:
                 if raw and n and bdsu.union(raw, n) is not None:
                     n_dist += 1
             if n:
-                per_src.setdefault(cands[i].source, n)
-        vals = list(per_src.values())
-        for a in vals:
-            for b in vals:
-                if a < b:
-                    bedges[(a, b)] += 1
+                named.append((cands[i].source, n))
+        bedges.update(one_name_edges(named))
     print(f"publishers: decisions {decisions.link_decisions(bdsu, dec.not_same['publisher'], dec.same['publisher'])}")
     # a single shared ISBN joins a romanized spelling only to a name that sounds like it (RULES.md
     # "Linking people": Publishers); in a sample of 30 such joins, 25 were two different houses
