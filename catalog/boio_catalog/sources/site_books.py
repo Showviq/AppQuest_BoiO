@@ -565,6 +565,12 @@ def _flat(t: str) -> str:
     return re.sub(r"[^\w\u0980-\u09ff]", "", t)
 
 
+def _year_at_end(title: str) -> str | None:
+    """An annual's year ("একুশের প্রবন্ধ ২০২২"): the last word, no range."""
+    m = re.search(r"(?<![\d–-])(1[4-9]\d\d|20\d\d)\W*$", unicodedata.normalize("NFC", title).translate(_DIGITS))
+    return m.group(1) if m else None
+
+
 @lru_cache(maxsize=100_000)
 def _forms(title: str) -> tuple:
     """(volume numbers, compared form, that form without its subtitle, main part, subtitle, a set?)"""
@@ -576,6 +582,9 @@ def _forms(title: str) -> tuple:
 def near(a: str, b: str) -> float:
     """How surely two titles by one author are one book: 1 the same but for a subtitle, a series note in brackets or
     spelling; between 0.85 and 0.9 a person should look; 0 other volumes or other books."""
+    ya, yb = _year_at_end(a), _year_at_end(b)
+    if ya and yb and ya != yb:
+        return 0
     va, fx, cx, ma, sa, seta = _forms(a)
     vb, fy, cy, mb, sb, setb = _forms(b)
     if va != vb or seta or setb or min(len(fx), len(fy)) < 4:

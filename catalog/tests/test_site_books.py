@@ -24,6 +24,10 @@ class Readers(unittest.TestCase):
         r = S.banglaacademy(cell("অনুবাদক", "সেলিম সারোয়ার"), {"title": "উইলিয়ম শেক্সপীয়র সনেট সমগ্র"})
         self.assertEqual(r["translators"], ["সেলিম সারোয়ার"])
 
+    def test_annuals_of_two_years_are_two_books(self):
+        self.assertEqual(S.near("একুশের প্রবন্ধ ২০২১", "একুশের প্রবন্ধ ২০২২"), 0)
+        self.assertEqual(S.near("একুশের প্রবন্ধ ২০২১", "একুশের প্রবন্ধ ২০২১"), 1)
+
     def test_oitijjhya_menu_is_not_the_author(self):
         r = S.oitijjhya("<a>লেখক</a><a>ক্রেতা</a><b>লেখক : </b><i>সাব্বির জাদিদ</i><b>পৃষ্ঠা : </b><i>২৩২</i><b>সংস্করণ : </b><i>নভেম্বর ২০২৫</i>", {})
         self.assertEqual((r["authors"], r["pages"], r["year"]), (["সাব্বির জাদিদ"], 232, 2025))
