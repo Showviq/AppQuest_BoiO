@@ -1157,7 +1157,7 @@ def edition_id(conn, ref: str) -> str:
     else:
         src, sid, ol = EDITION_REF.match(ref).groups()
         r = q1(conn, """SELECT entity_id::text i FROM catalog.identifier WHERE entity_type = 'edition' AND scheme = %s AND value = %s""",
-               (EDITION_SCHEME[src or "ol_edition"], sid or ol))
+               (EDITION_SCHEME[src or "ol_edition"], sid or "/books/" + ol))
         i = r and r["i"]
     if not i or not exists(conn, "edition", i):
         raise CurateError(f"edition {ref} not found")
