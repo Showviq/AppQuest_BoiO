@@ -151,6 +151,28 @@ _BA = {"প্রকাশক", "ISBN", "১ম প্রকাশ", "পুন�
        "সম্পাদক", "অনুবাদক"}
 
 
+# works no one translates: the shop files their editors under "অনুবাদক"
+_EDITED = re.compile(unicodedata.normalize("NFC", r"রচনাবল[িী]|রচনা ?সংগ্রহ|রচনা ?সমগ্র|স্মারক|সংগ্রহমালা|অভিধান|কোষ|সাহিত্যের তালিকা|বাংলা একাডেমি ও "))
+
+
+# "আহমদ রফিক রচনাবলি (২য় খণ্ড)": the title says whose works they are when the page names only the editor
+_WORKS_OF = re.compile(unicodedata.normalize("NFC", r"(.{4,40}?)[\s:-]*(?:রচনাবল[িী]|রচনা ?সংগ্রহ|রচনা ?সমগ্র)"))
+_KNOWN_AS = {unicodedata.normalize("NFC", k): v for k, v in {
+    "নজরুল": "কাজী নজরুল ইসলাম", "শহীদুল্লাহ": "মুহম্মদ শহীদুল্লাহ", "শহীদুল্লাহ্": "মুহম্মদ শহীদুল্লাহ", "আবু হেনা মোস্তফা": "আবু হেনা মোস্তফা কামাল"}.items()}
+
+
+def _ba_people(page: str, label: str) -> list[str]:
+    """The people in one cell: a comma may stand on a line of its own, and translators are parted only by a wide gap."""
+    m = re.search(rf">\s*{label}\s*</th>\s*<td[^>]*>(.*?)</td>", page, re.S)
+    v = html.unescape(re.sub(r"<[^>]+>", " ", m.group(1))).strip() if m else ""
+    wide = [x for x in re.split(r"\s{2,}", v) if x]
+    if "," not in v and len(wide) > 1 and all(len(x.split()) > 1 for x in wide):
+        v = ", ".join(wide)
+    v = re.sub(r"\b(?:ndc|psc)\b", "", v)   # an officer's letters, cut off by the comma
+    v = re.sub(r"^((?:[^\s,]{1,3}\s+){0,2}[^\s,]{1,3})\s*,\s*", r"\1 ", re.sub(r"\s+", " ", v))   # "এস এম , আলী আজম": initials cut from their name
+    return names(re.sub(r"^[\s,]+", "", v))
+
+
 def banglaacademy(page: str, row: dict) -> dict:
     t = tokens(page)
     at = max((i for i, x in enumerate(t) if x == unicodedata.normalize("NFC", "বইয়ের বিবরণ")), default=0)
@@ -158,7 +180,14 @@ def banglaacademy(page: str, row: dict) -> dict:
     t = t[at:end]
     g = lambda k: after(t, k, _BA)
     m = re.search(r'https://esales\.banglaacademy\.gov\.bd/images/book/(?!thumb|sample)[^"\s]+', page)
-    return {"authors": names(row.get("author")) or names(g("লেখক")), "translators": names(g("অনুবাদক")), "editors": names(g("সম্পাদক")),
+    a, tr, ed = (_ba_people(page, k) for k in ("লেখক", "অনুবাদক", "সম্পাদক"))
+    title = unicodedata.normalize("NFC", row.get("title") or "")
+    if tr and _EDITED.search(title):
+        tr, ed = [], [*ed, *(x for x in tr if x not in ed)]
+    a = a or names(row.get("author"))
+    if not a and (m2 := _WORKS_OF.match(title)):
+        a = [_KNOWN_AS.get(m2.group(1).strip(), m2.group(1).strip())]
+    return {"authors": a, "translators": tr, "editors": ed,
             "publisher": "বাংলা একাডেমি", "isbn": isbn(g("ISBN")), "year": year(g("১ম প্রকাশ")), "printing": g("পুনর্মুদ্রণ"),
             "pages": pages(g("পৃষ্ঠা সংখ্যা")), "language": g("ভাষা"), "cover": m.group() if m else None}
 

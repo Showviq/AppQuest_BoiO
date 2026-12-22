@@ -15,6 +15,15 @@ class Readers(unittest.TestCase):
         self.assertEqual(r["authors"], ["ক খ", "গ ঘ"])
         self.assertTrue(r["cover"].endswith("/book/1.jpg"))
 
+    def test_banglaacademy_people(self):
+        cell = lambda k, v: f'<tr><th class="px-4">{k}</th>\n <td>{v}</td></tr>'
+        r = S.banglaacademy(cell("লেখক", "\r\n  মোঃ কামরুল ইসলাম\r\n   ,\r\n   অমলেশ চন্দ্র মণ্ডল\r\n "), {"title": "কঠিন পদার্থের বলবিদ্যা"})
+        self.assertEqual(r["authors"], ["মোঃ কামরুল ইসলাম", "অমলেশ চন্দ্র মণ্ডল"])
+        r = S.banglaacademy(cell("অনুবাদক", "মুহম্মদ নূরুল হুদা  মোবারক হোসেন"), {"title": "আহমদ রফিক রচনাবলি (প্রথম খন্ড)"})
+        self.assertEqual((r["authors"], r["translators"], r["editors"]), (["আহমদ রফিক"], [], ["মুহম্মদ নূরুল হুদা", "মোবারক হোসেন"]))
+        r = S.banglaacademy(cell("অনুবাদক", "সেলিম সারোয়ার"), {"title": "উইলিয়ম শেক্সপীয়র সনেট সমগ্র"})
+        self.assertEqual(r["translators"], ["সেলিম সারোয়ার"])
+
     def test_oitijjhya_menu_is_not_the_author(self):
         r = S.oitijjhya("<a>লেখক</a><a>ক্রেতা</a><b>লেখক : </b><i>সাব্বির জাদিদ</i><b>পৃষ্ঠা : </b><i>২৩২</i><b>সংস্করণ : </b><i>নভেম্বর ২০২৫</i>", {})
         self.assertEqual((r["authors"], r["pages"], r["year"]), (["সাব্বির জাদিদ"], 232, 2025))
