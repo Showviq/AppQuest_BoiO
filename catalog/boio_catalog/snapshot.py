@@ -6,6 +6,7 @@
     python -m boio_catalog snapshot rollback --db URL        back to the previous snapshot
     python -m boio_catalog snapshot status --db URL          which snapshots exist
     python -m boio_catalog snapshot pull --db URL            prod user tables → local (3-way merge)
+    python -m boio_catalog snapshot pull-suggestions         only "Suggest an edit" rows → local, over SSH
 
 Prod layout. The app's SQL is unchanged: it reads catalog.* and serving.*, real tables with their keys
 (views would not do: the app groups by person.id and relies on the primary key).
@@ -38,6 +39,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import time
@@ -890,6 +892,12 @@ def status(conn) -> None:
 
 # ───────────────────────── pull ─────────────────────────
 
+def _ensure_sync(local) -> None:
+    local.execute(f"CREATE SCHEMA IF NOT EXISTS {SYNC}")
+    local.execute(f"CREATE TABLE IF NOT EXISTS {SYNC}.base (tbl text NOT NULL, pk text NOT NULL, row jsonb NOT NULL, PRIMARY KEY (tbl, pk))")
+    local.execute(f"CREATE TABLE IF NOT EXISTS {SYNC}.state (key text PRIMARY KEY, value jsonb NOT NULL)")
+
+
 def pull(url: str, dry: bool = False) -> dict:
     """Prod user tables → local, 3-way against the last pull; then the base = prod as read now."""
     prod = psycopg.connect(url)
@@ -949,9 +957,7 @@ def pull(url: str, dry: bool = False) -> dict:
         log("dry run: nothing written")
         return report
     with local.transaction():
-        local.execute(f"CREATE SCHEMA IF NOT EXISTS {SYNC}")
-        local.execute(f"CREATE TABLE IF NOT EXISTS {SYNC}.base (tbl text NOT NULL, pk text NOT NULL, row jsonb NOT NULL, PRIMARY KEY (tbl, pk))")
-        local.execute(f"CREATE TABLE IF NOT EXISTS {SYNC}.state (key text PRIMARY KEY, value jsonb NOT NULL)")
+        _ensure_sync(local)
         for t, pk, uniq, cols, _, dels, _ in reversed(plan):
             if dels:
                 _apply(local, "catalog", t, cols, pk, None, [], dels, "replace")
@@ -977,6 +983,84 @@ def pull(url: str, dry: bool = False) -> dict:
     local.commit()
     log(f"pulled at {pulled_at.isoformat()} from {who[0]}@{who[1]}")
     return report
+
+
+# ───────────────────────── pull-suggestions ─────────────────────────
+
+def suggestion_action(p: dict, l: dict | None, b: dict | None, cols: list[str]) -> str:
+    """One prod suggestion → same | take_prod | keep_local. Unlike pull_action, a report prod
+    still has open never replaces what was decided or noted on it here."""
+    a = pull_action(row_hash(p, cols), row_hash(l, cols), row_hash(b, cols))
+    if a == "conflict":
+        return "keep_local" if p["status"] == "open" else "take_prod"
+    return a
+
+
+def _deploy_env() -> tuple[str, str]:
+    """(user@host, key file) as scripts/deploy.sh: the environment, else internal/deploy.env."""
+    v = {}
+    f = DATA_DIR.parents[1] / "internal" / "deploy.env"
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            k, eq, x = line.strip().partition("=")
+            if eq and not k.startswith("#"):
+                v[k.removeprefix("export ").strip()] = x.strip().strip("\"'")
+    host, key = (os.environ.get(k) or v.get(k) for k in ("BOIO_HOST", "BOIO_KEY"))
+    if not host or not key:
+        raise SystemExit("set BOIO_HOST and BOIO_KEY, or create internal/deploy.env")
+    home = str(Path.home())
+    return host, re.sub(r"^(~|\$HOME|\$\{HOME\})(?=/)", lambda _: home, key)
+
+
+def _prod_suggestions() -> list[dict]:
+    """Prod's catalog.suggestion, read over SSH inside the database container in a read-only session:
+    no tunnel, and the database password never leaves the server."""
+    host, key = _deploy_env()
+    remote = ("sudo docker exec -e PGTZ=UTC -e PGOPTIONS='-c default_transaction_read_only=on' boio-pg "
+              "psql -U boio -d boio_catalog -XAt -v ON_ERROR_STOP=1 "
+              "-c 'SELECT to_jsonb(s) FROM catalog.suggestion s ORDER BY id'")
+    try:
+        r = subprocess.run(["ssh", "-i", key, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", host, remote],
+                           capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise SystemExit(f"could not read the live suggestions: {type(e).__name__}")
+    if r.returncode:
+        raise SystemExit(f"could not read the live suggestions: {r.stderr.strip()}")
+    return [json.loads(x) for x in r.stdout.split("\n") if x.strip()]
+
+
+def pull_suggestions(dry: bool = False) -> dict:
+    """Prod's "Suggest an edit" rows → local; no other table. Their merge base is stored too, so what the
+    curator decides here reaches prod with the next load. 'pulled_at' is left to the full pull: overrides
+    made in prod since then still have to be replayed at load."""
+    rows = _prod_suggestions()
+    t, pk = "suggestion", ["id"]
+    with connect() as local:
+        local.execute("SET TIME ZONE 'UTC'")
+        lc = [c["name"] for c in _columns(local, f"catalog.{t}")]
+        cols = [c for c in lc if not rows or c in rows[0]]
+        base = _local_sync_state(local)[0].get(t, {})
+        L = _fetch_rows(local, "catalog", t, pk)
+        ups, n = [], {"new": 0, "updated": 0, "kept": 0, "same": 0}
+        for p in rows:
+            k = pk_of(p, pk)
+            a = suggestion_action(p, L.get(k), base.get(k), cols)
+            if a == "take_prod":
+                ups.append(p)
+            n["same" if a == "same" else "kept" if a == "keep_local" else "updated" if k in L else "new"] += 1
+        fresh = [p for p in ups if p["status"] == "open"]
+        staff = sum(1 for p in fresh if p.get("is_staff"))
+        if not dry:
+            _ensure_sync(local)
+            if ups:
+                _apply(local, "catalog", t, cols, pk, None, ups, [], "replace")
+            with local.cursor() as cur:
+                cur.executemany(
+                    f"INSERT INTO {SYNC}.base (tbl, pk, row) VALUES (%s, %s, %s) ON CONFLICT (tbl, pk) DO UPDATE SET row = EXCLUDED.row",
+                    [(t, pk_of(p, pk), Jsonb(p)) for p in rows])
+    log(f"live suggestions: {n['new']} new, {n['updated']} updated, {n['kept']} kept as handled here, {n['same']} unchanged; "
+        f"open among the new and updated: {staff} staff notes, {len(fresh) - staff} reader reports" + (" (dry run: nothing written)" if dry else ""))
+    return n
 
 
 # ───────────────────────── CLI ─────────────────────────
@@ -1012,8 +1096,13 @@ def main(argv: list[str]) -> None:
     s = sub.add_parser("pull", help="prod user tables → local (3-way merge; run before build)")
     s.add_argument("--db", help=dbh)
     s.add_argument("--dry", action="store_true", help="report only")
+    s = sub.add_parser("pull-suggestions", help="prod \"Suggest an edit\" rows only → local, over SSH (before curation)")
+    s.add_argument("--dry", action="store_true", help="report only")
     a = p.parse_args(argv)
 
+    if a.cmd == "pull-suggestions":
+        pull_suggestions(a.dry)
+        return
     url = getattr(a, "db", None) or os.environ.get("CATALOG_PROD_DATABASE_URL")
     if a.cmd == "export":
         out = a.out or DATA_DIR / "snapshots" / ("snap_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S") + ".tar")

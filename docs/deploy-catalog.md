@@ -215,6 +215,13 @@ cd catalog
 
 `load` also replays overrides made in production after the pull onto the new snapshot (an owner edits a description while you build), so the edit stays visible.
 
+### Suggestions only
+
+`snapshot pull-suggestions` (`--dry` to preview) fetches just the "Suggest an edit" rows; `/catalog-curation` runs it at
+the start of every session. It reads over SSH with the host and key of `scripts/deploy.sh`, so it needs no tunnel or database URL. A report
+already decided here stays decided, and that decision reaches production with the next load. It does not replace step 1:
+approvals, claims and owner edits made in production still need the full pull before a build.
+
 ### Rollback
 
 ```bash
