@@ -41,13 +41,12 @@ QUALITY = 70
 MIN_SIDE = 80                  # smaller sources are icons or placeholders, not covers
 PLACEHOLDER_WORKS = 5          # one image on this many different works = a "no cover" placeholder
 USER_AGENT = "BoiO-catalog/1.0 (book cover thumbnails" + (f"; {os.environ['WIKIMEDIA_CONTACT']})" if os.environ.get("WIKIMEDIA_CONTACT") else ")")
-# Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
 # Publishers' own shops: seconds between covers, one at a time. The first refusal (403, 429) ends that shop for the run.
 SHOPS = {"esales.banglaacademy.gov.bd": 0.5, "uplbooks.com": 0.5, "www.uplbooks.com": 0.5, "oitijjhya.com": 0.5,
          "assets.professorsprokashon.com": 0.5, "www.prothoma.com": 5.0}
+# Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
 # policy refuses bursts with 403), and a pause after each request.
 HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1,
-              # publishers' own small shops: one at a time
               **dict.fromkeys(SHOPS, 1)}
 HOST_DELAY = {"upload.wikimedia.org": 0.5, **SHOPS}
 DEFAULT_LIMIT = 6
