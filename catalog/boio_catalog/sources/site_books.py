@@ -491,7 +491,11 @@ def fetch(site: str, limit: int | None = None) -> None:
 
 
 def ident_of(url: str) -> str:
-    return urllib.parse.unquote(urllib.parse.urlsplit(url).path).rstrip("/").rsplit("/", 1)[-1]
+    """A page's own name on its site: the last part of its address, with the book's number where the site puts that before
+    a name several books share (adarsha.bd/16csf4/boi, adornbooks.com/books/722/None/)."""
+    u = urllib.parse.urlsplit(url)
+    parts = urllib.parse.unquote(u.path).strip("/").split("/")
+    return "-".join(parts[-2:]) if u.netloc in ("adarsha.bd", "adornbooks.com") else parts[-1]
 
 
 def store(conn, site: str) -> tuple[int, int]:
@@ -700,7 +704,8 @@ def plan(conn, site: str, matches: dict[str, dict], fixes: dict[str, dict] | Non
             st["skipped: another publisher's book in the shop, held already"] += 1
             continue
         if w:
-            fit = [x for x in eds[w] if (x[4] is not False or num and x[1] == num) and idents[x[0]] and (not num or x[1] in (None, num))]
+            # ours without a publisher may be any house's printing: the number or the year has to say it is this one
+            fit = [x for x in eds[w] if (x[4] or num and x[1] == num or x[4] is None and x[2] and b.get("year") and abs(x[2] - b["year"]) <= 1) and idents[x[0]] and (not num or x[1] in (None, num))]
             fit.sort(key=lambda x: (x[1] != num, abs((x[2] or 0) - (b.get("year") or 0))))
             joins = min(idents[fit[0][0]]) if fit else None
             if not joins and not (k in {tkey(x[3]) for x in eds[w]} and agree(w)):
@@ -747,6 +752,20 @@ def plan(conn, site: str, matches: dict[str, dict], fixes: dict[str, dict] | Non
                "publisher": SITES[site][2][0], "lang": "en" if eng else None, "url": b["url"], "joins": joins,
                "credits": "publisher" if fix.get("credits") else None}
         out.append({a: v for a, v in rec.items() if v not in (None, [], "")})
+    # one edition of ours, two pages: the page named most like it keeps it; the same book again is left out, another book stands alone
+    twice, title = defaultdict(list), {i: x[3] for v in eds.values() for x in v for i in idents[x[0]]}
+    for rec in out:
+        if rec.get("joins"):
+            twice[rec["joins"]].append(rec)
+    for j, recs in twice.items():
+        recs.sort(key=lambda x: -SequenceMatcher(None, _flat(x["title"]), _flat(title.get(j) or "")).ratio())
+        for x in recs[1:]:
+            if tkey(x["title"]) == tkey(recs[0]["title"]) or near(x["title"], recs[0]["title"]) >= 0.93:
+                out.remove(x)
+                st["skipped: twice on the site"] += 1
+            else:
+                del x["joins"]
+                st["(another book than the edition it was matched with)"] += 1
     return out, st, look, wait
 
 
