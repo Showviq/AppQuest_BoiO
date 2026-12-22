@@ -3040,6 +3040,7 @@ def build(conn, refresh: bool = True) -> dict:
               "adaptation_links": len(relations), "translator_recredits": len(recredit)}
     conn.execute("DROP SCHEMA IF EXISTS build_stage CASCADE")
     conn.execute("CREATE SCHEMA build_stage")
+    conn.execute((SQL_DIR / "004_series.sql").read_text(encoding="utf-8"))   # series columns the staging copy needs
     conn.execute((SQL_DIR / "007_bundle.sql").read_text(encoding="utf-8"))   # catalog.bundle (idempotent)
     conn.execute((SQL_DIR / "008_profiles.sql").read_text(encoding="utf-8"))  # profiles, enrichment (idempotent)
     conn.execute((SQL_DIR / "009_publisher_profile.sql").read_text(encoding="utf-8"))   # publisher profile columns
