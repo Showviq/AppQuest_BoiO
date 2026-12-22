@@ -5,6 +5,7 @@
 // names so "humaiun" still finds হুমায়ূন আহমেদ. Read-only, like db.ts.
 import "server-only";
 import { catalogVersion, catalogPool as pool } from "./db";
+import { pageCount } from "@/lib/catalog-params";
 import { latinPhonKey } from "./phon";
 
 export type EntityHit = {
@@ -23,6 +24,8 @@ export type EntityHit = {
   /** A person's photo, our stored copy (D-061); only photos that may be shown are in the profile. */
   photo?: string | null;
 };
+/** Entities per page in the directories. */
+export const ENTITY_PAGE = 24;
 export type EntityPage = { hits: EntityHit[]; hasMore: boolean; total?: number };
 type Kind = "person" | "publisher";
 
@@ -137,12 +140,21 @@ async function details(kind: Kind, ids: string[], works: Map<string, number>): P
   });
 }
 
+/** A numbered directory page; a page past the end gives the last one. */
+export async function entityPage(kind: Kind, q: string, page: number) {
+  const at = (n: number) => listEntities(kind, { q, offset: (n - 1) * ENTITY_PAGE });
+  let n = page;
+  let res = await at(n);
+  if (n > 1 && !res.hits.length) res = await at((n = pageCount(res.total, ENTITY_PAGE) ?? 1));
+  return { hits: res.hits, page: n, pages: pageCount(res.total, ENTITY_PAGE) ?? 1 };
+}
+
 /**
  * One page of authors (kind "person") or publishers, most works first; with `q`, the best
  * matches for any spelling (Bangla, English, Banglish), well-known names ahead of rare ones.
  */
 export async function listEntities(kind: Kind, p: { q?: string; offset?: number; limit?: number }): Promise<EntityPage> {
-  const limit = Math.min(Math.max(p.limit ?? 24, 1), 60);
+  const limit = Math.min(Math.max(p.limit ?? ENTITY_PAGE, 1), 60);
   const offset = Math.max(p.offset ?? 0, 0);
   const q = (p.q ?? "").trim().slice(0, 80);
   const r = await rank(kind);

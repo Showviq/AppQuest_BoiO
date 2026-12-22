@@ -6,6 +6,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
+import { MyCover } from "@/components/library/my-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { cn } from "@/components/ui";
@@ -31,7 +32,8 @@ export function Plank({ className = "" }: { className?: string }) {
 }
 
 /** One shelf that scrolls sideways. The plank runs under every cover and the empty space after. */
-export function ShelfStrip({ ids, label }: { ids: string[]; label: string }) {
+export function ShelfStrip({ ids, label, mine = false }: { ids: string[]; label: string; mine?: boolean }) {
+  const Cover = mine ? MyCover : BookCover;
   const items = ids.map(getBook).filter((b) => b !== undefined);
   return (
     <div className="no-scrollbar -mx-4 overflow-x-auto px-4 lg:-mx-8 lg:px-8">
@@ -39,7 +41,7 @@ export function ShelfStrip({ ids, label }: { ids: string[]; label: string }) {
         {items.map((b) => (
           <li key={b.id} className="w-[4.75rem] shrink-0 px-1.5 first:pl-2 sm:w-24">
             <Link href={bookHref(b.id)} className="block rounded-md">
-              <BookCover book={b} size="sm" fill />
+              <Cover book={b} size="sm" fill />
             </Link>
           </li>
         ))}
@@ -57,10 +59,14 @@ export function ShelfStrip({ ids, label }: { ids: string[]; label: string }) {
 export function ShelfGrid({
   items,
   caption,
+  mine = false,
 }: {
   items: { id: string; rating?: number; note?: React.ReactNode }[];
   caption?: "rating" | "note";
+  /** My own books: the covers of my copies. */
+  mine?: boolean;
 }) {
+  const Cover = mine ? MyCover : BookCover;
   return (
     <ul className="grid grid-cols-4 gap-y-4 sm:grid-cols-6 lg:grid-cols-7">
       {items.map(({ id, rating, note }) => {
@@ -69,7 +75,7 @@ export function ShelfGrid({
         return (
           <li key={id} className="flex min-w-0 flex-col">
             <Link href={bookHref(id)} className="mx-1.5 block rounded-md pt-2 sm:mx-2">
-              <BookCover book={b} size="sm" fill />
+              <Cover book={b} size="sm" fill />
             </Link>
             <Plank />
             {caption && (
@@ -90,11 +96,13 @@ export function OwnedSection({
   href,
   onSeeAll,
   empty,
+  mine,
 }: {
   ids: string[];
   href?: string;
   onSeeAll?: () => void;
   empty?: React.ReactNode;
+  mine?: boolean;
 }) {
   const t = useT();
   const num = useNum();
@@ -121,7 +129,7 @@ export function OwnedSection({
             </button>
           ) : null)}
       </div>
-      {ids.length > 0 ? <ShelfStrip ids={ids} label={t("Owned books", "নিজের কপি")} /> : empty}
+      {ids.length > 0 ? <ShelfStrip mine={mine} ids={ids} label={t("Owned books", "নিজের কপি")} /> : empty}
     </section>
   );
 }

@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { AuthorView } from "@/components/catalog/author-view";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
-import { PAGE, filterQuery, parseFilters } from "@/lib/catalog-params";
+import { filterQuery, parseFilters, parsePage } from "@/lib/catalog-params";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { authorPieces, authorSets, getPerson, isCatalogUnavailable, listWorksCached } from "@/server/catalog/db";
+import { authorPieces, authorSets, getPerson, isCatalogUnavailable, listWorksPage } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -32,9 +32,9 @@ export default async function AuthorPage({
     const uid = await getSessionUserId();
     // Anthologies they wrote for go to "Appears in" (catalog/RULES.md "Anthologies").
     const anthologies = { author: person.id, anthology: "only" as const };
-    const [{ hits, hasMore }, appears, pieces, claim, sets] = await Promise.all([
-      listWorksCached({ ...filters, limit: PAGE }),
-      listWorksCached({ ...anthologies, limit: PAGE }),
+    const [list, appears, pieces, claim, sets] = await Promise.all([
+      listWorksPage(filters, parsePage(sp)),
+      listWorksPage(anthologies, 1),
       authorPieces(person.id),
       pageClaim("person", person.id, uid).catch(() => undefined),
       // Volumes and boxed sets fold into one card per set (catalog/RULES.md "Author pages: sets").
@@ -45,9 +45,8 @@ export default async function AuthorPage({
         <AuthorView
           person={person}
           filters={filters}
-          hits={hits}
-          hasMore={hasMore}
-          appearsIn={{ filters: anthologies, hits: appears.hits, hasMore: appears.hasMore }}
+          list={list}
+          appearsIn={{ filters: anthologies, list: appears }}
           pieces={pieces}
           sets={sets}
           verified={claim?.claimed}

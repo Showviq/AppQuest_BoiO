@@ -4,6 +4,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-072 | 2026-12-22 | Progress is a page number in the reader's own copy: the edition on screen becomes the copy on Reading, changeable from the book page, My library and the + sheet, with a page count the reader can add or correct; no percentages | Accepted |
+| D-071 | 2026-12-22 | Long lists of books, authors and publishers have numbered pages in the URL (`?page=`) instead of Load more; a book's editions are grouped by language only, the translator is named on the edition's row (changes D-023's grouping by language and translator) | Accepted |
 | D-070 | 2026-12-22 | Poem and story pages (D-032) and trivia (D-033) go live: catalog snapshots carry them, live rows only, texts and recordings only while the piece is public domain | Accepted |
 | D-069 | 2026-12-22 | Requests to Wikimedia name the public GitHub repository as contact (default in code, `WIKIMEDIA_CONTACT` overrides); never a personal address | Accepted |
 | D-068 | 2026-12-22 | Contents lists: the stories, poems or plays a book holds, from library cataloguers' contents notes, converted from library romanization to Bangla; a list is used whole or not at all | Accepted |
@@ -76,6 +78,20 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-072 · Progress in your own copy (2026-12-22)
+
+- Progress used the largest page count of any edition, and a book with no count had no progress at all (about half the listed books).
+- `library.entry.copy_pages` holds the count of the reader's copy: the edition's when picked, or typed. It is private and never changes the catalog.
+- Changing to another edition keeps the page number. If it is past the end of the new copy, the form asks for the page again.
+- My own lists show the cover of my copy; an edition with no cover gets the generated one, as on the book page.
+- Unknown page count: the page is still kept, there is no bar, and Finished is a button.
+
+### D-071 · Numbered pages; editions by language (2026-12-22)
+
+- Load more lost your place on Back and could not be linked to or skipped through. Changing a filter, sort or search starts at page 1. A search is not counted, so it shows pages up to the next one, not the last.
+- List order now ends with the work id. Without it, books that tie could repeat on the next page or be missing from both; Load more only hid the repeats.
+- One group per translator split a much-translated classic into many groups of one. The translator is still on the row, in the picker's filter and in the book's header.
 
 ### D-070 · Pieces and trivia in production (2026-12-22)
 

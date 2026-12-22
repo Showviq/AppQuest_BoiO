@@ -9,13 +9,15 @@ import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { inReadingList, isNotFinished, isOwned, isRead, isReading, useLibrary } from "@/components/library-store";
 import { shelfColors, useShelves } from "@/components/library/shelves-store";
-import { type EditionChoice, LogSheet } from "@/components/log/log-sheet";
+import { CopyForm, CopyRow, useEditions } from "@/components/library/your-copy";
+import { LogSheet } from "@/components/log/log-sheet";
 import { Sheet } from "@/components/sheet";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Button, Progress, Switch, cn, field } from "@/components/ui";
 import type { Book } from "@/lib/mock-data";
 import { BOOK_CAPS, type BookCaps } from "@/lib/book-types";
+import { type EditionChoice, copyPages } from "@/lib/editions";
 import { SHELF_NAME_MAX } from "@/lib/limits";
 
 type ShelvesApi = ReturnType<typeof useShelves>;
@@ -32,9 +34,9 @@ export function BookActions({
 }: {
   book: Book;
   caps?: BookCaps;
-  /** Catalog editions for the log sheet's optional "Edition you read" (D-034). */
+  /** Catalog editions, for "Your copy" (D-072) and the log sheet's "Edition you read" (D-034). */
   editions?: EditionChoice[];
-  /** The edition on screen: the tag's preset when the reader has not tagged one. */
+  /** The edition on screen: the reader's copy once they start reading, unless they have one. */
   edition?: string;
 }) {
   const t = useT();
@@ -42,7 +44,7 @@ export function BookActions({
   const toast = useToast();
   const { library, toggleRead, toggleReadingList, toggleReading, setOwned, rate, markNotFinished, resumeReading } = useLibrary();
   const shelvesApi = useShelves();
-  const [sheet, setSheet] = useState<"shelves" | "log" | "progress" | null>(null);
+  const [sheet, setSheet] = useState<"shelves" | "log" | "progress" | "copy" | null>(null);
 
   const entry = library[book.id];
   const read = isRead(entry);
@@ -52,7 +54,9 @@ export function BookActions({
   const owned = isOwned(entry);
   const inShelves = shelvesApi.shelves.filter((s) => s.bookIds.includes(book.id)).length;
   const page = entry?.page ?? 0;
-  const pct = book.pages ? Math.round((page / book.pages) * 100) : 0;
+  const onScreen = editions?.find((e) => e.id === (entry?.editionId ?? edition));
+  // Until the reader has a copy, the edition on screen stands in (demo books have no editions).
+  const total = entry?.editionId || entry?.pages ? copyPages(entry, book) : onScreen ? (onScreen.pages ?? 0) : book.pages;
 
   const toggle = (on: boolean) =>
     cn(
@@ -70,7 +74,7 @@ export function BookActions({
           aria-pressed={reading}
           className={toggle(reading)}
           onClick={() => {
-            toggleReading(book.id);
+            toggleReading(book.id, onScreen && { editionId: onScreen.id, pages: onScreen.pages ?? undefined });
             toast(reading ? t("Stopped reading", "পড়া থামানো হয়েছে") : t("Reading now", "এখন পড়ছেন"), reading ? "info" : "success");
           }}
         >
@@ -82,7 +86,7 @@ export function BookActions({
           aria-pressed={read}
           className={toggle(read)}
           onClick={() => {
-            toggleRead(book.id, book.pages);
+            toggleRead(book.id, total || undefined);
             toast(read ? t("Unmarked", "সরানো হয়েছে") : t("Marked read", "পড়া হয়েছে"), read ? "info" : "success");
           }}
         >
@@ -115,23 +119,22 @@ export function BookActions({
         </button>
       </div>
 
-      {/* Progress needs a page count; some catalog books have none. */}
-      {caps.log && reading && book.pages > 0 && (
+      {caps.log && reading && (
         <div className="mt-2 rounded-xl bg-surface-2 p-3 motion-safe:animate-[rise-in_260ms_ease-out]">
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              <p className="flex items-baseline justify-between gap-2 text-sm">
-                <span>
-                  {t("p.", "পৃ.")} <b className="tabular-nums">{num(page)}</b>{" "}
-                  <span className="text-ink-soft">/ {num(book.pages)}</span>
-                </span>
-                <span className="tabular-nums text-ink-soft">{num(pct)}%</span>
+              <p className="text-sm">
+                {t("p.", "পৃ.")} <b className="tabular-nums">{num(page)}</b>
+                {total > 0 && <span className="text-ink-soft"> / {num(total)}</span>}
               </p>
-              <Progress value={pct} className="mt-1.5" />
+              {total > 0 && <Progress value={(page / total) * 100} className="mt-1.5" />}
             </div>
             <Button size="sm" onClick={() => setSheet("progress")} aria-haspopup="dialog">
               {t("Update", "আপডেট")}
             </Button>
+          </div>
+          <div className="-mx-1 mt-1">
+            <CopyRow book={book} editions={editions} onChange={() => setSheet("copy")} />
           </div>
           <button
             type="button"
@@ -172,7 +175,7 @@ export function BookActions({
         <span className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
           {entry?.rating ? t("Rated", "রেটিং দিয়েছেন") : t("Rate", "রেটিং দিন")}
         </span>
-        <StarInput value={entry?.rating ?? 0} onChange={(v) => rate(book.id, v === entry?.rating ? 0 : v, book.pages)} />
+        <StarInput value={entry?.rating ?? 0} onChange={(v) => rate(book.id, v === entry?.rating ? 0 : v, total || undefined)} />
       </div>
       )}
 
@@ -204,7 +207,7 @@ export function BookActions({
 
       <ShelvesSheet book={book} api={shelvesApi} open={sheet === "shelves"} onClose={() => setSheet(null)} />
       <LogSheet open={sheet === "log"} onClose={() => setSheet(null)} bookId={book.id} editions={editions} edition={edition} />
-      {sheet === "progress" && <ProgressSheet book={book} open onClose={() => setSheet(null)} onFinish={() => setSheet("log")} />}
+      {(sheet === "progress" || sheet === "copy") && <ProgressSheet key={sheet} book={book} editions={editions} atCopy={sheet === "copy"} open onClose={() => setSheet(null)} onFinish={() => setSheet("log")} />}
     </section>
   );
 }
@@ -317,80 +320,85 @@ export function ProgressSheet({
   open,
   onClose,
   onFinish,
+  editions,
+  atCopy,
 }: {
   book: Book;
+  editions?: EditionChoice[];
+  /** Open on "Your copy". */
+  atCopy?: boolean;
   open: boolean;
   onClose: () => void;
   onFinish?: () => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} title={book.title}>
-      <ProgressForm book={book} onDone={onClose} onFinish={onFinish} />
+      <ProgressForm book={book} onDone={onClose} onFinish={onFinish} editions={editions} atCopy={atCopy} />
     </Sheet>
   );
 }
 
 /** The progress form on its own (the + sheet uses it too). */
-export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: () => void; onFinish?: () => void }) {
+export function ProgressForm({
+  book,
+  onDone,
+  onFinish,
+  editions: given,
+  atCopy = false,
+}: {
+  book: Book;
+  onDone: () => void;
+  onFinish?: () => void;
+  /** The book's editions when the page has them; fetched otherwise. */
+  editions?: EditionChoice[];
+  atCopy?: boolean;
+}) {
   const t = useT();
   const num = useNum();
   const { library, set, logSession } = useLibrary();
   const toast = useToast();
+  const editions = useEditions(book.id, given);
+  const [copyOpen, setCopyOpen] = useState(atCopy);
+  const total = copyPages(library[book.id], book);
   const start = library[book.id]?.page ?? 0;
   const [page, setPage] = useState(start);
-  const [mode, setMode] = useState<"page" | "pct">("page");
   const [minutes, setMinutes] = useState(20);
-  // A catalog book picked in the + sheet may have no page count yet: page number only, no %, and
-  // "Finished" is its own button.
-  const known = book.pages > 0;
-  const last = known ? book.pages : Number.MAX_SAFE_INTEGER;
-  const pct = known ? Math.round((page / book.pages) * 100) : 0;
-
-  const setFromInput = (v: number) =>
-    setPage(
-      mode === "page" || !known
-        ? Math.max(0, Math.min(last, v))
-        : Math.round((Math.max(0, Math.min(100, v)) / 100) * book.pages)
-    );
+  // Page count not known: no bar, and "Finished" is its own button.
+  const known = total > 0;
+  const last = known ? total : 100_000;
+  // The reader moved to a shorter copy: their page number is from the old one.
+  const past = page > last;
   const save = (finished: boolean) => {
-    const done = finished || (known && page >= book.pages);
-    set(book.id, { page: done && known ? book.pages : page, shelf: done ? "read" : "reading" });
+    const done = finished || (known && page >= total);
+    set(book.id, { page: done && known ? total : page, shelf: done ? "read" : "reading" });
     if (page > start) logSession(book.id, { date: Date.now(), pages: page - start, minutes });
     toast(done ? t("Finished! Marked as read", "শেষ! পড়া হয়েছে") : t("Progress saved", "অগ্রগতি সংরক্ষিত"), "success");
     if (done && onFinish) onFinish();
     else onDone();
   };
 
+  if (copyOpen) return <CopyForm book={book} editions={editions} onDone={() => (atCopy ? onDone() : setCopyOpen(false))} />;
+
   return (
     <>
-      {known && <div role="radiogroup" aria-label={t("Unit", "একক")} className="mb-3 grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1 text-sm">
-        {(["page", "pct"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={mode === m}
-            onClick={() => setMode(m)}
-            className={`h-9 rounded-full transition-colors ${mode === m ? "bg-surface font-semibold text-ink shadow-sm" : "text-ink-soft hover:text-ink"}`}
-          >
-            {m === "page" ? t("Page", "পৃষ্ঠা") : "%"}
-          </button>
-        ))}
-      </div>}
+      <div className="mb-4">
+        <CopyRow book={book} editions={editions} onChange={() => setCopyOpen(true)} />
+      </div>
       <div className="flex items-baseline gap-2">
         <input
           id="page"
           type="number"
           inputMode="numeric"
-          aria-label={mode === "page" ? t("Page", "পৃষ্ঠা") : t("Percent", "শতাংশ")}
+          aria-label={t("Page", "পৃষ্ঠা")}
           min={0}
-          max={!known ? undefined : mode === "page" ? book.pages : 100}
-          value={mode === "page" || !known ? page : pct}
-          onChange={(e) => setFromInput(Number(e.target.value) || 0)}
-          className={`${field} w-28 text-2xl font-semibold`}
+          max={known ? total : undefined}
+          value={page}
+          aria-invalid={past || undefined}
+          onChange={(e) => setPage(Math.max(0, Math.min(last, Math.floor(Number(e.target.value) || 0))))}
+          className={`${field.replace("w-full", "w-28")} text-2xl font-semibold`}
         />
         <span className="text-ink-soft">
-          {!known ? t("page", "পৃষ্ঠা") : mode === "page" ? `/ ${num(book.pages)}` : `% · ${t("p.", "পৃ.")} ${num(page)}`}
+          {known ? `/ ${num(total)}` : t("page", "পৃষ্ঠা")}
         </span>
         <span className="ml-auto flex gap-1.5 self-center">
           {[1, 10].map((n) => (
@@ -407,11 +415,16 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
           ))}
         </span>
       </div>
+      {past && (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {t(`Your copy has ${total} pages. Which page are you on?`, `আপনার কপিতে ${num(total)} পৃষ্ঠা। এখন কোন পৃষ্ঠায়?`)}
+        </p>
+      )}
       {known && (
         <input
           type="range"
           min={0}
-          max={book.pages}
+          max={total}
           value={page}
           onChange={(e) => setPage(Number(e.target.value))}
           className="mt-4 w-full accent-[var(--forest)]"
@@ -426,12 +439,12 @@ export function ProgressForm({ book, onDone, onFinish }: { book: Book; onDone: (
           min={0}
           value={minutes}
           onChange={(e) => setMinutes(Math.max(0, Number(e.target.value) || 0))}
-          className={`${field} h-11 w-24 text-right`}
+          className={`${field.replace("w-full", "w-24")} text-right`}
         />
       </label>
       <div className="mt-5 flex gap-2">
-        <Button className="flex-1" onClick={() => save(false)}>
-          {known && page >= book.pages ? t("Finish book", "বই শেষ") : t("Save", "সংরক্ষণ")}
+        <Button className="flex-1" onClick={() => save(false)} disabled={past}>
+          {known && page >= total ? t("Finish book", "বই শেষ") : t("Save", "সংরক্ষণ")}
         </Button>
         {!known && (
           <Button variant="secondary" onClick={() => save(true)}>

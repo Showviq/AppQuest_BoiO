@@ -11,7 +11,9 @@ import { useEffect, useState } from "react";
 import { useBookSearch } from "@/components/book-search";
 import { guestMay } from "@/components/guest-gate";
 import { ProgressForm } from "@/components/book-actions";
+import { copyPages } from "@/lib/editions";
 import { BookCover } from "@/components/book-cover";
+import { MyCover } from "@/components/library/my-cover";
 import { HighlightForm } from "@/components/highlights/highlight-ui";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
@@ -129,7 +131,7 @@ function ProgressTab({ bookId, onDone, onFinish }: { bookId?: string; onDone: ()
     return (
       <>
         <button type="button" onClick={() => setBook(undefined)} className="mb-3 flex w-full items-center gap-3 rounded-2xl bg-surface-2 p-3 text-left">
-          <BookCover book={book} size="sm" />
+          <MyCover book={book} size="sm" />
           <span className="min-w-0 flex-1 truncate font-serif text-lg">{book.title}</span>
           <span className="text-sm text-forest">{t("Change", "বদলান")}</span>
         </button>
@@ -214,15 +216,16 @@ function ProgressTab({ bookId, onDone, onFinish }: { bookId?: string; onDone: ()
           <ul className="mt-1 flex flex-col">
             {reading.map((b) => {
               const page = library[b.id]?.page ?? 0;
+              const total = copyPages(library[b.id], b);
               return (
                 <li key={b.id}>
                   <button type="button" onClick={() => setBook(b)} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2">
-                    <BookCover book={b} size="sm" />
+                    <MyCover book={b} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-serif">{b.title}</span>
                       <span className="block text-sm text-ink-soft">
                         {t("p.", "পৃ.")} {num(page)}
-                        {b.pages > 0 && <> / {num(b.pages)}</>}
+                        {total > 0 && <> / {num(total)}</>}
                       </span>
                     </span>
                     <ChevronRight size={18} className="text-ink-soft" aria-hidden />

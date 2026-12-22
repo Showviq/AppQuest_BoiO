@@ -134,8 +134,9 @@ type Ctx = {
   toggleRead: (bookId: string, pages?: number) => void;
   /** One-tap Reading list (status "want"). */
   toggleReadingList: (bookId: string) => void;
-  /** One-tap Reading (currently reading). Starting a book already Read begins again at page 0. */
-  toggleReading: (bookId: string) => void;
+  /** One-tap Reading (currently reading). Starting a book already Read begins again at page 0.
+   *  `copy`: the edition on screen, kept as the reader's copy unless they have one (D-072). */
+  toggleReading: (bookId: string, copy?: Pick<Entry, "editionId" | "pages">) => void;
   /** Quick progress: add pages (logged as a session). Reaching `total` marks it Read. */
   addPages: (bookId: string, pages: number, total: number) => void;
   /** "I own a copy". Works without a status. */
@@ -163,6 +164,7 @@ const entryBody = (e: Entry) => ({
   progressAt: e.progressAt ?? null,
   autoNotFinishedAt: e.autoNotFinishedAt ?? null,
   editionId: e.editionId ?? null,
+  pages: e.pages ?? null,
 });
 
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
@@ -349,14 +351,14 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleReading = useCallback(
-    (bookId: string) =>
+    (bookId: string, copy?: Pick<Entry, "editionId" | "pages">) =>
       change(bookId, (lib) => {
         const prev = lib[bookId];
         if (prev?.shelf === "reading") return clearStatus(lib, bookId, false);
         const base = prev ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
         const page = base.shelf === "read" ? 0 : base.page;
         const now = Date.now();
-        return { ...lib, [bookId]: { ...base, shelf: "reading", page, progressAt: now, autoNotFinishedAt: undefined, updated: now } };
+        return { ...lib, [bookId]: { ...base, ...(base.editionId || base.pages ? {} : copy), shelf: "reading", page, progressAt: now, autoNotFinishedAt: undefined, updated: now } };
       }),
     [change],
   );
@@ -377,7 +379,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
           [bookId]: {
             ...prev,
             page,
-            shelf: page >= total ? "read" : "reading",
+            shelf: total > 0 && page >= total ? "read" : "reading",
             sessions: [...(prev.sessions ?? []), session],
             progressAt: now,
             autoNotFinishedAt: undefined,

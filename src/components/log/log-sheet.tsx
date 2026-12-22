@@ -19,11 +19,9 @@ import { type Book, getBook, rememberBook } from "@/lib/mock-data";
 import { useBookSearch } from "@/components/book-search";
 import { REVIEW_MAX } from "@/lib/limits";
 import { dayKey } from "@/lib/dates";
+import { type EditionChoice, copyPages, editionLabel } from "@/lib/editions";
 
 const today = () => dayKey(); // YYYY-MM-DD, Bangladesh time
-
-/** A catalog edition offered in "Edition you read" (D-034). */
-export type EditionChoice = { id: string; label: string };
 
 export function LogSheet({
   open,
@@ -193,12 +191,14 @@ function LogDetails({
       editionRating: editionId && editionRating ? editionRating : undefined,
       date: dated ? date : "",
     });
+    // Another edition than the reader's copy: that one is the copy now, with its page count.
+    const copy = editionId && editionId !== entry?.editionId ? { editionId, pages: editions.find((e) => e.id === editionId)?.pages ?? undefined } : {};
     set(book.id, {
       shelf: "read",
-      page: book.pages,
+      page: copyPages({ ...entry, ...copy }, book) || (entry?.page ?? 0),
+      ...copy,
       ...(rating ? { rating } : {}),
       ...(text ? { review: text } : {}),
-      ...(editionId ? { editionId } : {}),
     });
     if (markInside) {
       for (const b of inside) {
@@ -332,7 +332,7 @@ function EditionTag({
         <option value="">{t("Don't say", "উল্লেখ নেই")}</option>
         {editions.map((e) => (
           <option key={e.id} value={e.id}>
-            {e.label}
+            {editionLabel(e, t, num)}
           </option>
         ))}
       </select>

@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ProgressSheet } from "@/components/book-actions";
-import { BookCover } from "@/components/book-cover";
+import { MyCover } from "@/components/library/my-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
 import { LibraryNav } from "@/components/library/library-nav";
@@ -23,6 +23,7 @@ import { useToast } from "@/components/toast";
 import { EmptyState, PageTitle, Rail, Tabs, buttonClass, cn } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
+import { copyPages } from "@/lib/editions";
 
 type Tab = "read" | "list" | "dnf" | "owned";
 const TABS: Tab[] = ["read", "list", "dnf", "owned"];
@@ -38,29 +39,6 @@ export default function LibraryPage() {
   );
 }
 
-function Ring({ value, size = 48, stroke = 4, className = "" }: { value: number; size?: number; stroke?: number; className?: string }) {
-  const r = size / 2 - stroke;
-  const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(1, value));
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className={cn("-rotate-90", className)}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - pct)}
-        className="transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none"
-      />
-    </svg>
-  );
-}
-
 function Library() {
   const t = useT();
   const num = useNum();
@@ -72,6 +50,7 @@ function Library() {
   const fromUrl = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(fromUrl && TABS.includes(fromUrl) ? fromUrl : "read");
   const [progressFor, setProgressFor] = useState<Book | null>(null);
+  const [copyFor, setCopyFor] = useState<Book | null>(null);
   const [logFor, setLogFor] = useState<string | null>(null);
 
   const changeTab = (next: Tab) => {
@@ -95,9 +74,10 @@ function Library() {
 
 
   const quick = (b: Book, e: Entry, n: number) => {
-    addPages(b.id, n, b.pages);
+    const total = copyPages(e, b);
+    addPages(b.id, n, total);
     // An unknown total (0, also while the catalog book loads) never finishes the book.
-    if (b.pages > 0 && e.page + n >= b.pages) {
+    if (total > 0 && e.page + n >= total) {
       toast(t("Finished! Marked as read", "শেষ! পড়া হয়েছে"), "success");
       setLogFor(b.id);
     } else toast(`+${num(n)} ${n === 1 ? t("page", "পৃষ্ঠা") : t("pages", "পৃষ্ঠা")}`, "success");
@@ -142,7 +122,7 @@ function Library() {
         ) : (
           <Rail bleed={false} label={t("Reading now", "এখন পড়ছি")} className="gap-3 pb-1">
             {reading.map(({ id, e, b }) => {
-              const pct = b.pages > 0 ? Math.min(100, Math.round((e.page / b.pages) * 100)) : null;
+              const total = copyPages(e, b);
               return (
                 <li
                   key={id}
@@ -152,25 +132,32 @@ function Library() {
                   )}
                 >
                   <Link href={bookHref(id)} className="block w-20 shrink-0 rounded-md">
-                    <BookCover book={b} size="sm" fill />
+                    <MyCover book={b} size="sm" fill />
                   </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <Link href={bookHref(id)} className="line-clamp-2 font-serif text-lg leading-snug hover:underline">
                       {b.title}
                     </Link>
                     <p className="truncate text-xs opacity-75">{b.author}</p>
-                    <div className="mt-2 flex items-center gap-2">
-                      {pct !== null && (
-                        <span className="relative grid place-items-center">
-                          <Ring value={pct / 100} size={40} />
-                          <span className="absolute text-2xs font-bold tabular-nums">{num(pct)}%</span>
-                        </span>
-                      )}
-                      <span className="text-sm tabular-nums">
-                        {t("p.", "পৃ.")} {num(e.page)}
-                        {pct !== null && <span className="opacity-70"> / {num(b.pages)}</span>}
+                    <p className="mt-2 text-sm tabular-nums">
+                      {t("p.", "পৃ.")} {num(e.page)}
+                      {total > 0 && <span className="opacity-70"> / {num(total)}</span>}
+                    </p>
+                    {total === 0 && (
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => setCopyFor(b)}
+                        className="self-start py-1 text-xs font-medium underline underline-offset-4 opacity-85 hover:opacity-100"
+                      >
+                        {t("Add pages", "পৃষ্ঠা দিন")}
+                      </button>
+                    )}
+                    {total > 0 && (
+                      <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-on-forest/20">
+                        <span className="block h-full rounded-full bg-on-forest" style={{ width: `${Math.min(100, (e.page / total) * 100)}%` }} />
                       </span>
-                    </div>
+                    )}
                     <div className="mt-auto flex gap-2 pt-2">
                       {QUICK.map((n) => (
                         <button
@@ -220,7 +207,7 @@ function Library() {
           (read.length === 0 ? (
             <EmptyState compact icon={BookOpen} title={t("No books read yet", "এখনো কোনো বই পড়া হয়নি")} />
           ) : (
-            <ShelfGrid caption="rating" items={read.map(({ id, rating }) => ({ id, rating }))} />
+            <ShelfGrid mine caption="rating" items={read.map(({ id, rating }) => ({ id, rating }))} />
           ))}
 
         {tab === "list" &&
@@ -240,7 +227,7 @@ function Library() {
               {list.map(({ id, b }) => (
                 <li key={id} className="flex min-w-0 flex-col">
                   <Link href={bookHref(id)} className="block rounded-md">
-                    <BookCover book={b} size="sm" fill />
+                    <MyCover book={b} size="sm" fill />
                   </Link>
                   <p className="mt-1.5 truncate text-sm font-medium">{b.title}</p>
                   <button
@@ -266,12 +253,13 @@ function Library() {
               {dnf.map(({ id, e, b }) => (
                 <li key={id} className="flex min-w-0 flex-col">
                   <Link href={bookHref(id)} className="block rounded-md opacity-80 transition-opacity hover:opacity-100">
-                    <BookCover book={b} size="sm" fill />
+                    <MyCover book={b} size="sm" fill />
                   </Link>
                   <p className="mt-1.5 truncate text-sm font-medium">{b.title}</p>
-                  {b.pages > 0 && e.page > 0 && (
+                  {e.page > 0 && (
                     <p className="text-xs tabular-nums text-ink-soft">
-                      {t("p.", "পৃ.")} {num(e.page)} / {num(b.pages)}
+                      {t("p.", "পৃ.")} {num(e.page)}
+                      {copyPages(e, b) > 0 && ` / ${num(copyPages(e, b))}`}
                     </p>
                   )}
                   <button
@@ -299,6 +287,7 @@ function Library() {
             />
           ) : (
             <ShelfGrid
+              mine
               caption="note"
               items={owned.map(({ id, e }) => ({
                 id,
@@ -312,6 +301,7 @@ function Library() {
           ))}
       </div>
 
+      {copyFor && <ProgressSheet book={copyFor} atCopy open onClose={() => setCopyFor(null)} />}
       {progressFor && (
         <ProgressSheet
           book={progressFor}

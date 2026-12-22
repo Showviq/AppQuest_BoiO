@@ -11,14 +11,14 @@ import { useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Button, IconButton, Rail } from "@/components/ui";
-import { WorkList } from "@/components/catalog/work-list";
-import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
+import { WorkTabList } from "@/components/catalog/work-list";
+import { type CatalogFilters } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
 import { bookHref, mockPublisherHref } from "@/lib/links";
 import { mockPublisherFor } from "@/lib/mock/catalog-map";
 import { getPublisher as getStore, publishers as stores } from "@/lib/mock/market";
 import { getBook } from "@/lib/mock-data";
-import type { Publisher, WorkHit } from "@/server/catalog/db";
+import type { Publisher, WorkPage } from "@/server/catalog/db";
 
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
@@ -30,22 +30,20 @@ const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 export function PublisherView({
   publisher,
   filters,
-  hits,
-  hasMore,
+  list,
   verified,
   picks = [],
   reports,
 }: {
   publisher: Publisher;
   filters: CatalogFilters;
-  hits: WorkHit[];
-  hasMore: boolean;
+  list: WorkPage;
   /** Claimed and verified (catalog.owner; the demo storefronts are owners 'demo:<id>'). */
   verified?: boolean;
   /** The publisher's Staff picks (seed; Studio edits on this device replace them). */
   picks?: PickHit[];
   /** Its reports and documents (unlisted, catalog/RULES.md "Book types"): a Reports tab when any. */
-  reports?: { hits: WorkHit[]; hasMore: boolean; filters: CatalogFilters };
+  reports?: { list: WorkPage; filters: CatalogFilters };
 }) {
   const t = useT();
   const n = useNum();
@@ -67,7 +65,7 @@ export function PublisherView({
           label: t("Reports", "প্রতিবেদন"),
           content: (
             <div className="mt-4">
-              <WorkList key={filterQuery(reports.filters)} initial={reports.hits} hasMore={reports.hasMore} filters={reports.filters} />
+              <WorkTabList first={reports.list} filters={reports.filters} />
             </div>
           ),
         },
@@ -79,8 +77,7 @@ export function PublisherView({
         kind="publisher"
         publisher={publisher}
         filters={filters}
-        hits={hits}
-        hasMore={hasMore}
+        list={list}
         layer={verified || tabs ? { badge: verified ? badge : undefined, extra: verified ? pickSection : undefined, tabs } : undefined}
       />
     );
@@ -214,8 +211,7 @@ export function PublisherView({
       kind="publisher"
       publisher={publisher}
       filters={filters}
-      hits={hits}
-      hasMore={hasMore}
+      list={list}
       layer={{
         avatar: (
           <span

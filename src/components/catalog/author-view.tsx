@@ -8,7 +8,7 @@ import { AuthorBio, AuthorFacts, AuthorPhoto, useAwardLine } from "@/components/
 import { EntityView } from "@/components/catalog/entity-view";
 import { FamousPieces } from "@/components/catalog/piece-ui";
 import { TipSheet } from "@/components/catalog/tip-sheet";
-import { WorkList } from "@/components/catalog/work-list";
+import { WorkTabList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { useAgo } from "@/components/social/community-format";
 import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
@@ -23,7 +23,7 @@ import { mockAuthorFor } from "@/lib/mock/catalog-map";
 import { allLogs, getPerson as getReader, useReaders } from "@/components/social/readers-store";
 import { getBook } from "@/lib/mock-data";
 import { authorRating, getAuthorEntry } from "@/lib/search";
-import type { PieceRef, Person, SeriesHit, WorkHit } from "@/server/catalog/db";
+import type { PieceRef, Person, SeriesHit, WorkPage } from "@/server/catalog/db";
 
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n));
 const monthsBn: Record<string, string> = {
@@ -38,8 +38,7 @@ const monthsBn: Record<string, string> = {
 export function AuthorView({
   person,
   filters,
-  hits,
-  hasMore,
+  list,
   appearsIn,
   pieces = [],
   verified,
@@ -47,10 +46,9 @@ export function AuthorView({
 }: {
   person: Person;
   filters: CatalogFilters;
-  hits: WorkHit[];
-  hasMore: boolean;
+  list: WorkPage;
   /** Anthologies they wrote for (catalog/RULES.md "Anthologies"): their own tab, not in Books. */
-  appearsIn?: { filters: CatalogFilters; hits: WorkHit[]; hasMore: boolean };
+  appearsIn?: { filters: CatalogFilters; list: WorkPage };
   /** Their famous poems and stories with a page of their own (catalog.piece). */
   pieces?: PieceRef[];
   /** Claimed and verified (catalog.owner). */
@@ -85,7 +83,7 @@ export function AuthorView({
   const born = (s: string) => s.split(" · ").map((x) => (/^\d+$/.test(x) ? n(x) : term(x))).join(" · ");
   const when = (s: string) => t(s, n(s.replace(/^[A-Z][a-z]{2}/, (m) => monthsBn[m] ?? m)));
 
-  const workIds = new Set([...(entry?.bookIds ?? []), ...hits.map((h) => h.work_id)]);
+  const workIds = new Set([...(entry?.bookIds ?? []), ...list.hits.map((h) => h.work_id)]);
   const reviews = [
     ...logs.filter((l) => l.review && workIds.has(l.bookId)).map((l) => ({ ...l, handle: "me", ago: l.date, rating: l.rating, spoiler: false })),
     ...allLogs().filter((r) => r.review && workIds.has(r.bookId)),
@@ -127,12 +125,12 @@ export function AuthorView({
   );
 
   const tabs = [
-    ...(appearsIn?.hits.length
+    ...(appearsIn?.list.hits.length
       ? [
           {
             id: "appears",
             label: t("Appears in", "যে সংকলনে আছে"),
-            content: <WorkList initial={appearsIn.hits} hasMore={appearsIn.hasMore} filters={appearsIn.filters} />,
+            content: <WorkTabList first={appearsIn.list} filters={appearsIn.filters} />,
           },
         ]
       : []),
@@ -264,8 +262,7 @@ export function AuthorView({
       kind="author"
       person={person}
       filters={filters}
-      hits={hits}
-      hasMore={hasMore}
+      list={list}
       sets={sets}
       layer={{
         avatar: person.profile?.photo ? <AuthorPhoto person={person} size={80} /> : undefined,

@@ -34,19 +34,14 @@ import { characters } from "@/lib/mock/fandom";
 import { allLogs, reviewsFor, useReaders } from "@/components/social/readers-store";
 import type { WorkStats } from "@/server/reader/library";
 import { rememberBook } from "@/lib/mock-data";
-import type { AuthorAbout, Edition, RelatedWork, Translation, Trivia, Work } from "@/server/catalog/db";
+import type { AuthorAbout, Edition, RelatedWork, Trivia, Work } from "@/server/catalog/db";
 import { WorkTrivia } from "@/components/catalog/trivia";
 import { WhereToBuy } from "@/components/catalog/where-to-buy";
 import { AboutAuthor } from "@/components/catalog/about-author";
 import { BookPieces } from "@/components/catalog/piece-ui";
 import { groupNum } from "@/lib/dates";
+import { FORMAT, editionChoices } from "@/lib/editions";
 
-const FORMAT: Record<string, [string, string]> = {
-  hardcover: ["Hardcover", "হার্ডকভার"],
-  paperback: ["Paperback", "পেপারব্যাক"],
-  ebook: ["eBook", "ই-বুক"],
-  audiobook: ["Audiobook", "অডিওবুক"],
-};
 const LANG: Record<string, [string, string]> = {
   bn: ["Bangla", "বাংলা"],
   en: ["English", "ইংরেজি"],
@@ -142,7 +137,7 @@ const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.
 
 /**
  * The book page: one per work (/book/<slug>). Two layers:
- * - catalog (server-fetched): title, people, editions grouped by translation, adaptations, prices, description;
+ * - catalog (server-fetched): title, people, editions grouped by language, adaptations, prices, description;
  * - Boi-O (this browser + demo data), keyed by the work id: shelf/log actions, ratings, reviews,
  *   friends, clubs, characters, audiobook, quote card. Demo enrichment exists for a few works only;
  *   every other work shows empty states.
@@ -185,10 +180,7 @@ export function WorkView({
     work.editions[0];
   const authors = work.authors.filter((a) => a.role === "author");
   const langName = useLangName();
-  const groups = work.translations;
-  const edGroup = groups.find((g) => g.edition_ids.includes(ed.id));
-  // Group only when there is more than one translation and every edition has its group.
-  const grouped = groups.length > 1 && work.editions.every((e) => groups.some((g) => g.edition_ids.includes(e.id)));
+  const edGroup = work.translations.find((g) => g.edition_ids.includes(ed.id));
   // Header credits only the author(s) and, for a translation, this edition's translator(s);
   // everyone else (editors, illustrators, other translations' translators) is under Credits.
   const credits = work.authors.filter((a) => a.role !== "author");
@@ -248,13 +240,9 @@ export function WorkView({
   const many = work.editions.length > 1;
   const genres = useMemo(() => bookGenres(work.subjects, book.genres), [work.subjects, book.genres]);
   const recordings = audiobooksFor(work.id);
-  const fmt = (e: Edition) =>
-    [e.format && FORMAT[e.format] ? t(...FORMAT[e.format]) : null, e.pub_year ? num(e.pub_year) : null, e.publisher]
-      .filter(Boolean)
-      .join(" · ");
   const taka = (p: string) => `৳${num(Number(p).toFixed(0))}`;
-  // For the log sheet's "Edition you read" (optional; D-034 edition tags).
-  const editionChoices = work.editions.map((e) => ({ id: e.id, label: fmt(e) || e.title }));
+  // For "Your copy" (D-072) and the log sheet's "Edition you read" (D-034).
+  const choices = useMemo(() => editionChoices(work), [work]);
   const asOf = (d: string | null) => {
     const m = d && /^(\d{4})-(\d{2})/.exec(d);
     if (!m) return null;
@@ -380,7 +368,7 @@ export function WorkView({
       />
 
       <div className="mt-4">
-        <BookActions book={book} caps={caps} editions={editionChoices} edition={ed.id} />
+        <BookActions book={book} caps={caps} editions={choices} edition={ed.id} />
       </div>
 
       <WhereToBuy key={ed.id} editions={work.editions} current={ed.id} editionHref={(e) => `${workHref}?edition=${e.id}`} />
@@ -391,7 +379,6 @@ export function WorkView({
           onClose={() => setPickerOpen(false)}
           work={work}
           ed={ed}
-          grouped={grouped}
           href={(e) => `${workHref}?edition=${e.id}`}
         />
       )}
@@ -539,7 +526,7 @@ export function WorkView({
         />
       )}
 
-      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={editionChoices} edition={ed.id} />
+      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={choices} edition={ed.id} />
     </>
   );
 }
@@ -570,17 +557,24 @@ function Extras({ book }: { book: ReturnType<typeof bookFromWork> }) {
   );
 }
 
-/** "Bangla translation — X", "English · original" … for a translation group. */
+/** The editions of a work in one language, whoever translated them (D-071). */
+type LangGroup = { lang: string; eds: Edition[] };
+function byLanguage(work: Work): LangGroup[] {
+  // work.translations is in display order: the original first, then Bangla, then most editions.
+  const order = [...new Set([...work.translations.map((g) => g.lang), ...work.editions.map((e) => e.lang ?? "und")])];
+  return order
+    .map((lang) => ({ lang, eds: work.editions.filter((e) => (e.lang ?? "und") === lang) }))
+    .filter((g) => g.eds.length > 0);
+}
+
+/** "English · original", "Bangla translation"; just the language when the original's is not known. */
 function useGroupLabel(work: Work) {
   const t = useT();
   const langName = useLangName();
-  return (g: Translation) => {
-    const language = langName(g.lang);
-    if (g.is_original) return t(`${language} · original`, `${language} · মূল`);
-    // No translator: unknown, unless the work's original language is itself unknown.
-    if (!g.translators) return g.lang === "und" || !work.orig_lang ? language : t(`${language} · translator unknown`, `${language} · অনুবাদক অজানা`);
-    if (g.lang === "und") return `${language} — ${g.translators}`;
-    return t(`${language} translation — ${g.translators}`, `${language} অনুবাদ — ${g.translators}`);
+  return ({ lang }: LangGroup) => {
+    const language = langName(lang);
+    if (lang === "und" || !work.orig_lang || work.orig_lang === "und") return language;
+    return lang === work.orig_lang ? t(`${language} · original`, `${language} · মূল`) : t(`${language} translation`, `${language} অনুবাদ`);
   };
 }
 
@@ -625,8 +619,8 @@ function Credits({ people, current }: { people: Person[]; current: Person[] }) {
 
 /** "978-984-…-1234" → "…1234": enough to tell editions apart. */
 /**
- * Edition switcher: bottom sheet on mobile, dialog on desktop. Editions grouped by translation
- * (when the work has several), filterable by publisher, year, translator or ISBN once there are many.
+ * Edition switcher: bottom sheet on mobile, dialog on desktop. Editions grouped by language
+ * (when the work has several); a row names its translator. Filterable by publisher, year, translator or ISBN once there are many.
  * Picking one sets ?edition= (same URL as before) and closes the sheet.
  */
 function EditionPicker({
@@ -634,14 +628,12 @@ function EditionPicker({
   onClose,
   work,
   ed,
-  grouped,
   href,
 }: {
   open: boolean;
   onClose: () => void;
   work: Work;
   ed: Edition;
-  grouped: boolean;
   href: (e: Edition) => string;
 }) {
   const t = useT();
@@ -649,23 +641,16 @@ function EditionPicker({
   const langName = useLangName();
   const label = useGroupLabel(work);
   const [q, setQ] = useState("");
-  const byId = useMemo(() => new Map(work.editions.map((e) => [e.id, e])), [work.editions]);
-  const manyLangs = !grouped && new Set(work.editions.map((e) => e.lang)).size > 1;
-  const sections: { key: string; title: string | null; eds: Edition[]; hay: string }[] = grouped
-    ? work.translations.map((g) => ({
-        key: `${g.lang}-${g.translator_ids.join(",")}`,
-        title: label(g),
-        eds: g.edition_ids.map((id) => byId.get(id)).filter((e): e is Edition => Boolean(e)),
-        hay: `${g.translators} ${langName(g.lang)}`,
-      }))
-    : [{ key: "all", title: null, eds: work.editions, hay: "" }];
+  const groups = useMemo(() => byLanguage(work), [work]);
+  const translators = useMemo(() => new Map(work.translations.flatMap((g) => g.edition_ids.map((id) => [id, g.translators]))), [work.translations]);
+  const sections = groups.map((g) => ({ key: g.lang, title: groups.length > 1 ? label(g) : null, eds: g.eds }));
   const needle = norm(q);
-  const match = (e: Edition, hay: string) =>
+  const match = (e: Edition) =>
     !needle ||
-    norm([hay, e.title, e.publisher, e.pub_year, e.isbn13, ...e.claimed_isbns, e.format && FORMAT[e.format]?.join(" "), e.lang && langName(e.lang)].join(" ")).includes(
+    norm([translators.get(e.id), e.title, e.publisher, e.pub_year, e.isbn13, ...e.claimed_isbns, e.format && FORMAT[e.format]?.join(" "), e.lang && langName(e.lang)].join(" ")).includes(
       needle,
     );
-  const filtered = sections.map((s) => ({ ...s, eds: s.eds.filter((e) => match(e, s.hay)) })).filter((s) => s.eds.length > 0);
+  const filtered = sections.map((s) => ({ ...s, eds: s.eds.filter(match) })).filter((s) => s.eds.length > 0);
   const count = filtered.reduce((n, s) => n + s.eds.length, 0);
 
   return (
@@ -712,7 +697,7 @@ function EditionPicker({
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-ink">{e.publisher || t("Publisher unknown", "প্রকাশক অজানা")}</p>
                           <p className="truncate text-xs text-ink-soft">
-                            {[e.pub_year ? num(e.pub_year) : null, manyLangs && e.lang ? langName(e.lang) : null].filter(Boolean).join(" · ")}
+                            {[e.pub_year ? num(e.pub_year) : null, translators.get(e.id)].filter(Boolean).join(" · ")}
                           </p>
                         </div>
                         <FormatBadge format={e.format} />

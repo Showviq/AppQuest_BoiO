@@ -3,12 +3,13 @@
 import { CalendarCheck, Flame, NotebookPen, Plus, Timer } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { BookCover } from "@/components/book-cover";
+import { MyCover } from "@/components/library/my-cover";
 import { allSessions, readingStreak, useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField, Counter } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
+import { copyPages } from "@/lib/editions";
 import { useFmt, useLang, useNum, useT } from "@/components/i18n";
 import { dayNumber } from "@/lib/dates";
 import { LibraryNav } from "@/components/library/library-nav";
@@ -128,7 +129,7 @@ export default function Diary() {
               if (!b) return null;
               return (
                 <li key={i} className="flex items-center gap-3 py-3">
-                  <BookCover book={b} size="sm" />
+                  <MyCover book={b} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-serif">{b.title}</p>
                     <p className="flex items-center gap-1 text-sm tabular-nums text-ink-soft">
@@ -250,7 +251,7 @@ export default function Diary() {
             const e = library[bookId];
             if (sheet === "session") {
               logSession(bookId, { date: Date.now(), pages, minutes });
-              if (b && e) set(bookId, { page: Math.min(b.pages, e.page + pages) });
+              if (b && e) set(bookId, { page: Math.min(copyPages(e, b) || Infinity, e.page + pages) });
               toast(t("Session logged", "সেশন লগ হয়েছে"), "success");
             } else {
               addNote(bookId, { date: Date.now(), text: note.trim(), page: e?.page || undefined });

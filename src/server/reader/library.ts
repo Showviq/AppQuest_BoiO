@@ -75,6 +75,7 @@ export async function myLibrary(userId: string): Promise<Record<string, Entry>> 
       progressAt: ms(e.last_progress_at),
       autoNotFinishedAt: ms(e.auto_not_finished_at),
       editionId: e.edition_id ?? undefined,
+      pages: e.copy_pages ?? undefined,
       updated: ms(e.updated_at)!,
     };
   }
@@ -99,6 +100,8 @@ export async function putEntry(userId: string, workId: string, input: Record<str
   const rating = input.rating == null || input.rating === 0 ? null : Number(input.rating);
   if (rating !== null && !(rating >= 0.5 && rating <= 5 && Number.isInteger(rating * 2))) throw new ReaderError(400, "Rating: 0.5 to 5 in half stars.");
   const editionId = typeof input.editionId === "string" && UUID_RE.test(input.editionId) ? input.editionId : null;
+  const copyPages = input.pages == null ? null : Number(input.pages);
+  if (copyPages !== null && !(Number.isInteger(copyPages) && copyPages >= 1 && copyPages <= 100000)) throw new ReaderError(400, "Pages in your copy: 1 to 100,000.");
 
   const { id: work, caps } = await workOrThrow(workId);
   if (shelf !== "none" && !caps.log) throw new ReaderError(400, "This kind of book can only be shelved.");
@@ -126,6 +129,7 @@ export async function putEntry(userId: string, workId: string, input: Record<str
       is_owned: input.owned === true,
       for_sale: input.forSale === true,
       edition_id: editionId,
+      copy_pages: copyPages,
       last_progress_at: dateOrNull(input.progressAt),
       auto_not_finished_at: dateOrNull(input.autoNotFinishedAt),
       updated_at: new Date(),

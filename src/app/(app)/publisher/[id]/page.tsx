@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { PublisherView } from "@/components/catalog/publisher-view";
-import { PAGE, filterQuery, parseFilters } from "@/lib/catalog-params";
+import { filterQuery, parseFilters, parsePage } from "@/lib/catalog-params";
 import { MOCK_PUBLISHERS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { atPublisherEdition, getPublisher, getWorkHits, isCatalogUnavailable, listWorksCached } from "@/server/catalog/db";
+import { atPublisherEdition, getPublisher, getWorkHits, isCatalogUnavailable, listWorksPage } from "@/server/catalog/db";
 import { picksFor } from "@/lib/mock/staff-picks";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
@@ -33,14 +33,14 @@ export default async function PublisherPage({
     const uid = await getSessionUserId();
     const seed = picksFor(publisher.id);
     const reportFilters = { publisher: publisher.id, type: "report" as const };
-    const [{ hits, hasMore }, claim, pickHits, reports] = await Promise.all([
-      listWorksCached({ ...filters, limit: PAGE }),
+    const [list, claim, pickHits, reports] = await Promise.all([
+      listWorksPage(filters, parsePage(sp)),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
       getWorkHits(seed.map((x) => x.workId))
         .then((h) => atPublisherEdition(h, publisher.id))
         .catch(() => []),
       // Reports and documents are unlisted (catalog/RULES.md "Book types"): their own tab.
-      listWorksCached({ ...reportFilters, limit: PAGE }).catch(() => ({ hits: [], hasMore: false })),
+      listWorksPage(reportFilters, 1).catch(() => undefined),
     ]);
     const picks = pickHits.map((h) => ({ ...h, note: seed.find((x) => x.workId === h.work_id)?.note }));
     return (
@@ -48,11 +48,10 @@ export default async function PublisherPage({
         <PublisherView
           publisher={publisher}
           filters={filters}
-          hits={hits}
-          hasMore={hasMore}
+          list={list}
           verified={claim?.claimed}
           picks={picks}
-          reports={reports.hits.length ? { ...reports, filters: reportFilters } : undefined}
+          reports={reports?.hits.length ? { list: reports, filters: reportFilters } : undefined}
         />
         <CatalogPageActions staff={!!(await getStaff())} type="publisher" id={publisher.id} claim={claim} />
       </>

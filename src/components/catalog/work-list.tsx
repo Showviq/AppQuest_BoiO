@@ -1,45 +1,60 @@
 "use client";
 
 import { SearchX } from "lucide-react";
-import { useState } from "react";
-import { SkeletonWorkRows, WorkRow } from "@/components/catalog/parts";
+import { useRef, useState } from "react";
+import { WorkRow } from "@/components/catalog/parts";
 import { useT } from "@/components/i18n";
-import { Button, EmptyState } from "@/components/ui";
-import { type CatalogFilters, PAGE, filterQuery } from "@/lib/catalog-params";
-import type { WorkHit } from "@/server/catalog/db";
+import { Pager } from "@/components/pager";
+import { EmptyState, motionOK } from "@/components/ui";
+import { type CatalogFilters, PAGE, filterQuery, pageCount } from "@/lib/catalog-params";
+import type { WorkHit, WorkPage } from "@/server/catalog/db";
+
+function Rows({ hits }: { hits: WorkHit[] }) {
+  return (
+    <ul className="divide-y divide-line">
+      {hits.map((h) => (
+        <WorkRow key={h.work_id} h={h} />
+      ))}
+    </ul>
+  );
+}
+
+function NoBooks() {
+  const t = useT();
+  return <EmptyState icon={SearchX} title={t("No books found", "কোনো বই পাওয়া যায়নি")} />;
+}
+
+/** One page of works from the server, with page links (`href` of a page number). */
+export function WorkList({ list, href, empty }: { list: WorkPage; href: (page: number) => string; empty?: React.ReactNode }) {
+  if (list.hits.length === 0) return empty ?? <NoBooks />;
+  return (
+    <>
+      <Rows hits={list.hits} />
+      <Pager page={list.page} pages={pageCount(list.total)} hasMore={list.hasMore} href={href} />
+    </>
+  );
+}
 
 /**
- * Works list with "Load more". The first page comes from the server; later pages from
- * /api/catalog/works with the same filters. Give it `key={filterQuery(filters)}` so a
- * filter change starts over.
+ * The same list inside a tab ("Appears in", "Reports"), where the URL's page belongs to the main list:
+ * later pages come from /api/catalog/works with the same filters.
  */
-export function WorkList({
-  initial,
-  hasMore,
-  filters,
-  empty,
-}: {
-  initial: WorkHit[];
-  hasMore: boolean;
-  filters: CatalogFilters;
-  empty?: React.ReactNode;
-}) {
+export function WorkTabList({ first, filters }: { first: WorkPage; filters: CatalogFilters }) {
   const t = useT();
-  const [items, setItems] = useState(initial);
-  const [more, setMore] = useState(hasMore);
+  const [list, setList] = useState(first);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
 
-  const load = async () => {
+  const load = async (page: number) => {
     setLoading(true);
     setFailed(false);
     try {
-      const res = await fetch(`/api/catalog/works?${filterQuery(filters, { offset: items.length, limit: PAGE })}`);
+      const res = await fetch(`/api/catalog/works?${filterQuery(filters, { offset: (page - 1) * PAGE, limit: PAGE })}`);
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as { hits: WorkHit[]; hasMore: boolean };
-      const seen = new Set(items.map((h) => h.work_id));
-      setItems([...items, ...data.hits.filter((h) => !seen.has(h.work_id))]);
-      setMore(data.hasMore);
+      setList({ hits: data.hits, hasMore: data.hasMore, page, total: first.total });
+      top.current?.scrollIntoView({ behavior: motionOK() ? "smooth" : "auto", block: "start" });
     } catch {
       setFailed(true);
     } finally {
@@ -47,32 +62,18 @@ export function WorkList({
     }
   };
 
-  if (items.length === 0) return empty ?? <EmptyState icon={SearchX} title={t("No books found", "কোনো বই পাওয়া যায়নি")} />;
-
+  if (first.hits.length === 0) return <NoBooks />;
   return (
-    <>
-      <ul className="divide-y divide-line">
-        {items.map((h) => (
-          <WorkRow key={h.work_id} h={h} />
-        ))}
-      </ul>
-      {loading && (
-        <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
-          <SkeletonWorkRows rows={3} />
-        </div>
-      )}
+    <div ref={top} className="scroll-mt-20">
+      <div aria-busy={loading} className={`transition-opacity ${loading ? "opacity-60" : ""}`}>
+        <Rows hits={list.hits} />
+      </div>
       {failed && (
         <p role="alert" className="mt-3 text-center text-sm text-danger">
-          {t("Couldn’t load more. Try again.", "আর লোড করা গেল না। আবার চেষ্টা করুন।")}
+          {t("Couldn’t load that page. Try again.", "পাতাটি লোড করা গেল না। আবার চেষ্টা করুন।")}
         </p>
       )}
-      {more && (
-        <div className="mt-4 flex justify-center">
-          <Button variant="outline" onClick={load} loading={loading} disabled={loading}>
-            {t("Load more", "আরও দেখুন")}
-          </Button>
-        </div>
-      )}
-    </>
+      <Pager page={list.page} pages={pageCount(first.total)} hasMore={list.hasMore} onPage={load} busy={loading} />
+    </div>
   );
 }

@@ -12,11 +12,11 @@ import { WorkList } from "@/components/catalog/work-list";
 import { RailHead } from "@/components/home/parts";
 import { useNum, useT } from "@/components/i18n";
 import { Avatar, BackButton, PageTitle, Rail } from "@/components/ui";
-import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
+import { type CatalogFilters, filterQuery, pageHref } from "@/lib/catalog-params";
 import { GENRES, getGenre, subGenres, topGenres } from "@/lib/genres";
 import { authorHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
-import type { Rail as CatalogRail, TopAuthor, WorkHit } from "@/server/catalog/db";
+import type { Rail as CatalogRail, TopAuthor, WorkPage } from "@/server/catalog/db";
 
 export function GenreIndex({ counts }: { counts: Record<string, number> }) {
   const t = useT();
@@ -56,18 +56,14 @@ export function GenreView({
   authors,
   count,
   filters,
-  hits,
-  hasMore,
-  total,
+  list,
 }: {
   slug: string;
   rails: CatalogRail[];
   authors: TopAuthor[];
   count?: number;
   filters: CatalogFilters;
-  hits: WorkHit[];
-  hasMore: boolean;
-  total?: number;
+  list: WorkPage;
 }) {
   const t = useT();
   const num = useNum();
@@ -78,10 +74,8 @@ export function GenreView({
   const name = t(g.en, g.bn);
 
   // The genre is the page: the URL keeps only sort, language and period.
-  const nav = (next: CatalogFilters) => {
-    const qs = filterQuery({ sort: next.sort, lang: next.lang, period: next.period });
-    start(() => router.push(qs ? `${path}?${qs}#all` : `${path}#all`, { scroll: false }));
-  };
+  const hrefOf = (f: CatalogFilters, page: number) => pageHref(path, filterQuery({ sort: f.sort, lang: f.lang, period: f.period }), page, "#all");
+  const nav = (next: CatalogFilters) => start(() => router.push(hrefOf(next, 1), { scroll: false }));
 
   return (
     <>
@@ -138,7 +132,7 @@ export function GenreView({
           filters={filters}
           set={(patch) => nav({ ...filters, ...patch })}
           clear={() => nav({})}
-          total={total}
+          total={list.total}
           genrePicker={false}
         />
         <div className="mt-3" aria-busy={pending}>
@@ -147,7 +141,7 @@ export function GenreView({
               <SkeletonWorkRows />
             </div>
           ) : (
-            <WorkList key={filterQuery(filters)} initial={hits} hasMore={hasMore} filters={filters} />
+            <WorkList list={list} href={(n) => hrefOf(filters, n)} />
           )}
         </div>
       </section>
