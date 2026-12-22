@@ -86,22 +86,25 @@ SELECT e.work_id FROM catalog.edition e JOIN catalog.publisher pb ON pb.id = e.p
   SELECT e.work_id AS id, e.id AS edition_id FROM catalog.edition e
   WHERE e.publisher_id IN (SELECT id FROM known_pub) OR e.id IN (SELECT edition_id FROM known_tr)
   EXCEPT SELECT e.work_id, e.id FROM catalog.edition e JOIN base b ON b.work_id = e.work_id
-), credit AS (
-  SELECT x.id, count(*) FILTER (WHERE c.role = 'author') AS authors, count(*) FILTER (WHERE c.role = 'editor') AS editors,
-         count(*) FILTER (WHERE c.role = 'translator') AS translators, count(*) - count(DISTINCT c.person_id) AS twice
-  FROM cand x JOIN catalog.contribution c ON c.edition_id = x.edition_id GROUP BY x.id
-), tag AS (
-  SELECT s.work_id, bool_or(s.subject ~* 'translat(ed|ion)') AS translation,
-         bool_or(s.subject ~* '^Department of|Engineering|^Computer Science|Medicine|Medical|Sticker|^Diary and|Notebook|Magazine|Journal\M') AS course
-  FROM catalog.subject s GROUP BY s.work_id
+), fact AS (   -- credits and categories in one pass: joining two groups made the planner loop over them
+  SELECT x.id, count(*) FILTER (WHERE x.role = 'author') AS authors, count(*) FILTER (WHERE x.role = 'editor') AS editors,
+         count(*) FILTER (WHERE x.role = 'translator') AS translators,
+         count(x.person_id) - count(DISTINCT x.person_id) AS twice,
+         coalesce(bool_or(x.subject ~* 'translat(ed|ion)'), false) AS translation,
+         coalesce(bool_or(x.subject ~* '^Department of|Engineering|^Computer Science|Medicine|Medical|Sticker|^Diary and|Notebook|Magazine|Journal\M'), false) AS course
+  FROM (SELECT k.id, c.role, c.person_id, NULL::text AS subject
+        FROM cand k JOIN catalog.contribution c ON c.edition_id = k.edition_id
+        UNION ALL
+        SELECT s.work_id, NULL, NULL, s.subject FROM catalog.subject s WHERE s.work_id IN (SELECT id FROM cand)) x
+  GROUP BY x.id
 )
 SELECT work_id FROM base
 UNION
-SELECT c.id FROM credit c JOIN catalog.work w ON w.id = c.id LEFT JOIN tag t ON t.work_id = c.id
+SELECT w.id FROM catalog.work w JOIN fact f ON f.id = w.id
 WHERE w.visibility = 'listed' AND w.kind_hint IS NULL
-  AND c.twice = 0 AND c.authors <= 4 AND (c.authors > 0 OR c.editors > 0)   -- nobody in two roles, somebody named
-  AND NOT (coalesce(t.translation, false) AND c.translators = 0)            -- a translation that names no translator
-  AND NOT coalesce(t.course, false);
+  AND f.twice = 0 AND f.authors <= 4 AND (f.authors > 0 OR f.editors > 0)   -- nobody in two roles, somebody named
+  AND NOT (f.translation AND f.translators = 0)                             -- a translation that names no translator
+  AND NOT f.course;
 
 CREATE VIEW serving.work_translation AS
 WITH et AS (

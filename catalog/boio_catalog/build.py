@@ -3231,6 +3231,7 @@ def _stage_backed(conn, s: str) -> None:
         sql = re.sub(r"\b(?:catalog|serving)\.(?=[a-z_]+)", s + ".", text[v].rstrip().rstrip(";"))
         conn.execute(f"CREATE {kind} {s}.{v} AS {sql}")
     conn.execute(f"CREATE UNIQUE INDEX ON {s}.work_backed (work_id)")
+    conn.execute(f"CREATE UNIQUE INDEX ON {s}.series_entry (series_id, work_id)")   # exclude_sets: ON CONFLICT
     conn.execute(f"ANALYZE {s}.work_backed")
     conn.execute("SET LOCAL enable_nestloop = on")
 
