@@ -1384,15 +1384,15 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     wiki_found: dict[str, tuple] = {}
     for d in recs:
         who = of_qid.get((d.get("authors") or [""])[0], ())
-        if len(d.get("authors") or ()) != 1 or len(who) != 1:
+        if len(d.get("authors") or ()) != 1 or not who:
             continue
-        items, src, why = wiki_book_list(d, who[0][1])
+        items, src, why = wiki_book_list(d, set().union(*(n for _, n in who)))
         if not items:
             stats[f"wiki lists not used: {why}"] += why != "no list"
             continue
         # "(কাব্যগ্রন্থ)" tells articles apart; "(তৃতীয় খণ্ড)" is one volume, never the whole গল্পগুচ্ছ
         names = {re.sub(r"\s*\((?![^)]*(?:খণ্ড|খন্ড|ভাগ|পর্ব)).*?\)\s*$", "", n) for n in (d.get("label_bn"), (d.get("bnwiki") or {}).get("title")) if n}
-        hits = {w for n in names for w in by_title.get(tkey(n) or "", ()) if authors.get(w) == [who[0][0]] and w not in entry}
+        hits = {w for n in names for w in by_title.get(tkey(n) or "", ()) if authors.get(w) in [[p] for p, _ in who] and w not in entry}
         if len(hits) != 1:
             stats["wiki lists not used: no single work of that title"] += 1
             continue
