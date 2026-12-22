@@ -227,6 +227,14 @@ class WorkTest(unittest.TestCase):
         assert r.resolve([["ed:a", "ed:b"]], prefer={U[11]}) == [new]      # merge_work: `into`
         assert r.current(U[10]) == U[11] and r.current(U[11]) == U[11]
 
+    def test_a_work_whose_edition_joined_another_redirects(self):
+        kept, lost, alive = (uuid.UUID(U[i]) for i in (10, 11, 12))
+        t0 = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+        r = Resolver(FakeConn([("ed:a", kept, t0), ("ed:b", lost, t0), ("ed:c", alive, t0), ("ed:d", alive, t0)]), "work")
+        assert r.resolve([["ed:a"], ["ed:c"]]) == [kept, alive]     # editions b and d joined edition a
+        assert r.follow({"ed:b": kept, "ed:d": kept, "ed:never": kept}) == 1
+        assert r.redirects == [(lost, kept)]                        # alive still has an edition: it stays
+
     def test_merge_and_not_same_work_in_the_work_dsu(self):
         ed = [meta(0, "a", ["p"]), meta(1, "a", ["p"]), meta(2, "b", ["q"])]
         w = DSU()

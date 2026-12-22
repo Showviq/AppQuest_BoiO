@@ -2,10 +2,31 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 import time
 
 from .db import connect, migrate
+
+
+class Clock:
+    """Starts every printed line with the minutes since the command began: which step takes the time."""
+
+    def __init__(self, out):
+        self.out, self.t0, self.fresh = out, time.monotonic(), True
+
+    def write(self, text: str) -> int:
+        for line in text.splitlines(keepends=True):
+            if self.fresh:
+                m, sec = divmod(int(time.monotonic() - self.t0), 60)
+                self.out.write(f"{m:02d}:{sec:02d} ")
+            self.out.write(line)
+            self.fresh = line.endswith("\n")
+        self.out.flush()
+        return len(text)
+
+    def flush(self) -> None:
+        self.out.flush()
 
 
 def main(argv=None) -> None:
@@ -202,7 +223,8 @@ def main(argv=None) -> None:
         run(conn, dry=a.dry)
     elif a.cmd == "build":
         from .build import build
-        build(conn)
+        with contextlib.redirect_stdout(Clock(sys.stdout)):
+            build(conn)
     elif a.cmd == "publishers-export":
         from .publishers import export_outreach
         print(export_outreach(conn, top=a.top, popular=a.popular))

@@ -721,6 +721,20 @@ class Resolver:
             out[i] = chosen
         return out
 
+    def follow(self, gone: dict[str, uuid.UUID]) -> int:
+        """After resolve: natural keys no cluster has any more → the id that holds their record now (an edition
+        that joined another one: its work's key went with it). An id left with no cluster redirects there;
+        before, its page was lost and nothing said where the book went. Returns the redirects added."""
+        votes: dict[uuid.UUID, Counter] = defaultdict(Counter)
+        for k, new in gone.items():
+            old = self.key_to_id.get(k)
+            if old and old not in self.claimed:
+                votes[old][new] += 1
+        for old, c in votes.items():
+            self.redirects.append((old, min(c, key=lambda n: (-c[n], str(n)))))
+            self.claimed.add(old)
+        return len(votes)
+
     def flush(self, conn) -> None:
         with conn.cursor() as cur:
             cur.execute("CREATE TEMP TABLE _km (natural_key text, id uuid) ON COMMIT DROP")
@@ -1796,6 +1810,9 @@ def build(conn, refresh: bool = True) -> dict:
     print(f"extract: {len(cands)} candidates, excluded {dict(ol['excluded'])}, {dict(ol['moved'])}  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
     print(f"decisions: {dec.counts()}" + (f", unusable {dict(dec.skipped)}" if dec.skipped else ""))
     dstats: Counter = Counter()   # what the decisions did (build stats)
+    from .db import SQL_DIR
+    conn.execute((SQL_DIR / "021_text_key.sql").read_text(encoding="utf-8"))   # stored title keys (idempotent)
+    conn.commit()
     norm = Normalizer(conn)
     norm.prime(
         [c.title for c in cands] + [c.title_rom for c in cands] + [c.publisher for c in cands]
@@ -2710,6 +2727,13 @@ def build(conn, refresh: bool = True) -> dict:
     wid_list = w_ids.resolve([sorted(f"ed:{ed_meta[i][0]}" for i in g) for g in w_groups],
                              prefer=dec.merge_targets())   # merge_work: `into` keeps its id
     wid_of = {i: wid for g, wid in zip(w_groups, wid_list) for i in g}
+    wid_of_ed = {str(ed_meta[i][0]): wid for i, wid in wid_of.items()}
+    joined = {str(o): str(n) for o, n in conn.execute(
+        "SELECT old_id, new_id FROM catalog.redirect WHERE entity_type = 'edition'")}
+    joined |= {str(o): str(n) for o, n in e_ids.redirects}
+    moved_to = {f"ed:{o}": wid_of_ed.get(e_ids.current(n)) for o, n in joined.items() if o not in wid_of_ed}
+    print(f"works: {w_ids.follow({k: w for k, w in moved_to.items() if w})} lost ids redirected to the work their edition joined")
+    del wid_of_ed, joined, moved_to
 
     def wid_now(w: str):
         """A decision's work → this build's work id holding most of its editions (None if gone)."""
@@ -3014,7 +3038,6 @@ def build(conn, refresh: bool = True) -> dict:
               "adaptation_links": len(relations), "translator_recredits": len(recredit)}
     conn.execute("DROP SCHEMA IF EXISTS build_stage CASCADE")
     conn.execute("CREATE SCHEMA build_stage")
-    from .db import SQL_DIR
     conn.execute((SQL_DIR / "007_bundle.sql").read_text(encoding="utf-8"))   # catalog.bundle (idempotent)
     conn.execute((SQL_DIR / "008_profiles.sql").read_text(encoding="utf-8"))  # profiles, enrichment (idempotent)
     conn.execute((SQL_DIR / "009_publisher_profile.sql").read_text(encoding="utf-8"))   # publisher profile columns
@@ -3023,12 +3046,18 @@ def build(conn, refresh: bool = True) -> dict:
     for t, cols, rows in tables:
         conn.execute(f"CREATE UNLOGGED TABLE build_stage.{t} (LIKE catalog.{t} INCLUDING DEFAULTS)")
         _copy(conn, f"build_stage.{t} ({cols})", rows)
+    # the profiles and people's edits below go row by row: without an index each one reads a whole table
+    for t in ("person", "publisher", "edition", "work"):
+        conn.execute(f"CREATE UNIQUE INDEX ON build_stage.{t} (id)")
+    conn.execute("CREATE INDEX ON build_stage.field_source (entity_id)")
+    conn.execute("ANALYZE build_stage.person, build_stage.publisher, build_stage.edition, build_stage.work, build_stage.field_source")
     # Author profiles and Boi-O summaries (catalog.enrichment, RULES.md): before the overrides,
     # so people's edits (an owner's own bio) win
     from .enrich import apply as enrich_apply, review_items as enrich_review
     enrich_stats = enrich_apply(conn, "build_stage")
     applied = apply_overrides(conn, "build_stage")
     conn.commit()
+    print(f"write: {applied} edits by people applied")
     print(f"write: staged in {time.monotonic() - t_stage:.0f}s ({_mem()} MB)")
     # Part B: kinds, series, collection contents (series.py), from the staged rows. The big row
     # lists are no longer needed: free them first (memory is tight).
@@ -3305,6 +3334,8 @@ def refresh_serving(conn) -> None:
         "SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'book_search'").fetchone()
     conn.commit()
     conn.execute("SET max_parallel_workers_per_gather = 0")  # the container's small /dev/shm
+    conn.execute("SET jit = off")   # it compiles for longer than it saves here
+    conn.execute("SET work_mem = '64MB'")   # one query at a time: its sorts stay in memory
     conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if populated and populated[0] else "")
                  + "serving.book_search")
     conn.commit()
@@ -3316,6 +3347,8 @@ def refresh_serving(conn) -> None:
         from .search import refresh_phon
         refresh_phon(conn)   # the words' phonetic keys (serving.search_phon)
     conn.execute("ANALYZE serving.book_search")
+    for s in ("max_parallel_workers_per_gather", "jit", "work_mem"):
+        conn.execute(f"RESET {s}")
     conn.commit()
 
 

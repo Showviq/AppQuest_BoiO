@@ -82,22 +82,60 @@ _PEN_NAME_NOTE = re.compile(r"\s*[(\[]\s*(?:ছদ্মনাম|ছদ্ম �
 
 
 class Normalizer:
-    """Batch-normalizes via a SQL function (catalog.norm by default) with a local cache."""
+    """Batch-normalizes via a SQL function (catalog.norm by default) with a local cache. Big batches of
+    title keys are kept in clean.text_key (sql/021), so the next build only computes new titles."""
+
+    STORE_FROM = 1000   # smaller batches are computed: cheaper than a second connection
 
     def __init__(self, conn: psycopg.Connection, fn: str = "catalog.norm"):
         assert fn in ("catalog.norm", "catalog.title_key")
         self.conn = conn
         self.fn = fn
         self.cache: dict[str, str | None] = {}
+        self._version = None   # of the stored keys; False: nothing is stored
+
+    def _stored_version(self):
+        """Names what makes a key: every function of the schema (title_key calls norm) and the server."""
+        if self._version is None:
+            self._version = False
+            if self.fn == "catalog.title_key" and isinstance(self.conn, psycopg.Connection) and self.conn.execute(
+                    "SELECT to_regclass('clean.text_key')").fetchone()[0]:
+                self._version = self.conn.execute(
+                    """SELECT md5(version() || string_agg(pg_get_functiondef(p.oid), '' ORDER BY p.oid::regprocedure::text))::uuid
+                       FROM pg_proc p WHERE p.pronamespace = 'catalog'::regnamespace AND p.prokind = 'f'""").fetchone()[0]
+        return self._version
+
+    def _prime_stored(self, todo: list, version) -> list:
+        """Reads the stored keys; returns the texts that have none."""
+        for i in range(0, len(todo), 20000):
+            self.cache.update(self.conn.execute(
+                "SELECT t, s.k FROM unnest(%s::text[]) AS t JOIN clean.text_key s ON s.h = md5(t)::uuid AND s.v = %s",
+                (todo[i : i + 20000], version)).fetchall())
+        return [t for t in todo if t not in self.cache]
+
+    def _store(self, texts: list, version) -> None:
+        """On a connection of its own: a build's transaction is long, and nobody should wait for its keys."""
+        with psycopg.connect(self.conn.info.dsn, password=self.conn.info.password) as c:
+            for i in range(0, len(texts), 20000):
+                chunk = texts[i : i + 20000]
+                c.execute("""INSERT INTO clean.text_key (h, v, k)
+                             SELECT DISTINCT ON (1) md5(t)::uuid, %s, k FROM unnest(%s::text[], %s::text[]) AS x(t, k) ORDER BY 1
+                             ON CONFLICT (h) DO UPDATE SET v = EXCLUDED.v, k = EXCLUDED.k WHERE clean.text_key.v <> EXCLUDED.v""",
+                          (version, chunk, [self.cache[t] for t in chunk]))
 
     def prime(self, values) -> None:
         todo = list({v for v in values if v and v not in self.cache})
+        version = len(todo) >= self.STORE_FROM and self._stored_version()
+        if version:
+            todo = self._prime_stored(todo, version)
         for i in range(0, len(todo), 20000):
             chunk = todo[i : i + 20000]
             rows = self.conn.execute(
                 f"SELECT t, {self.fn}(t) FROM unnest(%s::text[]) AS t", (chunk,)
             ).fetchall()
             self.cache.update(rows)
+        if version and todo:
+            self._store(todo, version)
 
     def __call__(self, value: str | None) -> str | None:
         if not value:
