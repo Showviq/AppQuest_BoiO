@@ -46,6 +46,9 @@ class WikiLists(unittest.TestCase):
     def test_an_articles_list(self):
         self.assertEqual(self.read(), (["এক রাত্রি", "মহামায়া", "জীবিত ও মৃত"], "wikipedia"))
 
+    def test_the_authors_name_spelled_another_way(self):
+        self.assertEqual(self.read(author="রবীন্দ্রনাথ ঠাকূর")[1], "wikipedia")
+
     def test_not_used(self):
         for kw in ({"author": "অন্য কেউ"}, {"genre": "উপন্যাস"}, {"third": "Selected stories"}, {"third": "মহামায়া"}):
             self.assertEqual(self.read(**kw), ([], ""), kw)
@@ -56,9 +59,13 @@ class WikiLists(unittest.TestCase):
             self.assertEqual(wiki_book_list(d, {"রবীন্দ্রনাথ ঠাকুর"})[2], "a part of the contents")
 
     def test_printed_contents(self):
-        toc = {"text": "".join(f"[[গল্পের বই/{t}|{t}]]\n" for t in ("মেঘ", "রৌদ্র", "ছুটি"))}
+        toc = {"text": "".join(f"[[গল্পের বই/{t}|{t}]] [[গল্পের বই/{t}|১২]]\n" for t in ("মেঘ", "রৌদ্র", "ছুটি"))}
         one = {"index": "নির্ঘণ্ট:গল্পের বই.djvu", "text": "{{পাতা:গল্পের বই.djvu/৫}}", "toc": toc}
         self.assertEqual(self.read(wikisource=one), (["মেঘ", "রৌদ্র", "ছুটি"], "wikisource"))
+        for ch in (("এক", "দুই", "তিন"), ("প্রথম সর্গ", "দ্বিতীয় সর্গ", "তৃতীয় সর্গ"),
+                   ("প্রথম খণ্ড — প্রথম পরিচ্ছেদ", "প্রথম খণ্ড — দ্বিতীয় পরিচ্ছেদ", "দ্বিতীয় খণ্ড — প্রথম পরিচ্ছেদ")):
+            nums = {**one, "toc": {"text": "".join(f"[[গল্পের বই/{t}|{t}]]\n" for t in ch)}}
+            self.assertEqual(self.read(wikisource=nums)[1], "wikipedia")
         two = {**one, "text": one["text"] + "{{পাতা:গল্পের বই.djvu/৬}}"}           # cut short: only page one is stored
         volume = {**one, "index": "নির্ঘণ্ট:গল্পের বই (তৃতীয় খণ্ড).djvu"}
         for ws in (two, volume):

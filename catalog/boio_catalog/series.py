@@ -1376,6 +1376,11 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     of_qid: dict[str, list] = defaultdict(list)
     for p, q, *names in conn.execute(f"SELECT id::text, wikidata_qid, name_bn, name_rom FROM {schema}.person WHERE wikidata_qid IS NOT NULL"):
         of_qid[q].append((p, {n for n in names if n}))
+    novels = {w for w, in conn.execute(f"""SELECT work_id::text FROM {schema}.subject GROUP BY work_id
+              HAVING bool_or(subject ~* 'novel') AND NOT bool_or(subject ~* 'collection|compilation')""")}
+    # a poem or a memoir's chapter named like another book of the author is not that book (the poem
+    # ছিন্ন পত্র, the letters ছিন্নপত্র): their titles are shown without links
+    unlinked = {w for w, in conn.execute(f"SELECT DISTINCT work_id::text FROM {schema}.subject WHERE subject ~* 'poe[mt]|rhyme|music|biograph|memor'")}
     wiki_found: dict[str, tuple] = {}
     for d in recs:
         who = of_qid.get((d.get("authors") or [""])[0], ())
@@ -1385,12 +1390,16 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         if not items:
             stats[f"wiki lists not used: {why}"] += why != "no list"
             continue
-        names = {re.sub(r"\s*\(.*?\)\s*$", "", n) for n in (d.get("label_bn"), (d.get("bnwiki") or {}).get("title")) if n}
+        # "(কাব্যগ্রন্থ)" tells articles apart; "(তৃতীয় খণ্ড)" is one volume, never the whole গল্পগুচ্ছ
+        names = {re.sub(r"\s*\((?![^)]*(?:খণ্ড|খন্ড|ভাগ|পর্ব)).*?\)\s*$", "", n) for n in (d.get("label_bn"), (d.get("bnwiki") or {}).get("title")) if n}
         hits = {w for n in names for w in by_title.get(tkey(n) or "", ()) if authors.get(w) == [who[0][0]] and w not in entry}
         if len(hits) != 1:
             stats["wiki lists not used: no single work of that title"] += 1
             continue
         w = hits.pop()
+        if w in novels:
+            stats["wiki lists not used: a novel's chapters"] += 1
+            continue
         # two items of one book (the article, the Wikisource edition): the printed contents win
         if w not in contents and (w not in wiki_found or (src == "wikisource" and wiki_found[w][1] == "wikipedia")):
             wiki_found[w] = (items, src)
@@ -1409,7 +1418,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         for pos, (t, a, _) in enumerate(items, 1):
             k = tkey(t)
             linked = None
-            if k and len(k) >= 3:
+            if k and len(k) >= 3 and not (cw in wiki_found and cw in unlinked):
                 need = ({name_fold(a)} - {None}) if a else cauth
                 ws = [x for x in by_title.get(k, ()) if x != cw and kind.get(x) != "collection"]
                 ok = [x for x in ws if author_keys(x) & need]

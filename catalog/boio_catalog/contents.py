@@ -99,23 +99,33 @@ def read_list(toc) -> tuple[list[tuple[str, str | None]], str]:
 
 _SOME = re.compile(r"(?:উল্লেখযোগ্য|নির্বাচিত|বিখ্যাত|কয়েকটি|কিছু)\s+(?:কবিতা|গল্প|প্রবন্ধ)")
 _SAID = re.compile(r"([\d০-৯]+)\s*(?:টি|খানা|খানি)\s*(?:\[\[)?(?:ছোট\s*)?(?:কবিতা|গল্প|প্রবন্ধ)")
+_ORD = r"(?:প্রথম|দ্বিতীয়|তৃতীয়|চতুর্থ|পঞ্চম|ষষ্ঠ|সপ্তম|অষ্টম|নবম|দশম|একাদশ|দ্বাদশ|ত্রয়োদশ|চতুর্দশ|পঞ্চদশ|ষোড়শ|সপ্তদশ|অষ্টাদশ|ঊনবিংশ|বিংশ|শেষ|[^ ]*বিংশ|[^ ]*ত্রিংশ|[^ ]*তম)"
+_CHAPTER = re.compile(unicodedata.normalize("NFC", rf"^(?:(?:.*\s)?{_ORD}\s+(?:সর্গ|দৃশ্য|অধ্যায়|পরিচ্ছেদ|অঙ্ক|প্রস্তাব|পর্ব)|এক|দুই|তিন|চার|পাঁচ|ছয়|সাত|আট|নয়|দশ|এগারো?|বারো?|তেরো?|চৌদ্দ|পনেরো?|ষোলো?|সতেরো?|আঠারো?|উনিশ|কুড়ি|বিশ|[\d০-৯]+)$"))
+_NUMBER = re.compile(r"^[\s\d০-৯.,।–—-]+$|^\{\{SIC\|[\d০-৯]+\|[\d০-৯]+\}\}$")
 _VOL_WORD = re.compile(r"(?:খ[ণন]্[ডদ]|ভাগ|পর্ব)(?![ঀ-৿])")
+
+
+def _spell(name: str) -> str:
+    """হুমায়ুন = হুমায়ূন, শংকর = শঙ্কর."""
+    return unicodedata.normalize("NFC", name).replace("ূ", "ু").replace("ী", "ি").replace("ঙ্", "ং")
 
 
 def wiki_book_list(d: dict, person_names: set[str]) -> tuple[list[tuple[str, None]], str, str]:
     """One book item stored by `piece-lists fetch` → (titles, source, why it is not used | ''). The printed
     table of contents of a Wikisource edition first, else the article's list. Whole or not at all."""
-    from .piece_lists import NOT_PIECES, clean_title, infobox, title_problem, wiki_lists, wikisource_toc
+    from .piece_lists import HEAD_WORDS, NOT_PIECES, clean_title, infobox, title_problem, wiki_lists, wikisource_toc
 
     def titles(raw: list[str]) -> tuple[list[tuple[str, None]], str]:
         out: list[tuple[str, None]] = []
         for x in raw:
             t = clean_title(x)
-            if t and _NOT_TITLE.match(t):
+            if t and (_NOT_TITLE.match(t) or t in HEAD_WORDS):
                 continue
-            if not t or title_problem(t):
+            if not t or title_problem(t) or any(t.count(a) != t.count(b) for a, b in ("‘’", "“”")):
                 return [], "an unclear title"
             out.append((t, None))
+        if sum(bool(_CHAPTER.match(t)) for t, _ in out) * 2 >= len(out) > 0:
+            return [], "chapter numbers"
         if len({t for t, _ in out}) != len(out):
             return [], "a title twice"
         return (out, "") if MIN_ITEMS <= len(out) <= MAX_ITEMS else ([], "too few or too many titles")
@@ -131,14 +141,16 @@ def wiki_book_list(d: dict, person_names: set[str]) -> tuple[list[tuple[str, Non
         elif ws.get("toc") and pages != 1:
             why = "a table over several pages"
         elif raw := wikisource_toc(ws):
-            items, why = titles(raw)
+            # the page number beside each title is a link too; more numbers than titles are chapters
+            named = [x for x in raw if not _NUMBER.match(x)]
+            items, why = titles(named) if 2 * len(named) >= len(raw) else ([], "chapter numbers")
             if items:
                 return items, "wikisource", ""
     art = d.get("bnwiki")
     if art:
         box = infobox(art["text"])
         writer = box.get("author") or box.get("লেখক")
-        if writer and not any(n in writer for n in person_names):
+        if writer and not any(_spell(n) in _spell(writer) for n in person_names):
             return [], "", "the article names another author"
         if NOT_PIECES.search(" ".join(filter(None, [box.get("genre"), box.get("ধরন")]))):
             return [], "", "a novel, play or song book"
