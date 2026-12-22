@@ -104,6 +104,7 @@ SELECT work_id FROM base
 UNION   -- purok: added on evidence of its own (D-075); outside base, so it never makes a publisher known
 SELECT e.work_id FROM catalog.edition e
 JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'purok'
+JOIN catalog.work w ON w.id = e.work_id AND w.kind_hint IS DISTINCT FROM 'periodical'   -- an issue stands or falls with its magazine
 UNION
 SELECT w.id FROM catalog.work w JOIN fact f ON f.id = w.id
 WHERE w.visibility = 'listed' AND w.kind_hint IS NULL

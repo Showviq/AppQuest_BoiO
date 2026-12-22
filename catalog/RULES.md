@@ -286,6 +286,16 @@ A work is **backed** (`serving.work_backed`, the one definition) when a second s
 - Next: Boi-O's own verified-works registry (staff and partner publishers checking a record) will back a work too, so the rule loosens as the registry grows.
 - Measured 2026-12-13 before exclusion: 130,908 of 264,009 listed works backed; 123.3k with a Bangla edition, 6k in other languages; 51.8k of 100.4k credited authors and 5.0k of 18.9k publishers had no backed work.
 
+### Magazines
+
+A magazine has one page, a series of kind `magazine`, and its issues are listed there (`boio_catalog/magazines.py`; D-076, user 2026-12-22).
+
+- **Which:** the list in `magazines.json`, kept by people, each with the sources it was read from. Popular magazines only; exam digests, trade papers, catalogues and calendars filed beside them by a shop are not on it.
+- **How many issues:** 6 or more from the shops' and libraries' records. An issue from `purok` lifts the minimum.
+- **An issue** is a periodical whose title starts with the magazine's name, followed by a date, a number or punctuation (`দেশ বিদেশ - মে ’১২` is no issue of দেশ). Its place comes from its title: date (Bangla months too), then volume and number, then year. A shop's second listing of one issue is left out.
+- Issues are backed by the list, stay `unlisted`, and issues of any other magazine stay out of the catalog.
+- The page shows only what a source states: publisher, frequency, first and last year (`catalog.series.about`).
+
 ### purok: our own records for missing entries
 
 `purok` (পূরক, "that which completes"; D-075, user 2026-12-22) is a fourth raw source beside `nanl`, `ol_edition` and `rokomari`, for a volume, magazine issue or book none of them has (`boio_catalog/purok.py`).

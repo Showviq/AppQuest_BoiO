@@ -15,7 +15,7 @@ import { Kalka } from "@/components/kantha/motifs";
 import { Sheet } from "@/components/sheet";
 import { BackButton, Badge, Button, Card, EmptyState, Tabs } from "@/components/ui";
 import { SERIES_KIND_LABEL } from "@/lib/catalog-review";
-import { type SetGroup, type Slot, bookTitleInSeries, isGenericSeries, largerSection, majorAuthors, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
+import { type MagazineAbout, type SetGroup, type Slot, bookTitleInSeries, isGenericSeries, issueYear, largerSection, majorAuthors, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
 import { bookHref } from "@/lib/links";
 import type { Series, SeriesItem } from "@/server/catalog/db";
 
@@ -25,6 +25,7 @@ type Tab = "books" | "volumes";
 /**
  * /series/<slug>, laid out by kind. Story and list: the books in order and the omnibus volumes, in tabs.
  * Set and parts: volumes named by number ("৫ম খণ্ড"), a tab per publisher when several number their own.
+ * Magazine: its issues, newest first, by year.
  * Missing numbers are grey rows that open "Suggest an edit" with the number filled in.
  */
 export function SeriesView({ series, staff }: { series: Series; staff: boolean }) {
@@ -55,6 +56,7 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
     [books, collections],
   );
   const both = !isSet && books.length > 0 && collections.length > 0;
+  const magazine = series.kind === "magazine";
   const booksTitle = t("Books", "বই");
   const volTitle = t("Volumes & collections", "ভলিউম ও সংকলন");
 
@@ -71,7 +73,8 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
           <h1 className="mt-1 break-words font-serif text-3xl leading-tight lg:text-4xl">{seriesName(series.title, authors)}</h1>
           {series.title_rom && <p className="text-sm text-ink-soft">{series.title_rom}</p>}
           {authors && !isGenericSeries(series.title) && <p className="mt-0.5 truncate font-medium text-forest">{authors}</p>}
-          <p className="mt-1 text-sm text-ink-soft">{isSet ? t(`${num(all.length)} ${all.length === 1 ? "volume" : "volumes"}`, `${num(all.length)}টি খণ্ড`) : seriesCount(t, num, books.length, collections.length)}</p>
+          <p className="mt-1 text-sm text-ink-soft">{magazine ? t(`${num(all.length)} ${all.length === 1 ? "issue" : "issues"}`, `${num(all.length)}টি সংখ্যা`) : isSet ? t(`${num(all.length)} ${all.length === 1 ? "volume" : "volumes"}`, `${num(all.length)}টি খণ্ড`) : seriesCount(t, num, books.length, collections.length)}</p>
+          {magazine && series.about && <About about={series.about} />}
         </div>
       </header>
 
@@ -79,7 +82,9 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
 
       {all.length === 0 && <EmptyState icon={Library} title={t("No books listed yet", "এখনো কোনো বই তালিকায় নেই")} />}
 
-      {isSet ? (
+      {magazine ? (
+        all.length > 0 && <Issues items={all} magazine={series.title} />
+      ) : isSet ? (
         all.length > 0 && <SetVolumes items={all} series={series.title} onAdd={add} />
       ) : both ? (
         <div className="mt-6">
@@ -121,6 +126,56 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
         {preset && <SeriesSuggestForm series={series} staff={staff} preset={preset} onDone={() => setPreset(null)} />}
       </Sheet>
     </>
+  );
+}
+
+const FREQUENCY: Record<NonNullable<MagazineAbout["frequency"]>, [string, string]> = {
+  weekly: ["Weekly", "সাপ্তাহিক"],
+  fortnightly: ["Fortnightly", "পাক্ষিক"],
+  monthly: ["Monthly", "মাসিক"],
+  bimonthly: ["Every two months", "দ্বিমাসিক"],
+  quarterly: ["Quarterly", "ত্রৈমাসিক"],
+  "half-yearly": ["Twice a year", "ষাণ্মাসিক"],
+  yearly: ["Yearly", "বার্ষিক"],
+  irregular: ["Irregular", "অনিয়মিত"],
+};
+
+/** "Monthly · বাংলা একাডেমি · since 1972" */
+function About({ about }: { about: MagazineAbout }) {
+  const t = useT();
+  const num = useNum();
+  const { founded: a, ended: b } = about;
+  const years = a && b ? `${num(a)}–${num(b)}` : a ? t(`since ${a}`, `${num(a)} থেকে`) : null;
+  const line = [about.frequency && t(...FREQUENCY[about.frequency]), about.publisher, years].filter(Boolean).join(" · ");
+  return line ? <p className="text-sm text-ink-soft">{line}</p> : null;
+}
+
+/** A magazine's issues, newest first: covers under the year each came out, undated ones last. */
+function Issues({ items, magazine }: { items: SeriesItem[]; magazine: string }) {
+  const t = useT();
+  const num = useNum();
+  const ordered = useMemo(() => [...items].sort((a, b) => (b.sort_key ?? -1) - (a.sort_key ?? -1)), [items]);
+  const { shown, left, more } = usePaged(ordered);
+  const years = [...new Set(shown.map((h) => issueYear(h.sort_key)))];
+  return (
+    <div className="mt-6">
+      {years.map((y) => (
+        <section key={y ?? 0} className="mb-6" aria-label={y ? num(y) : t("Other issues", "অন্যান্য সংখ্যা")}>
+          {(y || years.length > 1) && <h2 className="mb-3 font-display text-lg font-semibold tracking-tight">{y ? num(y) : t("Other issues", "অন্যান্য সংখ্যা")}</h2>}
+          <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
+            {shown.filter((h) => issueYear(h.sort_key) === y).map((h) => (
+              <li key={h.work_id}>
+                <Link href={workHref(h)} className="group flex flex-col items-center gap-2 text-center">
+                  <CatalogCover id={h.work_id} title={h.title} author={magazine} url={h.cover_url} fill />
+                  <span className="line-clamp-2 text-sm leading-tight group-hover:text-forest">{h.position ?? h.title}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <MoreButton left={left} onClick={more} />
+    </div>
   );
 }
 

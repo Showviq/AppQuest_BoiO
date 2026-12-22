@@ -115,6 +115,7 @@ export const SERIES_KIND_LABEL: Record<SeriesKind, Bi> = {
   set: ["Collected works", "সমগ্র / রচনাবলি"],
   parts: ["One book in volumes", "খণ্ডে ভাগ করা বই"],
   list: ["Themed list", "বিষয়ভিত্তিক তালিকা"],
+  magazine: ["Magazine", "পত্রিকা"],
 };
 
 /** Fields a librarian may set when approving a report (catalog.override; README "Decisions"). */

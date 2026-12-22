@@ -37,7 +37,8 @@ export function majorAuthors(entries: Entry[]): string | null {
 }
 
 /** Series.kind (catalog/boio_catalog/sets.py series_kind). */
-export type SeriesKind = "story" | "set" | "parts" | "list";
+export type SeriesKind = "story" | "set" | "parts" | "list" | "magazine";
+/** The kinds people may choose; a magazine comes from the catalog's own list (catalog/boio_catalog/magazines.py). */
 export const SERIES_KINDS: SeriesKind[] = ["story", "set", "parts", "list"];
 
 /** What laying out a series needs of each entry. */
@@ -49,6 +50,18 @@ export type Placed = {
   set_publisher: { id: string; name: string } | null;
   set_tag: string | null;
 };
+/** catalog.series.about: what a magazine's page says about it. */
+export type MagazineAbout = {
+  publisher?: string;
+  editor?: string;
+  founded?: number;
+  ended?: number;
+  frequency?: "weekly" | "fortnightly" | "monthly" | "bimonthly" | "quarterly" | "half-yearly" | "yearly" | "irregular";
+  url?: string;
+};
+/** The year an issue's sort key names (20130605 → 2013); null for a numbered or undated issue. */
+export const issueYear = (sortKey: number | null): number | null => (sortKey != null && sortKey >= 1e7 ? Math.floor(sortKey / 1e4) : null);
+
 export type Slot<T> = { h: T; n: number | null } | { gap: [number, number] };
 export type SetGroup<T> = { key: string; name: string | null; tag: string | null; items: T[] };
 

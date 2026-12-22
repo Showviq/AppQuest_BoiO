@@ -2841,8 +2841,8 @@ def build(conn, refresh: bool = True) -> dict:
         # A magazine issue is not a work (RULES.md "What is a catalog entry"): kind 'periodical'
         # (series.py copies kind_hint into kind), unlisted. Bundles and products never got here
         # (dropped at extract).
-        entry = entry_kind(has_isbn=any(editions[i][2] for i in g), rokomari_only=all(m[16] & 7 == 4 for m in metas),
-                           subjects=[x[1] for m in metas for x in m[10] if x[0] == "rokomari"],
+        entry = entry_kind(has_isbn=any(editions[i][2] for i in g), rokomari_only=all(m[16] & 7 == 4 or m[16] & 7 == 0 for m in metas),
+                           subjects=[x[1] for m in metas for x in m[10] if x[0] in ("rokomari", "purok")],
                            title=None if academic else title)   # an exam guide's "বিশেষ সংখ্যা" stays academic
         if entry == "periodical" and vis == "listed":
             vis = "unlisted"
@@ -3255,6 +3255,9 @@ def exclude_unbacked(conn, s: str = "build_stage") -> dict:
          SELECT w.id FROM {s}.work w
          WHERE NOT EXISTS (SELECT 1 FROM {s}.work_backed b WHERE b.work_id = w.id)
            AND w.id NOT IN (SELECT work_id FROM ok)
+           -- an issue of a magazine that has a page (magazines.py): the list vouches for it
+           AND NOT EXISTS (SELECT 1 FROM {s}.series_entry e JOIN {s}.series m ON m.id = e.series_id AND m.kind = 'magazine'
+                           WHERE e.work_id = w.id)
            -- a complete set is easy to recognise, one shop is enough (user 2026-12-22)
            AND NOT EXISTS (SELECT 1 FROM catalog.set_bundle b WHERE b.work_id = w.id AND b.first_vol = 1
                            AND (b.last_vol IS NULL OR b.last_vol >= coalesce(b.top_vol, 0)))

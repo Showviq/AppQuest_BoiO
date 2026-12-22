@@ -6,7 +6,7 @@ import "server-only";
 import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-offers";
 import { Pool } from "pg";
 import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Genre, type Period } from "@/lib/genres";
-import { majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
+import { type MagazineAbout, majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, bookType } from "@/lib/book-types";
 import { PAGE, pageCount } from "@/lib/catalog-params";
 import { unstable_cache } from "next/cache";
@@ -264,7 +264,7 @@ export type SeriesRef = {
 /** A collection's listed contents on the series page (titles; key set when the catalog linked the work). */
 export type SeriesContent = { title: string; key: string | null };
 export type SeriesItem = WorkHit & Pick<Placed, "position" | "sort_key" | "set_publisher" | "set_tag"> & { kind: WorkKind; contents?: SeriesContent[] };
-export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind; books: SeriesItem[]; collections: SeriesItem[] };
+export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind; about?: MagazineAbout | null; books: SeriesItem[]; collections: SeriesItem[] };
 
 export type Sort = "relevance" | "popular" | "newest";
 /**
@@ -1850,8 +1850,8 @@ export async function getSeries(id: string): Promise<Series | null> {
   const sid = await resolveId(id);
   const cols = await servingCols();
   // to_jsonb: a snapshot built before these columns existed still reads (null).
-  const s = await pool.query<{ id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind }>(
-    `SELECT id, ${slugSql(cols.has(SLUGS) ? "series" : null, "id")} AS slug, title, title_rom, coalesce(to_jsonb(s)->>'kind', 'story') AS kind
+  const s = await pool.query<{ id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind; about: MagazineAbout | null }>(
+    `SELECT id, ${slugSql(cols.has(SLUGS) ? "series" : null, "id")} AS slug, title, title_rom, coalesce(to_jsonb(s)->>'kind', 'story') AS kind, to_jsonb(s)->'about' AS about
      FROM catalog.series s WHERE id = $1`,
     [sid],
   );

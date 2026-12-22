@@ -22,6 +22,7 @@ shared author or publisher evidence. Anything ambiguous goes to review.
 """
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -29,6 +30,7 @@ from dataclasses import dataclass
 
 from .contents import read_list, wiki_book_list
 from .sets import keep_set, line_tag, series_kind, set_lines, stated_count, verdict
+from . import magazines
 from .text import ENTRY_KINDS, Normalizer, clean, is_bangla, romanize_bn, strip_bundle_marker, title_phon_keys
 from .text import title_rom as rom_fold
 from .text import title_rom_close
@@ -1325,6 +1327,23 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             if pos and re.fullmatch(r"[০-৯]+", pos) and w not in pos_override:
                 entries[(nk, w)] = (bn_ordinal(int(v)) + " খণ্ড", sk, coll, src)
 
+    # ── 2g. magazines: a page each, their issues inside (magazines.py). Not series of books: none of the above ──
+    about: dict[str, dict] = {}
+    has_cover = {str(w) for (w,) in conn.execute(
+        f"SELECT DISTINCT e.work_id FROM {schema}.edition e JOIN {schema}.cover c ON c.edition_id = e.id")}
+    ours = {str(w) for (w,) in conn.execute(f"""SELECT e.work_id FROM {schema}.edition e JOIN {schema}.identifier i
+        ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'purok'""")}
+    mags = {m["key"]: m for m in magazines.listed()}
+    for key, issues in magazines.place({w: (works[w][0], w in has_cover) for w in entry}, ours & entry).items():
+        nk = "mag:" + key
+        series_meta[nk] = (mags[key]["name"], mags[key].get("name_en"), "manual")
+        skind[nk] = "magazine"
+        about[nk] = {k: v for k, v in mags[key].items() if k in magazines.ABOUT and v}
+        for w, pos, sk in issues:
+            entries[(nk, w)] = (pos, sk, False, "title")
+        stats["magazines"] += 1
+        stats["magazine issues"] += len(issues)
+
     # ── 2c. series author inference (RULES.md): a member with no credited author, whose title
     # contains the series name, gets the author that 3+ other members all credit alone ──
     inferred = []   # (work, person, series natural key)
@@ -1493,7 +1512,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             elif r.lower() != rom.lower():
                 spellings.append(r)
         cfg = nk[5:] if nk.startswith("wiki:") else None
-        names = [title, rom, *(WIKI_SERIES[cfg]["aliases"] if cfg else ()), *spellings]
+        names = [title, rom, *(mags[nk[4:]].get("aliases", ()) if nk.startswith("mag:") else ()), *(WIKI_SERIES[cfg]["aliases"] if cfg else ()), *spellings]
         names += [m.group(1) for x in list(names) if x and (m := _SERIES_WORD.match(x))]   # "সাইমুম সিরিজ" → সাইমুম
         names = list(dict.fromkeys(x for x in names if x))
         phon = list(dict.fromkeys(k for x in names for k in title_phon_keys(x, min_len=SERIES_PHON_MIN)))
@@ -1517,7 +1536,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         into_keys[k] += sorted(o for o in others if o in resolver.key_to_id and o not in taken)
     keep = {str(resolver.key_to_id[nk]) for nk in into_keys if nk in resolver.key_to_id}
     ids = dict(zip(used, resolver.resolve([[nk, *into_keys.get(nk, ())] for nk in used], prefer=keep)))
-    series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk]) for nk in used]
+    series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk],
+                    json.dumps(about[nk], ensure_ascii=False) if nk in about else None) for nk in used]
     entry_rows = [(ids[nk], w, pos, sk, coll, src, *lines.get((nk, w), (None, None)))
                   for (nk, w), (pos, sk, coll, src) in entries.items()]
     set_works = [(w, ids.get(fixed_key([nk]) if nk else None), t, a, b, top) for w, nk, t, a, b, top in set_rows + whole_rows]
@@ -1623,7 +1643,7 @@ def _display_name(title: str, i: TitleInfo) -> str | None:
 
 
 SERIES_TABLES = {
-    "series": "id, title, title_rom, source, names, phon, kind",
+    "series": "id, title, title_rom, source, names, phon, kind, about",
     "series_entry": "series_id, work_id, position, sort_key, is_collection, source, set_publisher_id, set_tag",
     "work_content": "work_id, position, title, author, contained_work_id, source",
 }
@@ -1638,7 +1658,8 @@ def write(conn, res: dict, schema: str = "catalog") -> None:
     conn.execute((SQL_DIR / "004_series.sql").read_text(encoding="utf-8"))
     if schema != "catalog":
         conn.execute(f"ALTER TABLE {schema}.series ADD COLUMN IF NOT EXISTS names text[], "
-                     "ADD COLUMN IF NOT EXISTS phon text[], ADD COLUMN IF NOT EXISTS search text, ADD COLUMN IF NOT EXISTS kind text")
+                     "ADD COLUMN IF NOT EXISTS phon text[], ADD COLUMN IF NOT EXISTS search text, ADD COLUMN IF NOT EXISTS kind text, "
+                     "ADD COLUMN IF NOT EXISTS about jsonb")
         conn.execute(f"ALTER TABLE {schema}.series_entry ADD COLUMN IF NOT EXISTS set_publisher_id uuid, "
                      "ADD COLUMN IF NOT EXISTS set_tag text")
         conn.execute("DELETE FROM catalog.set_bundle")   # a build finds every set again
@@ -1710,7 +1731,6 @@ def run(conn, dry: bool = False, verbose: bool = True) -> dict:
                      "AND NOT (dedupe_key = ANY(%s))", ([k for _, k, _ in res["review"]],))
         from .build import exclude_sets
         gone = exclude_sets(conn)
-        import json
         for kind, key, payload in res["review"]:
             conn.execute("INSERT INTO catalog.review_queue (kind, dedupe_key, payload) VALUES (%s, %s, %s) "
                          "ON CONFLICT (dedupe_key) DO NOTHING", (kind, key, json.dumps(payload, ensure_ascii=False)))

@@ -17,7 +17,7 @@ import type { ContentItem, RelatedWork, SeriesRef, Work } from "@/server/catalog
 import { typeLabel } from "@/lib/book-types";
 
 /** "#3" for a number, the text itself for "ভলিউম ১২" / "১ম পর্ব". */
-export const positionLabel = (p: string | null) => (!p ? "" : /^[\d০-৯]/.test(p) ? `#${p}` : p);
+export const positionLabel = (p: string | null) => (!p ? "" : /^[\d০-৯.–\-/]+$/.test(p) ? `#${p}` : p);
 
 /**
  * Badges next to the title: Collection / Volume / Magazine, and the book type when it is not an

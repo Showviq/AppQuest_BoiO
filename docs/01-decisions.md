@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-076 | 2026-12-22 | A popular magazine has one page with its issues inside, from a list people keep with sources; from the shops' records only with 6 or more issues, with no minimum for issues we add ourselves; heart and written reviews on the magazine, no stars; issues stay out of search lists and Discover | Accepted |
 | D-075 | 2026-12-22 | Missing volumes, magazine issues and books get entries from our own raw source, `purok` (পূরক), with its evidence on every record and the lowest priority; a real record takes over on the same page. Temporary, until one raw database of our own with publishers' covers | Accepted |
 | D-074 | 2026-12-22 | A one-shop book is listed when a known translator or a known publisher (200+ otherwise vouched-for works) stands behind it and its credits read right; exam guides, textbooks and magazine issues stay out (narrows D-045) | Accepted |
 | D-072 | 2026-12-22 | Progress is a page number in the reader's own copy: the edition on screen becomes the copy on Reading, changeable from the book page, My library and the + sheet, with a page count the reader can add or correct; no percentages | Accepted |

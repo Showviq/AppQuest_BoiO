@@ -42,6 +42,9 @@ CREATE INDEX IF NOT EXISTS series_search_trgm ON catalog.series USING gin (searc
 CREATE INDEX IF NOT EXISTS series_title_trgm ON catalog.series
   USING gin (catalog.norm(title) public.gin_trgm_ops, catalog.norm(title_rom) public.gin_trgm_ops);
 
+-- kind 'magazine' (magazines.py): who publishes it, since when, how often
+ALTER TABLE catalog.series ADD COLUMN IF NOT EXISTS about jsonb;
+
 CREATE TABLE IF NOT EXISTS catalog.series_entry (
   series_id     uuid NOT NULL,
   work_id       uuid NOT NULL,

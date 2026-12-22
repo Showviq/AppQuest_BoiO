@@ -63,7 +63,7 @@ def cand(sid: str, d: dict):
     return Cand(SOURCE, sid, title=title, title_rom=clean(d.get("title_en")),
                 authors=list(d.get("authors") or []), translators=list(d.get("translators") or []),
                 editors=list(d.get("editors") or []), publisher=clean(d.get("publisher")), year=d.get("year"),
-                pages=d.get("pages"), lang=d.get("lang") or ("bn" if is_bangla(title) else None))
+                pages=d.get("pages"), subjects=["Magazine"] if d.get("kind") == "issue" else [], lang=d.get("lang") or ("bn" if is_bangla(title) else None))
 
 
 def gap_title(base: str, position: str | None, n: int, parts: bool) -> str:
