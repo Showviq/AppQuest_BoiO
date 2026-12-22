@@ -23,9 +23,12 @@ All commands run from `catalog/`:
 cd catalog
 export PYTHONIOENCODING=utf-8
 PY=.venv/Scripts/python
+$PY -m boio_catalog snapshot pull-suggestions   # new "Suggest an edit" rows from the live site
 $PY -m boio_catalog curate report            # what is open, decisions waiting for a build
 ```
 
+- `pull-suggestions` only reads the live server, and never reopens a report decided here. If it fails (server
+  unreachable), say so in the summary and go on with the local notes. Do not run the full `snapshot pull` here.
 - Postgres is the `boio-catalog-db` container (127.0.0.1:5433). If it is down, stop and tell the user.
 - Check nothing heavy is running first (`docker stats --no-stream`, running python processes): if a `build`
   is running, applies will wait on locks; do read-only evidence work meanwhile, or stop.

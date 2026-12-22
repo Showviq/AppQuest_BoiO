@@ -12,7 +12,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog.snapshot import (OPTIONAL, READ, column_sql, pk_of, pull_action, push_action, retarget_function,  # noqa: E402
-                                   retarget_index, row_hash, staging)
+                                   retarget_index, row_hash, staging, suggestion_action)
 
 COLS = ["id", "status", "note"]
 A = {"id": 1, "status": "open", "note": None}
@@ -35,6 +35,25 @@ class Hash(unittest.TestCase):
     def test_pk(self):
         self.assertEqual(pk_of({"entity_type": "person", "entity_id": "x", "user_id": "u", "z": 1},
                                ["entity_type", "entity_id", "user_id"]), '["person", "x", "u"]')
+
+
+class PullSuggestions(unittest.TestCase):
+    """suggestion_action(prod, local, base, cols)."""
+
+    def test_new_and_unchanged(self):
+        self.assertEqual(suggestion_action(A, None, None, COLS), "take_prod")
+        self.assertEqual(suggestion_action(A, A, None, COLS), "same")
+
+    def test_decided_here_is_not_reopened(self):
+        self.assertEqual(suggestion_action(A, B, None, COLS), "keep_local")    # no merge base yet
+        self.assertEqual(suggestion_action(A, B, A, COLS), "keep_local")
+
+    def test_note_on_open_report_is_kept(self):
+        self.assertEqual(suggestion_action(A, {**A, "note": "curator's note"}, None, COLS), "keep_local")
+
+    def test_decided_in_prod(self):
+        self.assertEqual(suggestion_action(B, A, None, COLS), "take_prod")
+        self.assertEqual(suggestion_action(B, C, A, COLS), "take_prod")        # both decided: prod wins
 
 
 class Pull(unittest.TestCase):
