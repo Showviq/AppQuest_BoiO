@@ -20,10 +20,11 @@ const overrides: Record<string, number> = {
   "my-3": 5,
 };
 
-/** Hearts from other readers (seed). */
+/** Hearts from other readers (seed). None for pieces: they are real works, so no invented numbers. */
 export function baseHearts(kind: HeartKind, id: string): number {
+  if (kind === "piece") return 0;
   if (id in overrides) return overrides[id];
-  let h = kind === "log" ? 7 : kind === "piece" ? 11 : 3;
+  let h = kind === "log" ? 7 : 3;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973;
   return h % 57;
 }

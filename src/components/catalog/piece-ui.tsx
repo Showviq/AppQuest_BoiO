@@ -17,7 +17,7 @@ import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { Sheet } from "@/components/sheet";
 import { HeartButton, useHearts } from "@/components/social/hearts";
-import { Accordion, BackButton, Badge, Card, Chip, EmptyState, Rail } from "@/components/ui";
+import { Accordion, BackButton, Badge, Card, Chip, DemoBadge, EmptyState, Rail } from "@/components/ui";
 import { authorHref, bookHref, pieceHref } from "@/lib/links";
 import type { Piece, PieceHit, PieceKind, PieceRef } from "@/server/catalog/db";
 
@@ -128,6 +128,7 @@ export function PieceView({ piece, children }: { piece: Piece; children?: React.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <HeartButton kind="piece" id={piece.id} className="border border-line px-3" />
+            <DemoBadge />
             {!hasText && piece.read_url && (
               <a
                 href={piece.read_url}
