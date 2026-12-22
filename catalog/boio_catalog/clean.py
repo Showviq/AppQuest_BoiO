@@ -28,7 +28,7 @@ from .db import connect
 
 OL = "ol_edition"
 # source → the raw sources its cleaner reads (a change to any of them re-cleans it)
-SOURCES = {"nanl": ("nanl",), "rokomari": ("rokomari",), OL: ("ol_edition", "ol_work", "ol_author")}
+SOURCES = {"nanl": ("nanl",), "rokomari": ("rokomari",), OL: ("ol_edition", "ol_work", "ol_author"), "purok": ("purok",)}
 ALIASES = {"ol": OL, "openlibrary": OL}
 
 
@@ -37,15 +37,15 @@ def _cand_fields() -> set[str]:
     return {f.name for f in dataclasses.fields(Cand)}
 
 
-def cleaner_hash() -> str:
+def cleaner_hash(source: str | None = None) -> str:
     """Hash of the cleaning code: build.py from `class Cand` to `def extract` (parsers, credit fixes,
     volume sets) and the modules they use. A change re-cleans every source at the next build."""
-    from . import alalc, build, publishers, text
+    from . import alalc, build, publishers, purok, text
     from .sources import rokomari
     src = inspect.getsource(build)
     part = src[src.index("class Cand"):src.index("def extract(")]
     h = hashlib.sha1(part.encode())
-    for m in (text, publishers, alalc, rokomari):
+    for m in (text, publishers, alalc, rokomari, *([purok] if source == "purok" else [])):
         h.update(inspect.getsource(m).encode())
     return h.hexdigest()[:12]
 
@@ -84,7 +84,7 @@ def ol_lookups(conn) -> tuple[dict, dict]:
 def cleaned(conn, source: str, lookups: tuple[dict, dict] | None = None) -> tuple[list, Counter]:
     """Raw records of one source → cleaned candidates (in memory): the source's parser, for Open Library
     the volume-set step, then build.clean_record (credits, distributor, bundle flag). No title: dropped."""
-    from . import build
+    from . import build, purok
     stats: Counter = Counter()
     parsed = []
     works, authors = lookups or (ol_lookups(conn) if source == OL else ({}, {}))
@@ -96,6 +96,9 @@ def cleaned(conn, source: str, lookups: tuple[dict, dict] | None = None) -> tupl
                 parsed.append(build._from_ol(sid, d, fetched, works, authors))
             elif source == "rokomari":
                 parsed.append(build._from_rokomari(sid, d, fetched))
+            elif source == "purok":
+                if c := purok.cand(sid, d):
+                    parsed.append(c)
             else:
                 parsed.append(build._from_nanl(sid, d, fetched))
     if source == OL:
@@ -118,7 +121,7 @@ def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, d
                VALUES (%s, %s, %s, %s, %s, now())
                ON CONFLICT (source) DO UPDATE SET cleaner = EXCLUDED.cleaner, raw_state = EXCLUDED.raw_state,
                  records = EXCLUDED.records, stats = EXCLUDED.stats, cleaned_at = now()""",
-            (source, cleaner_hash(), _raw_state(conn, SOURCES[source]), len(cands), json.dumps(dict(stats))))
+            (source, cleaner_hash(source), _raw_state(conn, SOURCES[source]), len(cands), json.dumps(dict(stats))))
     conn.commit()
     out = {"source": source, "records": len(cands), **dict(stats)}
     if verbose:
@@ -131,7 +134,7 @@ def stale(conn, source: str) -> str | None:
     r = conn.execute("SELECT cleaner, raw_state FROM clean.source_state WHERE source = %s", (source,)).fetchone()
     if not r:
         return "never cleaned"
-    if r[0] != cleaner_hash():
+    if r[0] != cleaner_hash(source):
         return "cleaner code changed"
     if r[1] != _raw_state(conn, SOURCES[source]):
         return "raw records changed"
@@ -248,7 +251,7 @@ def revoke_patches(conn, tag: str, by: str = "librarian", commit: bool = True) -
 # The admin panel (src/server/catalog/review.ts) runs the same two queries: keep them in step.
 
 CREDIT_FIELD = {"author": "authors", "translator": "translators", "editor": "editors"}
-SCHEME_SOURCE = {"nanl": "nanl", "rokomari_id": "rokomari", "ol_edition": "ol_edition"}   # catalog.identifier
+SCHEME_SOURCE = {"nanl": "nanl", "rokomari_id": "rokomari", "ol_edition": "ol_edition", "purok": "purok"}   # catalog.identifier
 
 
 def credit_targets(conn, work_id: str, person_id: str, role: str) -> list[tuple]:

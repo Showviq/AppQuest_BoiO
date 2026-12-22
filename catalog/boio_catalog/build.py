@@ -58,6 +58,7 @@ from itertools import groupby
 from . import decisions, dups
 from .db import get_state
 from . import publishers as pubs
+from . import purok
 from .text import uninvert_name
 from .alalc import displayable, is_alalc, title_lexicon, to_bangla
 from .series import KINDS, SERIES_TABLES, parse_title, series_tag_base
@@ -72,7 +73,7 @@ from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
 # NANL (the national ISBN registry) is the primary source; a work with any NANL edition is
 # "verified". Rokomari-only books stay in the catalog, unverified.
-PRIORITY = {"nanl": 1, "ol_edition": 2, "rokomari": 3}
+PRIORITY = {"nanl": 1, "ol_edition": 2, "rokomari": 3, "purok": 4}   # purok: our own stand-ins (purok.py)
 # catalog.cover (source, rights) per record source. Rokomari covers: small copies for discovery only,
 # shown once mirrored (D-061; legal review before the public launch).
 COVER_SOURCE = {"ol_edition": ("openlibrary", "open"), "rokomari": ("rokomari", "display_low_res")}
@@ -1929,6 +1930,7 @@ def build(conn, refresh: bool = True) -> dict:
         with_isbn.append(g)
     print(f"editions: ISBN-less title+publisher attach {dict(attach_stats)}")
     ed_groups = with_isbn
+    print(f"editions: {purok.attach(ed_groups, cands, tkey, norm)} purok records joined an edition from another source")
     print(f"editions: {len(ed_groups)} ({n_split} split off for ISBN/title conflicts, "
           f"{n_reuse} of them plain ISBN reuse, not queued, "
           f"{attached} ISBN-less records attached by title+publisher, {_mem()} MB)")
@@ -2208,7 +2210,7 @@ def build(conn, refresh: bool = True) -> dict:
     # (eid, title_key, first_author_pid, publisher_id, ol_work, year, subjects, title, title_rom, subtitle,
     #  [(source, subject)], [author pids in order], [(rokomari description, product url)],
     #  lang, (translator pids), adaptation (kind, base title) or None,
-    #  source bits: 1 NANL, 2 Open Library, 4 Rokomari, 8 a Bangladeshi (978-984) ISBN)
+    #  source bits: 1 NANL, 2 Open Library, 4 Rokomari, 8 a Bangladeshi (978-984) ISBN, 16 purok)
     ed_meta = []
     credit_src: list = []   # (edition, person, role, source, source_id, name as the record spells it)
     ed_hint: list = []   # per edition: Cand.work_hint (authorless grouping only)
@@ -2234,7 +2236,7 @@ def build(conn, refresh: bool = True) -> dict:
             if x != primary:
                 idents.append(("edition", eid, "isbn13_alt", x))
         for c in cs:
-            scheme = {"nanl": "nanl", "rokomari": "rokomari_id", "ol_edition": "ol_edition"}[c.source]
+            scheme = {"nanl": "nanl", "rokomari": "rokomari_id", "ol_edition": "ol_edition", "purok": "purok"}[c.source]
             idents.append(("edition", eid, scheme, c.source_id))
             for x in c.claimed_isbns:
                 idents.append(("edition", eid, "isbn_claimed", x))
@@ -2331,7 +2333,7 @@ def build(conn, refresh: bool = True) -> dict:
                         row["lang"] or ("bn" if is_bangla(row["title"]) else None),
                         tuple(sorted(translator_pids)) or (("?",) if self_translated else ()),
                         adaptation(row["title"]),
-                        sum({"nanl": 1, "ol_edition": 2, "rokomari": 4}[s] for s in {c.source for c in cs})
+                        sum({"nanl": 1, "ol_edition": 2, "rokomari": 4, "purok": 16}[s] for s in {c.source for c in cs})
                         | (8 if any(x.startswith("978984") for x in isbn_all) else 0)))
 
     print(f"editions: publisher status {dict(p_status)}")

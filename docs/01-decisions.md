@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-075 | 2026-12-22 | Missing volumes, magazine issues and books get entries from our own raw source, `purok` (পূরক), with its evidence on every record and the lowest priority; a real record takes over on the same page. Temporary, until one raw database of our own with publishers' covers | Accepted |
 | D-074 | 2026-12-22 | A one-shop book is listed when a known translator or a known publisher (200+ otherwise vouched-for works) stands behind it and its credits read right; exam guides, textbooks and magazine issues stay out (narrows D-045) | Accepted |
 | D-072 | 2026-12-22 | Progress is a page number in the reader's own copy: the edition on screen becomes the copy on Reading, changeable from the book page, My library and the + sheet, with a page count the reader can add or correct; no percentages | Accepted |
 | D-071 | 2026-12-22 | Long lists of books, authors and publishers have numbered pages in the URL (`?page=`) instead of Load more; a book's editions are grouped by language only, the translator is named on the edition's row (changes D-023's grouping by language and translator) | Accepted |

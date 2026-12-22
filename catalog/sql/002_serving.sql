@@ -61,7 +61,9 @@ SELECT DISTINCT e.work_id
 FROM catalog.edition e
 JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'ol_edition')
 UNION
-SELECT e.work_id FROM catalog.edition e GROUP BY e.work_id HAVING count(*) >= 2
+SELECT e.work_id FROM catalog.edition e   -- 2+ editions; a purok-only one is our own record, not a second source
+WHERE NOT EXISTS (SELECT 1 FROM catalog.identifier i WHERE i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'purok')
+GROUP BY e.work_id HAVING count(*) >= 2
 UNION
 SELECT entity_id FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
 UNION
@@ -99,6 +101,9 @@ SELECT e.work_id FROM catalog.edition e JOIN catalog.publisher pb ON pb.id = e.p
   GROUP BY x.id
 )
 SELECT work_id FROM base
+UNION   -- purok: added on evidence of its own (D-075); outside base, so it never makes a publisher known
+SELECT e.work_id FROM catalog.edition e
+JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'purok'
 UNION
 SELECT w.id FROM catalog.work w JOIN fact f ON f.id = w.id
 WHERE w.visibility = 'listed' AND w.kind_hint IS NULL

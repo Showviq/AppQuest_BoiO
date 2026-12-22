@@ -1146,8 +1146,8 @@ def parse_line(obj) -> dict:
     return o
 
 
-EDITION_REF = re.compile(r"^(?:(rokomari|nanl|ol_edition):(\S+)|(OL\d+M))$")
-EDITION_SCHEME = {"rokomari": "rokomari_id", "nanl": "nanl", "ol_edition": "ol_edition"}
+EDITION_REF = re.compile(r"^(?:(rokomari|nanl|ol_edition|purok):(\S+)|(OL\d+M))$")
+EDITION_SCHEME = {"rokomari": "rokomari_id", "nanl": "nanl", "ol_edition": "ol_edition", "purok": "purok"}
 
 
 def edition_id(conn, ref: str) -> str:

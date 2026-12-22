@@ -60,6 +60,10 @@ catalog, which is filtered (D-045).
 became 3 s. Each row names the version of the functions that made it, so a changed rule is never read back; the table
 can be emptied at any time.
 
+## Our own raw source: purok
+
+`raw.record` source `purok` holds records we add ourselves for entries no other source has, cleaned and built like the rest at the lowest priority (`catalog/RULES.md`, "purok"). It is a stand-in: once publishers' data and covers fill one raw database of our own, its records move there or retire.
+
 ## Steps
 
 1. **Open Library** (done 2026-12-12): `clean ol` turns `ol_edition` (with `ol_work` and
