@@ -15,7 +15,7 @@ import { Kalka } from "@/components/kantha/motifs";
 import { Sheet } from "@/components/sheet";
 import { BackButton, Badge, Button, Card, EmptyState, Tabs } from "@/components/ui";
 import { SERIES_KIND_LABEL } from "@/lib/catalog-review";
-import { type MagazineAbout, type SetGroup, type Slot, bookTitleInSeries, isGenericSeries, issueYear, largerSection, majorAuthors, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
+import { type MagazineAbout, type SetGroup, type Slot, bookTitleInSeries, isGenericSeries, issueYear, largerSection, majorAuthors, publishersOf, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
 import { bookHref } from "@/lib/links";
 import type { Series, SeriesItem } from "@/server/catalog/db";
 
@@ -55,6 +55,7 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
       ]),
     [books, collections],
   );
+  const publishers = useMemo(() => publishersOf(all), [all]);
   const both = !isSet && books.length > 0 && collections.length > 0;
   const magazine = series.kind === "magazine";
   const booksTitle = t("Books", "বই");
@@ -73,6 +74,7 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
           <h1 className="mt-1 break-words font-serif text-3xl leading-tight lg:text-4xl">{seriesName(series.title, authors)}</h1>
           {series.title_rom && <p className="text-sm text-ink-soft">{series.title_rom}</p>}
           {authors && !isGenericSeries(series.title) && <p className="mt-0.5 truncate font-medium text-forest">{authors}</p>}
+          {!isSet && !magazine && publishers.length === 1 && <p className="truncate text-sm text-ink-soft">{publishers[0]}</p>}
           <p className="mt-1 text-sm text-ink-soft">{magazine ? t(`${num(all.length)} ${all.length === 1 ? "issue" : "issues"}`, `${num(all.length)}টি সংখ্যা`) : isSet ? t(`${num(all.length)} ${all.length === 1 ? "volume" : "volumes"}`, `${num(all.length)}টি খণ্ড`) : seriesCount(t, num, books.length, collections.length)}</p>
           {magazine && series.about && <About about={series.about} />}
         </div>
@@ -181,17 +183,22 @@ function Issues({ items, magazine }: { items: SeriesItem[]; magazine: string }) 
 
 type OnAdd = (n: number) => void;
 
-/** A set's volumes, one publisher's set at a time. */
+/** A set's volumes, one publisher's set at a time. A single set has its tab too: it says who published it. */
 function SetVolumes({ items, series, onAdd }: { items: SeriesItem[]; series: string; onAdd: OnAdd }) {
   const t = useT();
   const num = useNum();
   const groups = useMemo(() => setGroups(items), [items]);
   const [key, setKey] = useState(useSearchParams().get("set") ?? groups[0].key); // ?set=: from a volume's own page
-  const label = (g: SetGroup<SeriesItem>) => [g.name ?? t("Others", "অন্যান্য"), g.tag].filter(Boolean).join(" · ");
+  const label = (g: SetGroup<SeriesItem>) => {
+    if (g.name || groups.length > 1) return [g.name ?? t("Others", "অন্যান্য"), g.tag].filter(Boolean).join(" · ");
+    const [a, b, ...rest] = publishersOf(g.items); // one set, its publisher changed over the years
+    return [a, b].filter(Boolean).join(" · ") + (rest.length ? ` +${num(rest.length)}` : "");
+  };
   const shown = groups.find((g) => g.key === key) ?? groups[0];
+  const tabs = label(shown) !== "";
   return (
     <div className="mt-6">
-      {groups.length > 1 && (
+      {tabs && (
         <Tabs
           label={t("Publishers", "প্রকাশক")}
           value={shown.key}
@@ -199,7 +206,7 @@ function SetVolumes({ items, series, onAdd }: { items: SeriesItem[]; series: str
           tabs={groups.map((g) => ({ id: g.key, label: `${label(g)} ${num(g.items.length)}` }))}
         />
       )}
-      <div role={groups.length > 1 ? "tabpanel" : undefined} aria-label={groups.length > 1 ? label(shown) : undefined}>
+      <div role={tabs ? "tabpanel" : undefined} aria-label={tabs ? label(shown) : undefined}>
         <SeriesProgress key={`p-${shown.key}`} items={shown.items} series={series} set />
         <VolumeList key={shown.key} items={shown.items} series={series} onAdd={onAdd} />
       </div>

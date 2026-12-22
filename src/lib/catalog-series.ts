@@ -121,6 +121,16 @@ export function setGroups<T extends Placed>(items: T[]): SetGroup<T>[] {
   return [...by.values()].sort((a, b) => Number(!a.key) - Number(!b.key) || b.items.length - a.items.length);
 }
 
+/** Who published these books, most of them first; books that name no publisher don't count. */
+export function publishersOf(items: { publisher_bn: string | null; publisher_en: string | null }[]): string[] {
+  const n = new Map<string, number>();
+  for (const h of items) {
+    const name = h.publisher_bn ?? h.publisher_en;
+    if (name) n.set(name, (n.get(name) ?? 0) + 1);
+  }
+  return [...n].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+}
+
 const GENERIC =
   /^(?:(?:শ্রেষ্ঠ|নির্বাচিত|সেরা|কিশোর|শিশু|ছোট|ছোটগল্প|উপন্যাস|গল্প|রচনা|কবিতা|কাব্য|প্রবন্ধ|নাটক|সায়েন্স|ফিকশন|রহস্য|ভৌতিক|সমগ্র|সংগ্রহ|সংকলন|সম্ভার|রচনাবলী|রচনাবলি|অমনিবাস|collected|works|stories|novels|complete|selected)\s*)+$/i;
 
