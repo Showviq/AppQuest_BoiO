@@ -148,6 +148,7 @@ class Cand:
     work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
                                       # still keeps authorless editions apart in work grouping
     joins: str | None = None          # purok only: "source:source_id" of the record this book was matched with
+    credits: str | None = None        # purok: 'publisher' = a person checked them on the publisher's page (purok.set_credits_right)
     country: str | None = None        # BD / IN / other: Rokomari "Country", Open Library's place
     city: str | None = None           # Open Library's place of publication (publishers.place)
     publisher_src: str | None = None  # the publisher field as given, when publishers.parse_name

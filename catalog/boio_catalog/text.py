@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from difflib import SequenceMatcher
 
 import psycopg
 
@@ -585,7 +586,6 @@ def title_rom(title: str | None) -> str:
 
 def title_rom_close(a: str | None, b: str | None) -> bool:
     """Do two titles (either script) spell the same words? title_rom forms ≥ 85% alike."""
-    from difflib import SequenceMatcher
     x, y = title_rom(a), title_rom(b)
     return len(x) >= 4 and len(y) >= 4 and SequenceMatcher(None, x, y).ratio() >= 0.85
 
@@ -1344,3 +1344,26 @@ def uninvert_name(name: str) -> str:
     if given.endswith(".") and len(words[-1].rstrip(".")) > 3:
         given = given[:-1]  # the catalogue's closing full stop, not an initial
     return f"{given} {sur.rstrip('.')}"
+
+
+# titles before a name: left out when two spellings are compared
+HONORIFIC = {unicodedata.normalize("NFC", x) for x in (
+    "ড ড. ডঃ ডা ডা. ডাঃ মো মো. মোঃ মোহাম্মদ মুহাম্মদ মোহাম্মাদ মুহম্মদ মোহম্মদ প্রফেসর অধ্যাপক বিচারপতি মেজর জেনারেল কর্নেল লে ব্রিগেডিয়ার অব অব. "
+    "সৈয়দ বেগম কাজী শেখ আ dr dr. md md. mohammad muhammad mohammed prof prof. professor justice sir major general").split()}
+_FOLD = str.maketrans({"ী": "ি", "ূ": "ু", "ণ": "ন", "শ": "স", "ষ": "স", "য": "জ", "ঙ": "ং", "ঁ": None, "\u09cd": None, "\u09bc": None, "\u200c": None, "\u200d": None})
+
+
+def name_words(n: str) -> list[str]:
+    n = unicodedata.normalize("NFC", n).lower()
+    return [f for w in re.split(r"[\s,()]+", n) if w and w not in HONORIFIC
+            and (f := unicodedata.normalize("NFD", w).translate(_FOLD).strip(".:-'"))]
+
+
+def same_name(a: str, b: str) -> bool:
+    """One person's name in two spellings: titles left out, nearly the same letters, or one name's words within the other's."""
+    x, y = name_words(a), name_words(b)
+    if not x or not y:
+        return False
+    if SequenceMatcher(None, "".join(x), "".join(y)).ratio() >= 0.85:
+        return True
+    return min(len(x), len(y)) >= 2 and (set(x) <= set(y) or set(y) <= set(x))

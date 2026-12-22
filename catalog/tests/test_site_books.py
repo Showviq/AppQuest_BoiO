@@ -26,6 +26,15 @@ class Readers(unittest.TestCase):
         b = S.upl(page, {"url": "https://uplbooks.com/shop/9789849991403-seven-monsoons-1"})
         self.assertEqual((b["authors"], b["editors"], b["translators"]), (["A B"], ["Rubana Huq"], ["Kaiser Haq"]))
 
+    def test_oitijjhya_roles(self):
+        t = lambda *x: "".join(f"<p>{y}</p>" for y in x)
+        b = S.oitijjhya(t("লেখক :", "জালালুদ্দীন রুমি", "অনুবাদকঃ", "আনোয়ার হোসাইন মঞ্জু", "বিষয় :", "অনুবাদ বই", "Sold by:"), {"author": "জালালুদ্দীন রুমি"})
+        self.assertEqual((b["authors"], b["translators"], b["translation"]), (["জালালুদ্দীন রুমি"], ["আনোয়ার হোসাইন মঞ্জু"], True))
+        b = S.oitijjhya(t("বিস্তারিত", "সম্পাদক", "আলোচনা ও রেটিং"), {"author": "বদিউর রহমান"})
+        self.assertEqual((b["authors"], b["editors"]), ([], ["বদিউর রহমান"]))
+        b = S.oitijjhya(t("বিস্তারিত", "লেখক", "আলোচনা ও রেটিং"), {"author": "বদিউর রহমান"})
+        self.assertEqual((b["authors"], b["editors"]), (["বদিউর রহমান"], []))
+
     def test_tidy_roles_and_printing_year(self):
         b = S.tidy({"title": "আকবর", "authors": ["অনুবাদ শিশির কুমার দাশ", "মূল লরেন বিনিয়ান"]})
         self.assertEqual((b["authors"], b["translators"]), (["লরেন বিনিয়ান"], ["শিশির কুমার দাশ"]))
@@ -39,6 +48,14 @@ class Readers(unittest.TestCase):
             self.assertTrue(S.PACKAGE.search(t), t)
         for t in ("আজব আজাব | আলোর গল্প, ভালোর গল্প সিরিজ-৪", "ইতিহাস ১৯৪৭-৭১", "কোষ ২য় খণ্ড", "গল্পসমগ্র-৫"):
             self.assertFalse(S.PACKAGE.search(t), t)
+
+    def test_the_translator_where_each_shop_writes_it(self):
+        b = S.gyankosh("<p>লেখক:</p><p>হান কাং</p><p>অনুবাদক:</p><p>ক খগ</p><p>বিষয়:</p><p>অনুবাদ</p><p>Specification</p><p>ISBN</p><p>1</p>", {})
+        self.assertEqual((b["translators"], b["editors"]), (["ক খগ"], []))
+        b = S.adorn("<p>by</p><p>Ahmad Didat</p><p>,</p><p>M Alam</p><p>(Translator)</p><p>Format</p><p>Hard</p><p>Ahmad Didat / আহমদ দীদাত</p>",
+                    {"title": "কুরআন এক বিস্ময়", "authors": ["Ahmad Didat", "M Alam"]})
+        self.assertEqual((b["authors"], b["translators"]), (["আহমদ দীদাত"], ["M Alam"]))
+        self.assertEqual(S.tidy({"title": "স্বপ্নের রং / Swapner Rong"})["title"], "স্বপ্নের রং")
 
     def test_json_ld_and_state_pages(self):
         page = '<script type="application/ld+json">{"@type": "Book", "name": "ক খ", "author": [{"name": "গ ঘ"}], "isbn": "978-984-9266-10-5", "numberOfPages": 96, "datePublished": "2019-02-01", "image": "https://x/y.jpg"}</script>'

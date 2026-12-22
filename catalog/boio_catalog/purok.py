@@ -22,7 +22,7 @@ import sys
 from collections import Counter, defaultdict
 
 from .db import connect, upsert_raw
-from .text import Normalizer, clean, is_bangla, isbn13
+from .text import Normalizer, clean, is_bangla, isbn13, same_name
 
 SOURCE = "purok"
 BASES = ("list", "gap", "source")
@@ -65,7 +65,7 @@ def cand(sid: str, d: dict):
     return Cand(SOURCE, sid, title=title, title_rom=clean(d.get("title_en")),
                 authors=list(d.get("authors") or []), translators=list(d.get("translators") or []),
                 editors=list(d.get("editors") or []), publisher=clean(d.get("publisher")), year=d.get("year"),
-                pages=d.get("pages"), isbns=[x] if (x := isbn13(d.get("isbn"))) else [], cover=d.get("cover"), joins=d.get("joins"),
+                pages=d.get("pages"), isbns=[x] if (x := isbn13(d.get("isbn"))) else [], cover=d.get("cover"), joins=d.get("joins"), credits=d.get("credits"),
                 subjects=["Magazine"] if d.get("kind") == "issue" else [], lang=d.get("lang") or ("bn" if is_bangla(title) else None))
 
 
@@ -233,6 +233,34 @@ def same_printing(mine: list, theirs: list) -> bool:
     return not (ya and yb) or min(abs(x - y) for x in ya for y in yb) <= 1
 
 
+def is_site(c) -> bool:
+    """A record read from the publisher's own page (sources/site_books.py)."""
+    return c.source == SOURCE and c.source_id.startswith("site:")
+
+
+def set_credits_right(group: list) -> int:
+    """The publisher's page names author and translator apart; a shop often gives the translator as the author
+    (রুমির প্রেমের কবিতা "by" আনোয়ার হোসেইন মঞ্জু). That name then leaves the other records' authors, and the author
+    the publisher names stands. Only with both named, and only that one person."""
+    n = 0
+    for s in [c for c in group if is_site(c) and c.credits]:     # a person checked: the publisher's credits replace ours
+        for c in group:
+            if c is not s and (c.authors, c.translators, c.editors) != (s.authors, s.translators, s.editors):
+                c.authors, c.translators, c.editors = list(s.authors), list(s.translators), list(s.editors)
+                n += 1
+    for s in [c for c in group if is_site(c) and c.authors and c.translators]:
+        real = [t for t in s.translators if not any(same_name(t, a) for a in s.authors)]
+        for c in group:
+            if c is s or not c.authors:
+                continue
+            wrong = [a for a in c.authors if any(same_name(a, t) for t in real)]
+            if wrong:
+                c.authors = [a for a in c.authors if a not in wrong]
+                c.translators = c.translators or wrong
+                n += 1
+    return n
+
+
 def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
     """Edition groups (indexes into cands), in place: a purok record joins the edition of the same book from another
     source: the one it was matched with (`joins`), else same title, or same work and volume, with a shared person or
@@ -242,6 +270,8 @@ def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
     told = 0
     for g in [g for g in ed_groups if all(cands[i].source == SOURCE for i in g)]:
         to = next((at[j] for i in g if (j := cands[i].joins) in at), None)
+        if to is not None:
+            set_credits_right([cands[i] for i in (*to, *g)])
         if to is not None and same_printing([cands[i] for i in g], [cands[i] for i in to]):
             to.extend(g)
             g.clear()
@@ -263,7 +293,14 @@ def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
         return [(t, v) for t, v in out if t]
 
     def other_house(site, c) -> bool:   # a publisher's own page speaks of its own edition
-        return site.source_id.startswith("site:") and bool(c.publisher) and norm(site.publisher) != norm(c.publisher)
+        return is_site(site) and bool(c.publisher) and norm(site.publisher) != norm(c.publisher)
+
+    def persons(c) -> list:
+        return [n for n in (*c.authors, *c.translators, *c.editors) if n]
+
+    def other_people(site, c) -> bool:   # two poets' "নির্বাচিত কবিতা" at one house are two books
+        a, b = persons(site), persons(c)
+        return is_site(site) and bool(a and b) and not any(same_name(x, y) for x in a for y in b)
 
     def who(c) -> set:
         return {k for n in (*c.authors, *c.translators, *c.editors, c.publisher) if n and (k := norm(n))}
@@ -284,6 +321,7 @@ def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
         for t, v in ts:
             for m in want.get((tkey(t), v), ()):
                 if id(m) not in gone and who(cands[m[0]]) & who(c) and not other_house(cands[m[0]], c) \
+                        and not other_people(cands[m[0]], c) \
                         and same_printing([cands[i] for i in m], [cands[i] for i in g]):
                     g.extend(m)
                     gone.add(id(m))

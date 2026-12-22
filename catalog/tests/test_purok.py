@@ -96,6 +96,26 @@ class SiteRecords(unittest.TestCase):
         old.isbns = ["9789845063579"]
         self.assertEqual(self.run_attach(old, new)[0], 0)
 
+    def test_two_people_one_title_one_house(self):
+        other = c("rokomari", "7", "নির্বাচিত কবিতা", ["শামসুর রাহমান"], "গ")
+        mine = self.site("site:x:1", "নির্বাচিত কবিতা")
+        mine.authors = ["নির্মলেন্দু গুণ"]
+        self.assertEqual(self.run_attach(other, mine)[0], 0)
+
+    def test_translator_given_as_author_is_set_right(self):
+        shop = c("rokomari", "7", "রুমির কবিতা", ["আনোয়ার হোসেইন মঞ্জু"], "গ")
+        mine = self.site("site:x:1", "রুমির কবিতা")
+        mine.authors, mine.translators, mine.joins = ["জালালুদ্দীন রুমি"], ["আনোয়ার হোসাইন মঞ্জু"], "rokomari:7"
+        self.assertEqual(self.run_attach(shop, mine)[0], 1)
+        self.assertEqual((shop.authors, shop.translators), ([], ["আনোয়ার হোসেইন মঞ্জু"]))
+
+    def test_checked_credits_replace_ours(self):
+        shop = c("rokomari", "7", "সাহসী মানুষের গল্প", ["জোহরা বেগম"], "গ")
+        mine = self.site("site:x:1", "সাহসী মানুষের গল্প")
+        mine.authors, mine.joins, mine.credits = ["আতা সরকার"], "rokomari:7", "publisher"
+        self.assertEqual(self.run_attach(shop, mine)[0], 1)
+        self.assertEqual(shop.authors, ["আতা সরকার"])
+
     def test_not_another_house(self):
         other = c("rokomari", "7", "কবিতা", ["খ"], "ঘ")
         self.assertEqual(self.run_attach(other, self.site("site:x:1", "কবিতা"))[0], 0)

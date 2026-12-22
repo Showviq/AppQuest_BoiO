@@ -23,12 +23,13 @@ import unicodedata
 import urllib.parse
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
+from functools import lru_cache
 from pathlib import Path
 
 import httpx
 
 from ..db import DATA_DIR, connect, upsert_raw
-from ..text import Normalizer, clean, isbn13
+from ..text import Normalizer, clean, is_bangla, isbn13, same_name
 
 USER_AGENT = "Mozilla/5.0 (compatible; book-catalog/1.0)"
 OUT = DATA_DIR / "publisher-sites"
@@ -49,7 +50,7 @@ def tokens(page: str) -> list[str]:
 
 def after(toks: list[str], label: str, labels: set[str], start: int = 0) -> str | None:
     """The text that follows a label; None when the next text is another label (an empty field)."""
-    nfc = lambda x: unicodedata.normalize("NFC", x).rstrip(" :")     # য় is written in two ways
+    nfc = lambda x: unicodedata.normalize("NFC", x).rstrip(" :ঃ")     # য় is written in two ways
     label, labels = nfc(label), {nfc(x) for x in labels}
     for i in range(start, len(toks) - 1):
         if nfc(toks[i]) == label:
@@ -77,6 +78,15 @@ def pages(v: str | None) -> int | None:
 
 def names(v: str | None) -> list[str]:
     return [n for x in re.split(r"\s*(?:,|;|\||/| ও | & | and )\s*", v or "") if (n := clean(x)) and len(n) > 2]
+
+
+_SAID = re.compile(unicodedata.normalize("NFC", r"[^।|]{0,45}(?:অনুবাদক|অনুবাদ\s*[:ঃ–-]|অনূদিত|ভাষান্তর|রূপান্তর\s*[:ঃ–-]|সম্পাদনা\s*[:ঃ–-]|সম্পাদিত|সম্পাদক|translated by|edited by|translator)[^।|]{0,45}"), re.I)
+
+
+def said(page: str) -> list[str]:
+    """What the page's text says about translator and editor: evidence for a person who settles a credit; not stored."""
+    t = " ".join(tokens(page))
+    return list(dict.fromkeys(m.group().strip() for m in _SAID.finditer(t)))[:6]
 
 
 def _og_image(page: str) -> str | None:
@@ -122,12 +132,18 @@ _OI = {"লেখক", "বিষয়", "বিষয়", "পৃষ্ঠা
 
 def oitijjhya(page: str, row: dict) -> dict:
     t = tokens(page)
-    at = next((i for i, x in enumerate(t) if re.match(r"লেখক\s*:", x)), 0)      # the menu has a "লেখক" too
+    at = next((i for i, x in enumerate(t) if re.match(r"(?:লেখক|অনুবাদক|সম্পাদক)\s*[:ঃ]", x)), len(t))      # the menu has a "লেখক" too
     end = next((i for i in range(at, len(t)) if t[i].startswith(("Sold by", "সংক্ষেপে এই বই"))), len(t))
     num = after(t, "ISBN", _OI, at)
-    t = t[:end]
+    whole, t = t, t[:end]
     g = lambda k: after(t, k, _OI, at)
-    return {"authors": names(g("লেখক")) or names(row.get("author")), "translators": names(g("অনুবাদক")), "editors": names(g("সম্পাদক")),
+    ed, tr = names(g("সম্পাদক")), names(g("অনুবাদক"))
+    end = next((i for i, x in enumerate(whole) if x == unicodedata.normalize("NFC", "আলোচনা ও রেটিং")), 0)
+    tabs = whole[max(0, end - 3):end]
+    if "সম্পাদক" in tabs and "লেখক" not in tabs and not names(g("লেখক")):
+        ed = ed or names(row.get("author"))      # the person's tab says editor
+    who = names(g("লেখক")) or [n for n in names(row.get("author")) if n not in ed and n not in tr]
+    return {"authors": who, "translators": tr, "editors": ed, "translation": "অনুবাদ" in (g("বিষয়") or ""),
             "publisher": "ঐতিহ্য", "isbn": isbn(num), "year": year(g("সংস্করণ")), "pages": pages(g("পৃষ্ঠা")), "cover": _og_image(page)}
 
 
@@ -250,7 +266,7 @@ def mowla(page: str, row: dict) -> dict:
     img = _og_image(page)
     return {"authors": row.get("authors") or names(g("লেখক")), "translators": names(g("অনুবাদক")), "editors": names(g("সম্পাদক")),
             "publisher": row.get("publisher") or g("প্রকাশনী"), "isbn": isbn(g("ISBN")), "year": year(g("সংস্করণ")), "pages": pages(g("পৃষ্ঠা")),
-            "language": g("ভাষা"), "cover": img if img and "/uploads/" in img and "logo" not in img.lower() else None}
+            "translation": "/product-category/onubad/" in page, "language": g("ভাষা"), "cover": img if img and "/uploads/" in img and "logo" not in img.lower() else None}
 
 
 def _utso_list(get):
@@ -308,7 +324,10 @@ def adarsha(page: str, row: dict) -> dict:
             kind = b.get("@type") if isinstance(b, dict) else None
             if kind == "Book" or isinstance(kind, list) and "Book" in kind:
                 who, img = b.get("author") or [], b.get("image")
+                t = tokens(page)
+                at = next((i for i, x in enumerate(t) if unicodedata.normalize("NFC", x) == unicodedata.normalize("NFC", "বইয়ের তথ্য")), len(t))
                 return {"title": _title(b.get("name")), "authors": [n for a in (who if isinstance(who, list) else [who]) for n in names(a.get("name"))],
+                        "translators": names(after(t, "অনুবাদক", {"বিষয়"}, at)), "editors": names(after(t, "সম্পাদক", {"বিষয়"}, at)),
                         "publisher": "আদর্শ", "isbn": isbn(b.get("isbn")), "year": year(str(b.get("datePublished") or "")),
                         "pages": pages(str(b.get("numberOfPages") or "")), "language": b.get("inLanguage"), "cover": img[0] if isinstance(img, list) and img else img}
     return {"title": None}   # not a book's page
@@ -351,7 +370,14 @@ def adorn(page: str, row: dict) -> dict:
     t = tokens(page)
     at = next((i for i, x in enumerate(t) if x == "Format"), 0)
     g = lambda k: after(t, k, _AD, at)
-    return {"publisher": "অ্যাডর্ন পাবলিকেশন", "isbn": isbn(g("ISBN")), "year": year(g("Year")), "pages": pages(g("Pages")), "language": g("Language")}
+    # "Ahmad Didat / আহমদ দীদাত": the person's box has the name in Bangla; "(Translator)" stands after the name at the top
+    bn = {m.group(1): m.group(2) for x in t if (m := re.match(r"([A-Za-z][^/ঀ-৿]{2,60}?) / ([ঀ-৿][ঀ-৿ .()’'-]{2,60})$", x))}
+    role = {t[i - 1]: x for i, x in enumerate(t[:at]) if i and x in ("(Translator)", "(Editor)")}
+    who = [n for n in row.get("authors") or []]
+    bangla_book = is_bangla(row.get("title"))
+    pick = lambda want: [bn.get(n, n) if bangla_book else n for n in who if role.get(n) == want]
+    return {"authors": pick(None), "translators": pick("(Translator)"), "editors": pick("(Editor)"),
+            "publisher": "অ্যাডর্ন পাবলিকেশন", "isbn": isbn(g("ISBN")), "year": year(g("Year")), "pages": pages(g("Pages")), "language": g("Language")}
 
 
 def _gyankosh_list(get):
@@ -372,7 +398,8 @@ def gyankosh(page: str, row: dict) -> dict:
     t = tokens(page)
     at = next((i for i, x in enumerate(t) if x == "Specification"), 0)
     g = lambda k: after(t, k, _GY, at)
-    return {"publisher": "জ্ঞানকোষ প্রকাশনী", "isbn": isbn(g("ISBN")), "year": year(g("1st Edition")), "pages": pages(g("Page Number")), "language": g("Langauge")}
+    return {"publisher": "জ্ঞানকোষ প্রকাশনী", "isbn": isbn(g("ISBN")), "year": year(g("1st Edition")), "pages": pages(g("Page Number")), "language": g("Langauge"),
+            "translators": names(after(t, "অনুবাদক", {"বিষয়"})), "editors": names(after(t, "সম্পাদক", {"বিষয়"}))}
 
 
 # a None reader: the list already has everything
@@ -393,7 +420,7 @@ SITES = {
     "shahitya": (_woo_list("https://shahityaprakash.com.bd"), shahitya, ["সাহিত্য প্রকাশ", "Shahitya Prakash"]),
     "anupranon": (_woo_list("https://anupranon.com"), anupranon, ["অনুপ্রাণন প্রকাশন", "Anupranon Prokashon"]),
     "adarsha": (_sitemap("https://adarsha.bd/sitemap.xml", r"https://adarsha\.bd/(?=[a-z]*\d)[0-9a-z]{6}/[^/]+$"), adarsha, ["আদর্শ", "Adorsho"]),
-    "adorn": (_adorn_list, adorn, ["অ্যাডর্ন পাবলিকেশন", "Adorn Publication"]),
+    "adorn": (_adorn_list, adorn, ["অ্যাডর্ন পাবলিকেশন", "Adorn Publication", "Adorn Books For Children (ABC)"]),
     "gyankosh": (_gyankosh_list, gyankosh, ["জ্ঞানকোষ প্রকাশনী", "Gyankosh Prokashony"]),
     "guardian": (_sitemap("https://www.guardianpubs.com/sitemap.xml", r"https://www\.guardianpubs\.com/product-details/"), guardian, ["গার্ডিয়ান পাবলিকেশনস", "Guardian Publications"]),
     "kathaprokash": (_kathaprokash_list, None, ["কথাপ্রকাশ", "Kathaprokash", "শৈশব প্রকাশ"]),
@@ -498,32 +525,40 @@ def volumes(title: str) -> list[int]:
 _VOLUME = re.compile(unicodedata.normalize("NFC", r"\b(\d{1,3})(?:য়|ম|র্থ|ষ্ঠ|শ|st|nd|rd|th)?(?:\s+(?:খণ্ড|খন্ড|ভাগ|পর্ব|part|volume|vol))?(?!\S)"))
 
 
+def _flat(t: str) -> str:
+    t = unicodedata.normalize("NFC", t).translate(_DIGITS).lower()
+    t = " ".join(str(ORDINAL.get(w, w)) for w in re.split(r"[\s()\[\],-]+", t))   # "দ্বিতীয় খণ্ড", "২য় খণ্ড" and "-২" are one thing
+    t = re.sub(_VOLUME, r"\1", t)
+    return re.sub(r"[^\w\u0980-\u09ff]", "", t)
+
+
+@lru_cache(maxsize=100_000)
+def _forms(title: str) -> tuple:
+    """(volume numbers, compared form, that form without its subtitle, main part, subtitle, a set?)"""
+    x = re.sub(r"\((?![^)]*(?:খণ্ড|খন্ড|ভাগ|পর্ব))(?!\s*[০-৯\d]+\s*\))[^)]*\)?", " ", title)   # a series note in brackets
+    main, colon, sub = x.partition(":")
+    return volumes(x), _flat(x), _flat(re.sub(r"\s*[:;].*$", "", x)), _flat(main), _flat(sub) if colon else None, bool(re.search(r"একত্রে|সেট", title))
+
+
 def near(a: str, b: str) -> float:
     """How surely two titles by one author are one book: 1 the same but for a subtitle, a series note in brackets or
     spelling; between 0.85 and 0.9 a person should look; 0 other volumes or other books."""
-    def cut(t, sub):
-        t = re.sub(r"\((?![^)]*(?:খণ্ড|খন্ড|ভাগ|পর্ব))(?!\s*[০-৯\d]+\s*\))[^)]*\)?", " ", t)
-        return re.sub(r"\s*[:;].*$", "", t) if sub else t
-
-    def flat(t):
-        t = unicodedata.normalize("NFC", t).translate(_DIGITS).lower()
-        t = " ".join(str(ORDINAL.get(w, w)) for w in re.split(r"[\s()\[\],-]+", t))   # "দ্বিতীয় খণ্ড", "২য় খণ্ড" and "-২" are one thing
-        t = re.sub(_VOLUME, r"\1", t)
-        return re.sub(r"[^\w\u0980-\u09ff]", "", t)
-    x, y = cut(a, False), cut(b, False)
-    if volumes(x) != volumes(y) or any(re.search(r"একত্রে|সেট", t) for t in (a, b)):
+    va, fx, cx, ma, sa, seta = _forms(a)
+    vb, fy, cy, mb, sb, setb = _forms(b)
+    if va != vb or seta or setb or min(len(fx), len(fy)) < 4:
         return 0
-    subs = [t.split(":", 1) for t in (x, y) if ":" in t]
-    if len(subs) == 2 and flat(subs[0][0]) == flat(subs[1][0]) and SequenceMatcher(None, flat(subs[0][1]), flat(subs[1][1])).ratio() < 0.8:
+    if sa is not None and sb is not None and ma == mb and SequenceMatcher(None, sa, sb).ratio() < 0.8:
         return 0   # two parts of one line of books
-    fx, fy = flat(x), flat(y)
-    if min(len(fx), len(fy)) < 4:
-        return 0
-    if fx == fy or (flat(cut(a, True)) == fy or fx == flat(cut(b, True))) and min(len(fx), len(fy)) >= 6:
+    if fx == fy or (cx == fy or fx == cy) and min(len(fx), len(fy)) >= 6:
         return 1
+    if 2 * min(len(fx), len(fy)) < 0.85 * (len(fx) + len(fy)):
+        return 0
     m = SequenceMatcher(None, fx, fy)
-    q = m.ratio() if m.real_quick_ratio() >= 0.85 and m.quick_ratio() >= 0.85 else 0
+    q = m.ratio() if m.quick_ratio() >= 0.85 else 0
     return 1 if q >= 0.9 and min(len(fx), len(fy)) >= 8 else q if q >= 0.85 else 0
+
+
+FIXABLE = ("title", "authors", "translators", "editors", "publisher", "cover")
 
 
 def bangla(v: str) -> bool:
@@ -535,47 +570,43 @@ def similar(k: str, others: set[str]) -> bool:
     return any(k in o or o in k or SequenceMatcher(None, k, o).ratio() >= 0.6 for o in others if o)
 
 
-HONORIFIC = {unicodedata.normalize("NFC", x) for x in (
-    "ড ড. ডঃ ডা ডা. ডাঃ মো মো. মোঃ মোহাম্মদ মুহাম্মদ মোহাম্মাদ মুহম্মদ মোহম্মদ প্রফেসর অধ্যাপক বিচারপতি মেজর জেনারেল কর্নেল লে ব্রিগেডিয়ার অব অব. "
-    "সৈয়দ বেগম কাজী শেখ আ dr dr. md md. mohammad muhammad mohammed prof prof. professor justice sir major general").split()}
-_FOLD = str.maketrans({"ী": "ি", "ূ": "ু", "ণ": "ন", "শ": "স", "ষ": "স", "য": "জ", "ঙ": "ং", "ঁ": None, "\u09cd": None, "\u09bc": None, "\u200c": None, "\u200d": None})
 GENERIC = re.compile(r"^(?:(?:শ্রেষ্ঠ|নির্বাচিত|সেরা|প্রিয়|প্রিয়|কিশোর|শিশু|প্রেমের|ছোট|গল্প|গল্পসমগ্র|ছোটগল্প|উপন্যাস|উপন্যাসসমগ্র|কবিতা|কবিতাসমগ্র|প্রবন্ধ|নাটক|"
                      r"রচনা|রচনাবলি|রচনাবলী|সমগ্র|সংগ্রহ|সংকলন|কাব্য|কাব্যসমগ্র|আত্মজীবনী|[০-৯0-9]+|selected|collected|poems|stories|works)\s*)+$", re.I)
 
 
-def name_words(n: str) -> list[str]:
-    n = unicodedata.normalize("NFC", n).lower()
-    return [f for w in re.split(r"[\s,()]+", n) if w and w not in HONORIFIC
-            and (f := unicodedata.normalize("NFD", w).translate(_FOLD).strip(".:-'"))]
-
-
-def same_name(a: str, b: str) -> bool:
-    """One person's name in two spellings: titles left out, nearly the same letters, or one name's words within the other's."""
-    x, y = name_words(a), name_words(b)
-    if not x or not y:
-        return False
-    if SequenceMatcher(None, "".join(x), "".join(y)).ratio() >= 0.85:
-        return True
-    return min(len(x), len(y)) >= 2 and (set(x) <= set(y) or set(y) <= set(x))
-
-
-def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter, list[tuple]]:
+def plan(conn, site: str, matches: dict[str, dict], fixes: dict[str, dict] | None = None) -> tuple[list[dict], Counter, list[tuple], list[dict]]:
     """One purok record per book of the site: joined to the edition we hold (it fills blanks and brings the cover),
     or a book of its own. matches: page url → {"status", "work_id", "type", "match_method"} from a comparison.
-    Returns (records, counts, pairs to look at)."""
+    fixes: page url → what a person settled: right names or title, "work" (the work it is), "new": true, "skip": why, or "hold": why it waits for review.
+    Returns (records, counts, pairs to look at, books nobody settled yet: they wait for review and are not listed)."""
+    fixes = fixes or {}
     norm, tkey = Normalizer(conn), Normalizer(conn, "catalog.title_key")
     pubs = [i for (i,) in conn.execute("SELECT id FROM catalog.publisher WHERE name_bn = ANY(%s) OR name_en = ANY(%s)", (SITES[site][2],) * 2)]
-    rows = [tidy(b) for b in books(site) if b.get("title")]
+    rows = [{**tidy(b), **{k: v for k, v in fixes.get(b["url"], {}).items() if k in FIXABLE}} for b in books(site) if b.get("title")]
     tkey.prime([b["title"] for b in rows])
     norm.prime([n for b in rows for f in ("authors", "translators", "editors") for n in b.get(f) or []])
+    latin = {n for b in rows if bangla(b["title"]) for f in FIXABLE[1:4] for n in b.get(f) or [] if not bangla(n)}
+    if latin:
+        known = defaultdict(set)
+        keys = {norm(n) for n in latin}
+        for bn, rom in conn.execute("""SELECT p.name_bn, p.name_rom FROM catalog.person p WHERE p.name_bn IS NOT NULL
+                AND catalog.norm(p.name_rom) = ANY(%s) AND EXISTS (SELECT 1 FROM catalog.contribution c WHERE c.person_id = p.id)""", (list(keys),)):
+            known[norm(rom)].add(bn)
+        for b in rows:
+            if bangla(b["title"]):
+                for f in FIXABLE[1:4]:
+                    b[f] = [next(iter(known[norm(n)])) if n in latin and len(known[norm(n)]) == 1 else n for n in b.get(f) or []]
     eds, who, idents = defaultdict(list), defaultdict(set), defaultdict(list)
     for w, e, i, y, t, own in conn.execute("""SELECT e.work_id::text, e.id::text, e.isbn13, e.pub_year, e.title, e.publisher_id = ANY(%s)
             FROM catalog.edition e WHERE e.publisher_id = ANY(%s) OR e.isbn13 = ANY(%s) OR e.work_id = ANY(%s::uuid[])""",
-            (pubs, pubs, [x for b in rows if (x := isbn13(b.get("isbn")))], [m["work_id"] for m in matches.values() if m.get("work_id")])):
+            (pubs, pubs, [x for b in rows if (x := isbn13(b.get("isbn")))], [m["work_id"] for m in matches.values() if m.get("work_id")] + [f["work"] for f in fixes.values() if f.get("work")])):
         eds[w].append((e, i, int(y) if y else None, t, own))
-    for w, bn, rom in conn.execute("""SELECT DISTINCT e.work_id::text, p.name_bn, p.name_rom FROM catalog.edition e
+    roles = defaultdict(lambda: {"authors": [], "translators": [], "editors": []})
+    for w, bn, rom, role in conn.execute("""SELECT DISTINCT e.work_id::text, p.name_bn, p.name_rom, c.role FROM catalog.edition e
             JOIN catalog.contribution c ON c.edition_id = e.id JOIN catalog.person p ON p.id = c.person_id WHERE e.work_id = ANY(%s::uuid[])""", (list(eds),)):
         who[w] |= {n for n in (bn, rom) if n}
+        if role + "s" in roles[w]:
+            roles[w][role + "s"].append(bn or rom)
     for e, sch, v in conn.execute("""SELECT entity_id::text, scheme, value FROM catalog.identifier WHERE entity_type = 'edition'
             AND scheme = ANY(%s) AND entity_id = ANY(%s::uuid[])""", (list(SCHEME), [x[0] for v in eds.values() for x in v])):
         idents[e].append(f"{SCHEME[sch]}:{v}")
@@ -588,14 +619,35 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
             if x[4]:
                 by_title[tkey(x[3])].add(w)
     own = list(dict.fromkeys((x[3], w) for w, v in eds.items() for x in v if x[4] and x[3]))
-    out, st, look, seen = [], Counter(), [], set()
+    out, st, look, seen, wait = [], Counter(), [], set(), []
+
+    def review(b, why, w=None):
+        st["review: " + why] += 1
+        wait.append({"site": site, "url": b["url"], "why": why, **{f: b[f] for f in (*FIXABLE[:-1], "isbn", "year") if b.get(f)},
+                     "ours": [{"work": x, "title": eds[x][0][3], "who": sorted(who[x])[:4], "year": eds[x][0][2], "isbn": eds[x][0][1]} for x in ([w] if w else [])]})
     used = Counter(x for b in rows if (x := isbn13(b.get("isbn"))))
+    pictures = Counter(b["cover"] for b in rows if b.get("cover"))   # one picture on two books: "no cover", or another book's
+    blocks = defaultdict(Counter)   # ISBN block → whose books carry it
+    if site in MIXED:
+        for i, mine in conn.execute("SELECT isbn13, coalesce(publisher_id = ANY(%s), false) FROM catalog.edition WHERE isbn13 LIKE '978984%%'", (pubs,)):
+            for n in (9, 10, 11):
+                blocks[i[:n]][mine] += 1
+
+    def block_owner(i: str) -> bool:
+        """The number is from a block that only this publisher uses."""
+        return any(blocks[i[:n]][True] >= 3 and blocks[i[:n]][True] >= 9 * blocks[i[:n]][False] for n in (9, 10, 11))
     for b in rows:
-        m = matches.get(b["url"]) or {}
+        m, fix = matches.get(b["url"]) or {}, fixes.get(b["url"]) or {}
+        if fix.get("skip"):
+            st["skipped: " + fix["skip"]] += 1
+            continue
         names_here = [n for f in ("authors", "translators", "editors") for n in b.get(f) or [] if n not in ("অন্যান্য", "others")]
         people = {norm(n) for n in names_here} - {""}
         if m.get("type", "book") != "book" or PACKAGE.search(b["title"]):
             st["skipped: package, periodical or not a book"] += 1
+            continue
+        if fix.get("hold"):
+            review(b, fix["hold"])
             continue
         house = b.get("publisher")
         if site in MIXED and house and not re.match(MIXED[site], unicodedata.normalize("NFC", house), re.I):
@@ -616,27 +668,27 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
             st["(isbn left out: we have it on another title)"] += 1
             look.append(("isbn", b["title"], num, eds[by_isbn[num]][0][3], b["url"]))
             num = None
-        w = by_isbn.get(num) if num else None
-        if not w:
+        if fix.get("new") and num in by_isbn:   # settled as another book: the build would join them by the number
+            num = None
+        w = fix.get("work") or (by_isbn.get(num) if num and not fix.get("new") else None)
+        if not w and not fix.get("new"):
             same = [x for x in by_title.get(k, ()) if agree(x)]
             w = same[0] if len(same) == 1 else None
             here = by_title.get(k, ())
             if not w and len(here) == 1 and not GENERIC.match(b["title"]) and (len(k.split()) >= 3 or len(k) >= 14):
                 w = next(iter(here))   # a title of its own at one publisher is one book; one side names the translator, say
-        if not w and m.get("work_id") in eds:
+        if not w and not fix.get("new") and m.get("work_id") in eds:
             old = m["work_id"]
             if agree(old) or (not who[old] and k in {tkey(x[3]) for x in eds[old]}):
                 w = old
             elif SURE.search(m.get("match_method") or "") or not people:
-                st["skipped: matched before, but the authors differ or are unknown"] += 1
-                look.append(("author", b["title"], sorted(people), eds[old][0][3], sorted(who[old])[:3]))
+                review(b, "matched, but the names differ", old)
                 continue
-        if not w and people:
+        if not w and people and not fix.get("new"):
             q, x = max(((near(b["title"], t), v) for t, v in own if len(t) < 3 * len(b["title"]) + 40), default=(0, None), key=lambda z: (z[0] and agree(z[1]), z[0]))
             if q and agree(x):
                 if q < 1:
-                    st["skipped: nearly a title we hold by the same person"] += 1
-                    look.append(("near", b["title"], sorted(people), next(t for t, v in own if v == x), ""))
+                    review(b, "nearly a title we hold by the same person", x)
                     continue
                 w = x
         joins = None
@@ -644,22 +696,40 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
                 x[1] and any(i.startswith("nanl:") for i in idents[x[0]]) and (not b.get("year") or not x[2] or abs(x[2] - b["year"]) <= 1) for x in eds[w]):
             st["(isbn left out: the registry has another for this printing)"] += 1
             num = None
+        if w and site in MIXED and not house and all(x[4] is False for x in eds[w]):
+            st["skipped: another publisher's book in the shop, held already"] += 1
+            continue
         if w:
-            fit = [x for x in eds[w] if x[4] is not False and idents[x[0]] and (not num or x[1] in (None, num))]
+            fit = [x for x in eds[w] if (x[4] is not False or num and x[1] == num) and idents[x[0]] and (not num or x[1] in (None, num))]
             fit.sort(key=lambda x: (x[1] != num, abs((x[2] or 0) - (b.get("year") or 0))))
             joins = min(idents[fit[0][0]]) if fit else None
             if not joins and not (k in {tkey(x[3]) for x in eds[w]} and agree(w)):
-                st["skipped: held, but no edition to join"] += 1
-                continue
-        elif site in MIXED and not house:
-            st["skipped: new, but the shop does not say whose book it is"] += 1
+                # another printing: named as we name the book, so that the build puts both under one work
+                t = next((x[3] for x in eds[w] if bangla(x[3]) == bangla(b["title"])), None)
+                if not fix.get("work") and (not t or not agree(w)):
+                    review(b, "a printing of a book we hold, under another name", w)
+                    continue
+                b = {**b, "title": t or b["title"]}
+                if not agree(w):   # settled by a person: its people are the ones we credit
+                    b |= roles[w]
+                if not t:
+                    look.append(("merge", w, f"site:{site}:{ident_of(b['url'])}", b["title"]))
+        elif fix.get("new"):
+            pass
+        elif site in MIXED and not house and num and not block_owner(num):
+            st["skipped: another publisher's book in the shop"] += 1
+            continue
+        elif site in MIXED and not house and not num:
+            review(b, "the shop does not say whose book it is")
             continue
         elif not people:
-            st["skipped: new, but nobody named"] += 1
+            review(b, "nobody named")
             continue
         elif by_title.get(k) and not GENERIC.match(b["title"]):
-            st["skipped: same short title here, other names"] += 1
-            look.append(("short title", b["title"], sorted(people), "", sorted(n for x in by_title[k] for n in who[x])[:3]))
+            review(b, "same title here, other names", next(iter(by_title[k])))
+            continue
+        elif b.get("translation") and not b.get("translators") and not any(fix.get(f) for f in FIXABLE[1:4]):
+            review(b, "a translation without its translator")
             continue
         elif by_title.get(k):
             look.append(("same title", b["title"], sorted(people), "", sorted(n for x in by_title[k] for n in who[x])[:3]))
@@ -668,16 +738,21 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
             continue
         seen.add((k, frozenset(people)))
         st["joins an edition we hold" if joins else "another edition of a book we hold" if w else "new book"] += 1
+        if pictures[b.get("cover")] > 1:
+            st["(cover left out: the site has it on two books)"] += 1
+            b = {**b, "cover": None}
         eng = re.match(r"english", b.get("language") or "", re.I)
         rec = {"id": f"site:{site}:{ident_of(b['url'])}", "kind": "work", "basis": "source", "title": b["title"],
                **{f: b.get(f) for f in ("authors", "translators", "editors", "year", "pages", "cover")}, "isbn": num,
-               "publisher": SITES[site][2][0], "lang": "en" if eng else None, "url": b["url"], "joins": joins}
+               "publisher": SITES[site][2][0], "lang": "en" if eng else None, "url": b["url"], "joins": joins,
+               "credits": "publisher" if fix.get("credits") else None}
         out.append({a: v for a, v in rec.items() if v not in (None, [], "")})
-    return out, st, look
+    return out, st, look, wait
 
 
 def tidy(b: dict) -> dict:
     """What every site does now and then: the translator or editor given as the author too, the author after the title."""
+    b = {**b, "title": re.sub(r"^([ঀ-৿].*?)\s*/\s*[A-Za-z][^ঀ-৿]*$", r"\1", b["title"])}   # "স্বপ্নের রং / Swapner Rong"
     b = dict(b)
     for f in ("authors", "translators", "editors"):
         b[f] = [n for n in b.get(f) or [] if not re.fullmatch(r"(?:পিএইচ\.?\s*ডি|এমবিবিএস|এফসিএ|ph\.?\s*d|mbbs|fca|অন্যান্য|others)\.?", n, re.I)]   # a degree after a comma
@@ -718,6 +793,7 @@ def main(argv=None) -> None:
     ap.add_argument("site", choices=list(SITES))
     ap.add_argument("--limit", type=int)
     ap.add_argument("--matches", help="plan: a comparison's CSV (url, status, work_id, type, match_method)")
+    ap.add_argument("--fixes", help="plan: JSON lines, what a person settled (url and the right names, title, work, new or skip)")
     ap.add_argument("--out", help="plan: purok records, for `purok add`")
     a = ap.parse_args(argv)
     if a.cmd == "store":
@@ -729,11 +805,15 @@ def main(argv=None) -> None:
     if a.cmd == "plan":
         with open(a.matches, encoding="utf-8-sig") if a.matches else io.StringIO("") as f:
             m = {r["url"]: r for r in csv.DictReader(f)}
-        recs, st, look = plan(connect(), a.site, m)
+        recs, st, look, wait = plan(connect(), a.site, m, {r["url"]: r for r in _read(Path(a.fixes))} if a.fixes else {})
         for k, n in st.most_common():
             print(f"{n:6}  {k}")
         if a.out:
             Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
+            for x in wait:
+                p = Path(PAGES) / a.site / (hashlib.sha1(x["url"].encode()).hexdigest() + ".gz") if PAGES else None
+                x["page_says"] = said(gzip.decompress(p.read_bytes()).decode("utf-8")) if p and p.exists() else []
+            Path(a.out).with_suffix(".review.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in wait), encoding="utf-8")
             Path(a.out).with_suffix(".look.txt").write_text("\n".join(" | ".join(map(str, x)) for x in look), encoding="utf-8")
         return
     try:
