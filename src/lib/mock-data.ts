@@ -346,6 +346,14 @@ export function isStale(key: string): boolean {
   return !k || Date.now() - (k.seenAt ?? 0) > FRESH_MS;
 }
 
+// Demo books' covers as the server sent them with this page: newer than any copy this device keeps.
+// Browser only: the server's memory is shared by every page and visitor, so its HTML would stop matching.
+const served = new Map<string, string | null>();
+export function setCatalogCovers(covers: Record<string, string | null>) {
+  if (typeof window === "undefined") return;
+  for (const [id, url] of Object.entries(covers)) served.set(id, url);
+}
+
 // Demo books with their catalog cover, one object per cover so React sees a stable value.
 const withCover = new Map<string, Book>();
 
@@ -355,7 +363,7 @@ export function getBook(key: string): Book | undefined {
   const demo = books.find((b) => b.id === id || b.slug === key);
   loadKnown();
   if (demo) {
-    const url = known.get(demo.id)?.coverUrl;
+    const url = served.has(demo.id) ? served.get(demo.id) : known.get(demo.id)?.coverUrl;
     if (!url) return demo;
     const k = `${demo.id}|${url}`;
     if (!withCover.has(k)) withCover.set(k, { ...demo, coverUrl: url, deviceCover: true });

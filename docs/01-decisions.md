@@ -5,6 +5,10 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | # | Date | Decision | Status |
 |---|---|---|---|
 | D-069 | 2026-12-22 | Requests to Wikimedia name the public GitHub repository as contact (default in code, `WIKIMEDIA_CONTACT` overrides); never a personal address | Accepted |
+| D-068 | 2026-12-22 | Contents lists: the stories, poems or plays a book holds, from library cataloguers' contents notes, converted from library romanization to Bangla; a list is used whole or not at all | Accepted |
+| D-067 | 2026-12-22 | Series hearts and written reviews without stars, one review per reader; a series shows the average its books earned, each reader counted once, after 5 readers; progress, next book, Want all and "I own this volume" on the series page; Loved series in Discover | Accepted |
+| D-066 | 2026-12-22 | Suggest an edit needs an account, on every catalog page; series pages get their own reasons (missing book, doesn't belong, wrong number, wrong name, duplicate, wrong kind); staff approve, a fix shows at once, is re-applied at every build and can be undone; a librarian role comes later | Accepted |
+| D-065 | 2026-12-22 | A complete set of volumes is listed only while its volumes are not; a part of a set never is; series have a kind (story, set, parts, list); each publisher's set is kept apart; stars stay on books and volumes, a series gets hearts and written reviews | Accepted |
 | D-064 | 2026-12-21 | "Md." before a one-word name stays in the person's name-node key: "Md. Zainuddin" and "Zainuddin" are joined only by book evidence, never by the name | Proposed |
 | D-063 | 2026-12-21 | A person with a death from any source is never shown as living (Wikidata author record for BCE dates, a Wikipedia lead for deaths Wikidata lacks; a disputed death stays 'uncertain'); a work's First published is Wikidata's publication year when earlier than every edition held, never moved later | Proposed |
 | D-062 | 2026-12-21 | Boi-O reference registry (`ref.*`, internal): what sources say about people, works and awards, one claim per row with its source and its own words; facts are corroborated (two origins), confirmed (two source groups) or disputed; `ref verify` compares the catalog with it and never writes the catalog | Proposed |
@@ -77,7 +81,39 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 - Wikimedia refuses requests whose User-Agent has no way to reach the operator. Boi-O gives
   `https://github.com/Showviq/AppQuest_BoiO`: public, not a person, and already used by the link check.
 - It is the default in `sources/wikipedia.py`; `WIKIMEDIA_CONTACT` still overrides it. No personal e-mail or name.
-- (D-065 to D-068 are on branch catalog/series-sets.)
+
+### D-068 · Contents lists (2026-12-22)
+- Why: of 5,500 collections about 105 said what they hold. Shop descriptions carry no lists in our copy; library records do, as romanized titles, which convert back to Bangla letter by letter.
+- A partial list would mislead, so one unreadable title, a skipped number or a volume name drops the whole list. Titles link to a book only on title and author, as before. Owners' and librarians' own lists still win.
+- Not covered: the famous shop collections (গল্পগুচ্ছ, শ্রেষ্ঠ গল্প …), whose library records have no contents note; they need Wikipedia and Wikisource. Lists from there are read since the same day (popular authors first), under the same whole-or-nothing rule.
+
+### D-067 · Hearts, reviews and progress on a series (2026-12-22)
+- The previous / next arrows on a volume's page, and its link to the series, stay in its publisher's set.
+- Stars stay on books and volumes: a second star score for the whole would compete with them. The series page shows the average of its books' ratings (each reader's own average first, so one reader of 40 volumes counts once), hidden under 5 readers.
+- Home shows the catalog's popular books and today's covers, sent with the page; a copy kept in the browser is only a fallback.
+- One written review per reader and series (spoiler flag, hearts, comments: the same threads as book reviews through `library.review_ref`). Writing again edits it.
+- A merged series passes its hearts and reviews on (`ops.reconcile_series_ids`, called by `ops.reconcile_catalog_ids`).
+
+### D-066 · Who suggests, who decides (2026-12-22)
+- Signed-in readers suggest; staff approve in the review queue. A later librarian role (invited, or earned by approved suggestions) may apply safe fixes; merges, removals and kinds stay with staff.
+- Series fixes are `catalog.decision` rows (`series_add`, `series_drop`, `series_name`, `series_kind`, `same_series`): shown at once except a merge, which waits for the next build.
+- Missing numbers show as grey rows to everyone, unless fewer than a third of the numbers are known.
+
+### D-065 · Series, sets and volumes (2026-12-22)
+
+- **Why:** "রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)" was a book you could rate, next to its own 30 volumes, 8 smaller bundles and
+  another publisher's 32 volumes. Harry Potter lacked books 3-5; "(৩০ খণ্ড)" was read as volume 30.
+- **Sets:** volumes sold together are no entry. Page count, price and the listed volumes decide, never the word
+  "একত্রে" or an ISBN alone. A complete set stays, as the whole work, when fewer than half its volumes are
+  listed; a part of a set (১১-২০) never does.
+  Old pages redirect to the series; a scan of the set's ISBN offers its volumes. Rules: RULES.md "Sets of volumes".
+- **Kinds:** story, set, parts, list; the series page is laid out by kind.
+- **Publishers' sets:** one page per series; a volume says whose set it is in when two publishers number their own.
+- **Backing:** a numbered volume is kept when 2+ others of its series are backed (narrows D-045).
+- **Ratings (next step):** stars stay on books and volumes; the series shows the average across them. A series gets a
+  heart and written reviews without stars: a second star rating would compete with its books'.
+- **Edits (next step):** any signed-in reader may suggest an edit on a series page; staff approve. A librarian role
+  (safe fixes applied directly, logged, undoable) waits until the queue outgrows staff.
 
 ### D-064 · "Md." before a one-word name keeps people apart (2026-12-21, Proposed)
 

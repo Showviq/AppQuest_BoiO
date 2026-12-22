@@ -4,9 +4,9 @@ import { Check, Search } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useT } from "@/components/i18n";
 import { Spinner, searchField } from "@/components/ui";
-import type { Choice, EntityKind } from "@/lib/catalog-review";
+import type { Choice, NoteKind } from "@/lib/catalog-review";
 
-/** Search-and-pick one book, author or publisher (/api/catalog/pick). */
+/** Search-and-pick one book, author, publisher or series (/api/catalog/pick). */
 export function EntityPicker({
   type,
   value,
@@ -14,7 +14,7 @@ export function EntityPicker({
   exclude,
   label,
 }: {
-  type: EntityKind;
+  type: NoteKind;
   value: Choice | null;
   onChange: (c: Choice | null) => void;
   exclude?: string;

@@ -39,6 +39,9 @@ apply input, one JSON object per line (README "apply"):
 drop_credit / cover_block (and approving wrong_author / wrong_cover) write clean.patch rows on the
 source records that carry the credit or cover (tag = this action's source), and a decision only
 when no record can be traced (docs/12-clean-sources.md).
+  {"action": "series_add" | "series_drop", "series": S, "work": W [, "pos": 5]}   same_series {series, into}
+  {"action": "series_name", "series": S, "title": "…"}     series_kind {series, kind: story|set|parts|list}
+      applied when the series are computed (`series`, `build`; series.series_fixes)
   {"action": "set", "entity_type": "work", "id": ID, "field": "visibility", "value": "hidden"}
   {"action": "audited_ok", "entity_type": "work", "id": ID}
   {"action": "rule_change" | "note", "reason": "...", "pattern": "..."}
@@ -88,7 +91,8 @@ INTS = {"first_year", "born", "died"}
 KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
           "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "not_work_wikidata", "person_wikidata", "set",
-          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch", "split_person"}
+          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch", "split_person",
+          "series_add", "series_drop", "series_name", "series_kind", "same_series"}
 
 # Confidence policy (playbook): which effects each confidence may have. Effects not listed under
 # medium/low need high. Medium = reversible and low impact (blocks a merge, leaves things apart).
@@ -1097,7 +1101,9 @@ def parse_line(obj) -> dict:
             "same_publisher": ("a", "b"), "not_same_publisher": ("a", "b"), "translator_credit": ("work", "into"),
             "drop_credit": ("work", "person"), "cover_block": ("work", "url"), "work_relation": ("work", "original"), "work_wikidata": ("work", "qid"),
             "not_work_wikidata": ("work", "qid"), "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id"),
-            "patch": ("source", "source_id", "op", "field")}
+            "patch": ("source", "source_id", "op", "field"),
+            "series_add": ("series", "work"), "series_drop": ("series", "work"), "same_series": ("series", "into"),
+            "series_name": ("series", "title"), "series_kind": ("series", "kind")}
     if o["action"] in ("not_same_person", "not_same_publisher") and o.get("a_key"):
         # a name variant (key_map node, "n:<norm>") wrongly inside the cluster b: split it out
         if not re.match(r"^n:\S", str(o["a_key"])):
@@ -1106,10 +1112,14 @@ def parse_line(obj) -> dict:
     for k in need.get(o["action"], ()):
         if not o.get(k):
             raise CurateError(f"{o['action']} needs {k}")
-        if k in ("from", "into", "a", "b", "work", "person", "original", "id") and not is_uuid(str(o[k])):
+        if k in ("from", "into", "a", "b", "work", "person", "original", "id", "series") and not is_uuid(str(o[k])):
             raise CurateError(f"{k} must be a uuid")
         if k == "qid" and not QID_RE.match(str(o[k])):
             raise CurateError("bad QID")
+    if o["action"] == "series_kind" and o["kind"] not in ("story", "set", "parts", "list"):
+        raise CurateError("series kind: story|set|parts|list")
+    if o["action"] == "series_add" and o.get("pos") is not None and not (isinstance(o["pos"], (int, float)) and 0 < o["pos"] <= 5000):
+        raise CurateError("bad pos")
     if o["action"] == "patch" and (o["op"] not in ("set", "drop") or "value" not in o):
         raise CurateError("patch needs op set|drop and a value (null allowed for set)")
     if o["action"] == "split_person":
@@ -1462,7 +1472,8 @@ def _direct(conn, o, by, aid) -> dict:
         x, y = (o["from"], o["into"]) if a == "merge_work" else (o["a"], o["b"])
         x, y = fw(conn, x), fw(conn, y)
         for i in (x, y):
-            if not exists(conn, "work", i):
+            # a set left out of the catalog keeps its id and keys: two spellings of one set can be joined
+            if not exists(conn, "work", i) and not q1(conn, "SELECT 1 x FROM catalog.set_bundle WHERE work_id = %s", (i,)):
                 raise CurateError(f"work {i} not found")
         if x == y:
             raise CurateError("already one work" if a == "merge_work" else "these are one work now: not_same_work cannot split it")
@@ -1476,6 +1487,25 @@ def _direct(conn, o, by, aid) -> dict:
             res["noop"] = "same decision already live"
             return res
         res["decisions"].append(write_decision(conn, a, "work", x, "work", y, source=src, by=by, note=note))
+        return res
+    if a == "same_series" or a.startswith("series_"):
+        s = o["series"]
+        ot, oid = ("series", o["into"]) if a == "same_series" else ("work", fw(conn, o["work"])) if o.get("work") else (None, None)
+        if a == "same_series" and s == oid:
+            raise CurateError("already one series")
+        for et, i in [("series", s), *([(ot, oid)] if oid else [])]:
+            if not q1(conn, f"SELECT 1 x FROM catalog.{et} WHERE id = %s", (i,)):
+                raise CurateError(f"{et} {i} not found")
+        keys = lambda i: [r["natural_key"] for r in q(conn, "SELECT natural_key FROM catalog.key_map WHERE entity_type = 'series' AND id = %s ORDER BY 1", (i,))]
+        data = {k: o[k] for k in ("pos", "title", "kind") if o.get(k) is not None} | {"keys": keys(s)}
+        if a == "same_series":
+            data["into_keys"] = keys(oid)
+        res["effects"].append(a)
+        if q1(conn, """SELECT 1 x FROM catalog.decision WHERE kind = %s AND subject_id = %s AND object_id IS NOT DISTINCT FROM %s
+                       AND data = %s::jsonb AND revoked_at IS NULL""", (a, s, oid, json.dumps(data, ensure_ascii=False))):
+            res["noop"] = "same decision already live"
+            return res
+        res["decisions"].append(write_decision(conn, a, "series", s, ot, oid, data, source=src, by=by, note=note))
         return res
     if a in ("not_same_person", "not_same_publisher") and o.get("a_key"):
         # cannot-link between one name node and every other node of the cluster b: the next build

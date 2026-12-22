@@ -21,10 +21,13 @@ import {
   type QueueStatus,
   type Ref,
   REPORT_REASONS,
+  SERIES_REASONS,
   STAFF_NOTE,
   type WorkEditable,
 } from "@/lib/catalog-review";
-import { catalogEdited, catalogPool as pool } from "@/server/catalog/db";
+import { SERIES_KINDS, type SeriesKind } from "@/lib/catalog-series";
+import { catalogEdited, catalogPool as pool, searchSeries } from "@/server/catalog/db";
+import { SeriesFixError, applySeriesFix, seriesKeys, seriesPos, undoSeriesFixes } from "@/server/catalog/series-fix";
 import { displayNames } from "@/server/store/users";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -485,7 +488,7 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
   const type = r.entity_type as NoteKind;
   const refs = await refsOf(type)([r.entity_id, r.target_id].filter(Boolean));
   const staffNote = r.reason === STAFF_NOTE;
-  const reason = REPORT_REASONS.find((x) => x.id === r.reason);
+  const reason = (type === "series" ? SERIES_REASONS : REPORT_REASONS).find((x) => x.id === r.reason);
   if (!staffNote) it.facts.push({ k: ["Reason", "কারণ"], v: reason ? reason.label[0] : r.reason });
   if (r.note) it.facts.push({ k: ["Note", "নোট"], v: r.note });
   const userName = await userNames([r.reporter_id]);
@@ -495,8 +498,24 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
   if (r.target_id && refs.get(r.target_id))
     it.refs.push({ k: staffNote ? ["About", "সম্পর্কিত"] : ["Duplicate of", "যার নকল"], items: [refs.get(r.target_id)!] });
   if (type === "series") {
-    it.approve = ["Resolved", "মীমাংসিত"];
+    const data = (r.data ?? {}) as { pos?: number; value?: string };
+    if (data.pos != null) it.facts.push({ k: ["Number", "ক্রম"], v: String(data.pos) });
+    if (data.value) it.facts.push({ k: ["Change to", "নতুন মান"], v: data.value });
+    const fixable = !staffNote && r.reason !== "other";
+    it.approve = fixable ? ["Apply", "প্রয়োগ করুন"] : ["Resolved", "মীমাংসিত"];
     it.reject = ["Won't fix", "বদল হবে না"];
+    if (r.reason === "duplicate") {
+      it.pick = "series";
+      it.choices = refs.get(r.target_id) ? [choiceOf(refs.get(r.target_id)!)] : [];
+      it.approve = ["Merge", "একত্র করুন"];
+    } else if (["missing_book", "not_in_series", "wrong_number"].includes(r.reason)) {
+      const book = r.target_id ? (await workRefs([r.target_id])).get(r.target_id) : undefined;
+      if (r.reason === "missing_book") {
+        it.pick = "work";
+        it.choices = book ? [choiceOf(book)] : [];
+        it.needChoice = true;
+      } else if (book) it.refs.push({ k: ["Book", "বই"], items: [book] });
+    }
     return it;
   }
   it.fix = { type, fields: FIX_FIELDS[type] };
@@ -799,6 +818,7 @@ export async function decide(actor: string, b: DecideBody): Promise<void> {
 
 /** Undo a decided item: revoke its decisions, revert its overrides. */
 async function undoEffects(c: PoolClient, ref: string, actor: string) {
+  await undoSeriesFixes(c, ref);
   await c.query(`UPDATE catalog.decision SET revoked_at = now(), revoked_by = $2 WHERE source = $1 AND revoked_at IS NULL`, [ref, actor]);
   await c.query(`UPDATE clean.patch SET revoked_at = now(), revoked_by = $2 WHERE tag = $1 AND revoked_at IS NULL`, [ref, actor]);
   const { rows } = await c.query<{ id: string }>(`SELECT id::text FROM catalog.override WHERE source = $1 ORDER BY created_at DESC`, [ref]);
@@ -908,6 +928,36 @@ async function decideReview(c: PoolClient, id: number, by: string, b: DecideBody
   await set(b.action === "approve" ? "accepted" : "rejected");
 }
 
+const SERIES_FIX: Record<string, string> = {
+  missing_book: "series_add",
+  not_in_series: "series_drop",
+  wrong_number: "series_add",
+  wrong_name: "series_name",
+  duplicate: "same_series",
+  wrong_kind: "series_kind",
+};
+
+async function approveSeries(c: PoolClient, r: Row, b: DecideBody, by: string, note: string | null, ref: string) {
+  const kind = SERIES_FIX[r.reason];
+  if (!kind) throw new ReviewError("bad reason");
+  const at = await follow([r.entity_id, b.choice ?? r.target_id].filter(isUuid));
+  const sid = at.get(r.entity_id) ?? r.entity_id;
+  const onto = b.choice ?? r.target_id;
+  const target = onto ? (at.get(onto) ?? onto) : null;
+  const merge = kind === "same_series";
+  const about = merge || kind === "series_add" || kind === "series_drop";
+  if (about && !isUuid(target)) throw new ReviewError("pick one first");
+  if (merge && target === sid) throw new ReviewError("that is the same page");
+  const d = (r.data ?? {}) as { pos?: number; value?: string };
+  const data: Record<string, unknown> = kind === "series_add" ? (d.pos != null ? { pos: d.pos } : {}) : kind === "series_name" ? { title: d.value } : kind === "series_kind" ? { kind: d.value } : {};
+  // the build finds the series by its natural keys: its id goes away when it is merged into another
+  data.keys = await seriesKeys(c, sid);
+  if (merge) data.into_keys = await seriesKeys(c, target!);
+  const done = await applySeriesFix(c, sid, { kind, work: about && !merge ? target : null, data });
+  catalogEdited();
+  await decision(c, { kind, st: "series", sid, ot: about ? (merge ? "series" : "work") : undefined, oid: about ? target : null, data: done, source: ref, by, note });
+}
+
 async function decideSuggestion(c: PoolClient, id: number, by: string, b: DecideBody, note: string | null, ref: string) {
   const r = await one(c, "SELECT * FROM catalog.suggestion", id);
   const set = (status: string) =>
@@ -924,8 +974,11 @@ async function decideSuggestion(c: PoolClient, id: number, by: string, b: Decide
   if (r.status === "accepted" || r.status === "rejected") throw new ReviewError("already decided: undo first", 409);
   if (b.action === "reject") return set("rejected");
 
-  // A staff note on a series: nothing to apply here, it is resolved (the curator fixes the build).
-  if (r.entity_type === "series") return set("accepted");
+  if (r.entity_type === "series") {
+    // A staff note or free text: nothing to apply, it is resolved.
+    if (r.reason !== STAFF_NOTE && r.reason !== "other") await approveSeries(c, r, b, by, note, ref);
+    return set("accepted");
+  }
   const type = r.entity_type as EntityKind;
   const eid = (await follow([r.entity_id])).get(r.entity_id) ?? r.entity_id;
   const common = { source: ref, by, note };
@@ -1055,9 +1108,13 @@ export async function createSuggestion(s: {
   note?: string | null;
   reporter: string | null;
   isStaff?: boolean;
+  /** Series suggestions: the number, and the new name or kind. */
+  pos?: unknown;
+  value?: string | null;
 }) {
   const staffNote = s.reason === STAFF_NOTE;
-  if (staffNote ? !s.isStaff : s.type === "series" || !REPORT_REASONS.some((x) => !x.ownerOnly && x.id === s.reason && x.types.includes(s.type as EntityKind)))
+  const sr = s.type === "series" ? SERIES_REASONS.find((x) => x.id === s.reason) : undefined;
+  if (staffNote ? !s.isStaff : s.type === "series" ? !sr : !REPORT_REASONS.some((x) => !x.ownerOnly && x.id === s.reason && x.types.includes(s.type as EntityKind)))
     throw new ReviewError("bad reason");
   if (!isUuid(s.id) || (s.target && !isUuid(s.target))) throw new ReviewError("bad id");
   const table = s.type === "series" ? "catalog.series" : TABLE[s.type];
@@ -1065,10 +1122,19 @@ export async function createSuggestion(s: {
   if (!exists.rowCount) throw new ReviewError("not found", 404);
   const note = s.note?.trim().slice(0, staffNote ? 4000 : 1000) || null;
   if ((s.reason === "other" || staffNote) && !note) throw new ReviewError("add a note");
-  const target = s.reason === "duplicate" || staffNote ? (s.target ?? null) : null;
+  const needs = sr?.needs ?? [];
+  const target = s.reason === "duplicate" || staffNote || needs.includes("member") || needs.includes("book") ? (s.target ?? null) : null;
+  if (needs.includes("member") && !target) throw new ReviewError("pick the book first");
+  if ((needs.includes("book") || needs.includes("series")) && !target && !note) throw new ReviewError("pick one, or name it in the note");
+  const pos = needs.includes("pos") ? seriesPos(s.pos) : null;
+  if (s.reason === "wrong_number" && pos == null) throw new ReviewError("add the number");
+  const value = needs.includes("name") || needs.includes("kind") ? s.value?.trim().slice(0, 200) || null : null;
+  if ((needs.includes("name") || needs.includes("kind")) && !value) throw new ReviewError("fill in the new value");
+  if (needs.includes("kind") && !SERIES_KINDS.includes(value as SeriesKind)) throw new ReviewError("bad kind");
+  const data = pos != null || value ? { ...(pos != null && { pos }), ...(value && { value }) } : null;
   await pool.query(
-    `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, target_id, note, reporter_id, is_staff) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [s.type, s.id, s.reason, target, note, s.reporter, !!s.isStaff],
+    `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, target_id, note, reporter_id, is_staff${data ? ", data" : ""}) VALUES ($1, $2, $3, $4, $5, $6, $7${data ? ", $8" : ""})`,
+    [s.type, s.id, s.reason, target, note, s.reporter, !!s.isStaff, ...(data ? [JSON.stringify(data)] : [])],
   );
 }
 
@@ -1173,7 +1239,11 @@ export async function ownerEdit(userId: string, workId: string, changes: Partial
 // ───────────────────────── pickers ─────────────────────────
 
 /** Typeahead for a person or publisher (catalog.alias, trigram). */
-export async function pickEntities(type: "person" | "publisher", q: string): Promise<Choice[]> {
+export async function pickEntities(type: "person" | "publisher" | "series", q: string): Promise<Choice[]> {
+  if (type === "series") {
+    const hits = await searchSeries(q, 6);
+    return hits.map((h) => ({ id: h.id, label: h.title, sub: [h.authors, h.books + h.collections].filter(Boolean).join(" · "), href: `/series/${enc(h.slug ?? h.id)}` }));
+  }
   const { rows } = await pool.query<{ id: string }>(
     `SELECT a.entity_id::text AS id FROM catalog.alias a WHERE a.entity_type = $1 AND a.norm % catalog.norm($2)
      GROUP BY a.entity_id ORDER BY max(similarity(a.norm, catalog.norm($2))) DESC LIMIT 6`,
@@ -1185,6 +1255,7 @@ export async function pickEntities(type: "person" | "publisher", q: string): Pro
 
 /** Route-handler error → JSON response (ReviewError keeps its status; catalog offline → 503). */
 export function errorJson(e: unknown) {
+  if (e instanceof SeriesFixError) return Response.json({ error: e.message }, { status: 400 });
   if (e instanceof ReviewError) return Response.json({ error: e.message }, { status: e.status });
   const code = (e as { code?: string } | null)?.code;
   if (code === "55P03" || code === "57014" || code === "ECONNREFUSED" || code === "57P03")

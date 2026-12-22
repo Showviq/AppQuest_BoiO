@@ -6,7 +6,7 @@ import "server-only";
 import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-offers";
 import { Pool } from "pg";
 import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Genre, type Period } from "@/lib/genres";
-import { majorAuthors } from "@/lib/catalog-series";
+import { majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, bookType } from "@/lib/book-types";
 import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
@@ -84,10 +84,11 @@ export function catalogEdited(): void {
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
  * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
  */
+const PAGE_SHAPE = "2"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamp()]);
   const day = new Date().toISOString().slice(0, 10);
-  return unstable_cache(compute, ["catalog-page", ver, stamp, day, kind, id], { revalidate: 6 * 60 * 60 })();
+  return unstable_cache(compute, ["catalog-page", PAGE_SHAPE, ver, stamp, day, kind, id], { revalidate: 6 * 60 * 60 })();
 }
 
 export type WorkHit = {
@@ -253,13 +254,16 @@ export type SeriesRef = {
   title: string;
   position: string | null;
   is_collection: boolean;
+  /** The publisher's set this volume is in ("ঐতিহ্য", or "বিশ্বভারতী · কালানুক্রমিক"): prev and next stay in it. */
+  set: string | null;
+  set_key: string | null;
   prev: (RelatedWork & { position: string | null }) | null;
   next: (RelatedWork & { position: string | null }) | null;
 };
 /** A collection's listed contents on the series page (titles; key set when the catalog linked the work). */
 export type SeriesContent = { title: string; key: string | null };
-export type SeriesItem = WorkHit & { position: string | null; kind: WorkKind; contents?: SeriesContent[] };
-export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; books: SeriesItem[]; collections: SeriesItem[] };
+export type SeriesItem = WorkHit & Pick<Placed, "position" | "sort_key" | "set_publisher" | "set_tag"> & { kind: WorkKind; contents?: SeriesContent[] };
+export type Series = { id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind; books: SeriesItem[]; collections: SeriesItem[] };
 
 export type Sort = "relevance" | "popular" | "newest";
 /**
@@ -634,6 +638,22 @@ async function bundleByIsbn(isbn: string, cols: Set<string>): Promise<Bundle | n
       [isbn],
     )
     .catch(() => ({ rows: [] as { title: string; ids: string[] }[] })); // build without catalog.bundle
+  // A set of volumes (catalog.set_bundle): the volumes of its series that it covers.
+  const set = rows.length
+    ? []
+    : (
+        await pool
+          .query<{ title: string; ids: string[] }>(
+            `SELECT sb.title, coalesce(array_agg(se.work_id::text ORDER BY se.sort_key) FILTER (WHERE se.work_id IS NOT NULL), '{}') AS ids
+             FROM catalog.set_bundle sb
+             LEFT JOIN catalog.series_entry se ON se.series_id = sb.series_id
+               AND se.sort_key >= sb.first_vol AND se.sort_key <= coalesce(sb.last_vol, 999)
+             WHERE sb.isbns @> ARRAY[$1::text] GROUP BY sb.work_id, sb.title LIMIT 1`,
+            [isbn],
+          )
+          .catch(() => ({ rows: [] as { title: string; ids: string[] }[] }))
+      ).rows;
+  rows.push(...set);
   if (!rows.length) return null;
   const ids = [...new Set(rows.flatMap((r) => r.ids))];
   // Contained works that still exist and aren't hidden (a removed id drops out).
@@ -987,6 +1007,16 @@ async function cachedList(key: string, p: ListParams) {
   } catch {
     return railMem.get(key) ?? [];
   }
+}
+
+/** Home's "Popular picks" for a new reader: the same cached list as Discover's Popular rail. */
+export async function popularBooks() {
+  return cachedList("popular", { sort: "popular", limit: 16 });
+}
+
+/** The catalog's cover of each of these works now (null: it has none), cached like the rails. */
+export async function coversOf(ids: string[]): Promise<Record<string, string | null>> {
+  return lasting(`covers:${ids.join()}`, async () => Object.fromEntries((await getWorkHitsAsAsked(ids)).map((h) => [h.work_id, h.cover_url])));
 }
 
 /** Home's "New books": the same cached list as Discover's New rail (one key, one query). */
@@ -1716,25 +1746,29 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
          LIMIT 60`,
         [wid],
       ),
-      // Each series with this work's neighbours among entries of the same type (books / collections).
+      // Each series with this work's neighbours among entries of the same type (books / collections) and
+      // the same publisher's set: after volume 5 of ঐতিহ্য's রবীন্দ্র-রচনাবলি comes ঐতিহ্য's volume 6.
       pool.query<{
-        id: string; slug: string | null; title: string; position: string | null; is_collection: boolean;
+        id: string; slug: string | null; title: string; position: string | null; is_collection: boolean; set: string | null; set_key: string | null;
         prev: (RelatedWork & { position: string | null }) | null; next: (RelatedWork & { position: string | null }) | null;
       }>(
         `WITH e AS (
-           SELECT se.series_id, se.work_id, se.position, se.is_collection,
-                  row_number() OVER (PARTITION BY se.series_id, se.is_collection ORDER BY se.sort_key NULLS LAST, o.title, se.work_id) AS n
+           SELECT se.series_id, se.work_id, se.position, se.is_collection, x.set_pub, x.set_tag,
+                  row_number() OVER (PARTITION BY se.series_id, se.is_collection, x.set_pub, x.set_tag ORDER BY se.sort_key NULLS LAST, o.title, se.work_id) AS n
            FROM catalog.series_entry se JOIN catalog.work o ON o.id = se.work_id AND o.visibility <> 'hidden'
+           CROSS JOIN LATERAL (SELECT (to_jsonb(se)->>'set_publisher_id')::uuid AS set_pub, coalesce(to_jsonb(se)->>'set_tag', '') AS set_tag) x
            WHERE se.series_id IN (SELECT series_id FROM catalog.series_entry WHERE work_id = $1)),
          nb AS (
-           SELECT e.series_id, e.is_collection, e.n, e.position,
+           SELECT e.series_id, e.is_collection, e.set_pub, e.set_tag, e.n, e.position,
                   json_build_object('id', o.id, 'slug', ${slugOf("o.id")}, 'title', o.title, 'detail', NULL,
                                     'cover_url', ${COVER()}, 'authors', b.authors, 'position', e.position) AS j
            FROM e JOIN catalog.work o ON o.id = e.work_id LEFT JOIN serving.book_search b ON b.work_id = o.id)
          SELECT s.id, ${slugSql(slugs ? "series" : null, "s.id")} AS slug, s.title, me.position, me.is_collection,
-                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.n = me.n - 1) AS prev,
-                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.n = me.n + 1) AS next
-         FROM e me JOIN catalog.series s ON s.id = me.series_id
+                nullif(concat_ws(' · ', coalesce(sp.name_bn, sp.name_en), CASE WHEN sp.id IS NOT NULL THEN nullif(me.set_tag, '') END), '') AS set,
+                CASE WHEN sp.id IS NOT NULL THEN sp.id || '|' || me.set_tag END AS set_key,
+                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.set_pub IS NOT DISTINCT FROM me.set_pub AND nb.set_tag = me.set_tag AND nb.n = me.n - 1) AS prev,
+                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.set_pub IS NOT DISTINCT FROM me.set_pub AND nb.set_tag = me.set_tag AND nb.n = me.n + 1) AS next
+         FROM e me JOIN catalog.series s ON s.id = me.series_id LEFT JOIN catalog.publisher sp ON sp.id = me.set_pub
          WHERE me.work_id = $1 ORDER BY s.title`,
         [wid],
       ),
@@ -1766,15 +1800,19 @@ export async function getSeries(id: string): Promise<Series | null> {
   if (!isUuid(id)) return null;
   const sid = await resolveId(id);
   const cols = await servingCols();
-  const s = await pool.query<{ id: string; slug: string | null; title: string; title_rom: string | null }>(
-    `SELECT id, ${slugSql(cols.has(SLUGS) ? "series" : null, "id")} AS slug, title, title_rom FROM catalog.series WHERE id = $1`,
+  // to_jsonb: a snapshot built before these columns existed still reads (null).
+  const s = await pool.query<{ id: string; slug: string | null; title: string; title_rom: string | null; kind: SeriesKind }>(
+    `SELECT id, ${slugSql(cols.has(SLUGS) ? "series" : null, "id")} AS slug, title, title_rom, coalesce(to_jsonb(s)->>'kind', 'story') AS kind
+     FROM catalog.series s WHERE id = $1`,
     [sid],
   );
   if (!s.rows[0]) return null;
   const { rows } = await pool.query<SeriesItem & { is_collection: boolean }>(
-    `SELECT ${HIT_COLS(cols)}, se.position, se.is_collection
+    `SELECT ${HIT_COLS(cols)}, se.position, se.sort_key::float8 AS sort_key, se.is_collection, to_jsonb(se)->>'set_tag' AS set_tag,
+            CASE WHEN sp.id IS NOT NULL THEN json_build_object('id', sp.id, 'name', coalesce(sp.name_bn, sp.name_en)) END AS set_publisher
      FROM catalog.series_entry se
      JOIN serving.book_search b ON b.work_id = se.work_id
+     LEFT JOIN catalog.publisher sp ON sp.id = (to_jsonb(se)->>'set_publisher_id')::uuid
      WHERE se.series_id = $1 AND ${NOT_HIDDEN(cols)}
      ORDER BY se.sort_key NULLS LAST, b.title, b.work_id
      LIMIT 1000`,
@@ -1887,9 +1925,16 @@ export async function authorSets(personId: string): Promise<SeriesHit[]> {
 }
 
 async function loadAuthorSets(personId: string): Promise<SeriesHit[]> {
-  if (!isUuid(personId)) return [];
+  if (!isUuid(personId) || !HAS_SETS(await servingCols())) return [];
+  return seriesHits(AUTHOR_SETS("$1::uuid"), personId);
+}
+
+/** Cards of these series, in no given order. */
+export const seriesCards = (ids: string[]): Promise<SeriesHit[]> => (ids.length ? seriesHits("SELECT unnest($1::uuid[])", ids) : Promise.resolve([]));
+
+/** Series cards for the ids a subquery returns, largest first. */
+async function seriesHits(idsSql: string, param: unknown): Promise<SeriesHit[]> {
   const cols = await servingCols();
-  if (!HAS_SETS(cols)) return [];
   const { rows } = await pool.query<SeriesHit>(
     `SELECT s.id, ${slugSql(cols.has(SLUGS) ? "series" : null, "s.id")} AS slug, s.title, s.title_rom, false AS strong,
             e.books, e.collections, coalesce(e.covers, '[]') AS covers, NULL::text AS authors
@@ -1903,9 +1948,9 @@ async function loadAuthorSets(personId: string): Promise<SeriesHit[]> {
                  ORDER BY (b2.cover_url IS NOT NULL) DESC, s2.sort_key NULLS LAST LIMIT 3) x) AS covers
        FROM catalog.series_entry se JOIN serving.book_search b ON b.work_id = se.work_id
        WHERE se.series_id = s.id AND ${LISTED(cols)}) e
-     WHERE s.id IN (${AUTHOR_SETS("$1::uuid")})
+     WHERE e.books + e.collections > 0 AND s.id IN (${idsSql})
      ORDER BY e.books + e.collections DESC, s.title`,
-    [personId],
+    [param],
   );
   return rows;
 }

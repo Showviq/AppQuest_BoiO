@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS catalog.suggestion (
   decision_note text,
   created_at   timestamptz NOT NULL DEFAULT now()
 );
+-- series suggestions: {"pos": 5} the number, {"value": "…"} the new name or kind
+ALTER TABLE catalog.suggestion ADD COLUMN IF NOT EXISTS data jsonb;
 CREATE INDEX IF NOT EXISTS suggestion_status ON catalog.suggestion (status, id);
 CREATE INDEX IF NOT EXISTS suggestion_entity ON catalog.suggestion (entity_type, entity_id);
 

@@ -225,6 +225,42 @@ export interface LibraryReadingSession {
   work_id: string;
 }
 
+export interface LibraryReviewRef {
+  comments_off: boolean | null;
+  id: string | null;
+  kind: string | null;
+  series_id: string | null;
+  user_id: string | null;
+  work_id: string | null;
+}
+
+export interface LibrarySeriesHeart {
+  created_at: Generated<Timestamp>;
+  series_id: string;
+  user_id: string;
+}
+
+export interface LibrarySeriesReview {
+  comment_count: Generated<number>;
+  comments_off: Generated<boolean>;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  has_spoiler: Generated<boolean>;
+  heart_count: Generated<number>;
+  hidden_at: Timestamp | null;
+  id: string;
+  review: string;
+  series_id: string;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
+export interface LibrarySeriesReviewHeart {
+  created_at: Generated<Timestamp>;
+  review_id: string;
+  user_id: string;
+}
+
 export interface LibraryUserStats {
   books_read: Generated<number>;
   followers: Generated<number>;
@@ -334,6 +370,10 @@ export interface DB {
   "library.log_heart": LibraryLogHeart;
   "library.note": LibraryNote;
   "library.reading_session": LibraryReadingSession;
+  "library.review_ref": LibraryReviewRef;
+  "library.series_heart": LibrarySeriesHeart;
+  "library.series_review": LibrarySeriesReview;
+  "library.series_review_heart": LibrarySeriesReviewHeart;
   "library.user_stats": LibraryUserStats;
   "library.work_stats": LibraryWorkStats;
   "ops.notification": OpsNotification;

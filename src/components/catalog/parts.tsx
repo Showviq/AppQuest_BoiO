@@ -7,6 +7,7 @@ import Link from "next/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Badge, Card, Skeleton, buttonClass } from "@/components/ui";
+import { isGenericSeries, seriesName } from "@/lib/catalog-series";
 import { bookHref, seriesHref } from "@/lib/links";
 import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
 
@@ -105,11 +106,21 @@ export function SeriesCard({ s }: { s: SeriesHit }) {
         <Badge tone="gold" className="mb-1">
           <Library size={12} aria-hidden /> {t("Series", "সিরিজ")}
         </Badge>
-        <span className="block font-serif text-xl leading-snug">{s.title}</span>
+        <span className="block font-serif text-xl leading-snug">{seriesName(s.title, s.authors)}</span>
         {s.title_rom && <span className="block truncate text-xs text-ink-soft">{s.title_rom}</span>}
-        {s.authors && <span className="block truncate text-sm text-forest">{s.authors}</span>}
+        {s.authors && !isGenericSeries(s.title) && <span className="block truncate text-sm text-forest">{s.authors}</span>}
         <span className="mt-0.5 block text-xs text-ink-soft">{seriesCount(t, num, s.books, s.collections)}</span>
       </span>
+    </Link>
+  );
+}
+
+/** A series in a rail: stacked covers over its name. */
+export function SeriesTile({ s }: { s: SeriesHit }) {
+  return (
+    <Link href={seriesHref(s.slug ?? s.id)} className="group flex flex-col items-center gap-2 text-center">
+      <SeriesStack covers={s.covers} />
+      <span className="line-clamp-2 font-serif text-sm leading-tight group-hover:text-forest">{s.title}</span>
     </Link>
   );
 }

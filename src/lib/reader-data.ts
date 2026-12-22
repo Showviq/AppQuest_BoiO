@@ -85,6 +85,8 @@ export type Notification = {
   /** Review (heart, comment, reply) or shelf (shelf_saved) it is about. */
   objectId?: string;
   bookId?: string;
+  /** The review is of a series, not a book. */
+  series?: { id: string; title: string };
   created: number;
   read: boolean;
 };
@@ -104,3 +106,20 @@ export type ReaderSnapshot = {
 };
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Readers who must have rated a book of a series before its average is shown (D-067). */
+export const SERIES_AVERAGE_MIN = 5;
+export type SeriesReview = {
+  id: string;
+  handle: string;
+  name: string;
+  mine: boolean;
+  text: string;
+  spoiler: boolean;
+  hearts: number;
+  comments: number;
+  commentsOff: boolean;
+  created: number;
+};
+/** GET /api/series/[id]/social. average: null under SERIES_AVERAGE_MIN readers. */
+export type SeriesSocial = { hearts: number; hearted: boolean; average: number | null; raters: number; reviews: SeriesReview[] };

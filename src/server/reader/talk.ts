@@ -15,9 +15,9 @@ export const COMMENT_MAX = 1000;
 /** A live review the viewer may see, with its owner. Not found otherwise (same answer for hidden and missing). */
 async function visibleLog(viewer: string, logId: string) {
   if (!UUID_RE.test(logId)) throw new ReaderError(404, "Review not found.");
-  const r = await sql<{ user_id: string; comments_off: boolean; work_id: string }>`
-    SELECT l.user_id, l.comments_off, l.work_id FROM library.log l
-    WHERE l.id = ${logId} AND l.deleted_at IS NULL AND l.hidden_at IS NULL
+  const r = await sql<{ kind: "log" | "series_review"; user_id: string; comments_off: boolean }>`
+    SELECT l.kind, l.user_id, l.comments_off FROM library.review_ref l
+    WHERE l.id = ${logId}
       AND social.can_view(${viewer}::uuid, l.user_id)
       AND NOT EXISTS (SELECT 1 FROM social.block b WHERE (b.blocker_id = l.user_id AND b.blocked_id = ${viewer}::uuid)
                                                     OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = l.user_id))`.execute(db);
@@ -28,35 +28,38 @@ async function visibleLog(viewer: string, logId: string) {
 
 // ── hearts ───────────────────────────────────────────────────────────────
 
-/** Heart or unheart a review (never your own). Returns the new count. */
+/** Heart or unheart a review of a book or a series (never your own). Returns the new count. */
 export async function setHeart(userId: string, logId: string, on: boolean): Promise<number> {
   const log = await visibleLog(userId, logId);
   if (log.user_id === userId) throw new ReaderError(400, "You can't heart your own review.");
   await db.transaction().execute(async (trx) => {
     if (on) {
-      const added = await trx
-        .insertInto("library.log_heart")
-        .values({ user_id: userId, log_id: logId })
-        .onConflict((oc) => oc.doNothing())
-        .returning("log_id")
-        .executeTakeFirst();
+      const added =
+        log.kind === "log"
+          ? await trx.insertInto("library.log_heart").values({ user_id: userId, log_id: logId }).onConflict((oc) => oc.doNothing()).returning("user_id").executeTakeFirst()
+          : await trx.insertInto("library.series_review_heart").values({ user_id: userId, review_id: logId }).onConflict((oc) => oc.doNothing()).returning("user_id").executeTakeFirst();
       if (added)
         await trx
           .insertInto("ops.notification")
           .values({ user_id: log.user_id, kind: "heart", actor_id: userId, object_id: logId })
           .onConflict((oc) => oc.columns(["user_id", "actor_id", "object_id"]).where("kind", "=", "heart").doNothing())
           .execute();
-    } else {
+    } else if (log.kind === "log") {
       await trx.deleteFrom("library.log_heart").where("user_id", "=", userId).where("log_id", "=", logId).execute();
+    } else {
+      await trx.deleteFrom("library.series_review_heart").where("user_id", "=", userId).where("review_id", "=", logId).execute();
     }
   });
-  const n = await db.selectFrom("library.log").select("heart_count").where("id", "=", logId).executeTakeFirst();
+  const n = await db.selectFrom(log.kind === "log" ? "library.log" : "library.series_review").select("heart_count").where("id", "=", logId).executeTakeFirst();
   return n?.heart_count ?? 0;
 }
 
 export async function myHearts(userId: string): Promise<string[]> {
-  const rows = await db.selectFrom("library.log_heart").select("log_id").where("user_id", "=", userId).orderBy("created_at", "desc").limit(2000).execute();
-  return rows.map((r) => r.log_id);
+  const [logs, series] = await Promise.all([
+    db.selectFrom("library.log_heart").select("log_id as id").where("user_id", "=", userId).orderBy("created_at", "desc").limit(2000).execute(),
+    db.selectFrom("library.series_review_heart").select("review_id as id").where("user_id", "=", userId).orderBy("created_at", "desc").limit(500).execute(),
+  ]);
+  return [...logs, ...series].map((r) => r.id);
 }
 
 // ── comments ─────────────────────────────────────────────────────────────
@@ -65,8 +68,8 @@ export async function myHearts(userId: string): Promise<string[]> {
 export async function comments(viewer: string | null, logId: string): Promise<{ comments: ReviewComment[]; off: boolean }> {
   if (!UUID_RE.test(logId)) throw new ReaderError(404, "Review not found.");
   const r = await sql<{ user_id: string; comments_off: boolean }>`
-    SELECT l.user_id, l.comments_off FROM library.log l
-    WHERE l.id = ${logId} AND l.deleted_at IS NULL AND l.hidden_at IS NULL
+    SELECT l.user_id, l.comments_off FROM library.review_ref l
+    WHERE l.id = ${logId}
       AND social.can_view(${viewer}::uuid, l.user_id)
       AND (${viewer}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
             WHERE (b.blocker_id = l.user_id AND b.blocked_id = ${viewer}::uuid) OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = l.user_id)))`.execute(db);
@@ -75,7 +78,7 @@ export async function comments(viewer: string | null, logId: string): Promise<{ 
   const rows = await sql<{ id: string; parent_id: string | null; author_id: string; body: string; created_at: Date; handle: string; name: string | null }>`
     SELECT c.id, c.parent_id, c.author_id, c.body, c.created_at, u.handle, u.display_name AS name
     FROM community.comment c JOIN identity.app_user u ON u.id = c.author_id AND u.deleted_at IS NULL
-    WHERE c.target_type = 'log' AND c.target_id = ${logId} AND c.deleted_at IS NULL AND c.hidden_at IS NULL
+    WHERE c.target_type IN ('log', 'series_review') AND c.target_id = ${logId} AND c.deleted_at IS NULL AND c.hidden_at IS NULL
       AND (${viewer}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
             WHERE (b.blocker_id = c.author_id AND b.blocked_id = ${viewer}::uuid) OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = c.author_id)))
     ORDER BY c.created_at
@@ -113,7 +116,7 @@ export async function addComment(userId: string, b: Record<string, unknown>) {
       .selectFrom("community.comment")
       .select(["author_id", "parent_id"])
       .where("id", "=", parentId)
-      .where("target_type", "=", "log")
+      .where("target_type", "=", log.kind)
       .where("target_id", "=", logId)
       .where("deleted_at", "is", null)
       .executeTakeFirst();
@@ -123,7 +126,7 @@ export async function addComment(userId: string, b: Record<string, unknown>) {
   await db.transaction().execute(async (trx) => {
     const added = await trx
       .insertInto("community.comment")
-      .values({ id, target_type: "log", target_id: logId, parent_id: parentId, author_id: userId, body: text })
+      .values({ id, target_type: log.kind, target_id: logId, parent_id: parentId, author_id: userId, body: text })
       .onConflict((oc) => oc.column("id").doNothing())
       .returning("id")
       .executeTakeFirst();
@@ -140,8 +143,8 @@ export async function removeComment(userId: string, commentId: string) {
   if (!UUID_RE.test(commentId)) throw new ReaderError(404, "Comment not found.");
   const r = await sql<{ id: string }>`
     UPDATE community.comment c SET deleted_at = now()
-    FROM library.log l
-    WHERE c.id = ${commentId} AND c.deleted_at IS NULL AND l.id = c.target_id AND c.target_type = 'log'
+    FROM library.review_ref l
+    WHERE c.id = ${commentId} AND c.deleted_at IS NULL AND l.id = c.target_id AND c.target_type = l.kind
       AND (c.author_id = ${userId}::uuid OR l.user_id = ${userId}::uuid)
     RETURNING c.id`.execute(db);
   if (!r.rows.length) throw new ReaderError(404, "Comment not found.");
@@ -216,11 +219,12 @@ export async function unreadCount(userId: string): Promise<number> {
 
 /** My newest notifications (blocked readers left out), with the book a review is about. */
 export async function notifications(userId: string): Promise<Notification[]> {
-  const rows = await sql<{ id: string; kind: NotificationKind; handle: string | null; name: string | null; object_id: string | null; work_id: string | null; created_at: Date; read_at: Date | null }>`
-    SELECT n.id, n.kind, u.handle, u.display_name AS name, n.object_id, l.work_id, n.created_at, n.read_at
+  const rows = await sql<{ id: string; kind: NotificationKind; handle: string | null; name: string | null; object_id: string | null; work_id: string | null; series_id: string | null; series: string | null; created_at: Date; read_at: Date | null }>`
+    SELECT n.id, n.kind, u.handle, u.display_name AS name, n.object_id, l.work_id, l.series_id, s.title AS series, n.created_at, n.read_at
     FROM ops.notification n
     LEFT JOIN identity.app_user u ON u.id = n.actor_id
-    LEFT JOIN library.log l ON l.id = n.object_id AND n.kind IN ('heart', 'comment', 'reply')
+    LEFT JOIN library.review_ref l ON l.id = n.object_id AND n.kind IN ('heart', 'comment', 'reply')
+    LEFT JOIN catalog.series s ON s.id = l.series_id
     WHERE n.user_id = ${userId}
       AND (n.actor_id IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
             WHERE (b.blocker_id = n.actor_id AND b.blocked_id = ${userId}::uuid) OR (b.blocker_id = ${userId}::uuid AND b.blocked_id = n.actor_id)))
@@ -233,6 +237,7 @@ export async function notifications(userId: string): Promise<Notification[]> {
     name: r.name ?? r.handle ?? undefined,
     objectId: r.object_id ?? undefined,
     bookId: r.work_id ?? undefined,
+    series: r.series_id ? { id: r.series_id, title: r.series ?? "" } : undefined,
     created: new Date(r.created_at).getTime(),
     read: !!r.read_at,
   }));

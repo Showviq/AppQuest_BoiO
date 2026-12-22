@@ -1,6 +1,8 @@
 // Shared by the review queue (server: src/server/catalog/review.ts) and its UI.
 // docs/07-catalog-plan.md D · catalog/README.md "Decisions".
 
+import type { SeriesKind } from "@/lib/catalog-series";
+
 export type Bi = [string, string];
 export type RefType = "work" | "edition" | "person" | "publisher" | "series";
 export type EntityKind = "work" | "person" | "publisher";
@@ -31,7 +33,7 @@ export type QueueItem = {
   /** Approval picks one of these … */
   choices?: Choice[];
   /** … or searches for one of this type. */
-  pick?: EntityKind;
+  pick?: NoteKind;
   /** Approve is disabled until a choice / pick is made. */
   needChoice?: boolean;
   approve: Bi;
@@ -92,6 +94,28 @@ export const REPORT_REASONS: { id: string; label: Bi; types: EntityKind[]; owner
   { id: OWNER_ADD_WORK, label: ["Owner: add a work", "মালিক: বই যোগ"], types: ["person", "publisher"], ownerOnly: true },
   { id: OWNER_REMOVE_WORK, label: ["Owner: remove a work", "মালিক: বই সরান"], types: ["work"], ownerOnly: true },
 ];
+
+/**
+ * "Suggest an edit" on a series page. needs: a book already in the series ("member"), any book
+ * ("book"), another series ("series"), a number, a new name, a kind. Approved ones are catalog.decision
+ * rows (series-fix.ts) that every build re-applies.
+ */
+export type SeriesNeed = "member" | "book" | "series" | "pos" | "name" | "kind";
+export const SERIES_REASONS: { id: string; label: Bi; needs: SeriesNeed[] }[] = [
+  { id: "missing_book", label: ["Missing book", "বই বাদ পড়েছে"], needs: ["book", "pos"] },
+  { id: "not_in_series", label: ["Doesn't belong", "এই সিরিজের নয়"], needs: ["member"] },
+  { id: "wrong_number", label: ["Wrong number", "ভুল ক্রম"], needs: ["member", "pos"] },
+  { id: "wrong_name", label: ["Wrong name", "ভুল নাম"], needs: ["name"] },
+  { id: "duplicate", label: ["Duplicate of…", "অন্যটির নকল…"], needs: ["series"] },
+  { id: "wrong_kind", label: ["Wrong kind", "ভুল ধরন"], needs: ["kind"] },
+  { id: "other", label: ["Something else", "অন্য কিছু"], needs: [] },
+];
+export const SERIES_KIND_LABEL: Record<SeriesKind, Bi> = {
+  story: ["Story series", "গল্পের সিরিজ"],
+  set: ["Collected works", "সমগ্র / রচনাবলি"],
+  parts: ["One book in volumes", "খণ্ডে ভাগ করা বই"],
+  list: ["Themed list", "বিষয়ভিত্তিক তালিকা"],
+};
 
 /** Fields a librarian may set when approving a report (catalog.override; README "Decisions"). */
 export const FIX_FIELDS: Record<EntityKind, string[]> = {

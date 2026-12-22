@@ -154,6 +154,8 @@ def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
                 d.cover_block.add(data["url"])
             else:
                 d.skipped[kind] += 1
+        elif kind == "same_series" or kind.startswith("series_"):
+            pass   # series.series_fixes applies them when the series are computed
         else:   # split_edition (reserved) and kinds build does not know
             d.skipped[kind] += 1
     works = {w for f, t, _ in d.merge_work for w in (f, t)} | {w for a, b, _ in d.not_same_work for w in (a, b)}

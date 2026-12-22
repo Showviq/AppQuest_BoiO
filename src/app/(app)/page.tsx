@@ -1,10 +1,15 @@
 import { HomeView } from "@/components/home/home-view";
-import { newBooks } from "@/server/catalog/db";
+import { books } from "@/lib/mock-data";
+import { coversOf, newBooks, popularBooks } from "@/server/catalog/db";
 
 export const dynamic = "force-dynamic";
 
-/** Home: the client view, plus the catalog's New books (cached; empty while the catalog is offline). */
+/** Home: the client view, plus the catalog's New and Popular books and the sample books' covers (cached; empty while the catalog is offline). */
 export default async function Home() {
-  const fresh = await newBooks().catch(() => []);
-  return <HomeView newBooks={fresh} />;
+  const [fresh, popular, covers] = await Promise.all([
+    newBooks().catch(() => []),
+    popularBooks().catch(() => []),
+    coversOf(books.map((b) => b.id)).catch(() => ({})),
+  ]);
+  return <HomeView newBooks={fresh} popularBooks={popular} covers={covers} />;
 }

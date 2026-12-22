@@ -27,6 +27,8 @@ import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
+from .contents import read_list, wiki_book_list
+from .sets import keep_set, line_tag, series_kind, set_lines, stated_count, verdict
 from .text import ENTRY_KINDS, Normalizer, clean, is_bangla, romanize_bn, strip_bundle_marker, title_phon_keys
 from .text import title_rom as rom_fold
 from .text import title_rom_close
@@ -190,6 +192,12 @@ def parse_title(title: str | None) -> TitleInfo:
         # "বেহেশতী জেওর (২ ভলিউম)", "(2 Volumes)": how many volumes the book has
         if re.search(rf"\(\s*\d{{1,2}}\s*(?:টি\s*)?(?:ভলিউম|ভলিযম|volumes|vols)\.?\s*\)", w):
             n = None
+        last = re.match(r"\s*[-–]\s*(\d{1,2})\s*\)?\s*$", m.group("rest"))   # "(ভলিউম ১-১০)": ten volumes
+        if n is not None and last and not m.groupdict().get("sub") and n < int(last.group(1)):
+            info.base, info.marker, info.multi = _strip(m.group("base")) or None, "vol", True
+            info.vol_key, info.sort_key = f"{n}-{last.group(1)}", float(n)
+            info.position = ("ভলিউম " if bangla else "Vols. ") + _digits(info.vol_key.replace("-", "–"), bangla)
+            return done("part")
         if n is not None and not _YEAR.match(str(n)):
             sub = m.groupdict().get("sub")
             info.base, info.marker = _strip(m.group("base")) or None, "vol"
@@ -198,7 +206,7 @@ def parse_title(title: str | None) -> TitleInfo:
             info.position = ("ভলিউম " if bangla else "Vol. ") + _digits(info.vol_key, bangla)
             return done("part")
     # 2. leading series number: "মাসুদ রানা ৪৫২ : কালো কুয়াশা", "মাসুদ রানা ১০১ ও ১০২: স্বর্গরাজ্য"
-    m = re.match(r"^(?P<s>[^\d:]{3,}?)\s+(?P<n>\d{1,3})(?:\s*(?:ও|,|-|–|এবং|&)\s*(?P<m>\d{1,3}))?\s*[:：\-–—]\s*(?P<t>[^\d\s].*)$", w)
+    m = re.match(r"^(?P<s>[^\d:]{3,}?)(?:\s+|(?<=সিরিজ)\s*[-–]\s*)(?P<n>\d{1,3})(?:\s*(?:ও|,|-|–|এবং|&)\s*(?P<m>\d{1,3}))?\s*[:：\-–—]\s*(?P<t>[^\d\s].*)$", w)
     if m and not _YEAR.match(m.group("n")) and not _ISSUE.search(w):
         info.series, info.base, info.marker = _strip(m.group("s")), _strip(m.group("t")), "lead"
         a, b = m.group("n"), m.group("m")
@@ -208,8 +216,8 @@ def parse_title(title: str | None) -> TitleInfo:
         info.multi = bool(b)
         return done()
     # 2b. several parts in one: "হিমু সমগ্র (১ম ও ২য় খণ্ড)", "১-৩ খণ্ড"
-    m = re.match(rf"^(?P<base>.*?){_SEP}(?:(?P<n>\d{{1,2}}){_SUF}|(?P<w>{_ORDW}))\s*(?:ও|এবং|,|-|–|থেকে)\s*"
-                 rf"(?:(?P<n2>\d{{1,2}}){_SUF}|(?P<w2>{_ORDW}))\s*(?:পর্যন্ত\s*)?(?:আলাদা\s*)?{_PARTW}(?![ঀ-৿a-z])", w)
+    m = re.match(rf"^(?P<base>.*?){_SEP}(?:(?P<n>\d{{1,2}}){_SUF}|(?P<w>{_ORDW}))\s*(?:খণ্ড\s*|খন্ড\s*)?(?:ও|এবং|,|-|–|থেকে|হতে)\s*"
+                 rf"(?:(?P<n2>\d{{1,2}}){_SUF}|(?P<w2>{_ORDW}))[\s)]*(?:পর্যন্ত\s*)?(?:আলাদা\s*)?{_PARTW}(?![ঀ-৿a-z])", w)
     if m and _strip(m.group("base")):
         a1, a2 = _num(m.group("n"), m.group("w")), _num(m.group("n2"), m.group("w2"))
         if a1 is not None and a2 is not None and a1 < a2 < 100:
@@ -231,6 +239,15 @@ def parse_title(title: str | None) -> TitleInfo:
         if re.search(r"(?:অনার্স|honou?rs|ডিগ্রি|degree|মাস্টার্স|masters|প্রিলিমিনারি|preliminary|ফাইনাল|final|বর্ষ|year)[\s(\-–—:]*$",
                      m.group("base")):
             n = None
+        # "রবীন্দ্র-রচনাবলি (৩০ খণ্ড) রেক্সিন বাঁধাই": how many volumes, not volume 30
+        if n is not None and stated_count(w):
+            n = None
+        last = re.match(r"\s*[-–]\s*(\d{1,2})(?!\d)", w[m.end():]) if n is not None else None   # "(খণ্ড১-৪)"
+        if last and m.group("pw") in ("খণ্ড", "খন্ড") and n < int(last.group(1)) and re.search(rf"{_PARTW}[\s\-–—:.#]*{n}$", w[:m.end()]):
+            info.base, info.marker, info.multi = _strip(m.group("base")), "part", True
+            info.vol_key, info.sort_key = f"{n}-{last.group(1)}", float(n)
+            info.position = f"{bn_ordinal(n)}–{bn_ordinal(int(last.group(1)))} খণ্ড"
+            return done("part")
         if n is not None:
             pw = {"খন্ড": "খণ্ড", "pt.": "part", "পার্ট": "পর্ব"}.get(m.group("pw"), m.group("pw"))
             # "স্বরবিতান-একপঞ্চাশত্তম (৫১তম খন্ড)": the same number written twice
@@ -241,7 +258,7 @@ def parse_title(title: str | None) -> TitleInfo:
             info.position = f"{bn_ordinal(n)} {pw}" if bangla else f"{pw.capitalize()} {n}"
             return done("part")
     # 4. named series in parentheses: "( ফেলুদা সিরিজ ৫ )", "(Series -2)", "(মিসির আলি #3)", "- Series 5"
-    m = (re.search(r"\(\s*(?P<s>[^()]*?)\s*(?:সিরিজ|series|উপন্যাস|#)\s*[-–—:#]?\s*(?P<n>\d{1,3})\s*\)", w)
+    m = (re.search(r"\(\s*(?P<s>[^()]*?)\s*(?:সিরিজ|series|উপন্যাস|#)\s*[-–—:#]?\s*(?P<n>\d{1,3})\s*(?:[-–—,:]\s*[^()\d]*)?\)", w)
          or re.search(r"[-–—]\s*(?P<s>)series\s*[-–—:#]?\s*(?P<n>\d{1,3})\s*$", w))
     if m:
         info.series = _strip(m.group("s")) or None
@@ -310,6 +327,67 @@ WIKI_SERIES = {
     "sherlock": {"name": "শার্লক হোমস", "rom": "Sherlock Holmes", "aliases": ["sherlock holmes", "শার্লক হোমস্"],
                  "authors": ["আর্থার কোনান ডয়েল", "স্যার আর্থার কোনান ডয়েল", "Arthur Conan Doyle",
                              "Sir Arthur Conan Doyle"], "publishers": []},
+    # No list page: the English and the Bangla books are one series. books: the spellings of each
+    # book's title (with or without a number or "(Series -3)" after it), in reading order.
+    "harry_potter": {"name": "Harry Potter", "rom": "Harry Potter", "aliases": ["হ্যারি পটার", "হ্যারি পটার সিরিজ"],
+                     "authors": ["J. K. Rowling", "J.K. Rowling", "JK Rowling", "জে. কে. রাওলিং", "জে. কে. রাউলিং", "জে. কে. রোলিং"],
+                     "publishers": [], "books": [
+                         ["Harry Potter and the Philosopher's Stone", "Harry Potter and the Philosophers Stone",
+                          "Harry Potter and the Sorcerer's Stone", "হ্যারি পটার অ্যান্ড দ্য ফিলোসফার্স স্টোন",
+                          "হ্যারি পটার এন্ড দি ফিলসফারস স্টোন"],
+                         ["Harry Potter and the Chamber of Secrets", "হ্যারি পটার অ্যান্ড দ্য চেম্বার অফ সিক্রেটস",
+                          "হ্যারি পটার অ্যান্ড দ্য চেম্বার অব সিক্রেটস"],
+                         ["Harry Potter and the Prisoner of Azkaban", "হ্যারি পটার অ্যান্ড দ্য প্রিজনার অব আজকাবান",
+                          "হ্যারি পটার অ্যান্ড দ্য প্রিজনার অব আকাবান"],
+                         ["Harry Potter and the Goblet of Fire", "হ্যারি পটার অ্যান্ড দ্য গবলেট অব ফায়ার"],
+                         ["Harry Potter and the Order of the Phoenix", "হ্যারি পটার অ্যান্ড দ্য অর্ডার অব দ্য ফিনিক্স",
+                          "Family Four Pack:Harry Potter and the Order of the Phoenix"],
+                         ["Harry Potter and the Half-Blood Prince", "হ্যারি পটার অ্যান্ড দ্য হাফ-ব্লাড প্রিন্স"],
+                         ["Harry Potter and the Deathly Hallows", "হ্যারি পটার অ্যান্ড দ্য ডেথলি হ্যালোস"],
+                         ["Harry Potter and the Cursed Child", "Harry Potter and the Cursed Child - Parts One and Two",
+                          "Harry Potter And The Cursed Child - Parts 1 And 2", "হ্যারি পটার অ্যান্ড দ্য কার্সড চাইল্ড"]]},
+    # Characters whose books carry no number: listed by hand, shown without an order of our own.
+    "kakababu": {"name": "কাকাবাবু", "rom": "Kakababu", "aliases": ["কাকাবাবু সিরিজ", "সন্তু কাকাবাবু", "সন্তু-কাকাবাবু"],
+        "authors": ["সুনীল গঙ্গোপাধ্যায়"], "publishers": [], "unnumbered": True, "books": [
+            ["কাকাবাবুর প্রথম অভিযান"], ["ভয়ংকর সুন্দর", "ভয়ংকর সুন্দর (সন্তু কাকাবাবু কমিকস্)"],
+            ["সবুজ দ্বীপের রাজা"], ["পাহাড়চূড়ায় আতঙ্ক"], ["ভূপাল রহস্য"], ["খালি জাহাজের রহস্য"], ["মিশর রহস্য"],
+            ["কলকাতার জঙ্গলে"], ["নীলমূর্তি রহস্য"],
+            ["উল্কা রহস্য", "উল্কা রহস্য (সন্তু আর কাকাবাবু গোয়েন্দা রহস্য)"],
+            ["রাজবাড়ির রহস্য", "রাজবাড়ির রহস্য (সন্তু কাকাবাবু 'রহস্য)"], ["বিজয়নগরের হীরে"],
+            ["কাকাবাবু ও বজ্রলামা"], ["জঙ্গলের মধ্যে এক হোটেল", "জঙ্গলের মধ্যে এক হোটেল (সন্তু কাকাবাবু)"],
+            ["গোলকধাঁধায় কাকাবাবু", "গোলকধাঁধায় কাকাবাবু (সন্ত কাকাবাবু সিরিজ)"],
+            ["এবার কাকাবাবুর প্রতিশোধ", "এবার কাকাবাবুর প্রতিশোধ (সন্তু কাকাবাবু সিরিজ)"],
+            ["কাকাবাবুর চোখে জল", "কাকাবাবুর চোখে জল (সন্তু কাকাবাবু সিরিজ)"], ["কাকাবাবু হেরে গেলেন?"],
+            ["কাকাবাবু বনাম চোরাশিকারি"], ["কাকাবাবু ও চন্দনদস্যু"], ["কাকাবাবু ও জলদস্যু"], ["কাকাবাবু ও মরণফাঁদ"],
+            ["কাকাবাবু ও শিশুচোরের দল"], ["কাকাবাবু ও সিন্দুক-রহস্য"], ["কাকাবাবু ও একটি সাদা ঘোড়া"],
+            ["কাকাবাবু ও আশ্চর্য দ্বীপ"], ["কাকাবাবু ও ব্ল্যাক প্যান্থার"], ["কাকাবাবু ও ছদ্মবেশী"],
+            ["কাকাবাবু আর বাঘের গল্প"], ["আরবদেশে সন্তু কাকাবাবু", "আরবদেশে সন্ত কাকাবাবু"],
+            ["সন্তু কোথায়, কাকাবাবু কোথায়"], ["সন্তু ও এক টুকরো চাঁদ"], ["আগুন পাখির রহস্য"], ["জোজো অদৃশ্য"]]},
+    "shonku": {"name": "প্রোফেসর শঙ্কু", "rom": "Professor Shonku", "aliases": ["প্রফেসর শঙ্কু", "শঙ্কু"],
+        "authors": ["সত্যজিৎ রায়"], "publishers": [], "unnumbered": True, "books": [
+            ["প্রোফেসর শঙ্কু"],
+            ["প্রোফেসর শঙ্কুর কাণ্ডকারখানা", "প্রফেসর শঙ্কুর কাণ্ডকারখানা", "প্রোঃ শঙ্কুর কান্ডকারখানা"],
+            ["সাবাস প্রোফেসর শঙ্কু"], ["মহাসংকটে শঙ্কু"], ["স্বয়ং প্রোফেসর শঙ্কু"],
+            ["শঙ্কু একাই ১০০", "শঙ্কু একাই একশো"], ["পুনশ্চ প্রোফেসর শঙ্কু"],
+            ["সেলাম প্রোফেসর শঙ্কু", "সেলাম প্রফেসর শঙ্কু!"]]},
+    "tenida": {"name": "টেনিদা", "rom": "Tenida", "aliases": ["টেনিদা সিরিজ"],
+        "authors": ["নারায়ণ গঙ্গোপাধ্যায়"], "publishers": [], "unnumbered": True, "books": [
+            ["চারমূর্তি"], ["চারমূর্তির অভিযান"], ["কম্বল নিরুদ্দেশ"],
+            ["ঝাউবাংলোর রহস্য", "ঝাউ বাংলোর রহস্য", "ঝাউ বাংলোর রহস্য (কমিক্স)"], ["টেনিদা আর সিন্ধুঘোটক"],
+            ["টেনিদা ও ভূতুড়ে কামরা"]]},
+    "ghanada": {"name": "ঘনাদা", "rom": "Ghanada", "aliases": ["ঘনাদা সিরিজ"],
+        "authors": ["প্রেমেন্দ্র মিত্র"], "publishers": [], "unnumbered": True, "books": [
+            ["ঘনাদার গল্প"], ["অদ্বিতীয় ঘনাদা"], ["আবার ঘনাদা"], ["ঘনাদাকে ভোট দিন"], ["ঘনাদা নিত্য নতুন"],
+            ["ঘনাদার জুড়ি নেই"], ["ঘনাদা চতুর্মুখ"], ["দুনিয়ার ঘনাদা"], ["যাঁর নাম ঘনাদা"], ["তেল দেবেন ঘনাদা"],
+            ["মঙ্গলগ্রহে ঘনাদা"], ["সূর্য কাঁদলে সোনা"]]},
+    "rijuda": {"name": "ঋজুদা", "rom": "Rijuda", "aliases": ["ঋজুদা সিরিজ"],
+        "authors": ["বুদ্ধদেব গুহ"], "publishers": [], "unnumbered": True, "books": [
+            ["ঋজুদার সঙ্গে জঙ্গলে"], ["ঋজুদার সঙ্গে বক্সার জঙ্গলে এবং"],
+            ["ঋজুদার সঙ্গে সুফ্‌কর-এ", "ঋজুদা সঙ্গে সুফ্‌কর-এ"], ["অ্যালবিনো", "ঋজুদার অ্যাডভেঞ্চার অ্যালবিনো"],
+            ["ঋজুদার চার কাহিনী"], ["ঋজুদার যুগল অ্যাডভেঞ্চার"], ["দুটি ঋজুদা কাহিনী"]]},
+    "shubhro": {"name": "শুভ্র", "rom": "Shubhro", "aliases": ["শুভ্র সিরিজ"],
+        "authors": ["হুমায়ূন আহমেদ"], "publishers": [], "unnumbered": True, "books": [
+            ["দারুচিনি দ্বীপ"], ["মেঘের ছায়া"], ["রূপালী দ্বীপ"], ["শুভ্র"], ["শুভ্র গেছে বনে"], ["এই শুভ্র! এই"]]},
     # No list page: Tagore's song notations, 66 volumes from Visva-Bharati. Each volume is its own
     # book (its own songs, often its own title: "তাসের দেশ … - স্বরবিতান ১২"), so a volume is a
     # single work in the series, never a part of one long work (distinct_volumes).
@@ -319,6 +397,8 @@ WIKI_SERIES = {
 }
 
 _CFG_NAMES = {work_text(x) for cfg in WIKI_SERIES.values() for x in [cfg["name"], *cfg["aliases"]]}
+
+_BOOKS_IN_SET = re.compile(r"\bbooks? in one set\b", re.I)
 
 # "<series> সমগ্র / অমনিবাস / ভলিউম / রচনা সমগ্র": a collection of a configured series, listed in
 # that series (মিসির আলি অমনিবাস-১ → মিসির আলি, collection "অমনিবাস ১"), never a series of its own.
@@ -618,6 +698,49 @@ def bundle_links(bundle_title: dict, bundle_info: dict, bundle_authors: dict, in
     return out
 
 
+WHOLE_SORT = 5000   # the whole work in one listing comes after its volumes and collections
+
+
+def _set_base(w: str) -> str:
+    """The set's name: 'আল মাহমুদ রচনাবলি ১ - ১৩খণ্ড' → 'আল মাহমুদ রচনাবলি' (matching form)."""
+    t = re.split(r"[\s\-–—:,]*[(\[]|[\s\-–—:,]+(?:\d|প্রথম|সকল|সব|দুই|বক্স)", w, maxsplit=1)[0]
+    return _strip(t) or w
+
+
+_NAMED_NO = re.compile(r"^[^:()]{4,}?\s*:\s*(\d{1,3})[\s\-–]+[^\d\s]|,?\s*no\.?\s*(\d{1,3})\s*\)?\s*$")
+
+
+def _named_series(w: str) -> list[str]:
+    """Series names a title states without a number (matching form): the words before its first colon or
+    spaced dash, and the name in "( কিশোর মুসা রবিন সিরিজ )", "(Fear Street Seniors, No. 9)"."""
+    out = []
+    m = re.match(r"^([^:()]{4,}?)(?:\s*:\s*|\s+[-–—]\s+)\S", w)
+    if m:
+        out.append(re.sub(r"\s*(?:সিরিজ|series)$", "", _strip(m.group(1))))
+    m = re.search(r"\(\s*([^()]{4,}?)\s*(?:সিরিজ|series|,?\s*no\.?\s*\d+)\s*\)?\s*$", w)
+    if m:
+        out.append(_strip(m.group(1)))
+    return [x for x in out if len(x) >= 4]
+
+
+def series_fixes(conn) -> list[dict]:
+    """Live series_* / same_series decisions, oldest first: [{kind, series, into, work, data}]. series
+    and into are natural keys, which survive a merge as the id does not: those stored with the decision
+    (data.keys, data.into_keys), else the id's in catalog.key_map. A merged work is followed."""
+    rows = conn.execute("""
+        SELECT d.kind, d.data, coalesce(r.new_id, d.object_id)::text,
+               (SELECT array_agg(k.natural_key ORDER BY k.natural_key) FROM catalog.key_map k
+                WHERE k.entity_type = 'series' AND k.id = d.subject_id),
+               (SELECT array_agg(k.natural_key ORDER BY k.natural_key) FROM catalog.key_map k
+                WHERE k.entity_type = 'series' AND k.id = d.object_id)
+        FROM catalog.decision d
+        LEFT JOIN catalog.redirect r ON r.entity_type = 'work' AND r.old_id = d.object_id
+        WHERE d.revoked_at IS NULL AND (starts_with(d.kind, 'series_') OR d.kind = 'same_series')
+        ORDER BY d.id""").fetchall()
+    return [{"kind": k, "data": d or {}, "work": w, "series": (d or {}).get("keys") or s or [],
+             "into": (d or {}).get("into_keys") or i or []} for k, d, w, s, i in rows]
+
+
 def _patch_dropped_authors(conn, schema: str) -> set:
     """(work, person) of author credits a person removed with a clean.patch (`drop` on a record's
     authors): series author inference must not add them back, as with drop_credit decisions."""
@@ -641,6 +764,22 @@ def _patch_dropped_authors(conn, schema: str) -> set:
     return {(w, pid[keys[name]]) for name, w in rows if keys.get(name) in pid}
 
 
+def edition_info(title: str, info: TitleInfo, edition_titles, tkey) -> tuple[TitleInfo, str]:
+    """The series number of a work whose own title has none, from an edition's title: রত্ন দ্বীপ, sold also
+    as "সাইমুম সিরিজ ৫৮ : রত্ন দ্বীপ" (a merge keeps the plain title). Only when what is left of the
+    edition's title is the work's title ("The 1-Page Marketing Plan" is no #1 of "The"), and only
+    when the editions agree on one series and number. → (info, the title it was read from)"""
+    if info.marker:
+        return info, title
+    squash = lambda t: (tkey(t) or "").replace(" ", "")
+    own, found = squash(title), {}
+    for t in edition_titles:
+        i = parse_title(t)
+        if i.marker in ("series", "lead") and i.series and i.base and not i.multi and own and squash(i.base) == own:
+            found.setdefault((squash(i.series), i.vol_key), (i, t))
+    return next(iter(found.values())) if len(found) == 1 else (info, title)
+
+
 def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | None = None,
             verbose: bool = False) -> dict:
     """Everything part B derives, as rows (nothing written). series_ids: a build.Resolver for
@@ -657,12 +796,25 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         tkey = Normalizer(conn, "catalog.title_key")
         tkey.cache.update(conn.execute("SELECT title, title_key FROM serving.book_search").fetchall())
     info = {w: parse_title(t) for w, (t, _) in works.items()}
+    read_from = {w: t for w, (t, _) in works.items()}   # the title each info was read from
+    others: dict[str, list[str]] = defaultdict(list)
+    for w, t in conn.execute(f"""SELECT DISTINCT e.work_id::text, e.title FROM {schema}.edition e JOIN {schema}.work w ON w.id = e.work_id
+                                 WHERE e.title <> w.title AND e.title ~ '[0-9০-৯]' ORDER BY 1, 2"""):
+        others[w].append(t)
+    for w, ts in others.items():
+        if w in info:
+            info[w], read_from[w] = edition_info(works[w][0], info[w], ts, tkey)
     wtext = {w: work_text(t) for w, (t, _) in works.items()}
     entry = {w for w, (_, k) in works.items() if k in ENTRY_KINDS}   # not works: no series, no contents
     bundle_rows = _bundles(conn, schema)   # (source, source_id, isbn13) → (title, author names)
     bundle_title = {b: strip_bundle_marker(t) for b, (t, _) in bundle_rows.items()}
     bundle_info = {b: parse_title(t) for b, t in bundle_title.items()}
     parsed_lists = {k: parse_wiki_list(k, d.get("wikitext") or "") for k, d in lists.items() if k in WIKI_SERIES}
+    for k, cfg in WIKI_SERIES.items():
+        if cfg.get("books"):
+            parsed_lists[k] = {"members": [(None, None, t, None) if cfg.get("unnumbered") else (str(n), float(n), t, None)
+                                           for n, ts in enumerate(cfg["books"], 1) for t in ts],
+                               "volumes": {}, "collections": {}}
     prime = [t for t, _ in works.values()]
     prime += [x for i in info.values() for x in (i.base, i.series) if x]
     prime += [*bundle_title.values(), *(_PARENS.sub(" ", t) for t in bundle_title.values()),
@@ -676,7 +828,14 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     if verbose:
         print(f"series: loaded and keyed in {time.monotonic() - t0:.0f}s")
     review: list = []
+    unsure_sets: list = []
     stats: Counter = Counter()
+    # longest edition and dearest price of each work, and the publisher of most of its editions
+    evidence = {str(w): (pg, float(pr) if pr is not None else None) for w, pg, pr in conn.execute(
+        f"SELECT work_id, max(pages), max(price_bdt) FROM {schema}.edition GROUP BY 1")}
+    main_pub = {str(w): str(p) for w, p in conn.execute(
+        f"""SELECT DISTINCT ON (work_id) work_id, publisher_id FROM {schema}.edition WHERE publisher_id IS NOT NULL
+            GROUP BY 1, 2 ORDER BY work_id, count(*) DESC, publisher_id""")}
 
     # person / publisher keys (every spelling, folded)
     pkeys = {p: {name_fold(n) for n in ns} - {None} for p, ns in pnames.items()}
@@ -723,7 +882,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     # ── 1. configured series (Wikipedia lists) ──
     for key, cfg in WIKI_SERIES.items():
         nk = "wiki:" + key
-        series_meta[nk] = (cfg["name"], cfg["rom"], "wikipedia" if key in parsed_lists else "title")
+        series_meta[nk] = (cfg["name"], cfg["rom"], "wikipedia" if key in parsed_lists and not cfg.get("books") else "title")
     for key, pl in parsed_lists.items():
         nk = "wiki:" + key
         cfg = WIKI_SERIES[key]
@@ -743,6 +902,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             cands = {tkey(works[w][0])}
             if i.base and i.series and i.marker in ("series", "lead", "trail") and tkey(i.series) in names:
                 cands.add(tkey(i.base))   # "মাসুদ রানা ৪৫২ : কালো কুয়াশা" → কালো কুয়াশা (never a volume's base)
+            if cfg.get("books") and i.base and i.marker in ("series", "trail"):
+                cands.add(tkey(i.base))   # "Harry Potter and the Goblet of Fire - 4", "… (Series -2)"
             if i.marker == "vol":
                 continue
             tt = wtext[w]
@@ -755,6 +916,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 continue
             if not cfg_evidence(key, w, need_author=True):
                 continue
+            if cfg.get("books") and _BOOKS_IN_SET.search(works[w][0]):
+                continue                  # "… Chamber of Secrets (Series -2) (7 Book in One Set)"
             opts = {p for k in hits for p in by_key[k]}
             if len(opts) != 1:
                 stats[f"{key}: title fits several list entries"] += 1
@@ -820,7 +983,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         return (k, cw) if k in name_to_cfg else None
     groups: dict[str, list[str]] = defaultdict(list)    # series name key → works
     for w, i in info.items():
-        if works[w][1] == "academic" or w in entry:
+        if works[w][1] == "academic" or w in entry or _BOOKS_IN_SET.search(works[w][0]):
             continue
         name = i.series or (i.base if i.marker in ("vol", "trail", "part") else None)
         if i.marker == "series" and not i.series:
@@ -844,10 +1007,12 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 stats["collections attached to their configured series"] += 1
         if k and len(k) >= 3:
             groups[k].append(w)
+    listed = {w for _, w in entries}   # placed by a list already
     # "(Series -N)" with no name: the series is the common start of the author's titles
     unnamed: dict[str, list[str]] = defaultdict(list)
     for w, i in info.items():
-        if i.marker == "series" and not i.series and authors.get(w) and w not in entry:
+        if i.marker == "series" and not i.series and authors.get(w) and w not in entry and w not in listed \
+                and not _BOOKS_IN_SET.search(works[w][0]):
             head = " ".join((i.base or "").split()[:2])   # one odd title ("Family Four Pack:...") must
             unnamed[(authors[w][0], head)].append(w)      # not empty the whole author's prefix
     for _, ws in unnamed.items():
@@ -860,7 +1025,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             if len(set(col)) != 1:
                 break
             pre.append(col[0])
-        while pre and pre[-1] in ("and", "the", "of", "ও", "এবং", "a"):
+        while pre and pre[-1] in ("and", "the", "of", "a", "ও", "এবং", "অ্যান্ড", "এন্ড", "এণ্ড", "দ্য", "দি"):
             pre.pop()
         if len(pre) >= 2:
             k = tkey(" ".join(pre))
@@ -915,7 +1080,9 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 nk = f"t:{k}|{anchor}"
                 if nk not in series_meta:
                     names = Counter(clean(info[w].series or info[w].base) for w in comp)
-                    disp = Counter(_display_name(works[w][0], info[w]) for w in comp).most_common(1)[0][0]
+                    spelt = Counter(_display_name(read_from[w], info[w]) for w in comp)
+                    # the commonest spelling; a tie goes by the text, so a rebuild never flips the name
+                    disp = max(spelt, key=lambda n: (spelt[n], n or ""))
                     series_meta[nk] = (disp or names.most_common(1)[0][0], None, "title")
             distinct = bool(cfg and WIKI_SERIES[cfg].get("distinct_volumes"))
             for w in comp:
@@ -964,6 +1131,172 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                  else (str(pos) if pos is not None else ""))
         entries[(nk, w)] = (label, n, kind[w] == "collection", "manual")
         stats["series entries from overrides"] += 1
+
+    # ── 2d. volumes sold together (RULES.md "Sets of volumes"): never a volume of the series. The
+    # complete set stays, as the whole work, unless half its volumes are listed; a part of a set never does. ──
+    of_work: dict[str, list] = defaultdict(list)
+    for (nk, w) in entries:
+        of_work[w].append(nk)
+    nums_of: dict[str, set] = defaultdict(set)      # series → its volume numbers, listed one by one
+    for (nk, w) in entries:
+        if not info[w].multi and (info[w].vol_key or "").isdigit() and verdict(wtext[w], info[w], *evidence.get(w, (None, None)), 0) is None:
+            nums_of[nk].add(int(info[w].vol_key))
+    nk_by_name: dict[tuple, str] = {}               # (series name key, author) → series
+    for (nk, w) in entries:
+        for a in authors.get(w, ())[:1]:
+            nk_by_name.setdefault((tkey(series_meta[nk][0]), a), nk)
+    tkey.prime([_set_base(wtext[w]) for w, k in kind.items() if k in ("collection", "part")])
+    set_rows = []      # (work, series natural key | None, title, first, last)
+    whole_rows = []    # the same for sets kept: build.exclude_unbacked needs to know them, exclude_sets clears them
+    top_of: dict[tuple, int] = defaultdict(int)     # (set name key, author) → the highest volume any title names
+    found = []
+    for w in works:
+        if w in entry or w in manual or not (kind[w] in ("collection", "part") or stated_count(wtext[w])):
+            continue
+        nk = next(iter(of_work.get(w, ())), None) or next(
+            (x for a in authors.get(w, ()) if (x := nk_by_name.get((tkey(_set_base(wtext[w])), a)))), None)
+        pages, price = evidence.get(w, (None, None))
+        pre = verdict(wtext[w], info[w], pages, price, 0)
+        if not pre:
+            continue
+        a, b = pre[1]
+        known = len([n for n in nums_of.get(nk, ()) if n >= a and (b is None or n <= b)]) if nk else 0
+        what, _ = verdict(wtext[w], info[w], pages, price, known)
+        stats[f"sets: {what}"] += 1
+        if what == "unsure":
+            unsure_sets.append((w, works[w][0], nk))
+        # (an Arabic title before the bracket has no key: its own volumes only)
+        for author in authors.get(w, ()) if tkey(_set_base(wtext[w])) else ():
+            key = (tkey(_set_base(wtext[w])), author)
+            top_of[key] = max(top_of[key], b or 0)
+        if what == "set":
+            found.append((w, nk, a, b))
+    for w, nk, a, b in found:
+        kind[w] = "collection"
+        listed = nums_of.get(nk, set()) if nk else set()
+        top = max([0, *listed, *(top_of[(tkey(_set_base(wtext[w])), x)] for x in authors.get(w, ()) if tkey(_set_base(wtext[w])))])
+        if not keep_set(a, b, listed, top):
+            set_rows.append((w, nk, works[w][0], a, b, top))
+            for x in of_work.get(w, ()):
+                entries.pop((x, w), None)
+            contents.pop(w, None)
+        else:
+            stats["sets kept as the whole work"] += 1
+            whole_rows.append((w, nk, works[w][0], a, b, top))
+            for x in of_work.get(w, ()):
+                old = entries[(x, w)]
+                entries[(x, w)] = (f"{_digits(str(a), True)}–{_digits(str(b), True)} খণ্ড" if b and is_bangla(works[w][0]) else None,
+                                   WHOLE_SORT + a, True, old[3])
+    stats["sets removed (no entry)"] = len(set_rows)
+
+    # ── 2e. a book its title puts in a series by the same author, without a number: "সাইমুম সিরিজ-১২:
+    # …" found its place above; "আর্টেমিস ফাউল: দ্য টাইম প্যারাডক্স", "… ( কিশোর মুসা রবিন সিরিজ )" get
+    # an unnumbered one. Only series of 3+ books, never a set or a collection. ──
+    size = Counter(nk for nk, _ in entries)
+    placed = {w for _, w in entries} | {r[0] for r in set_rows}
+    by_name: dict[str, list] = defaultdict(list)
+    for nk in size:
+        if size[nk] >= 3:
+            for nm in {series_meta[nk][0], *(WIKI_SERIES[nk[5:]]["aliases"] if nk.startswith("wiki:") else ())}:
+                by_name[tkey(re.sub(r"\s*(?:সিরিজ|series)$", "", nm, flags=re.I))].append(nk)
+    series_authors: dict[str, set] = defaultdict(set)
+    for (nk, w) in entries:
+        series_authors[nk].update(authors.get(w, ())[:1])
+    named = {w: ns for w in works if w not in placed and w not in entry and kind[w] == "single" and works[w][1] != "academic"
+             and (ns := _named_series(wtext[w]))}
+    tkey.prime([n for ns in named.values() for n in ns])
+    numbered: dict[tuple, list] = defaultdict(list)
+    for w, ns in named.items():
+        hit = {nk for n in ns for nk in by_name.get(tkey(n) or "", ()) if series_authors[nk] & set(authors.get(w, ()))}
+        if len(hit) == 1:
+            nk = hit.pop()
+            m = _NAMED_NO.search(wtext[w])      # "Goosebumps : 27 A Night In …", "(Fear Street, No. 13)"
+            n = int(m.group(1) or m.group(2)) if m else 0
+            numbered[(nk, n)].append(w)
+            entries[(nk, w)] = (None, None, False, "title")
+            stats["series entries: named in the title"] += 1
+    # its number counts only when one book claims it (Goosebumps has several lines, each from 1)
+    taken = {(nk, e[1]) for (nk, _), e in entries.items()}
+    for (nk, n), ws in numbered.items():
+        if n and len(ws) == 1 and (nk, float(n)) not in taken:
+            entries[(nk, ws[0])] = (_digits(str(n), is_bangla(works[ws[0]][0])), float(n), False, "title")
+            stats["series entries: number read from the title"] += 1
+
+    # a series left with one book is no series (its other entries were sets)
+    size = Counter(nk for nk, _ in entries)
+    for (nk, w) in list(entries):
+        if size[nk] < 2 and entries[(nk, w)][3] == "title":
+            del entries[(nk, w)]
+            stats["series dropped: one book left"] += 1
+
+    # ── 2e'. fixes people made on series pages (catalog.decision series_*; app review.ts) ──
+    fixes = series_fixes(conn)
+    fixed_kind: dict[str, str] = {}
+    joined: dict[str, str] = {}   # a merged series' key → the key it went into
+
+    def fixed_key(keys: list[str]) -> str | None:
+        """The series a fix means, among the keys its id had: the one that exists now."""
+        for k in keys:
+            while k in joined:
+                k = joined[k]
+            if k in series_meta:
+                return k
+        return None
+
+    for f in fixes:
+        nk, w = fixed_key(f["series"]), f["work"]
+        if nk is None:
+            stats["fixes: series is gone"] += 1
+            continue
+        if f["kind"] == "same_series":
+            into = fixed_key(f["into"])
+            if into is None or into == nk:
+                stats["fixes: series is gone"] += 1
+                continue
+            for (x, y) in [k for k in entries if k[0] == nk]:
+                e = entries.pop((x, y))
+                entries.setdefault((into, y), e)
+            joined[nk] = into
+        elif f["kind"] == "series_drop":
+            entries.pop((nk, w), None)
+        elif f["kind"] == "series_add" and w in works and nk in series_meta:
+            n = f["data"].get("pos")
+            old = entries.get((nk, w))
+            pos = (bn_ordinal(int(n)) + " খণ্ড" if kind[w] != "single" and is_bangla(works[w][0]) and float(n).is_integer()
+                   else _digits(f"{n:g}", is_bangla(works[w][0]))) if n else (old[0] if old else None)
+            entries[(nk, w)] = (pos, float(n) if n else (old[1] if old else None), kind[w] == "collection", "manual")
+        elif f["kind"] == "series_name" and nk in series_meta:
+            series_meta[nk] = (f["data"]["title"], None, series_meta[nk][2])
+        elif f["kind"] == "series_kind":
+            fixed_kind[nk] = f["data"]["kind"]
+        else:
+            continue
+        stats[f"fixes: {f['kind']}"] += 1
+
+    # ── 2f. kind of series; each publisher's own set ──
+    in_nk: dict[str, list] = defaultdict(list)
+    for (nk, w) in entries:
+        in_nk[nk].append(w)
+    skind: dict[str, str] = {}
+    lines: dict[tuple, tuple] = {}
+    for nk, ws in in_nk.items():
+        cfg = WIKI_SERIES.get(nk[5:]) if nk.startswith("wiki:") else None
+        skind[nk] = k = series_kind([(kind[w], (authors.get(w) or [None])[0], entries[(nk, w)][2]) for w in ws],
+                                    bool(cfg and cfg.get("distinct_volumes")))
+        skind[nk] = k = fixed_kind.get(nk, k)
+        stats[f"series kind {k}"] += 1
+        if k not in ("set", "parts"):
+            continue
+        vols = [(w, info[w].vol_key, main_pub.get(w), line_tag(wtext[w])) for w in ws
+                if not info[w].multi and (info[w].vol_key or "").isdigit()]
+        got = set_lines(vols)
+        stats["series with several publishers' sets"] += bool(got)
+        for w, ln in got.items():
+            lines[(nk, w)] = ln
+        for w, v, _, _ in vols:      # "১০" and "১০ম খণ্ড" are one way of saying it
+            pos, sk, coll, src = entries[(nk, w)]
+            if pos and re.fullmatch(r"[০-৯]+", pos) and w not in pos_override:
+                entries[(nk, w)] = (bn_ordinal(int(v)) + " খণ্ড", sk, coll, src)
 
     # ── 2c. series author inference (RULES.md): a member with no credited author, whose title
     # contains the series name, gets the author that 3+ other members all credit alone ──
@@ -1019,6 +1352,63 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                                "AND (data ? 'parts' OR data ? 'series')"):
         stats["wikidata records with parts/series"] += 1   # linking needs matched works: see README (gap)
 
+    # ── 4b. contents a library cataloguer typed (Open Library, contents.py): the longest list of a
+    # work's editions; a Wikipedia list of the configured series stays ──
+    typed: dict[str, list] = {}
+    for w, toc in conn.execute(f"""SELECT e.work_id::text, r.data->'table_of_contents' FROM raw.record r
+            JOIN {schema}.identifier i ON i.entity_type = 'edition' AND i.scheme = 'ol_edition' AND i.value = r.source_id
+            JOIN {schema}.edition e ON e.id = i.entity_id
+            WHERE r.source = 'ol_edition' AND r.data ? 'table_of_contents' ORDER BY r.source_id"""):
+        items, why = read_list(toc)
+        if why:
+            stats[f"contents lists not used: {why}"] += 1
+        elif w in works and w not in entry and w not in contents and len(items) > len(typed.get(w, ())):
+            typed[w] = items
+    tkey.prime([t for items in typed.values() for t, _ in items])
+    for w, items in typed.items():
+        contents[w] = [(t, a, None) for t, a in items]
+        content_src[w] = "openlibrary"
+    stats["contents lists from library records"] = len(typed)
+
+    # ── 4c. a book's printed contents (Bangla Wikisource) or its article's list (Bangla Wikipedia): only for
+    # the one work of that title whose only author the item names; a library's list stays ──
+    recs = [d for d, in conn.execute("SELECT data FROM raw.record WHERE source = 'wiki_book_contents' ORDER BY source_id")]
+    of_qid: dict[str, list] = defaultdict(list)
+    for p, q, *names in conn.execute(f"SELECT id::text, wikidata_qid, name_bn, name_rom FROM {schema}.person WHERE wikidata_qid IS NOT NULL"):
+        of_qid[q].append((p, {n for n in names if n}))
+    novels = {w for w, in conn.execute(f"""SELECT work_id::text FROM {schema}.subject GROUP BY work_id
+              HAVING bool_or(subject ~* 'novel') AND NOT bool_or(subject ~* 'collection|compilation')""")}
+    # a poem or a memoir's chapter named like another book of the author is not that book (the poem
+    # ছিন্ন পত্র, the letters ছিন্নপত্র): their titles are shown without links
+    unlinked = {w for w, in conn.execute(f"SELECT DISTINCT work_id::text FROM {schema}.subject WHERE subject ~* 'poe[mt]|rhyme|music|biograph|memor'")}
+    wiki_found: dict[str, tuple] = {}
+    for d in recs:
+        who = of_qid.get((d.get("authors") or [""])[0], ())
+        if len(d.get("authors") or ()) != 1 or not who:
+            continue
+        items, src, why = wiki_book_list(d, set().union(*(n for _, n in who)))
+        if not items:
+            stats[f"wiki lists not used: {why}"] += why != "no list"
+            continue
+        # "(কাব্যগ্রন্থ)" tells articles apart; "(তৃতীয় খণ্ড)" is one volume, never the whole গল্পগুচ্ছ
+        names = {re.sub(r"\s*\((?![^)]*(?:খণ্ড|খন্ড|ভাগ|পর্ব)).*?\)\s*$", "", n) for n in (d.get("label_bn"), (d.get("bnwiki") or {}).get("title")) if n}
+        hits = {w for n in names for w in by_title.get(tkey(n) or "", ()) if authors.get(w) in [[p] for p, _ in who] and w not in entry}
+        if len(hits) != 1:
+            stats["wiki lists not used: no single work of that title"] += 1
+            continue
+        w = hits.pop()
+        if w in novels:
+            stats["wiki lists not used: a novel's chapters"] += 1
+            continue
+        # two items of one book (the article, the Wikisource edition): the printed contents win
+        if w not in contents and (w not in wiki_found or (src == "wikisource" and wiki_found[w][1] == "wikipedia")):
+            wiki_found[w] = (items, src)
+    tkey.prime([t for items, _ in wiki_found.values() for t, _ in items])
+    for w, (items, src) in wiki_found.items():
+        contents[w] = [(t, a, None) for t, a in items]
+        content_src[w] = src
+    stats["contents lists from Wikipedia and Wikisource"] = len(wiki_found)
+
     # ── 5. link contents to works: title_key + the same author ──
     rows_content, n_linked = [], 0
     for cw, items in contents.items():
@@ -1028,7 +1418,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         for pos, (t, a, _) in enumerate(items, 1):
             k = tkey(t)
             linked = None
-            if k and len(k) >= 3:
+            if k and len(k) >= 3 and not (cw in wiki_found and cw in unlinked):
                 need = ({name_fold(a)} - {None}) if a else cauth
                 ws = [x for x in by_title.get(k, ()) if x != cw and kind.get(x) != "collection"]
                 ok = [x for x in ws if author_keys(x) & need]
@@ -1038,7 +1428,9 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 # happen to share a story title (51 of 57 in curation run 12) stay unlinked, as with
                 # no candidate
                 kin = [x for x in ws if author_keys(x) & series_auth]
-                if len(ok) == 1:
+                if cw in content_src and k == tkey(works[cw][0]):
+                    pass        # a collection named after its story: a work of that name is the collection again
+                elif len(ok) == 1:
                     linked = ok[0]
                     n_linked += 1
                 elif len(ok) > 1 or (kin and len(k) >= 6 and not ok and len(ws) <= 3):
@@ -1084,9 +1476,19 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
 
     # ── ids ──
     resolver = series_ids or Resolver(conn, "series")
-    ids = dict(zip(used, resolver.resolve([[nk] for nk in used])))
-    series_rows = [(ids[nk], *series_meta[nk], *extra[nk]) for nk in used]
-    entry_rows = [(ids[nk], w, pos, sk, coll, src) for (nk, w), (pos, sk, coll, src) in entries.items()]
+    # a merged series' id redirects to the one it went into: its links, hearts and reviews follow
+    into_keys: dict[str, list[str]] = defaultdict(list)
+    for k in joined:
+        end = k
+        while end in joined:
+            end = joined[end]
+        into_keys[end].append(k)
+    keep = {str(resolver.key_to_id[nk]) for nk in into_keys if nk in resolver.key_to_id}
+    ids = dict(zip(used, resolver.resolve([[nk, *into_keys.get(nk, ())] for nk in used], prefer=keep)))
+    series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk]) for nk in used]
+    entry_rows = [(ids[nk], w, pos, sk, coll, src, *lines.get((nk, w), (None, None)))
+                  for (nk, w), (pos, sk, coll, src) in entries.items()]
+    set_works = [(w, ids.get(fixed_key([nk]) if nk else None), t, a, b, top) for w, nk, t, a, b, top in set_rows + whole_rows]
     stats["series"] = len(series_rows)
     stats["series entries"] = len(entry_rows)
     stats["collections with contents"] = len(contents)
@@ -1098,7 +1500,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     return {"kind": {w: k for w, k in kind.items() if k != "single"}, "relations": relations, "series": series_rows,
             "entries": entry_rows, "contents": rows_content, "review": review, "stats": dict(stats),
             "inferred_authors": [(w, p, ids[nk]) for w, p, nk in inferred], "bundle_contains": bundle_contains,
-            "resolver": resolver, "info": info}
+            "sets": set_works, "unsure_sets": unsure_sets, "resolver": resolver, "info": info}
 
 
 # Series search (RULES.md "Series search"): a phonetic key shorter than this is never compared
@@ -1187,8 +1589,8 @@ def _display_name(title: str, i: TitleInfo) -> str | None:
 
 
 SERIES_TABLES = {
-    "series": "id, title, title_rom, source, names, phon",
-    "series_entry": "series_id, work_id, position, sort_key, is_collection, source",
+    "series": "id, title, title_rom, source, names, phon, kind",
+    "series_entry": "series_id, work_id, position, sort_key, is_collection, source, set_publisher_id, set_tag",
     "work_content": "work_id, position, title, author, contained_work_id, source",
 }
 
@@ -1202,7 +1604,10 @@ def write(conn, res: dict, schema: str = "catalog") -> None:
     conn.execute((SQL_DIR / "004_series.sql").read_text(encoding="utf-8"))
     if schema != "catalog":
         conn.execute(f"ALTER TABLE {schema}.series ADD COLUMN IF NOT EXISTS names text[], "
-                     "ADD COLUMN IF NOT EXISTS phon text[], ADD COLUMN IF NOT EXISTS search text")
+                     "ADD COLUMN IF NOT EXISTS phon text[], ADD COLUMN IF NOT EXISTS search text, ADD COLUMN IF NOT EXISTS kind text")
+        conn.execute(f"ALTER TABLE {schema}.series_entry ADD COLUMN IF NOT EXISTS set_publisher_id uuid, "
+                     "ADD COLUMN IF NOT EXISTS set_tag text")
+        conn.execute("DELETE FROM catalog.set_bundle")   # a build finds every set again
     conn.execute(f"DELETE FROM {schema}.work_relation WHERE kind IN ('contains', 'part_of')")
     for t in SERIES_TABLES:
         conn.execute(f"DELETE FROM {schema}.{t}")
@@ -1212,6 +1617,8 @@ def write(conn, res: dict, schema: str = "catalog") -> None:
                      catalog.series_fold(x) f WHERE length(f) >= 2)""")
     conn.execute(f"UPDATE {schema}.series SET search = array_to_string(names, ' ')")
     _copy(conn, f"{schema}.series_entry ({SERIES_TABLES['series_entry']})", res["entries"])
+    conn.execute("DELETE FROM catalog.set_bundle WHERE work_id = ANY(%s::uuid[])", ([r[0] for r in res["sets"]],))
+    _copy(conn, "catalog.set_bundle (work_id, series_id, title, first_vol, last_vol, top_vol)", res["sets"])
     _copy(conn, f"{schema}.work_content ({SERIES_TABLES['work_content']})", res["contents"])
     _copy(conn, f"{schema}.work_relation (work_id, related_work_id, kind, detail)",
           list({(a, b, k): (a, b, k, d) for a, b, k, d in res["relations"]}.values()))
@@ -1267,10 +1674,15 @@ def run(conn, dry: bool = False, verbose: bool = True) -> dict:
         write(conn, res, "catalog")
         conn.execute("DELETE FROM catalog.review_queue WHERE status = 'open' AND kind IN ('contains_link', 'collection_link', 'part_of') "
                      "AND NOT (dedupe_key = ANY(%s))", ([k for _, k, _ in res["review"]],))
+        from .build import exclude_sets
+        gone = exclude_sets(conn)
         import json
         for kind, key, payload in res["review"]:
             conn.execute("INSERT INTO catalog.review_queue (kind, dedupe_key, payload) VALUES (%s, %s, %s) "
                          "ON CONFLICT (dedupe_key) DO NOTHING", (kind, key, json.dumps(payload, ensure_ascii=False)))
+    if gone["works"]:
+        from .build import refresh_serving
+        refresh_serving(conn)
     if verbose:
-        print("series: written")
+        print(f"series: written; sets of volumes excluded {gone}")
     return res

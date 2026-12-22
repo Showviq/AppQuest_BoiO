@@ -22,14 +22,15 @@ import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Rail } from "@/components/ui";
-import { type Book, getBook } from "@/lib/mock-data";
+import { type Book, getBook, setCatalogCovers } from "@/lib/mock-data";
 import { seasonNow } from "@/lib/mock/home-editorial";
 import { publicShelves, useReaders } from "@/components/social/readers-store";
 import { useTerm } from "@/lib/i18n-terms";
 import { bookHref } from "@/lib/links";
 
 /** Home (docs/10 §5, D-059). Year in Books sits in the side nav on wide screens, here on phones. */
-export function HomeView({ newBooks }: { newBooks: WorkHit[] }) {
+export function HomeView({ newBooks, popularBooks, covers }: { newBooks: WorkHit[]; popularBooks: WorkHit[]; covers: Record<string, string | null> }) {
+  setCatalogCovers(covers); // before any section reads a sample book
   const t = useT();
   const n = useNum();
   const { requests } = useSocial();
@@ -81,7 +82,7 @@ export function HomeView({ newBooks }: { newBooks: WorkHit[] }) {
           <YearInBooksCard />
         </div>
         <ContinueRow />
-        <Sections newBooks={newBooks} />
+        <Sections newBooks={newBooks} popularBooks={popularBooks} />
       </div>
     </div>
   );
@@ -166,7 +167,7 @@ function Frame({ id, title, href, more, className, onLess, onTap, children }: {
  * Home sections in the reader's order (docs/10 §5.2): a short summary of every feature, each linking
  * to its own page (D-059). Groups and clubs are in Explore, not here.
  */
-function Sections({ newBooks }: { newBooks: WorkHit[] }) {
+function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBooks: WorkHit[] }) {
   const t = useT();
   const toast = useToast();
   const { library } = useLibrary();
@@ -211,16 +212,9 @@ function Sections({ newBooks }: { newBooks: WorkHit[] }) {
   };
   const body: Record<SectionId, React.ReactNode> = {
     friends: <FriendsStrip />,
-    picked: <PickedForYou />,
-    new: (
-      <Rail className="gap-4 pb-2 pt-1" label={t("New books", "নতুন বই")}>
-        {newBooks.map((h) => (
-          <li key={h.work_id}>
-            <WorkTile h={h} />
-          </li>
-        ))}
-      </Rail>
-    ),
+    // a new reader has no taste to go by yet: the catalog's popular books, live
+    picked: starter && popularBooks.length >= 4 ? <HitRail hits={popularBooks} label={t("Popular picks", "জনপ্রিয় বই")} /> : <PickedForYou />,
+    new: <HitRail hits={newBooks} label={t("New books", "নতুন বই")} />,
     classics: <ClassicsFeature />,
     popular: <PopularThisWeek />,
     highlight: <ReadersHighlightsRail />,
@@ -315,6 +309,18 @@ function BookOfTheWeek() {
         </div>
       </div>
     </div>
+  );
+}
+
+function HitRail({ hits, label }: { hits: WorkHit[]; label: string }) {
+  return (
+    <Rail className="gap-4 pb-2 pt-1" label={label}>
+      {hits.map((h) => (
+        <li key={h.work_id}>
+          <WorkTile h={h} />
+        </li>
+      ))}
+    </Rail>
   );
 }
 

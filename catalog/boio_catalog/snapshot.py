@@ -88,16 +88,17 @@ READ = [
      "CASE t.entity_type WHEN 'work' THEN t.new_id IN (SELECT id FROM _w)"
      " WHEN 'edition' THEN t.new_id IN (SELECT id FROM _e) ELSE true END", {}),
     # review.ts keyIds(): natural keys of person_link / publisher_link … items → ids
-    ("catalog", "key_map", "t.entity_type IN ('person', 'publisher') AND t.natural_key IN (SELECT k FROM _qk)", {}),
+    ("catalog", "key_map", "t.entity_type = 'series' OR (t.entity_type IN ('person', 'publisher') AND t.natural_key IN (SELECT k FROM _qk))", {}),
     ("catalog", "bundle", None, {}),                                   # optional (007_bundle.sql)
+    ("catalog", "set_bundle", None, {}),                               # optional (004_series.sql)
     ("serving", "book_search", "{book_search_filter}", {}),
     # search's typo dictionary (db.ts listWorks); the app falls back to a trigram scan without it
     ("serving", "search_word", None, {}),
     ("serving", "search_phon", None, {}),    # its words' phonetic keys (Latin queries by sound)
 ]
-OPTIONAL = {"bundle", "key_map", "search_word", "search_phon"}
+OPTIONAL = {"bundle", "set_bundle", "key_map", "search_word", "search_phon"}
 # Never shipped: raw.*, build_stage.*, catalog.field_source, catalog.description (not read; Rokomari
-# text is not cleared for publication), key_map beyond the review keys.
+# text is not cleared for publication), key_map beyond the review and series keys.
 
 # User-written tables: (table, primary key, extra unique column). Order = foreign-key order
 # (curation_action.run_id → curation_run).
@@ -300,6 +301,8 @@ def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
     conn.execute("ALTER TABLE _e ADD PRIMARY KEY (id)")
     conn.execute("""CREATE TEMP TABLE _wk AS SELECT id FROM _w
                     UNION SELECT old_id FROM catalog.redirect WHERE entity_type = 'work' AND new_id IN (SELECT id FROM _w)""")
+    if _exists(conn, "catalog.set_bundle"):   # a removed set's old page redirects to its series (canonical.ts)
+        conn.execute("INSERT INTO _wk SELECT work_id FROM catalog.set_bundle WHERE series_id IS NOT NULL ON CONFLICT DO NOTHING")
     conn.execute("ALTER TABLE _wk ADD PRIMARY KEY (id)")
     # review.ts pairKeys(): "kind:a|b" → a, b (split at the first '|')
     conn.execute("""CREATE TEMP TABLE _qk AS
@@ -765,6 +768,9 @@ def _grant(conn, role: str, *schemas: str) -> None:
         conn.execute(f"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {s} TO {r}")
     for t in OVERRIDE_TABLES:
         conn.execute(f"GRANT UPDATE ON {schemas[0]}.{qi(t)} TO {r}")
+    # approved series suggestions show at once (src/server/catalog/series-fix.ts)
+    conn.execute(f"GRANT UPDATE ON {schemas[0]}.series TO {r}")
+    conn.execute(f"GRANT INSERT, UPDATE, DELETE ON {schemas[0]}.series_entry TO {r}")
 
 
 # ───────────────────────── activate / rollback / status ─────────────────────────
