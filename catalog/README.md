@@ -274,7 +274,7 @@ Code: `boio_catalog/decisions.py` (`load` + helpers), applied in `build.py` at t
 | `drop_credit` (subject work, object person; `data.role`) | only when no source record is traced in `catalog.credit_source` (else `drop` patches on each record, docs/12): "wrong author" report with the person picked | before work grouping, the credit is removed from the work's editions (so it cannot merge works), and at write time from every edition of the resulting work (`role` author or translator in grouping; any role in `contribution`) |
 | `cover_block` (subject work; `data.url`) | only when no source record carries the URL (else `set cover = null` patches, docs/12): "wrong cover" report approved (the cover picked; a work with one cover needs no pick), or curate `cover_block` | the cover row goes at once; build never stores that cover URL again, so the work's other covers or the generated cloth cover show. Undo: the cover returns at the next build |
 | `not_same_work` | reserved (no UI yet) | step 5: a cannot-link pair in the work DSU between the two works' editions; every rule (and `merge_work`) respects it |
-| `split_edition` (subject edition, object work) | reserved (no UI yet) | not implemented yet (counted as unusable) |
+| `split_edition` (subject edition, object work; `data.group`, `data.into`) | `curate apply` `{"action": "split_edition", "work", "editions", "into"}` (no UI yet) | step 5: the edition takes no automatic work key and is a cannot-link pair with the work's other editions; editions with one `group` are one work, or join the `into` work |
 
 Checking after a build (RULES.md "Decisions"): `same_*` / `merge_work` pairs share an id, `not_same_*` pairs don't.
 

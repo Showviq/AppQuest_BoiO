@@ -11,9 +11,21 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.build import _from_nanl, _reg_date  # noqa: E402
+from boio_catalog.build import _from_nanl, _reg_date, believable_year  # noqa: E402
 
 READ = dt.datetime(2026, 12, 12, 9, 30, tzinfo=dt.timezone.utc)
+
+
+class BelievableYear(unittest.TestCase):
+    def test_placeholders_and_slips(self):
+        for src, y in (("rokomari", 1905), ("rokomari", 1820), ("ol_edition", 1900), ("nanl", 1953),
+                       ("rokomari", 2028), ("nanl", 2028), ("rokomari", None)):
+            self.assertIsNone(believable_year(src, y, READ), (src, y))
+
+    def test_real(self):
+        for src, y in (("rokomari", 1931), ("ol_edition", 1899), ("ol_edition", 1905), ("nanl", 1998), ("nanl", 2027),
+                       ("rokomari", 2027)):
+            self.assertEqual(believable_year(src, y, READ), y)
 
 
 class RegDate(unittest.TestCase):

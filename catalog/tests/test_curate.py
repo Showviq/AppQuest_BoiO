@@ -271,6 +271,24 @@ class Live(unittest.TestCase):
     def _patches(self, conn, tag):
         return C.q(conn, "SELECT * FROM clean.patch WHERE tag = %s ORDER BY id", (tag,))
 
+    def test_split_edition(self):
+        def t(conn):
+            r = C.q1(conn, """SELECT e.work_id::text w, min(i.value) sid, count(DISTINCT e.id) n FROM catalog.edition e
+                                   JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'rokomari_id'
+                                   WHERE NOT EXISTS (SELECT 1 FROM catalog.decision d WHERE d.kind = 'split_edition' AND d.object_id = e.work_id)
+                                   GROUP BY 1 HAVING count(DISTINCT e.id) BETWEEN 2 AND 5 LIMIT 1""", ())
+            if not r:
+                self.skipTest("no work with two editions")
+            o = line(action="split_edition", work=r["w"], editions=["rokomari:" + r["sid"]])
+            res = C.apply_line(conn, o, None)
+            d = C.q1(conn, "SELECT kind, object_id::text w FROM catalog.decision WHERE id = %s", (res["decisions"][0],))
+            assert d == {"kind": "split_edition", "w": r["w"]}
+            every = [x["e"] for x in C.q(conn, "SELECT id::text e FROM catalog.edition WHERE work_id = %s", (r["w"],))]
+            for bad in ({"editions": every}, {"editions": ["rokomari:0"]}, {"editions": []}, {"into": r["w"]}):
+                with self.assertRaises(C.CurateError):
+                    C.apply_line(conn, {**o, "reason": "bad", **bad}, None)
+        self.run_in_tx(t)
+
     def test_patch_line_and_revoke(self):
         def t(conn):
             r = C.q1(conn, "SELECT source, source_id FROM clean.record WHERE source = 'rokomari' LIMIT 1")

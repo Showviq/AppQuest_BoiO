@@ -33,6 +33,8 @@ apply input, one JSON object per line (README "apply"):
   {"action": "patch", "source": "rokomari", "source_id": "123", "op": "set|drop", "field": "title", "value": ...}
       one correction to one source record (clean.patch; `clean show <source> <id>` shows the fields)
   {"action": "split_person", "person": P, "works": [W, ...], "label": "poet"}
+  {"action": "split_edition", "work": W, "editions": [E | "rokomari:174128" | "OL5400053M", ...], "into": W2 (optional)}
+      editions that are another book: one new work together, or part of W2
       two people under one name: every record of those works crediting P gets a clean.patch `tag`, and the
       next build makes those credits a person of their own, kept apart from P (`curate person-groups --person P`
       gathers the evidence). Give the new person a Wikidata item afterwards with person_wikidata, if any.
@@ -76,7 +78,8 @@ TYPES = ("work", "person", "publisher", "edition")
 TABLE = {"work": "catalog.work", "edition": "catalog.edition", "person": "catalog.person", "publisher": "catalog.publisher"}
 # review.ts COLUMNS (+ work.kind: build OVERRIDABLE accepts it; the UI has no form for it)
 COLUMNS = {
-    "work": {"title", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents", "kind"},
+    "work": {"title", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents", "kind",
+             "orig_lang", "orig_title"},
     "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid"},
     # publisher profile (sql/009_publisher_profile.sql) and an edition's publisher (build OVERRIDABLE; no UI form yet)
     "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
@@ -91,7 +94,7 @@ INTS = {"first_year", "born", "died"}
 KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
           "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "not_work_wikidata", "person_wikidata", "set",
-          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch", "split_person",
+          "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch", "split_person", "split_edition",
           "series_add", "series_drop", "series_name", "series_kind", "same_series"}
 
 # Confidence policy (playbook): which effects each confidence may have. Effects not listed under
@@ -988,6 +991,8 @@ def coerce(field: str, raw):
         raise CurateError("bad visibility")
     if field == "kind" and s not in KINDS:
         raise CurateError("bad kind")
+    if field == "orig_lang" and not re.fullmatch(r"[a-z]{2,3}", s):
+        raise CurateError("bad language code")
     if field == "wikidata_qid" and not QID_RE.match(s):
         raise CurateError("bad Wikidata id")
     return s[:4000 if field == "description" else 300]
@@ -1130,9 +1135,33 @@ def parse_line(obj) -> dict:
             raise CurateError("split_person needs works: a list of work uuids")
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,23}", str(o.get("label") or "")):
             raise CurateError("split_person needs label: a short lowercase tag (a-z, 0-9, -), e.g. poet, orchid")
+    if o["action"] == "split_edition":
+        es = o.get("editions")
+        if not is_uuid(str(o.get("work") or "")) or (o.get("into") and not is_uuid(str(o["into"]))):
+            raise CurateError("split_edition needs work (a uuid); into, when given, is a uuid")
+        if not isinstance(es, list) or not es or not all(isinstance(e, str) and (is_uuid(e) or EDITION_REF.match(e)) for e in es):
+            raise CurateError("split_edition needs editions: a list of edition uuids or rokomari:<id> | nanl:<isbn> | OL…M")
     if o["action"] in ("set", "audited_ok") and o["entity_type"] not in TYPES:
         raise CurateError("bad entity_type")
     return o
+
+
+EDITION_REF = re.compile(r"^(?:(rokomari|nanl|ol_edition):(\S+)|(OL\d+M))$")
+EDITION_SCHEME = {"rokomari": "rokomari_id", "nanl": "nanl", "ol_edition": "ol_edition"}
+
+
+def edition_id(conn, ref: str) -> str:
+    """An edition uuid, or the edition holding a source record ("rokomari:174128", "OL5400053M")."""
+    if is_uuid(ref):
+        i = fw(conn, ref)
+    else:
+        src, sid, ol = EDITION_REF.match(ref).groups()
+        r = q1(conn, """SELECT entity_id::text i FROM catalog.identifier WHERE entity_type = 'edition' AND scheme = %s AND value = %s""",
+               (EDITION_SCHEME[src or "ol_edition"], sid or ol))
+        i = r and r["i"]
+    if not i or not exists(conn, "edition", i):
+        raise CurateError(f"edition {ref} not found")
+    return i
 
 
 def effect_of_set(field, value) -> str:
@@ -1625,6 +1654,32 @@ def _direct(conn, o, by, aid) -> dict:
             raise CurateError("no source record of those works credits the person (catalog.credit_source)")
         if not res["patches"]:
             res["noop"] = "tags already live"
+        return res
+    if a == "split_edition":
+        w, into = fw(conn, o["work"]), fw(conn, o["into"]) if o.get("into") else None
+        for i in filter(None, (w, into)):
+            if not exists(conn, "work", i):
+                raise CurateError(f"work {i} not found")
+        if w == into:
+            raise CurateError("into is the work the editions are in")
+        eds = list(dict.fromkeys(edition_id(conn, e) for e in o["editions"]))
+        mine = {r["e"] for r in q(conn, "SELECT id::text e FROM catalog.edition WHERE work_id = %s", (w,))}
+        if not set(eds) <= mine:
+            raise CurateError("an edition is not in that work")
+        if set(eds) == mine:
+            raise CurateError("these are all its editions: use merge_work, or fix the work itself")
+        res["entities"] = [("work", w)] + ([("work", into)] if into else [])
+        res["effects"].append(a)
+        live = {r["e"] for r in q(conn, """SELECT subject_id::text e FROM catalog.decision WHERE kind = 'split_edition'
+                                            AND revoked_at IS NULL AND subject_id = ANY(%s::uuid[])""", (eds,))}
+        if live == set(eds):
+            res["noop"] = "same decision already live"
+            return res
+        if live:
+            raise CurateError(f"already split by a live decision: {sorted(live)}")
+        for e in eds:
+            res["decisions"].append(write_decision(conn, a, "edition", e, "work", w,
+                                                   {"group": eds[0], **({"into": into} if into else {})}, src, by, note))
         return res
     if a == "patch":
         try:

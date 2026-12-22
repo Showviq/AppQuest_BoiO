@@ -23,6 +23,7 @@ class Decisions:
     not_same: dict = field(default_factory=lambda: {t: [] for t in LINKED})   # type → [(keys a, keys b, ref)]
     merge_work: list = field(default_factory=list)         # [(from work, into work, ref)]
     not_same_work: list = field(default_factory=list)      # [(work a, work b, ref)]
+    split_edition: list = field(default_factory=list)      # [(edition, out of work, group label, into work | None, ref)]
     translator_credit: list = field(default_factory=list)  # [(S work, T work, person ids, ref)]
     isbn_same: set = field(default_factory=set)            # {(isbn, source, source_id)}
     work_relation: list = field(default_factory=list)      # [(work, related work, kind, detail)]
@@ -38,7 +39,7 @@ class Decisions:
 
     def counts(self) -> dict:
         n = {f"{k}_{t}": len(v[t]) for k, v in (("same", self.same), ("not_same", self.not_same)) for t in LINKED}
-        n.update(merge_work=len(self.merge_work), not_same_work=len(self.not_same_work),
+        n.update(merge_work=len(self.merge_work), not_same_work=len(self.not_same_work), split_edition=len(self.split_edition),
                  translator_credit=len(self.translator_credit), isbn_same_edition=len(self.isbn_same),
                  work_relation=len(self.work_relation), work_wikidata=len(self.work_wikidata),
                  not_work_wikidata=len(self.not_work_wikidata),
@@ -116,6 +117,12 @@ def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
                 d.isbn_same.add((data["isbn"], data["source"], str(data["source_id"])))
             else:
                 d.skipped[kind] += 1
+        elif kind == "split_edition":
+            if s and o:
+                into = fw(data.get("into"))
+                d.split_edition.append((s, o, data.get("group") or s, None if into == o else into, ref))
+            else:
+                d.skipped[kind] += 1
         elif kind == "work_relation":
             d.work_relation.append((s, o, data.get("kind") or "adaptation_of", data.get("detail")))
         elif kind == "work_wikidata":
@@ -156,10 +163,11 @@ def parse(rows: list, redirect: dict, keys: dict) -> Decisions:
                 d.skipped[kind] += 1
         elif kind == "same_series" or kind.startswith("series_"):
             pass   # series.series_fixes applies them when the series are computed
-        else:   # split_edition (reserved) and kinds build does not know
+        else:   # kinds build does not know
             d.skipped[kind] += 1
     works = {w for f, t, _ in d.merge_work for w in (f, t)} | {w for a, b, _ in d.not_same_work for w in (a, b)}
     works |= {w for s, t, _, _ in d.translator_credit for w in (s, t)} | {w for a, b, _, _ in d.work_relation for w in (a, b)}
+    works |= {w for _, o, _, t, _ in d.split_edition for w in (o, t) if w}
     works |= set(d.work_wikidata) | {w for w, _ in d.not_work_wikidata} | {w for w, _, _ in d.drop_credit}
     for w in works:
         d.work_eds[w] = sorted(k[3:] for k in keys.get(("work", w), ()) if k.startswith("ed:"))
@@ -183,6 +191,7 @@ def load(conn) -> Decisions:
     redirect = dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect").fetchall())
     ids = {follow(redirect, i) for r in rows for i in (r["subject_id"], r["object_id"]) if i}
     ids |= {follow(redirect, str(p)) for r in rows for p in (r["data"] or {}).get("person_ids") or []}
+    ids |= {follow(redirect, str(r["data"]["into"])) for r in rows if r["kind"] == "split_edition" and (r["data"] or {}).get("into")}
     keys: dict = defaultdict(list)
     for et, k, i in conn.execute("SELECT entity_type, natural_key, id::text FROM catalog.key_map WHERE id = ANY(%s::uuid[])",
                                  (sorted(ids),)):
@@ -191,6 +200,52 @@ def load(conn) -> Decisions:
 
 
 # ───────────────────────── applying them (called from build.py) ─────────────────────────
+
+
+@dataclass
+class Split:
+    work: str    # the work they are taken out of
+    idxs: list   # the editions taken out (one book)
+    rest: list   # the work's other editions
+    into: list   # editions of the work they belong to ([]: a work of their own)
+
+
+def split_groups(splits: list, idx_of, work_idxs, st: Counter) -> list[Split]:
+    """split_edition decisions → groups of edition indexes of this build. Editions with one group label out
+    of one work are one book. `rest` leaves out every edition split from that work, so two books taken
+    out of it do not stop each other; nothing left on either side: the decision does nothing."""
+    groups: dict = {}
+    gone: dict = defaultdict(set)
+    for ed, work, label, into, _ in splits:
+        i = idx_of(ed)
+        if i is None:
+            st["split_edition not found"] += 1
+            continue
+        gone[work].add(i)
+        g = groups.setdefault((work, label), [[], None])
+        g[0].append(i)
+        g[1] = into or g[1]
+    out = []
+    for (work, _), (idxs, into) in groups.items():
+        rest = [i for i in work_idxs(work) if i not in gone[work]]
+        to = [i for i in work_idxs(into) if i not in idxs] if into else []
+        if into and not to:
+            st["split_edition target not found"] += 1
+        if rest or to:
+            st["split_edition editions"] += len(set(idxs))
+            out.append(Split(work, sorted(set(idxs)), rest, to))
+        else:
+            st["split_edition: nothing to split from"] += 1
+    return out
+
+
+def forget_split_ids(key_to_id: dict, splits: list[Split], ed_key) -> None:
+    """Before work ids are resolved: a split edition's key still names the work it left; without this its
+    new work (or the one it joined) could take that id and redirect readers to the wrong book."""
+    for g in splits:
+        for i in g.idxs:
+            if str(key_to_id.get(ed_key(i))) == g.work:
+                del key_to_id[ed_key(i)]
 
 
 def link_decisions(dsu, not_same: list, same: list) -> dict:

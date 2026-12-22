@@ -74,6 +74,28 @@ class ParseTest(unittest.TestCase):
         d = D.parse([row("not_same_publisher", U[5], U[5], {"a_key": "n:dhaka prakashani"})], {}, keys)
         assert d.not_same["publisher"] == [] and d.skipped["not_same_publisher"] == 1
 
+    def test_split_edition(self):
+        keys = {**self.keys, ("work", U[12]): ["ed:" + U[23]]}
+        d = D.parse([row("split_edition", U[21], U[10], {"group": U[21]}),
+                     row("split_edition", U[22], U[11], {"group": U[22], "into": U[12]}),
+                     row("split_edition", None, U[10])], {}, keys)
+        assert d.counts()["split_edition"] == 2 and d.skipped["split_edition"] == 1
+        idx = {U[20]: 0, U[21]: 1, U[22]: 2, U[23]: 3, U[24]: 4}
+        works = lambda w: sorted(idx[e] for e in d.work_eds.get(w, ()) if e in idx)  # noqa: E731
+        d.work_eds[U[11]] = [U[22], U[24]]
+        out = D.split_groups(d.split_edition, idx.get, works, Counter())
+        assert [(g.work, g.idxs, g.rest, g.into) for g in out] == [(U[10], [1], [0], []), (U[11], [2], [4], [3])]
+        # the edition's key no longer carries the id of the work it left; another id stays
+        k = {"ed:1": uuid.UUID(U[10]), "ed:2": uuid.UUID(U[12]), "ed:0": uuid.UUID(U[10])}
+        D.forget_split_ids(k, out, lambda i: f"ed:{i}")
+        assert k == {"ed:2": uuid.UUID(U[12]), "ed:0": uuid.UUID(U[10])}
+
+    def test_split_edition_with_nothing_left_does_nothing(self):
+        d = D.parse([row("split_edition", U[22], U[11])], {}, self.keys)
+        st = Counter()
+        assert D.split_groups(d.split_edition, {U[22]: 2}.get, lambda w: [2], st) == []
+        assert st["split_edition: nothing to split from"] == 1
+
     def test_same_and_not_same_use_keys(self):
         d = D.parse([row("same_person", U[1], U[2], {"a_key": "n:ishtiaq hasan", "b_key": "n:istiak hasan"}),
                      row("not_same_publisher", U[3], U[4])], {}, self.keys)
@@ -105,13 +127,13 @@ class ParseTest(unittest.TestCase):
                      row("not_work_wikidata", U[11], data={"qid": "Q2"}),
                      row("not_work_wikidata", U[11]),   # no QID: skipped
                      row("person_wikidata", U[2], data={"qid": "Q9", "key": "n:istiak hasan"}),
-                     row("split_edition", U[20], U[10])], {}, self.keys)
+                     row("teleport", U[20], U[10])], {}, self.keys)
         assert d.isbn_same == {("9789840000001", "rokomari", "77")}
         assert d.work_relation == [(U[10], U[11], "adaptation_of", "comic")]
         assert d.work_wikidata == {U[10]: "Q1"}
         assert d.person_wikidata == [({"n:istiak hasan"}, "Q9")]
         assert d.not_work_wikidata == [(U[11], "Q2")] and U[11] in d.work_eds
-        assert d.skipped == Counter({"split_edition": 1, "not_work_wikidata": 1})   # reserved; no QID
+        assert d.skipped == Counter({"teleport": 1, "not_work_wikidata": 1})   # unknown kind; no QID
 
     def test_merge_targets_follow_chains(self):
         d = D.parse([row("merge_work", U[10], U[11]), row("merge_work", U[11], U[12])], {}, {})

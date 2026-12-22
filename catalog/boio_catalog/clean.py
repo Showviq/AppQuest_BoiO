@@ -156,6 +156,7 @@ def live_patches(conn, source: str) -> dict[str, list[tuple]]:
 
 
 TAG_FIELDS = ("authors", "translators", "editors")
+LIST_FIELDS = (*TAG_FIELDS, "isbns", "subjects", "aliases", "ol_authors", "claimed_isbns")
 
 
 def apply_patches(data: dict, patches: list[tuple], stats: Counter, tags: dict | None = None,
@@ -175,7 +176,7 @@ def apply_patches(data: dict, patches: list[tuple], stats: Counter, tags: dict |
             else:
                 stats["patch skipped: value not in field"] += 1
         elif op == "set":
-            data[field] = value
+            data[field] = [] if value is None and isinstance(data[field], list) else value   # null = nobody
             stats["patch applied"] += 1
         elif op == "drop":
             cur = data[field]
@@ -218,6 +219,10 @@ def add_patch(conn, source: str, source_id: str, op: str, field: str, value, rea
                         or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,23}", str(value.get("tag") or ""))):
         raise ValueError("a tag patch is on authors / translators / editors, value {name, tag}, tag a short "
                          "lowercase label (a-z, 0-9, -)")
+    if op == "set" and field in LIST_FIELDS:
+        value = [] if value is None else value
+        if not isinstance(value, list) or not all(isinstance(x, str) and x.strip() for x in value):
+            raise ValueError(f"{field} is a list of texts")
     if not conn.execute("SELECT 1 FROM clean.record WHERE source = %s AND source_id = %s", (source, source_id)).fetchone():
         raise ValueError(f"no clean record {source} {source_id} (run `clean` first)")
     if not reason.strip():

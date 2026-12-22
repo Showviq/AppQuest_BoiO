@@ -317,9 +317,7 @@ def _from_nanl(sid: str, d: dict, fetched) -> Cand:
     title = bn if is_bangla(bn) else (bn or en)
     raw = d.get("Year")
     date = _reg_date(raw, fetched)
-    year = _year(raw)
-    if year and fetched and year > fetched.year + 1:   # next year's fair is planned already; later is a slip
-        year = None
+    year = believable_year("nanl", _year(raw), fetched)
     return Cand(
         "nanl", sid,
         isbns=[x for x in [isbn13(d.get("ISBN") or sid)] if x],
@@ -335,6 +333,24 @@ def _from_nanl(sid: str, d: dict, fetched) -> Cand:
         price_date=date or (fetched.date().isoformat() if fetched else None),
         lang="bn" if is_bangla(title) else None,
     )
+
+
+# Years a source writes when it knows none (RULES.md "Editions and ISBNs"). Rokomari's other old years are
+# kept: "1st Published, 1931" on a reprint is the book's real first year.
+PLACEHOLDER_YEARS = {"rokomari": {1820, 1899, 1900, 1905}, "ol_edition": {1900}}
+ISBN_SINCE = 1967
+
+
+def believable_year(source: str, year: int | None, fetched=None) -> int | None:
+    """A source's year, or None: a placeholder, further ahead than next year (fair books are announced
+    early), or an ISBN registration dated before ISBNs existed (a birth year typed in the date field)."""
+    if not year or year in PLACEHOLDER_YEARS.get(source, ()):
+        return None
+    if fetched and year > fetched.year + 1:
+        return None
+    if source == "nanl" and year < ISBN_SINCE:
+        return None
+    return year
 
 
 def _from_rokomari(sid: str, d: dict, fetched) -> Cand:
@@ -353,7 +369,7 @@ def _from_rokomari(sid: str, d: dict, fetched) -> Cand:
         translators=split_names(clean(s.get("Translator"))),
         editors=split_names(clean(s.get("Editor"))),
         publisher=clean(s.get("Publisher")),
-        year=_year(s.get("Edition")),
+        year=believable_year("rokomari", _year(s.get("Edition")), fetched),
         pages=int(_num(s.get("Number of Pages")) or 0) or None,
         lang=_lang(s.get("Language")) or ("bn" if is_bangla(title) else None),
         edition_stmt=clean(s.get("Edition")),
@@ -452,7 +468,7 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
         subtitle=clean(d.get("subtitle")),
         authors=names,
         publisher=clean(pubs_[0]) if pubs_ else None,
-        year=_year(d.get("publish_date")),
+        year=believable_year("ol_edition", _year(d.get("publish_date")), fetched),
         pages=d.get("number_of_pages") if isinstance(d.get("number_of_pages"), int) else None,
         lang=_lang(langs[0]) if langs else None,
         edition_stmt=clean(d.get("edition_name")),
@@ -2337,7 +2353,15 @@ def build(conn, refresh: bool = True) -> dict:
             wdsu.forbid(("w", n), ia - ib, ib - ia)
         else:
             dstats["not_same_work not found"] += 1
+    # split_edition decisions: those editions are not the work they were put in, whatever their title or
+    # author says. They take no automatic key (a key would only lead back) and meet the work never again.
+    split_out = decisions.split_groups(dec.split_edition, lambda e: idx_of.get(e_ids.current(e)), work_idxs, dstats)
+    split_idx = {i for g in split_out for i in g.idxs}
+    for n, g in enumerate(split_out):
+        wdsu.forbid(("s", n), g.idxs, g.rest)
     for idx, m in enumerate(ed_meta):
+        if idx in split_idx:
+            continue
         tk, fa, pub, olw, apids = m[1], m[2], m[3], m[4], m[11]
         if tk:
             if fa:
@@ -2351,11 +2375,13 @@ def build(conn, refresh: bool = True) -> dict:
     merged = Counter()
 
     def join(idxs: list, why: str) -> None:
+        if split_idx:   # first: an edition that belongs here, so a refused one keeps nobody else out
+            idxs = sorted(idxs, key=split_idx.__contains__)
         for x in idxs[1:]:
             ra, rb = wdsu.find(idxs[0]), wdsu.find(x)
             if ra != rb:
                 if wdsu.union(ra, rb) is None:
-                    merged[why + ": refused by not_same_work"] += 1
+                    merged[why + ": refused by a decision"] += 1
                 else:
                     merged[why] += 1
 
@@ -2385,6 +2411,8 @@ def build(conn, refresh: bool = True) -> dict:
                 wdsu.union(idx, node)
     del mains
 
+    for g in split_out:
+        join(g.idxs + g.into, "decision: split_edition")
     # merge_work decisions: every edition of `from` joins `into` (whose id survives: w_ids prefer)
     for f, t, _ in dec.merge_work:
         a, b = work_idxs(f), work_idxs(t)
@@ -2663,6 +2691,7 @@ def build(conn, refresh: bool = True) -> dict:
     # Who is a translated author? Share of their Bangla editions that credit a translator.
     translated_author = _translated_authors(ed_meta)
     w_ids = Resolver(conn, "work")
+    decisions.forget_split_ids(w_ids.key_to_id, split_out, lambda i: f"ed:{ed_meta[i][0]}")
     wid_list = w_ids.resolve([sorted(f"ed:{ed_meta[i][0]}" for i in g) for g in w_groups],
                              prefer=dec.merge_targets())   # merge_work: `into` keeps its id
     wid_of = {i: wid for g, wid in zip(w_groups, wid_list) for i in g}

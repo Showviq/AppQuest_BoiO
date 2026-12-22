@@ -13,6 +13,11 @@ class PatchTest(unittest.TestCase):
         self.assertEqual(d, {"cover": None, "authors": ["A"], "title": "T2"})
         self.assertEqual(st["patch applied"], 3)
 
+    def test_null_on_a_list_means_nobody(self):
+        d = apply_patches({"translators": ["A"], "year": 1900},
+                          [(1, "set", "translators", None), (2, "set", "year", None)], Counter())
+        self.assertEqual(d, {"translators": [], "year": None})
+
     def test_skips_what_no_longer_applies(self):
         st = Counter()
         d = apply_patches({"authors": ["A"], "title": "T"},
