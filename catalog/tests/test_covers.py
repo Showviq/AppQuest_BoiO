@@ -104,5 +104,24 @@ class Takedown(unittest.TestCase):
             conn.close()
 
 
+class ShopRefusal(unittest.TestCase):
+    def test_a_shop_that_refuses_is_asked_once(self):
+        import asyncio
+        from unittest import mock
+        import httpx
+        from boio_catalog import covers as C
+        asked, saved = [], []
+
+        def answer(request):
+            asked.append(request.url.host)
+            return httpx.Response(429 if request.url.host == "oitijjhya.com" else 404)
+        real = httpx.AsyncClient
+        with mock.patch.object(C.httpx, "AsyncClient", lambda **k: real(transport=httpx.MockTransport(answer))):
+            items = [(f"https://oitijjhya.com/{n}.jpg", "publisher") for n in range(5)] + [("https://example.org/a.jpg", "openlibrary")]
+            asyncio.run(C._fetch_all(items, 2, lambda u, s, r: saved.append((u, r["status"]))))
+        self.assertEqual(asked.count("oitijjhya.com"), 1)
+        self.assertEqual(sorted(x for _, x in saved), ["broken", "error"])
+
+
 if __name__ == "__main__":
     unittest.main()

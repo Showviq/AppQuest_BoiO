@@ -42,12 +42,14 @@ MIN_SIDE = 80                  # smaller sources are icons or placeholders, not 
 PLACEHOLDER_WORKS = 5          # one image on this many different works = a "no cover" placeholder
 USER_AGENT = "BoiO-catalog/1.0 (book cover thumbnails" + (f"; {os.environ['WIKIMEDIA_CONTACT']})" if os.environ.get("WIKIMEDIA_CONTACT") else ")")
 # Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
+# Publishers' own shops: seconds between covers, one at a time. The first refusal (403, 429) ends that shop for the run.
+SHOPS = {"esales.banglaacademy.gov.bd": 0.5, "uplbooks.com": 0.5, "www.uplbooks.com": 0.5, "oitijjhya.com": 0.5,
+         "assets.professorsprokashon.com": 0.5, "www.prothoma.com": 5.0}
 # policy refuses bursts with 403), and a pause after each request.
 HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1,
               # publishers' own small shops: one at a time
-              "esales.banglaacademy.gov.bd": 1, "www.prothoma.com": 1, "uplbooks.com": 1, "oitijjhya.com": 1}
-HOST_DELAY = {"upload.wikimedia.org": 0.5, "esales.banglaacademy.gov.bd": 0.5, "www.prothoma.com": 0.5, "uplbooks.com": 0.5,
-              "oitijjhya.com": 0.5}
+              **dict.fromkeys(SHOPS, 1)}
+HOST_DELAY = {"upload.wikimedia.org": 0.5, **SHOPS}
 DEFAULT_LIMIT = 6
 RETRY_AFTER_DAYS = 7           # an error is tried again after this long (3 tries at most)
 
@@ -183,12 +185,15 @@ async def _fetch_all(items, workers: int, on_done) -> None:
     sems: dict[str, asyncio.Semaphore] = {}
     total = asyncio.Semaphore(workers)
     loop = asyncio.get_running_loop()
+    refused: set[str] = set()
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True,
                                  limits=httpx.Limits(max_connections=workers * 2)) as client:
         async def one(url: str, source: str):
             host = httpx.URL(url).host
             sem = sems.setdefault(host, asyncio.Semaphore(HOST_LIMIT.get(host, DEFAULT_LIMIT)))
-            async with total, sem:
+            async with sem, total:   # the host's turn first: a slow host then never holds the places of the others
+                if host in refused:
+                    return   # not asked and not recorded: a later run takes it
                 res = {"status": "error", "note": "no response"}
                 for attempt in range(3):
                     try:
@@ -200,6 +205,10 @@ async def _fetch_all(items, workers: int, on_done) -> None:
                     await asyncio.sleep(HOST_DELAY.get(host, 0))
                     if r.status_code in (403, 429, 500, 502, 503, 504):   # 403: Wikimedia's rate limit
                         res = {"status": "error", "http_status": r.status_code, "note": "retry later"}
+                        if host in SHOPS and r.status_code in (403, 429):
+                            refused.add(host)
+                            print(f"{host} refused ({r.status_code}): its other covers wait for a later run", flush=True)
+                            break
                         await asyncio.sleep(float(r.headers.get("retry-after") or 5 * (attempt + 1)))
                         continue
                     if r.status_code != 200:
