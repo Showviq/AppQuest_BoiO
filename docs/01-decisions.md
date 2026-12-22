@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-074 | 2026-12-22 | A one-shop book is listed when a known translator or a known publisher (200+ otherwise vouched-for works) stands behind it and its credits read right; exam guides, textbooks and magazine issues stay out (narrows D-045) | Accepted |
 | D-072 | 2026-12-22 | Progress is a page number in the reader's own copy: the edition on screen becomes the copy on Reading, changeable from the book page, My library and the + sheet, with a page count the reader can add or correct; no percentages | Accepted |
 | D-071 | 2026-12-22 | Long lists of books, authors and publishers have numbered pages in the URL (`?page=`) instead of Load more; a book's editions are grouped by language only, the translator is named on the edition's row (changes D-023's grouping by language and translator) | Accepted |
 | D-070 | 2026-12-22 | Poem and story pages (D-032) and trivia (D-033) go live: catalog snapshots carry them, live rows only, texts and recordings only while the piece is public domain | Accepted |

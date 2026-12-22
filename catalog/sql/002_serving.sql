@@ -53,7 +53,10 @@ FROM m;
 --   an edition in the ISBN registry (NANL) or Open Library; 2+ editions; a Wikidata item for the
 --   work or a main author; an edition from a claimed publisher (catalog.publisher.verified).
 -- TODO(verified-works registry): a registry record backs a work too.
+-- A known translator or publisher vouches too (user, 2026-12-22), for a book whose credits read right and that is
+-- no exam guide, textbook or magazine: RULES.md "Backed by a known translator or publisher".
 CREATE VIEW serving.work_backed AS
+WITH base AS MATERIALIZED (
 SELECT DISTINCT e.work_id
 FROM catalog.edition e
 JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'ol_edition')
@@ -65,7 +68,40 @@ UNION
 SELECT wa.work_id FROM serving.work_author wa JOIN catalog.person p ON p.id = wa.person_id
 WHERE wa.main AND p.wikidata_qid IS NOT NULL
 UNION
-SELECT e.work_id FROM catalog.edition e JOIN catalog.publisher pb ON pb.id = e.publisher_id WHERE pb.verified;
+SELECT e.work_id FROM catalog.edition e JOIN catalog.publisher pb ON pb.id = e.publisher_id WHERE pb.verified
+), known_pub AS (   -- 200+ listed works that the reasons above vouch for: never counts the works it brings in
+  SELECT p.id FROM catalog.publisher p
+  JOIN catalog.edition e ON e.publisher_id = p.id
+  JOIN base b ON b.work_id = e.work_id
+  JOIN catalog.work w ON w.id = e.work_id AND w.visibility = 'listed'
+  WHERE p.kind IN ('trade', 'institution') AND p.country IN ('BD', 'IN') AND p.visibility = 'listed'
+    AND coalesce(p.name_en, '') || ' ' || coalesce(p.name_bn, '') !~*
+      ('createspace|independently|notion ?press|partridge|lulu|blurb'       -- self-publishing services
+       || '|excel publishing|বাংলামেড|একাডেমিক প্রেস')                          -- mostly exam guides and textbooks
+  GROUP BY p.id HAVING count(DISTINCT e.work_id) >= 200
+), known_tr AS (
+  SELECT c.edition_id FROM catalog.contribution c JOIN catalog.person p ON p.id = c.person_id
+  WHERE c.role = 'translator' AND p.wikidata_qid IS NOT NULL
+), cand AS (
+  SELECT e.work_id AS id, e.id AS edition_id FROM catalog.edition e
+  WHERE e.publisher_id IN (SELECT id FROM known_pub) OR e.id IN (SELECT edition_id FROM known_tr)
+  EXCEPT SELECT e.work_id, e.id FROM catalog.edition e JOIN base b ON b.work_id = e.work_id
+), credit AS (
+  SELECT x.id, count(*) FILTER (WHERE c.role = 'author') AS authors, count(*) FILTER (WHERE c.role = 'editor') AS editors,
+         count(*) FILTER (WHERE c.role = 'translator') AS translators, count(*) - count(DISTINCT c.person_id) AS twice
+  FROM cand x JOIN catalog.contribution c ON c.edition_id = x.edition_id GROUP BY x.id
+), tag AS (
+  SELECT s.work_id, bool_or(s.subject ~* 'translat(ed|ion)') AS translation,
+         bool_or(s.subject ~* '^Department of|Engineering|^Computer Science|Medicine|Medical|Sticker|^Diary and|Notebook|Magazine|Journal\M') AS course
+  FROM catalog.subject s GROUP BY s.work_id
+)
+SELECT work_id FROM base
+UNION
+SELECT c.id FROM credit c JOIN catalog.work w ON w.id = c.id LEFT JOIN tag t ON t.work_id = c.id
+WHERE w.visibility = 'listed' AND w.kind_hint IS NULL
+  AND c.twice = 0 AND c.authors <= 4 AND (c.authors > 0 OR c.editors > 0)   -- nobody in two roles, somebody named
+  AND NOT (coalesce(t.translation, false) AND c.translators = 0)            -- a translation that names no translator
+  AND NOT coalesce(t.course, false);
 
 CREATE VIEW serving.work_translation AS
 WITH et AS (

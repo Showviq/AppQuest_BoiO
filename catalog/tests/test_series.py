@@ -8,10 +8,11 @@ from __future__ import annotations
 import os
 import sys
 import unittest
+from collections import Counter
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.series import (_SERIES_COLL, edition_info, name_fold, parse_title, parse_wiki_list, sanskrit_ordinal,  # noqa: E402
+from boio_catalog.series import (_SERIES_COLL, edition_info, name_fold, pick_anchor, parse_title, parse_wiki_list, sanskrit_ordinal,  # noqa: E402
                                  series_tag_base, wiki_clean, wikitables)
 
 # title → (kind, marker, series name or base (matching form), position text)
@@ -109,6 +110,18 @@ FELUDA = """{| class="wikitable"
 | সন্দেশ, ১৯৬৬-৬৭
 | ''বাদশাহী আংটি'', ১৯৬৯<br />''পাহাড়ে ফেলুদা'', ১৯৯৬
 |}"""
+
+
+class Anchor(unittest.TestCase):
+    """The person or publisher in a title series' id (t:<title>|<anchor>)."""
+
+    def test_the_one_that_named_it_before_stays(self):
+        self.assertEqual(pick_anchor(Counter({"b": 5, "a": 1}), {"a": 1}.get), "a")
+        self.assertEqual(pick_anchor(Counter({"b": 5, "a": 1}), {"a": 2, "b": 1}.get), "b")   # the oldest id
+
+    def test_a_new_series_takes_the_commonest_then_the_text(self):
+        self.assertEqual(pick_anchor(Counter({"b": 2, "a": 1}), {}.get), "b")
+        self.assertEqual(pick_anchor(Counter({"b": 1, "a": 1}), {}.get), "a")
 
 
 class SeriesTest(unittest.TestCase):

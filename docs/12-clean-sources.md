@@ -55,6 +55,11 @@ What each kind of fix becomes:
 Wikidata person with its evidence. Lookups pick candidates from `clean.record`, never from the published
 catalog, which is filtered (D-045).
 
+**Stored keys** (2026-12-22): `clean.text_key` keeps the result of `catalog.title_key()` for every title a build has seen
+(sql/021, `text.Normalizer`). The function is pure and slow, so a build only computes the titles that are new: 155 s
+became 3 s. Each row names the version of the functions that made it, so a changed rule is never read back; the table
+can be emptied at any time.
+
 ## Steps
 
 1. **Open Library** (done 2026-12-12): `clean ol` turns `ol_edition` (with `ol_work` and

@@ -3074,6 +3074,14 @@ def build(conn, refresh: bool = True) -> dict:
     del sres
     print(f"series: {series_stats} in {time.monotonic() - t_series:.0f}s ({_mem()} MB)")
 
+    # out before the swap: writing 120,000 one-shop works into catalog.* only to delete them took minutes
+    t_ex = time.monotonic()
+    with conn.transaction():
+        _stage_backed(conn, "build_stage")
+        not_backed = exclude_unbacked(conn, "build_stage")
+        sets = exclude_sets(conn, "build_stage")   # after it: a volume that just left is no volume to read instead
+    print(f"write: sets of volumes, excluded {sets}")
+    print(f"write: not backed, excluded {not_backed} in {time.monotonic() - t_ex:.0f}s")
     with conn.transaction():
         for r in (p_ids, b_ids, e_ids, w_ids, s_ids):
             r.flush(conn)
@@ -3106,12 +3114,6 @@ def build(conn, refresh: bool = True) -> dict:
     with conn.transaction():
         conn.execute("TRUNCATE catalog.field_source")
         conn.execute("INSERT INTO catalog.field_source SELECT * FROM build_stage.field_source")
-    with conn.transaction():
-        conn.execute("SET LOCAL session_replication_role = replica")   # no per-row FK triggers
-        not_backed = exclude_unbacked(conn)
-        sets = exclude_sets(conn)           # after it: a volume that just left is no volume to read instead
-    print(f"write: sets of volumes, excluded {sets}")
-    print(f"write: not backed, excluded {not_backed}")
     from .covers import apply as covers_apply
     covers_apply(conn, refresh=False)   # catalog.cover.file: the copies in our storage (D-061)
     conn.execute("DROP SCHEMA build_stage CASCADE")
@@ -3213,7 +3215,27 @@ def _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefix
     return rows
 
 
-def exclude_unbacked(conn) -> dict:
+def _stage_backed(conn, s: str) -> None:
+    """The rule of serving.work_backed on the tables of schema s, as table s.work_backed: the views' own text with
+    the schema changed, so there is one definition (sql/002_serving.sql)."""
+    for t in ("person", "publisher", "work", "edition", "contribution", "identifier", "subject", "series_entry"):
+        conn.execute(f"ANALYZE {s}.{t}")
+    # the credit conditions are guessed to leave one work, they leave tens of thousands: a nested loop never ends
+    for k, v in (("enable_nestloop", "off"), ("work_mem", "64MB"), ("jit", "off")):
+        conn.execute(f"SET LOCAL {k} = '{v}'")
+    text = {v: conn.execute("SELECT pg_get_viewdef(to_regclass(%s))", (f"serving.{v}",)).fetchone()[0]
+            for v in ("work_author", "work_backed")}
+    if not all(text.values()):
+        raise RuntimeError("build: serving.work_backed is missing: run `python -m boio_catalog migrate` first")
+    for v, kind in (("work_author", "VIEW"), ("work_backed", "TABLE")):
+        sql = re.sub(r"\b(?:catalog|serving)\.(?=[a-z_]+)", s + ".", text[v].rstrip().rstrip(";"))
+        conn.execute(f"CREATE {kind} {s}.{v} AS {sql}")
+    conn.execute(f"CREATE UNIQUE INDEX ON {s}.work_backed (work_id)")
+    conn.execute(f"ANALYZE {s}.work_backed")
+    conn.execute("SET LOCAL enable_nestloop = on")
+
+
+def exclude_unbacked(conn, s: str = "build_stage") -> dict:
     """RULES.md "Backed": a work no second source vouches for (serving.work_backed) is excluded like
     a store bundle: the work, its editions and every row about them leave catalog.*; then people
     with no credit left and publishers with no edition left go too, and series with no book left.
@@ -3221,100 +3243,98 @@ def exclude_unbacked(conn) -> dict:
     the build after it gets backing. Kept: a work with a visibility override, a claimed person or
     publisher (catalog.owner). Publishers are then recounted: fewer listed works than
     PUBLISHER_LISTED_WORKS → unlisted (claimed and overridden ones stay as they are)."""
-    if conn.execute("SELECT to_regclass('serving.work_backed')").fetchone()[0] is None:
-        raise RuntimeError("build: serving.work_backed is missing: run `python -m boio_catalog migrate` first")
-    st = _exclude_works(conn, """
-         WITH bs AS (SELECT DISTINCT se.series_id, se.work_id, se.position FROM catalog.series_entry se
-                     JOIN serving.work_backed b ON b.work_id = se.work_id WHERE se.position IS NOT NULL),
+    st = _exclude_works(conn, f"""
+         WITH bs AS (SELECT DISTINCT se.series_id, se.work_id, se.position FROM {s}.series_entry se
+                     JOIN {s}.work_backed b ON b.work_id = se.work_id WHERE se.position IS NOT NULL),
               -- a numbered volume whose series has 2+ backed ones is vouched for by them (D-065)
-              ok AS (SELECT se.work_id FROM catalog.series_entry se WHERE se.position IS NOT NULL
+              ok AS (SELECT se.work_id FROM {s}.series_entry se WHERE se.position IS NOT NULL
                      AND (SELECT count(*) FROM bs WHERE bs.series_id = se.series_id) >= 2)
-         SELECT w.id FROM catalog.work w
-         WHERE NOT EXISTS (SELECT 1 FROM serving.work_backed b WHERE b.work_id = w.id)
+         SELECT w.id FROM {s}.work w
+         WHERE NOT EXISTS (SELECT 1 FROM {s}.work_backed b WHERE b.work_id = w.id)
            AND w.id NOT IN (SELECT work_id FROM ok)
            -- a complete set is easy to recognise, one shop is enough (user 2026-12-22)
            AND NOT EXISTS (SELECT 1 FROM catalog.set_bundle b WHERE b.work_id = w.id AND b.first_vol = 1
                            AND (b.last_vol IS NULL OR b.last_vol >= coalesce(b.top_vol, 0)))
            AND NOT EXISTS (SELECT 1 FROM catalog.override o
-                           WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""")
+                           WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""", s)
     # a series found from titles with one book left links nothing
-    st["series of one book"] = conn.execute("""
-        DELETE FROM catalog.series s WHERE s.source = 'title'
-          AND (SELECT count(*) FROM catalog.series_entry e WHERE e.series_id = s.id) < 2
+    st["series of one book"] = conn.execute(f"""
+        DELETE FROM {s}.series s WHERE s.source = 'title'
+          AND (SELECT count(*) FROM {s}.series_entry e WHERE e.series_id = s.id) < 2
           AND NOT EXISTS (SELECT 1 FROM catalog.override o WHERE o.entity_type = 'series' AND o.entity_id = s.id)""").rowcount
-    conn.execute("DELETE FROM catalog.series_entry e WHERE NOT EXISTS (SELECT 1 FROM catalog.series s WHERE s.id = e.series_id)")
+    conn.execute(f"DELETE FROM {s}.series_entry e WHERE NOT EXISTS (SELECT 1 FROM {s}.series s WHERE s.id = e.series_id)")
     return st
 
 
-def exclude_sets(conn) -> dict:
+def exclude_sets(conn, s: str = "catalog") -> dict:
     """RULES.md "Sets of volumes": volumes sold together (catalog.set_bundle, series.py) leave like a
     store bundle. The row stays: the old page redirects to the series, and an ISBN scan opens it.
     A complete set whose volumes were not backed (exclude_unbacked) is judged again by those left."""
     from .series import WHOLE_SORT
-    conn.execute("""UPDATE catalog.set_bundle b SET series_id = NULL
-                    WHERE series_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM catalog.series s WHERE s.id = b.series_id)""")
+    conn.execute(f"""UPDATE catalog.set_bundle b SET series_id = NULL
+                    WHERE series_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {s}.series s WHERE s.id = b.series_id)""")
     back = []
-    for w, a, b, top, sid, listed in conn.execute("""
+    for w, a, b, top, sid, listed in conn.execute(f"""
             SELECT b.work_id, b.first_vol, b.last_vol, b.top_vol, b.series_id,
-                   ARRAY(SELECT DISTINCT e.sort_key::int FROM catalog.series_entry e
+                   ARRAY(SELECT DISTINCT e.sort_key::int FROM {s}.series_entry e
                          WHERE e.series_id = b.series_id AND e.sort_key BETWEEN 1 AND 999 AND e.sort_key = floor(e.sort_key))
-            FROM catalog.set_bundle b JOIN catalog.work w ON w.id = b.work_id WHERE b.top_vol IS NOT NULL""").fetchall():
+            FROM catalog.set_bundle b JOIN {s}.work w ON w.id = b.work_id WHERE b.top_vol IS NOT NULL""").fetchall():
         if keep_set(a, b, set(listed), top):
             back.append(w)
             if sid:
-                conn.execute("""INSERT INTO catalog.series_entry (series_id, work_id, sort_key, is_collection, source)
+                conn.execute(f"""INSERT INTO {s}.series_entry (series_id, work_id, sort_key, is_collection, source)
                                 VALUES (%s, %s, %s, true, 'title') ON CONFLICT DO NOTHING""", (sid, w, WHOLE_SORT + a))
     conn.execute("DELETE FROM catalog.set_bundle WHERE work_id = ANY(%s)", (back,))
-    conn.execute("""UPDATE catalog.set_bundle s SET isbns = ARRAY(SELECT isbn13 FROM catalog.edition e
+    conn.execute(f"""UPDATE catalog.set_bundle s SET isbns = ARRAY(SELECT isbn13 FROM {s}.edition e
                     WHERE e.work_id = s.work_id AND isbn13 IS NOT NULL ORDER BY 1)
-                    WHERE EXISTS (SELECT 1 FROM catalog.work w WHERE w.id = s.work_id)""")
-    return _exclude_works(conn, """SELECT s.work_id AS id FROM catalog.set_bundle s JOIN catalog.work w ON w.id = s.work_id
+                    WHERE EXISTS (SELECT 1 FROM {s}.work w WHERE w.id = s.work_id)""")
+    return _exclude_works(conn, f"""SELECT s.work_id AS id FROM catalog.set_bundle s JOIN {s}.work w ON w.id = s.work_id
          WHERE NOT EXISTS (SELECT 1 FROM catalog.override o
-                           WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""")
+                           WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""", s)
 
 
-def _exclude_works(conn, which: str) -> dict:
+def _exclude_works(conn, which: str, s: str = "catalog") -> dict:
     """Take the works a query names out of catalog.*, with everything left empty by it."""
     q = conn.execute
     q("DROP TABLE IF EXISTS x_work, x_ed, x_person, x_pub")
     q(f"CREATE TEMP TABLE x_work ON COMMIT DROP AS {which}")
-    q("CREATE TEMP TABLE x_ed ON COMMIT DROP AS SELECT e.id FROM catalog.edition e JOIN x_work x ON x.id = e.work_id")
+    q(f"CREATE TEMP TABLE x_ed ON COMMIT DROP AS SELECT e.id FROM {s}.edition e JOIN x_work x ON x.id = e.work_id")
     q("CREATE UNIQUE INDEX ON x_work (id)")
     q("CREATE UNIQUE INDEX ON x_ed (id)")
     st = {"works": q("SELECT count(*) FROM x_work").fetchone()[0], "editions": q("SELECT count(*) FROM x_ed").fetchone()[0]}
     for t in ("contribution", "credit_source", "cover", "offer"):
-        q(f"DELETE FROM catalog.{t} t USING x_ed x WHERE t.edition_id = x.id")
+        q(f"DELETE FROM {s}.{t} t USING x_ed x WHERE t.edition_id = x.id")
     for t, col in (("subject", "work_id"), ("description", "work_id"), ("series_entry", "work_id"),
                    ("work_relation", "work_id"), ("work_relation", "related_work_id")):
-        q(f"DELETE FROM catalog.{t} t USING x_work x WHERE t.{col} = x.id")
-    q("DELETE FROM catalog.work_content t USING x_work x WHERE t.work_id = x.id")
-    q("UPDATE catalog.work_content t SET contained_work_id = NULL FROM x_work x WHERE t.contained_work_id = x.id")
+        q(f"DELETE FROM {s}.{t} t USING x_work x WHERE t.{col} = x.id")
+    q(f"DELETE FROM {s}.work_content t USING x_work x WHERE t.work_id = x.id")
+    q(f"UPDATE {s}.work_content t SET contained_work_id = NULL FROM x_work x WHERE t.contained_work_id = x.id")
     for t in ("identifier", "alias", "field_source"):
-        q(f"DELETE FROM catalog.{t} t USING x_ed x WHERE t.entity_type = 'edition' AND t.entity_id = x.id")
-        q(f"DELETE FROM catalog.{t} t USING x_work x WHERE t.entity_type = 'work' AND t.entity_id = x.id")
-    q("DELETE FROM catalog.edition t USING x_ed x WHERE t.id = x.id")
-    q("DELETE FROM catalog.work t USING x_work x WHERE t.id = x.id")
+        q(f"DELETE FROM {s}.{t} t USING x_ed x WHERE t.entity_type = 'edition' AND t.entity_id = x.id")
+        q(f"DELETE FROM {s}.{t} t USING x_work x WHERE t.entity_type = 'work' AND t.entity_id = x.id")
+    q(f"DELETE FROM {s}.edition t USING x_ed x WHERE t.id = x.id")
+    q(f"DELETE FROM {s}.work t USING x_work x WHERE t.id = x.id")
     owned = "EXISTS (SELECT 1 FROM catalog.owner ow WHERE ow.entity_type = '{0}' AND ow.entity_id = t.id)"
-    q(f"""CREATE TEMP TABLE x_person ON COMMIT DROP AS SELECT t.id FROM catalog.person t
-          WHERE NOT EXISTS (SELECT 1 FROM catalog.contribution c WHERE c.person_id = t.id)
+    q(f"""CREATE TEMP TABLE x_person ON COMMIT DROP AS SELECT t.id FROM {s}.person t
+          WHERE NOT EXISTS (SELECT 1 FROM {s}.contribution c WHERE c.person_id = t.id)
             AND NOT {owned.format('person')}""")
-    q(f"""CREATE TEMP TABLE x_pub ON COMMIT DROP AS SELECT t.id FROM catalog.publisher t
-          WHERE NOT EXISTS (SELECT 1 FROM catalog.edition e WHERE e.publisher_id = t.id)
+    q(f"""CREATE TEMP TABLE x_pub ON COMMIT DROP AS SELECT t.id FROM {s}.publisher t
+          WHERE NOT EXISTS (SELECT 1 FROM {s}.edition e WHERE e.publisher_id = t.id)
             AND NOT {owned.format('publisher')}""")
     for t in ("identifier", "alias", "field_source"):
-        q(f"DELETE FROM catalog.{t} t USING x_person x WHERE t.entity_type = 'person' AND t.entity_id = x.id")
-        q(f"DELETE FROM catalog.{t} t USING x_pub x WHERE t.entity_type = 'publisher' AND t.entity_id = x.id")
-    q("DELETE FROM catalog.credit_source t USING x_person x WHERE t.person_id = x.id")
-    st["people"] = q("DELETE FROM catalog.person t USING x_person x WHERE t.id = x.id").rowcount
-    st["publishers"] = q("DELETE FROM catalog.publisher t USING x_pub x WHERE t.id = x.id").rowcount
-    st["series"] = q("""DELETE FROM catalog.series s WHERE NOT EXISTS (SELECT 1 FROM catalog.series_entry e WHERE e.series_id = s.id)
+        q(f"DELETE FROM {s}.{t} t USING x_person x WHERE t.entity_type = 'person' AND t.entity_id = x.id")
+        q(f"DELETE FROM {s}.{t} t USING x_pub x WHERE t.entity_type = 'publisher' AND t.entity_id = x.id")
+    q(f"DELETE FROM {s}.credit_source t USING x_person x WHERE t.person_id = x.id")
+    st["people"] = q(f"DELETE FROM {s}.person t USING x_person x WHERE t.id = x.id").rowcount
+    st["publishers"] = q(f"DELETE FROM {s}.publisher t USING x_pub x WHERE t.id = x.id").rowcount
+    st["series"] = q(f"""DELETE FROM {s}.series s WHERE NOT EXISTS (SELECT 1 FROM {s}.series_entry e WHERE e.series_id = s.id)
                         AND NOT EXISTS (SELECT 1 FROM catalog.override o WHERE o.entity_type = 'series' AND o.entity_id = s.id)""").rowcount
-    down = q("""
+    down = q(f"""
         WITH c AS (
           SELECT e.publisher_id AS id, count(DISTINCT e.work_id) FILTER (WHERE w.visibility = 'listed') AS listed
-          FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id
+          FROM {s}.edition e JOIN {s}.work w ON w.id = e.work_id
           WHERE e.publisher_id IS NOT NULL GROUP BY 1)
-        UPDATE catalog.publisher p
+        UPDATE {s}.publisher p
         SET listed_works = c.listed,
             visibility = CASE
               WHEN p.verified OR p.kind = 'printer' OR p.visibility <> 'listed' OR c.listed >= %s

@@ -588,6 +588,14 @@ def parse_wiki_list(key: str, text: str) -> dict:
     return out
 
 
+def pick_anchor(anchors: Counter, created) -> str:
+    """The person or publisher that names a title series' id. One that named it before goes first (the oldest):
+    a new credit or a tie must not give the series another id, which would lose its page and its readers' hearts."""
+    known = {a: created(a) for a in anchors}
+    old = [a for a in anchors if known[a]]
+    return min(old, key=lambda a: (known[a], a)) if old else min(anchors, key=lambda a: (-anchors[a], a))
+
+
 # ───────────────────────── compute ─────────────────────────
 
 
@@ -790,6 +798,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     from .build import Resolver
     t0 = time.monotonic()
     works, authors, pubs, pnames, bnames, manual = _load(conn, schema)
+    resolver = series_ids or Resolver(conn, "series")
     editors: dict[str, list[str]] = defaultdict(list)
     for w, p in conn.execute(f"""SELECT DISTINCT e.work_id::text, c.person_id::text FROM {schema}.edition e
             JOIN {schema}.contribution c ON c.edition_id = e.id AND c.role = 'editor' ORDER BY 1, 2"""):
@@ -1089,9 +1098,10 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             if cfg:
                 nk = "wiki:" + cfg
             else:
-                anchor = Counter(a for w in comp for a in authors.get(w, ())[:1]).most_common(1)
-                anchor = anchor or Counter(p for w in comp for p in sorted(pubs.get(w, ()))).most_common(1)
-                anchor = (anchor or Counter(p for w in comp for p in editors.get(w, ())).most_common(1))[0][0]
+                anchors = (Counter(a for w in comp for a in authors.get(w, ())[:1])
+                           or Counter(p for w in comp for p in pubs.get(w, ()))
+                           or Counter(p for w in comp for p in editors.get(w, ())))
+                anchor = pick_anchor(anchors, lambda a: resolver.created.get(resolver.key_to_id.get(f"t:{k}|{a}")))
                 nk = f"t:{k}|{anchor}"
                 if nk not in series_meta:
                     names = Counter(clean(info[w].series or info[w].base) for w in comp)
@@ -1490,7 +1500,6 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         stats[f"series title_rom {k}"] = v
 
     # ── ids ──
-    resolver = series_ids or Resolver(conn, "series")
     # a merged series' id redirects to the one it went into: its links, hearts and reviews follow
     into_keys: dict[str, list[str]] = defaultdict(list)
     for k in joined:
@@ -1564,7 +1573,9 @@ def latin_spellings(name: str, titles: list[str]) -> list[tuple[str, int]]:
         if best:
             votes[best.lower()] += 1
             shown[best.lower()][best] += 1
-    return [(_cap(shown[k].most_common(1)[0][0]), v) for k, v in votes.most_common()]
+    # a tie goes by the text, never by the order the rows came in: a rebuild must not flip the name
+    return [(_cap(min(shown[k], key=lambda x: (-shown[k][x], x))), v)
+            for k, v in sorted(votes.items(), key=lambda kv: (-kv[1], str(kv[0])))]
 
 
 def series_rom(title: str, titles: list[str]) -> tuple[str, list[str], bool]:
