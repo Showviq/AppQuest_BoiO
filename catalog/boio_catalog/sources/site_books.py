@@ -106,7 +106,9 @@ def upl(page: str, row: dict) -> dict:
     t = tokens(main)
     g = lambda k: after(t, k, _UPL)
     who = list(dict.fromkeys(n for x in re.findall(r'href="/author/new/\d+"[^>]*title="([^"]*)"', main) if (n := clean(html.unescape(x)))))
-    ed, tr = names(g("Editor(s)")), names(g("Translator(s)"))
+    role = lambda r: [clean(t[i - 1]) for i in range(1, len(t) - 1) if t[i] == "(" and t[i + 1].strip() == r]   # "Name ( Editor )"
+    ed, tr = role("Editor") or names(g("Editor(s)")), role("Translator") or names(g("Translator(s)"))
+    ed, tr = list(dict.fromkeys(ed)), list(dict.fromkeys(tr))
     m = re.search(r"/shop/(97[89]\d{10})-", row["url"])
     return {"authors": [n for n in who if n not in ed and n not in tr], "editors": ed, "translators": tr,
             "publisher": g("Publisher(s)"), "isbn": m.group(1) if m else isbn(g("ISBN")), "year": year(g("First Published")),

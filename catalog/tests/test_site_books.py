@@ -19,6 +19,13 @@ class Readers(unittest.TestCase):
         r = S.oitijjhya("<a>লেখক</a><a>ক্রেতা</a><b>লেখক : </b><i>সাব্বির জাদিদ</i><b>পৃষ্ঠা : </b><i>২৩২</i><b>সংস্করণ : </b><i>নভেম্বর ২০২৫</i>", {})
         self.assertEqual((r["authors"], r["pages"], r["year"]), (["সাব্বির জাদিদ"], 232, 2025))
 
+    def test_upl_roles_follow_the_name(self):
+        page = ('<h1>Seven Monsoons</h1><a href="/author/new/1" title="Rubana Huq">Rubana Huq</a><span>(</span><span>Editor</span><span>)</span>'
+                '<a href="/author/new/2" title="Kaiser Haq">Kaiser Haq</a><span>(</span><span>Translator</span><span>)</span>'
+                '<a href="/author/new/3" title="A B">A B</a>')
+        b = S.upl(page, {"url": "https://uplbooks.com/shop/9789849991403-seven-monsoons-1"})
+        self.assertEqual((b["authors"], b["editors"], b["translators"]), (["A B"], ["Rubana Huq"], ["Kaiser Haq"]))
+
     def test_tidy(self):
         b = S.tidy({"title": "ফুল - মোকারম হোসেন", "authors": ["মোকারম হোসেন"]})
         self.assertEqual((b["title"], b["authors"]), ("ফুল", ["মোকারম হোসেন"]))
