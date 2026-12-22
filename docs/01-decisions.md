@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-070 | 2026-12-22 | Poem and story pages (D-032) and trivia (D-033) go live: catalog snapshots carry them, live rows only, texts and recordings only while the piece is public domain | Accepted |
 | D-069 | 2026-12-22 | Requests to Wikimedia name the public GitHub repository as contact (default in code, `WIKIMEDIA_CONTACT` overrides); never a personal address | Accepted |
 | D-068 | 2026-12-22 | Contents lists: the stories, poems or plays a book holds, from library cataloguers' contents notes, converted from library romanization to Bangla; a list is used whole or not at all | Accepted |
 | D-067 | 2026-12-22 | Series hearts and written reviews without stars, one review per reader; a series shows the average its books earned, each reader counted once, after 5 readers; progress, next book, Want all and "I own this volume" on the series page; Loved series in Discover | Accepted |
@@ -75,6 +76,12 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-070 · Pieces and trivia in production (2026-12-22)
+
+- Both were built and accepted on 2026-12-11 but the snapshot never carried their tables, so readers did not see them. The user asked for them live.
+- `snapshot.py` ships `piece`, `piece_in`, `piece_text`, `piece_audio` and `trivia` without revoked rows. A text or recording ships only when its piece is marked public domain (the author died before 1955), so a mistake in the app cannot show another.
+- After each build: `pieces apply`, `trivia apply`, then the export, so merged books keep their links.
 
 ### D-069 · The GitHub repository is the contact for Wikimedia requests (2026-12-22)
 

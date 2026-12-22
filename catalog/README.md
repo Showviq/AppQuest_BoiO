@@ -194,7 +194,7 @@ docker exec -i boio-catalog-db psql -U boio -d boio_catalog < sql/010_pieces.sql
 - **`catalog.piece_text` / `catalog.piece_audio`** (persistent): the stored, cleaned text of a public-domain piece (read on `/piece/<slug>`, never fetched at page view) and its free recordings (played with `preload="none"`).
 - **`catalog.piece_in`** (persistent): piece → book, `evidence` (`edition` | `published_in` | `contents`), `detail` (Contents position), run tag, `revoked_at`.
 - **Views** `catalog.piece_live` / `piece_in_live`: live rows with person and work ids followed through `catalog.redirect`. The app reads these only (book page Contents links and "Famous pieces in this book", author page "Famous poems and stories", `/piece/<slug>`); builds without 010 show none of it.
-- `build` never touches these tables. After a build, run `pieces apply` again (same or a new tag): it re-links books whose ids changed, adds new links and redirects pieces that became books. Not in production snapshots yet (`snapshot.py` READ).
+- `build` never touches these tables. After a build, run `pieces apply` again (same or a new tag): it re-links books whose ids changed, adds new links and redirects pieces that became books. Production snapshots carry the live rows (`snapshot.py` READ).
 - Hearts on pieces live in the app (demo: this browser's localStorage, `src/lib/mock/hearts.ts`), not in the catalog.
 
 ## Trivia ("Did you know?")
@@ -211,7 +211,7 @@ docker exec -i boio-catalog-db psql -U boio -d boio_catalog < sql/011_trivia.sql
 
 - **`catalog.trivia`** (persistent): id (uuid5 of the work's QID, or its work id for catalog counts, + kind + subject: stable across runs), `work_id` at apply time, `wikidata_qid`, `kind`, `text_bn` / `text_en` (template sentences, Bangla digits in Bangla), `data` (the QIDs and values it rests on), `basis` (`wikidata:P144`, `catalog:publishers` …), `interest` (0–100), `rank`, run tag in `source`, `revoked_at`.
 - **View** `catalog.trivia_live`: live rows with the work id followed through `catalog.redirect`. The app (`workTrivia` in `src/server/catalog/db.ts`) shows only `interest >= 50` on the book page; builds without 011 show nothing.
-- `build` never touches the table. After a build, run `trivia plan` / `apply` again: it re-matches works (ids may change), refreshes counts and revokes facts the new run no longer makes (`revoked_by 'superseded'`). Not in production snapshots yet (`snapshot.py`).
+- `build` never touches the table. After a build, run `trivia plan` / `apply` again: it re-matches works (ids may change), refreshes counts and revokes facts the new run no longer makes (`revoked_by 'superseded'`). Production snapshots carry the live rows (`snapshot.py` READ).
 
 ## External links
 

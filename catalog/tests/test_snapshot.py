@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.snapshot import (column_sql, pk_of, pull_action, push_action, retarget_function,  # noqa: E402
+from boio_catalog.snapshot import (OPTIONAL, READ, column_sql, pk_of, pull_action, push_action, retarget_function,  # noqa: E402
                                    retarget_index, row_hash, staging)
 
 COLS = ["id", "status", "note"]
@@ -76,6 +76,18 @@ class Push(unittest.TestCase):
         self.assertEqual(push_action(h(C), h(B), h(A)), "conflict")
         self.assertEqual(push_action(h(C), h(B), None), "conflict")
         self.assertEqual(push_action(None, h(B), h(A)), "conflict")      # deleted in prod meanwhile
+
+
+class Shipped(unittest.TestCase):
+    """Pieces and trivia reach production: live rows only, texts only while public domain."""
+
+    def test_pieces_and_trivia(self):
+        where = {t: w or "" for _, t, w, _ in READ}
+        for t in ("piece", "piece_in", "piece_text", "piece_audio", "trivia"):
+            self.assertIn("revoked_at IS NULL", where[t], t)
+            self.assertIn(t, OPTIONAL)
+        for t in ("piece_text", "piece_audio"):
+            self.assertIn("public_domain", where[t], t)
 
 
 class Ddl(unittest.TestCase):

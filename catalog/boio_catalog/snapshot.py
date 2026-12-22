@@ -61,6 +61,7 @@ LOCK_KEY = 4_620_231                  # pg_advisory_lock key: one load / activat
 # (schema, table, row filter on alias t, column expressions replacing the stored value)
 # Temp sets built at export: _w included works (hidden ones out unless --include-hidden),
 # _e their editions, _wk _w + ids merged into them, _qk natural keys named by review_queue items.
+_PD_PIECE = "t.piece_id IN (SELECT id FROM catalog.piece WHERE public_domain AND revoked_at IS NULL)"
 READ = [
     # work.extra: only 'contents' (owner/librarian lines) is read
     ("catalog", "work", "t.id IN (SELECT id FROM _w)",
@@ -91,12 +92,20 @@ READ = [
     ("catalog", "key_map", "t.entity_type = 'series' OR (t.entity_type IN ('person', 'publisher') AND t.natural_key IN (SELECT k FROM _qk))", {}),
     ("catalog", "bundle", None, {}),                                   # optional (007_bundle.sql)
     ("catalog", "set_bundle", None, {}),                               # optional (004_series.sql)
+    # poem / story pages and "Did you know?" (010_pieces.sql, 011_trivia.sql): live rows only, and a text or
+    # recording only while its piece is public domain; read through the views *_live, which follow merges
+    ("catalog", "piece", "t.revoked_at IS NULL", {}),
+    ("catalog", "piece_in", "t.revoked_at IS NULL", {}),
+    ("catalog", "piece_text", f"t.revoked_at IS NULL AND {_PD_PIECE}", {}),
+    ("catalog", "piece_audio", f"t.revoked_at IS NULL AND {_PD_PIECE}", {}),
+    ("catalog", "trivia", "t.revoked_at IS NULL", {}),
     ("serving", "book_search", "{book_search_filter}", {}),
     # search's typo dictionary (db.ts listWorks); the app falls back to a trigram scan without it
     ("serving", "search_word", None, {}),
     ("serving", "search_phon", None, {}),    # its words' phonetic keys (Latin queries by sound)
 ]
-OPTIONAL = {"bundle", "set_bundle", "key_map", "search_word", "search_phon"}
+OPTIONAL = {"bundle", "set_bundle", "key_map", "search_word", "search_phon",
+            "piece", "piece_in", "piece_text", "piece_audio", "trivia"}
 # Never shipped: raw.*, build_stage.*, catalog.field_source, catalog.description (not read; Rokomari
 # text is not cleared for publication), key_map beyond the review and series keys.
 

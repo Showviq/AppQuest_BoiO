@@ -50,6 +50,7 @@ Only what the app reads. The list was taken from `src/server/catalog/*.ts`, `src
 | `slug`, `redirect` | for included entities (old ids of merged works included) |
 | `key_map` | only the person/publisher keys named by review-queue items (the review page resolves them), 3.5k of 970k |
 | `bundle` | all (if the build has it) |
+| `piece`, `piece_in`, `piece_text`, `piece_audio`, `trivia` | live (not revoked) rows; texts and recordings of public-domain pieces only. Run `pieces apply` and `trivia apply` after a build, before the export |
 | `serving.book_search` | not `hidden` |
 | functions, the three views | as DDL |
 
