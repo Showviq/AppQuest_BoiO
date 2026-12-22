@@ -60,6 +60,13 @@ let r = await A(`/api/me/library/${HIMU}`, { shelf: "reading", page: 12 }, { met
 expect("shelve as Reading", r.status === 200, r);
 r = await A(`/api/me/library/${HIMU}/sessions`, { date: Date.now(), pages: 12, minutes: 20 });
 expect("log a session", r.status === 200, r);
+// Your copy (D-072): the edition and its page count are kept with the book (under its surviving id if it was merged).
+r = await A("/api/me/library/" + FELUDA, { shelf: "reading", page: 40, editionId: HIMU, pages: 212 }, { method: "PUT" });
+r = await A("/api/me/state");
+expect("copy kept", Object.values(r.json?.library ?? {}).some((e) => e.pages === 212 && e.editionId === HIMU), r.json?.library ?? "");
+r = await A("/api/me/library/" + FELUDA, { shelf: "reading", page: 40, pages: 0 }, { method: "PUT" });
+expect("0-page copy refused", r.status === 400, r);
+await A("/api/me/library/" + FELUDA, undefined, { method: "DELETE" });
 r = await A(`/api/me/library/${HIMU}`, { shelf: "read", page: 0, rating: 7 }, { method: "PUT" });
 expect("rating 7 refused", r.status === 400, r);
 r = await A(`/api/me/library/${randomUUID()}`, { shelf: "want", page: 0 }, { method: "PUT" });

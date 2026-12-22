@@ -25,6 +25,19 @@ export type CatalogFilters = {
 /** Works per page in lists. */
 export const PAGE = 20;
 
+/** The page number in the URL (?page=), from 1. It is not a filter: changing a filter starts at page 1. */
+export function parsePage(raw: Record<string, string | string[] | undefined>): number {
+  const n = Number(Array.isArray(raw.page) ? raw.page[0] : raw.page);
+  return Number.isInteger(n) && n > 1 ? Math.min(n, 100_000) : 1;
+}
+/** Pages in a list of `total` items; undefined when it was not counted. */
+export const pageCount = (total: number | undefined, size = PAGE) => (total === undefined ? undefined : Math.max(1, Math.ceil(total / size)));
+/** Address of one page of a list; page 1 is the plain address. */
+export function pageHref(path: string, query: string, page: number, hash = "") {
+  const qs = [query, page > 1 ? `page=${page}` : ""].filter(Boolean).join("&");
+  return `${path}${qs ? `?${qs}` : ""}${hash}`;
+}
+
 const SORTS: CatalogSort[] = ["relevance", "popular", "newest"];
 type Raw = Record<string, string | string[] | undefined> | URLSearchParams;
 

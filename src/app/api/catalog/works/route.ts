@@ -4,7 +4,7 @@ import { listWorks } from "@/server/catalog/db";
 
 export const dynamic = "force-dynamic";
 
-/** One page of works for "Load more" (same filters as /catalog). */
+/** One page of works for lists the server page did not send (same filters as /browse). */
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   try {

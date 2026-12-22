@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { GenreView } from "@/components/catalog/genre-view";
-import { PAGE, parseFilters } from "@/lib/catalog-params";
+import { parseFilters, parsePage } from "@/lib/catalog-params";
 import { getGenre } from "@/lib/genres";
-import { genreCounts, genreFirstPage, genreRails, isCatalogUnavailable, listWorks, topAuthors } from "@/server/catalog/db";
+import { genreCounts, genrePage, genreRails, isCatalogUnavailable, listWorksPage, topAuthors } from "@/server/catalog/db";
 
 export const dynamic = "force-dynamic";
 
@@ -25,13 +25,15 @@ export default async function GenrePage({ params, searchParams }: Props) {
   const g = getGenre(slug);
   if (!g) notFound();
   const { sort, lang, period } = parseFilters(sp);
+  const page = parsePage(sp);
   const filters = { genre: [g.slug], sort, lang, period };
   try {
     const [rails, authors, counts, list] = await Promise.all([
-      genreRails(g.slug).catch(() => []),
-      topAuthors([g.slug]).catch(() => []),
+      // The rails introduce the genre: first page only.
+      page > 1 ? [] : genreRails(g.slug).catch(() => []),
+      page > 1 ? [] : topAuthors([g.slug]).catch(() => []),
       genreCounts().catch((): Record<string, number> => ({})),
-      lang || period ? listWorks({ ...filters, limit: PAGE, count: true }) : genreFirstPage(g.slug, sort, PAGE),
+      lang || period ? listWorksPage(filters, page) : genrePage(g.slug, sort, page),
     ]);
     return (
       <GenreView
@@ -40,9 +42,7 @@ export default async function GenrePage({ params, searchParams }: Props) {
         authors={authors}
         count={counts[g.slug]}
         filters={filters}
-        hits={list.hits}
-        hasMore={list.hasMore}
-        total={list.total ?? (lang || period ? undefined : counts[g.slug])}
+        list={list}
       />
     );
   } catch (e) {

@@ -144,6 +144,7 @@ export interface IdentityUserRole {
 
 export interface LibraryEntry {
   auto_not_finished_at: Timestamp | null;
+  copy_pages: number | null;
   created_at: Generated<Timestamp>;
   current_page: Generated<number>;
   edition_id: string | null;

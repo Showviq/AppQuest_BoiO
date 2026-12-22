@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Genre, type Period } from "@/lib/genres";
 import { majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, bookType } from "@/lib/book-types";
+import { PAGE, pageCount } from "@/lib/catalog-params";
 import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
 
@@ -412,9 +413,10 @@ const HIT_COLS = (cols: Set<string>) =>
        : "NULL::text AS kind, NULL::text AS volume"
    }`;
 
+/** Ends with the work id: without it, books that tie could repeat on, or be missing from, the next page. */
 function orderBy(sort: Sort, cols: Set<string>) {
   if (sort === "newest") {
-    return cols.has("registered") ? "b.registered DESC NULLS LAST, b.year DESC NULLS LAST" : "b.year DESC NULLS LAST, b.edition_count DESC";
+    return `${cols.has("registered") ? "b.registered DESC NULLS LAST, b.year DESC NULLS LAST" : "b.year DESC NULLS LAST, b.edition_count DESC"}, b.work_id`;
   }
   return [
     "(b.authors IS NOT NULL) DESC",
@@ -422,6 +424,7 @@ function orderBy(sort: Sort, cols: Set<string>) {
     "b.edition_count DESC",
     "(b.cover_url IS NOT NULL) DESC",
     "b.year DESC NULLS LAST",
+    "b.work_id",
   ]
     .filter(Boolean)
     .join(", ");
@@ -697,6 +700,31 @@ export async function listWorksCached(p: ListParams): ReturnType<typeof listWork
 }
 
 type WorkList = { hits: WorkHit[]; hasMore: boolean; bundle?: Bundle | null; total?: number };
+/** One numbered page of a list. `total` is missing for a search (not counted). */
+export type WorkPage = WorkList & { page: number };
+
+/**
+ * A numbered page of works. Lists without a query are counted once, with their first page, which is
+ * kept (listWorksCached) unless the filters make too many combinations to keep. A page past the end
+ * gives the last one (page 1 for a search, whose end is not known).
+ */
+export async function listWorksPage(p: ListParams, page: number): Promise<WorkPage> {
+  const first: ListParams = { ...p, limit: PAGE, count: true };
+  const at = (n: number) => listWorks({ ...p, limit: PAGE, offset: (n - 1) * PAGE });
+  if (p.q) {
+    const res = await at(page);
+    return page > 1 && !res.hits.length ? { ...(await at(1)), page: 1 } : { ...res, page };
+  }
+  const keep = !p.subject && (p.genre?.length ?? 0) <= 1 && (!p.lang || p.lang === "bn" || p.lang === "en");
+  const head = await (keep ? listWorksCached(first) : listWorks(first));
+  return pageAfter(head, page, at);
+}
+
+/** Page `page` of a list whose counted first page is known. */
+async function pageAfter(head: WorkList, page: number, at: (n: number) => Promise<WorkList>): Promise<WorkPage> {
+  const n = Math.min(page, pageCount(head.total) ?? 1);
+  return n <= 1 ? { ...head, page: 1 } : { ...(await at(n)), total: head.total, page: n };
+}
 
 /**
  * Recent searches, in memory: popular words (গল্প, হুমায়ূন) are asked again and again, and a result
@@ -835,7 +863,13 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
   if (!q) {
     const cond = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const [list, count] = await Promise.all([
-      pool.query<WorkHit>(`SELECT ${HIT_COLS(cols)}${role}${pubCols} FROM serving.book_search b${pubJoin} ${cond} ORDER BY ${orderBy(sort, cols)} ${page}`, args),
+      // The page's ids first, then their rows, covers and names: a deep page must not read or sort those for every book it skips.
+      pool.query<WorkHit>(
+        `WITH ids AS MATERIALIZED (SELECT b.work_id FROM serving.book_search b ${cond} ORDER BY ${orderBy(sort, cols)} ${page}),
+              b AS (SELECT b.* FROM ids JOIN serving.book_search b USING (work_id))
+         SELECT ${HIT_COLS(cols)}${role}${pubCols} FROM b${pubJoin} ORDER BY ${orderBy(sort, cols)}`,
+        args,
+      ),
       p.count ? pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM serving.book_search b ${cond}`, args.slice(0, whereArgs)) : null,
     ]);
     rows = list.rows;
@@ -977,6 +1011,19 @@ export async function atPublisherEdition(hits: WorkHit[], publisherId: string): 
   return hits.map((h) => (by.has(h.work_id) ? asPublisherEdition({ ...h, ...by.get(h.work_id)!, work_id: h.work_id }) : h));
 }
 
+/** Each edition's own cover, chosen as on the book page (D-061); null when it has none. */
+export async function editionCovers(ids: string[]): Promise<Record<string, string | null>> {
+  const cv = (await servingCols()).has(COVER_FILES)
+    ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
+    : { url: "cv.url", where: "", order: "cv.url" };
+  const { rows } = await pool.query<{ id: string; cover: string | null }>(
+    `SELECT e.id, (SELECT ${cv.url} FROM catalog.cover cv WHERE cv.edition_id = e.id ${cv.where} ORDER BY ${cv.order} LIMIT 1) AS cover
+     FROM catalog.edition e WHERE e.id = ANY($1::uuid[])`,
+    [ids],
+  );
+  return Object.fromEntries(rows.map((r) => [r.id, r.cover]));
+}
+
 export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {
   const by = await workHitsByAsked(ids);
   return ids.flatMap((id) => (by.get(id) ? [by.get(id)!] : []));
@@ -1038,9 +1085,11 @@ export async function discoverRails(genres: string[] = []): Promise<Rail[]> {
   return rails.filter((r) => r.hits.length >= 4);
 }
 
-/** A genre page's book list with no filters, first page: the same for everyone, so kept like the rails. */
-export async function genreFirstPage(slug: string, sort: Sort | undefined, limit: number) {
-  return lasting(`genre-list:${slug}:${sort ?? ""}:${limit}`, () => listWorks({ genre: [slug], sort, limit }));
+/** A genre page's book list with no filters: the first page is the same for everyone, so kept like the rails. */
+export async function genrePage(slug: string, sort: Sort | undefined, page: number): Promise<WorkPage> {
+  const p: ListParams = { genre: [slug], sort, limit: PAGE };
+  const head = await lasting(`genre-list:${slug}:${sort ?? ""}:${PAGE}:counted`, () => listWorks({ ...p, count: true }));
+  return pageAfter(head, page, (n) => listWorks({ ...p, offset: (n - 1) * PAGE }));
 }
 
 /** A genre page's rails: Popular, New and Classics within the genre (cached like Discover). */

@@ -3,18 +3,20 @@
 // Home top (D-027, docs/10 §5.1): the Today card (greeting, streak, today's quiz, A reader
 // highlighted) and the Continue row (Reading with progress, audiobook resume; tap = + sheet on Progress).
 
+import { copyPages } from "@/lib/editions";
 import { Brain, Check, Flame, Headphones, Play } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { openAdd } from "@/components/add-sheet";
 import { useAudio } from "@/components/audio/audio-store";
 import { BookCover } from "@/components/book-cover";
+import { MyCover } from "@/components/library/my-cover";
 import { useNum, useT } from "@/components/i18n";
 import { StillReadingPrompt } from "@/components/library/not-finished-notice";
 import { readingStreak, useLibrary } from "@/components/library-store";
 import { Countdown, useDailyQuiz } from "@/components/play/daily-quiz";
 import { Rail } from "@/components/ui";
-import { type Book, getBook } from "@/lib/mock-data";
+import { getBook } from "@/lib/mock-data";
 import { getAudiobook } from "@/lib/mock/audio";
 import { HighlightSource, highlightHref } from "@/components/highlights/highlight-ui";
 import { useVisibleHighlights } from "@/components/highlights/highlights-store";
@@ -113,8 +115,10 @@ export function ContinueRow() {
   const reading = Object.entries(library)
     .filter(([, e]) => e.shelf === "reading")
     .sort(([, a], [, b]) => b.updated - a.updated)
-    .map(([id, e]) => ({ book: getBook(id), page: e.page ?? 0 }))
-    .filter((x): x is { book: Book; page: number } => Boolean(x.book));
+    .flatMap(([id, e]) => {
+      const book = getBook(id);
+      return book ? [{ book, page: e.page ?? 0, total: copyPages(e, book) }] : [];
+    });
   const ab = audio.audioId ? getAudiobook(audio.audioId) : undefined;
   const abBook = ab ? getBook(ab.bookId) : undefined;
   if (!reading.length && !ab) return <StillReadingPrompt />;
@@ -125,26 +129,28 @@ export function ContinueRow() {
         {t("Continue", "চালিয়ে যান")}
       </h2>
       <Rail bleed={false} className="gap-3 pb-1" label={t("Continue", "চালিয়ে যান")}>
-        {reading.map(({ book, page }) => {
-          const pct = book.pages ? Math.round((page / book.pages) * 100) : 0;
+        {reading.map(({ book, page, total }) => {
           return (
             <li key={book.id} className="w-60 shrink-0">
               <button
                 type="button"
                 onClick={() => openAdd("progress", book.id)}
                 className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 text-left shadow-xs transition-colors hover:border-line-strong"
-                aria-label={t(`Update progress: ${book.title}, ${pct}%`, `অগ্রগতি: ${book.title}, ${n(pct)}%`)}
+                aria-label={t(`Update progress: ${book.title}, page ${page}`, `অগ্রগতি: ${book.title}, পৃষ্ঠা ${n(page)}`)}
               >
                 <span className="w-10 shrink-0">
-                  <BookCover book={book} size="sm" fill />
+                  <MyCover book={book} size="sm" fill />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-serif">{book.title}</span>
-                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                    <span className="block h-full rounded-full bg-forest" style={{ width: `${pct}%` }} />
-                  </span>
+                  {total > 0 && (
+                    <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+                      <span className="block h-full rounded-full bg-forest" style={{ width: `${Math.min(100, (page / total) * 100)}%` }} />
+                    </span>
+                  )}
                   <span className="mt-1 block text-xs tabular-nums text-ink-soft">
-                    {t("p.", "পৃ.")} {n(page)} / {n(book.pages)} · {n(pct)}%
+                    {t("p.", "পৃ.")} {n(page)}
+                    {total > 0 && ` / ${n(total)}`}
                   </span>
                 </span>
               </button>

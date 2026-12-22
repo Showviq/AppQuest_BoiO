@@ -12,54 +12,45 @@ import { BackButton, Button, EmptyState, PageTitle } from "@/components/ui";
 import { ListFilters } from "@/components/catalog/list-filters";
 import { GenreChip } from "@/components/catalog/genre-ui";
 import { getGenre, topGenres } from "@/lib/genres";
-import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
-import type { Bundle, PieceHit, SeriesHit, WorkHit } from "@/server/catalog/db";
+import { type CatalogFilters, filterQuery, pageHref } from "@/lib/catalog-params";
+import type { PieceHit, SeriesHit, WorkPage } from "@/server/catalog/db";
 import { PieceHitRow } from "@/components/catalog/piece-ui";
 import type { EntityHit } from "@/server/catalog/entities";
 import Link from "next/link";
 import { groupNum } from "@/lib/dates";
 
-/** /browse: the full book list. Search, filters in the URL, "Load more". */
+/** /browse: the full book list. Search, filters and page in the URL. */
 export function CatalogSearch({
   filters,
-  hits,
-  hasMore,
+  list,
   stats,
   series = [],
-  bundle = null,
   people = [],
   publishers = [],
   pieces = [],
   offline = false,
-  total,
 }: {
   filters: CatalogFilters;
-  hits: WorkHit[];
-  hasMore: boolean;
+  /** The books; `bundle` when the query is the ISBN of a store bundle (no book page). */
+  list: WorkPage;
   stats: { works: number; editions: number; people: number } | null;
   /** Series matching the query: strong ones above the books, weaker ones below. */
   series?: SeriesHit[];
-  /** The query is the ISBN of a store bundle (no book page). */
-  bundle?: Bundle | null;
   /** Authors and publishers matching the query (grouped above the books). */
   people?: EntityHit[];
   publishers?: EntityHit[];
   /** Poems, stories and essays whose title matches (catalog.piece). */
   pieces?: PieceHit[];
   offline?: boolean;
-  /** Matching books (lists without a query). */
-  total?: number;
 }) {
   const t = useT();
   const num = useNum();
   const router = useRouter();
   const [pending, start] = useTransition();
+  const { hits, bundle } = list;
   const fmt = (n: number) => num(groupNum(n));
 
-  const nav = (next: CatalogFilters) => {
-    const qs = filterQuery(next);
-    start(() => router.push(qs ? `/browse?${qs}` : "/browse", { scroll: false }));
-  };
+  const nav = (next: CatalogFilters) => start(() => router.push(pageHref("/browse", filterQuery(next), 1), { scroll: false }));
   const set = (patch: Partial<CatalogFilters>) => nav({ ...filters, ...patch });
   const narrowed = Boolean(filters.lang || filters.subject || filters.genre?.length || filters.period);
   // Empty result with genres picked: suggest the broader genres (parents), else the big ones.
@@ -103,7 +94,7 @@ export function CatalogSearch({
         </div>
       ) : (
         <>
-          <ListFilters filters={filters} set={set} clear={() => nav({ q: filters.q })} total={total} />
+          <ListFilters filters={filters} set={set} clear={() => nav({ q: filters.q })} total={narrowed || filters.sort === "newest" ? list.total : undefined} />
 
           <div className="mt-3" aria-busy={pending}>
             {!pending && <SeriesSection list={strongSeries} className="mb-6" />}
@@ -155,10 +146,8 @@ export function CatalogSearch({
               </div>
             ) : (
               <WorkList
-                key={filterQuery(filters)}
-                initial={hits}
-                hasMore={hasMore}
-                filters={filters}
+                list={list}
+                href={(n) => pageHref("/browse", filterQuery(filters), n)}
                 empty={
                   series.length || bundle || people.length || publishers.length || pieces.length ? (
                     <></>

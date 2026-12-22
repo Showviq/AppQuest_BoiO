@@ -28,7 +28,9 @@ export type Entry = {
   sessions?: Session[];
   progressAt?: number;
   autoNotFinishedAt?: number;
+  /** The reader's own copy (D-072): which edition, and how many pages it has (the edition's, or typed). */
   editionId?: string;
+  pages?: number;
   updated: number;
 };
 

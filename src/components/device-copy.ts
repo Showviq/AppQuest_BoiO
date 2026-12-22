@@ -54,6 +54,7 @@ export async function moveDeviceCopyToAccount(): Promise<Moved> {
       progressAt: e.progressAt ?? null,
       autoNotFinishedAt: e.autoNotFinishedAt ?? null,
       editionId: e.editionId ?? null,
+      pages: e.pages ?? null,
     });
     if (!r.ok) {
       libLeft[bookId] = e;

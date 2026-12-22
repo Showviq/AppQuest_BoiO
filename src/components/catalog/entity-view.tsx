@@ -8,8 +8,8 @@ import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
 import { Avatar, BackButton, Button, Card, Chip, EmptyState, Rail, Spinner, Stat, Tabs } from "@/components/ui";
-import { type CatalogFilters, filterQuery } from "@/lib/catalog-params";
-import type { Person, Publisher, SeriesHit, WorkHit } from "@/server/catalog/db";
+import { type CatalogFilters, filterQuery, pageHref } from "@/lib/catalog-params";
+import type { Person, Publisher, SeriesHit, WorkPage } from "@/server/catalog/db";
 import { groupNum } from "@/lib/dates";
 
 /** A publisher's country (catalog.publisher.country); "other" is not shown. */
@@ -39,13 +39,12 @@ export type EntityLayer = {
 
 /**
  * The one page per author / publisher (/author/<slug>, /publisher/<slug>): names, counts and all
- * their works from the catalog (Popular / Newest, Load more), plus an optional Boi-O layer.
+ * their works from the catalog (Popular / Newest, numbered pages), plus an optional Boi-O layer.
  */
 export function EntityView(
   props: {
     filters: CatalogFilters;
-    hits: WorkHit[];
-    hasMore: boolean;
+    list: WorkPage;
     layer?: EntityLayer;
     /** An author's sets (volumes and boxed sets), one card each above the list; not while searching. */
     sets?: SeriesHit[];
@@ -59,7 +58,7 @@ export function EntityView(
   const router = useRouter();
   const path = usePathname();
   const [pending, start] = useTransition();
-  const { filters, hits, hasMore, layer, sets = [] } = props;
+  const { filters, list, layer, sets = [] } = props;
   const [tab, setTab] = useState("books");
 
   const [name, alt] =
@@ -170,7 +169,7 @@ export function EntityView(
       ) : null}
       {tab !== "books" && layer?.tabs?.find((x) => x.id === tab)?.content}
 
-      <div hidden={tab !== "books"} className={layer?.tabs?.length ? "" : "mt-6"}>
+      <div id="books" hidden={tab !== "books"} className={`scroll-mt-20 ${layer?.tabs?.length ? "" : "mt-6"}`}>
       {searchable && (
         <form
           role="search"
@@ -213,7 +212,7 @@ export function EntityView(
         ))}
       </Rail>
 
-      {!q && sets.length > 0 && !pending && (
+      {!q && list.page === 1 && sets.length > 0 && !pending && (
         <section aria-labelledby="g-sets" className="mt-3">
           <h2 id="g-sets" className="mb-2 font-display text-lg font-bold tracking-tight">
             {t("Sets and volumes", "খণ্ড ও সেট")} <span className="text-sm font-normal text-ink-soft tabular-nums">{num(sets.length)}</span>
@@ -235,10 +234,8 @@ export function EntityView(
           </div>
         ) : (
           <WorkList
-            key={filterQuery(filters)}
-            initial={hits}
-            hasMore={hasMore}
-            filters={filters}
+            list={list}
+            href={(n) => pageHref(path, filterQuery({ q: filters.q, sort: filters.sort }), n, "#books")}
             empty={
               q ? (
                 <EmptyState

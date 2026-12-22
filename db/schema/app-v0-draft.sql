@@ -161,6 +161,7 @@ CREATE TABLE library.entry (
   favourite_pos smallint CHECK (favourite_pos BETWEEN 1 AND 10),      -- Favourite 10, in order
   is_owned      boolean NOT NULL DEFAULT false,
   edition_id    uuid,                                -- optional: the copy I read/own
+  copy_pages    int CHECK (copy_pages BETWEEN 1 AND 100000),  -- its length: the edition's, or typed by me (D-072)
   started_at    date,
   finished_at   date,
   created_at    timestamptz NOT NULL DEFAULT now(),

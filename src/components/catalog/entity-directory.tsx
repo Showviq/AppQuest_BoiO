@@ -1,17 +1,19 @@
 "use client";
 
 // /authors and /publishers: the catalog's people and publishers, most works first, with a
-// search of their own (Bangla, English or Banglish). The query lives in the URL (?q=).
+// search of their own (Bangla, English or Banglish). The query and the page live in the URL (?q=&page=).
 
 import { BadgeCheck, DatabaseZap, Search as SearchIcon, SearchX, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useNum, useT } from "@/components/i18n";
-import { Avatar, BackButton, Button, EmptyState, PageTitle, Spinner } from "@/components/ui";
+import { Pager } from "@/components/pager";
+import { Avatar, BackButton, EmptyState, PageTitle, Spinner } from "@/components/ui";
 import { authorHref, publisherHref } from "@/lib/links";
 import type { EntityHit } from "@/server/catalog/entities";
 import { groupNum } from "@/lib/dates";
+import { pageHref } from "@/lib/catalog-params";
 
 type Kind = "person" | "publisher";
 
@@ -51,53 +53,44 @@ export function EntityRow({ kind, h }: { kind: Kind; h: EntityHit }) {
 export function EntityDirectory({
   kind,
   q,
-  initial,
-  hasMore,
+  hits,
+  page,
+  pages,
   offline = false,
 }: {
   kind: Kind;
   q: string;
-  initial: EntityHit[];
-  hasMore: boolean;
+  hits: EntityHit[];
+  page: number;
+  pages: number;
   offline?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [term, setTerm] = useState(q);
-  const [items, setItems] = useState(initial);
-  const [more, setMore] = useState(hasMore);
-  const [loading, setLoading] = useState(false);
-  const first = useRef(true);
   const base = kind === "person" ? "/authors" : "/publishers";
 
-  useEffect(() => {
-    setItems(initial);
-    setMore(hasMore);
-  }, [initial, hasMore]);
+  const query = (v: string) => (v ? `q=${encodeURIComponent(v)}` : "");
 
-  // Search as you type (debounced): the server page re-renders with ?q=.
+  // Follow the URL when it changes from outside (Back), not when it catches up with typing.
+  const sent = useRef(q);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    const v = term.trim();
-    const timer = setTimeout(() => start(() => router.replace(v ? `${base}?q=${encodeURIComponent(v)}` : base, { scroll: false })), 300);
-    return () => clearTimeout(timer);
-  }, [term, base, router]);
-
-  const loadMore = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/catalog/entities?kind=${kind}&q=${encodeURIComponent(q)}&offset=${items.length}`);
-      const data = (await res.json()) as { hits: EntityHit[]; hasMore: boolean };
-      setItems((x) => [...x, ...data.hits.filter((h) => !x.some((y) => y.id === h.id))]);
-      setMore(data.hasMore);
-    } finally {
-      setLoading(false);
-    }
+    if (q !== sent.current) setTerm(q);
+    sent.current = q;
+  }, [q]);
+  const search = (v: string) => {
+    sent.current = v;
+    start(() => router.replace(pageHref(base, query(v), 1), { scroll: false }));
   };
+  // Search as you type (debounced): the server page re-renders with ?q=, from page 1.
+  useEffect(() => {
+    const v = term.trim();
+    if (v === q) return;
+    const timer = setTimeout(() => search(v), 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term]);
 
   const title = kind === "person" ? t("Authors", "লেখক") : t("Publishers", "প্রকাশক");
 
@@ -110,8 +103,7 @@ export function EntityDirectory({
         className="relative mb-4"
         onSubmit={(e) => {
           e.preventDefault();
-          const v = term.trim();
-          start(() => router.replace(v ? `${base}?q=${encodeURIComponent(v)}` : base, { scroll: false }));
+          search(term.trim());
         }}
       >
         <SearchIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
@@ -141,24 +133,18 @@ export function EntityDirectory({
 
       {offline ? (
         <EmptyState icon={DatabaseZap} title={t("Catalog is being updated", "ক্যাটালগ হালনাগাদ হচ্ছে")} />
-      ) : items.length === 0 ? (
+      ) : hits.length === 0 ? (
         <EmptyState icon={SearchX} title={t("No matches", "কিছু পাওয়া যায়নি")} />
       ) : (
         <>
           <ul className={`divide-y divide-line transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
-            {items.map((h) => (
+            {hits.map((h) => (
               <li key={h.id}>
                 <EntityRow kind={kind} h={h} />
               </li>
             ))}
           </ul>
-          {more && (
-            <div className="mt-4 flex justify-center">
-              <Button variant="secondary" onClick={loadMore} loading={loading}>
-                {t("Load more", "আরও দেখুন")}
-              </Button>
-            </div>
-          )}
+          <Pager page={page} pages={pages} hasMore={page < pages} href={(n) => pageHref(base, query(q), n)} />
         </>
       )}
     </>

@@ -201,7 +201,7 @@ export default function Profile() {
 
       <FavouriteTen />
 
-      <OwnedSection
+      <OwnedSection mine
         ids={owned}
         href="/library?tab=owned"
         empty={
