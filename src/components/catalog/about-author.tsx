@@ -84,9 +84,15 @@ function AuthorCard({ a }: { a: About }) {
   return (
     <Card className="p-4">
       <div className="flex items-start gap-3">
-        <Link href={href} className="shrink-0 rounded-full" tabIndex={-1} aria-hidden>
-          {a.profile?.photo ? <AuthorPhoto person={a} size={64} /> : <Avatar name={alt ?? name} size="lg" />}
-        </Link>
+        <div className="shrink-0">
+          {a.profile?.photo ? (
+            <AuthorPhoto person={a} size={64} href={href} />
+          ) : (
+            <Link href={href} className="block rounded-full" tabIndex={-1} aria-hidden>
+              <Avatar name={alt ?? name} size="lg" />
+            </Link>
+          )}
+        </div>
         <div className="min-w-0 flex-1">
           <Link href={href} className="font-serif text-xl leading-tight underline-offset-4 hover:underline">
             {name}

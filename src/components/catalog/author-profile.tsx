@@ -174,8 +174,10 @@ export function AuthorFacts({ person }: { person: Person }) {
 /**
  * An author's photo, with its licence as the image title. A photo whose licence asks for a credit carries a
  * small © linking to its Commons page (photographer and licence there and in the tooltip; CC BY 4.0 §3(a)(2)).
+ * `href` makes the photo a link, out of the tab order: the author's name beside it is the same link. Pass it
+ * instead of wrapping AuthorPhoto in a Link: the © is a link too, and links cannot nest.
  */
-export function AuthorPhoto({ person, size = 80 }: { person: Person; size?: number }) {
+export function AuthorPhoto({ person, size = 80, href }: { person: Person; size?: number; href?: string }) {
   const t = useT();
   const ph = person.profile?.photo;
   if (!ph?.url) return null;
@@ -198,11 +200,18 @@ export function AuthorPhoto({ person, size = 80 }: { person: Person; size?: numb
       style={{ width: size, height: size }}
     />
   );
-  if (!ph.credit || !ph.page) return img;
+  const photo = href ? (
+    <Link href={href} className="block rounded-full" tabIndex={-1} aria-hidden>
+      {img}
+    </Link>
+  ) : (
+    img
+  );
+  if (!ph.credit || !ph.page) return photo;
   const credit = t(`Photo: ${ph.artist ?? "Wikimedia Commons"} · ${ph.license ?? ""}`, `ছবি: ${ph.artist ?? "উইকিমিডিয়া কমন্স"} · ${ph.license ?? ""}`);
   return (
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
-      {img}
+      {photo}
       <a
         href={ph.page}
         target="_blank"
