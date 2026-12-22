@@ -26,6 +26,15 @@ class Readers(unittest.TestCase):
         b = S.upl(page, {"url": "https://uplbooks.com/shop/9789849991403-seven-monsoons-1"})
         self.assertEqual((b["authors"], b["editors"], b["translators"]), (["A B"], ["Rubana Huq"], ["Kaiser Haq"]))
 
+    def test_json_ld_and_state_pages(self):
+        page = '<script type="application/ld+json">{"@type": "Book", "name": "ক খ", "author": [{"name": "গ ঘ"}], "isbn": "978-984-9266-10-5", "numberOfPages": 96, "datePublished": "2019-02-01", "image": "https://x/y.jpg"}</script>'
+        b = S.adarsha(page, {"url": "https://adarsha.bd/1s2e63/k"})
+        self.assertEqual((b["title"], b["authors"], b["isbn"], b["pages"], b["year"]), ("ক খ", ["গ ঘ"], "9789849266105", 96, 2019))
+        self.assertIsNone(S.adarsha("<p>none</p>", {"url": "x"})["title"])
+        page = '<script id="ng-state" type="application/json">{"1": {"b": {"data": {"slug": "k", "name": "ক খ", "author": [{"name": "গ ঘ"}], "translatorName": [""], "totalPages": 160}}}, "z": 1}</script>'
+        b = S.guardian(page, {"url": "https://www.guardianpubs.com/product-details/k"})
+        self.assertEqual((b["title"], b["authors"], b["translators"], b["pages"]), ("ক খ", ["গ ঘ"], [], 160))
+
     def test_tidy(self):
         b = S.tidy({"title": "ফুল - মোকারম হোসেন", "authors": ["মোকারম হোসেন"]})
         self.assertEqual((b["title"], b["authors"]), ("ফুল", ["মোকারম হোসেন"]))

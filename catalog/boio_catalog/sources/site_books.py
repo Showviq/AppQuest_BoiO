@@ -60,6 +60,8 @@ def after(toks: list[str], label: str, labels: set[str], start: int = 0) -> str 
 
 def isbn(v: str | None) -> str | None:
     d = re.sub(r"[^0-9Xx]", "", (v or "").translate(_DIGITS)).upper()
+    if len(d) == 14 and d.startswith(("978", "979")) and d.endswith("X"):
+        d = d[:13]   # "978-984-458-567-6-x"
     return d if len(d) in (10, 13) else None
 
 
@@ -195,6 +197,184 @@ def _kathaprokash_list(get):
         yield {"url": f"https://kathaprokash.com/book/{i}", "title": clean(b.get("title")), "authors": names(b.get("author_name")), "cover": b.get("cover")}
 
 
+def _json_pages(get, url: str, pick=lambda d: d):
+    """Every page of a JSON list; url has {n}. An empty, broken or repeated page is the end."""
+    n, first = 1, None
+    while rows := pick(json.loads(get(url.format(n=n)) or "null") or []):
+        if not isinstance(rows, list) or rows[0].get("id") == first:
+            return
+        first = rows[0].get("id")
+        yield from rows
+        n += 1
+
+
+def _title(v: str) -> str | None:
+    return clean(" ".join(tokens(v or "")))
+
+
+def _somoy_list(get):
+    """The shop's own feed has every fact (1,000 books a page)."""
+    for b in _json_pages(get, "https://admin.somoy.com/api/getAllProduct?page={n}", lambda d: d.get("products") if isinstance(d, dict) else None):
+        yield {"url": "https://www.somoy.com/product/" + b["slug"], "title": _title(b.get("name")),
+               "authors": [n for w in b.get("writerName") or [] for n in names(re.sub(r"\s*\([A-Za-z .,'’-]+\)?\s*$", "", w))],
+               "isbn": isbn(b.get("isbn")), "year": year(b.get("publish_date")), "pages": pages(str(b.get("total_page") or "")),
+               "publisher": "সময় প্রকাশন", "cover": "https://admin.somoy.com/" + b["image"].lstrip("/") if b.get("image") else None}
+
+
+def _anindya_list(get):
+    """WooCommerce's public product list; authors are categories under one parent, the ISBN is the stock code."""
+    api = "https://anindyaprokash.com/wp-json/wc/store/v1/products"
+    people = {c["id"] for c in _json_pages(get, api + "/categories?per_page=100&page={n}") if c.get("parent") == 151}
+    for b in _json_pages(get, api + "?per_page=100&page={n}"):
+        yield {"url": b["permalink"], "title": _title(b.get("name")), "isbn": isbn(b.get("sku")), "publisher": "অনিন্দ্য প্রকাশ",
+               "authors": [n for c in b.get("categories") or [] if c["id"] in people for n in names(html.unescape(c["name"]))],
+               "cover": (b.get("images") or [{}])[0].get("src")}
+
+
+def _mowla_list(get):
+    api = "https://mowlabrothers.com/wp-json/wp/v2/"
+    writer = {t["id"]: _title(t["name"]) for t in _json_pages(get, api + "writer?per_page=100&_fields=id,name&page={n}")}
+    house = {t["id"]: _title(t["name"]) for t in _json_pages(get, api + "publisher?per_page=100&_fields=id,name&page={n}")}
+    for b in _json_pages(get, api + "product?per_page=100&_fields=id,link,title,writer,publisher&page={n}"):
+        yield {"url": b["link"], "title": _title(b["title"]["rendered"]), "authors": [n for i in b.get("writer") or [] for n in names(writer.get(i))],
+               "publisher": next((house[i] for i in b.get("publisher") or [] if i in house), None)}
+
+
+_MO = {"শিরোনাম", "লেখক", "অনুবাদক", "সম্পাদক", "প্রকাশনী", "ISBN", "পৃষ্ঠা", "সংস্করণ", "দেশ", "ভাষা"}
+
+
+def mowla(page: str, row: dict) -> dict:
+    t = tokens(page)
+    at = next((i for i, x in enumerate(t) if x == "শিরোনাম"), None)
+    g = (lambda k: after(t, k, _MO, at)) if at is not None else (lambda k: None)
+    img = _og_image(page)
+    return {"authors": row.get("authors") or names(g("লেখক")), "translators": names(g("অনুবাদক")), "editors": names(g("সম্পাদক")),
+            "publisher": row.get("publisher") or g("প্রকাশনী"), "isbn": isbn(g("ISBN")), "year": year(g("সংস্করণ")), "pages": pages(g("পৃষ্ঠা")),
+            "language": g("ভাষা"), "cover": img if img and "/uploads/" in img and "logo" not in img.lower() else None}
+
+
+def _utso_list(get):
+    base = "https://www.utsoprokashan.com"
+    for b in json.loads(get(base + "/utso-admin/api/products.php") or "[]"):
+        yield {"url": f"{base}/book/{b['id']}", "title": _title(b.get("title")), "authors": names((b.get("author") or "").replace("/", ", ")),
+               "isbn": isbn(b.get("isbn")), "year": year(str(b.get("year") or "")), "pages": pages(str(b.get("pages") or "")),
+               "language": b.get("language"), "publisher": clean(b.get("publisherName")), "cover": base + b["coverImage"] if (b.get("coverImage") or "").startswith("/") else None}   # a full address there is Rokomari's picture
+
+
+def _woo_list(base: str):
+    def lister(get):
+        for b in _json_pages(get, base + "/wp-json/wc/store/v1/products?per_page=100&page={n}"):
+            y = next((t["name"] for a in b.get("attributes") or [] if a.get("name") == "Published Year" for t in a.get("terms") or []), None)
+            yield {"url": b["permalink"], "title": _title(b.get("name")), "year": year(y), "cover": (b.get("images") or [{}])[0].get("src")}
+    return lister
+
+
+_SH = {"Title", "Language", "Number of pages", "Edition", "ISBN", "Country", "Category", "Author", "Publisher"}
+
+
+def shahitya(page: str, row: dict) -> dict:
+    t = tokens(page)
+    at = max((i for i, x in enumerate(t) if x == "Book information"), default=0)
+    g = lambda k: after(t, k, _SH, at)
+    who = re.findall(r'href="[^"]*/authors/[^"/]+/?"[^>]*>(.*?)</a>', page.split("Book information")[0], re.S)
+    return {"authors": list(dict.fromkeys(n for w in who for n in names(_title(w)))), "publisher": "সাহিত্য প্রকাশ", "isbn": isbn(g("ISBN")),
+            "year": year(g("Edition")), "pages": pages(g("Number of pages")), "language": g("Language")}
+
+
+def anupranon(page: str, row: dict) -> dict:
+    t = tokens(page)
+    g = lambda k: next((x[len(k):].strip() or (t[i + 1] if i + 1 < len(t) else None) for i, x in enumerate(t) if x.startswith(k)), None)
+    who = names(g("Author:"))
+    return {"authors": who, "title": re.sub(r"\s+[–—]\s+[^–—]+$", "", row["title"]) if who else row["title"], "publisher": "অনুপ্রাণন প্রকাশন",
+            "isbn": isbn(g("ISBN:")), "year": year(g("Publish Date:")) or row.get("year")}
+
+
+def _sitemap(url: str, link: str):
+    """Book pages from a sitemap: the title comes from the page."""
+    def lister(get):
+        for u in re.findall(r"<loc>\s*(.*?)\s*</loc>", get(url)):
+            if re.match(link, u):
+                yield {"url": html.unescape(u), "title": "?"}
+    return lister
+
+
+def adarsha(page: str, row: dict) -> dict:
+    for x in re.findall(r'<script[^>]*ld\+json[^>]*>(.*?)</script>', page, re.S):
+        try:
+            d = json.loads(x)
+        except ValueError:
+            continue
+        for b in d if isinstance(d, list) else d.get("@graph") or [d]:
+            kind = b.get("@type") if isinstance(b, dict) else None
+            if kind == "Book" or isinstance(kind, list) and "Book" in kind:
+                who, img = b.get("author") or [], b.get("image")
+                return {"title": _title(b.get("name")), "authors": [n for a in (who if isinstance(who, list) else [who]) for n in names(a.get("name"))],
+                        "publisher": "আদর্শ", "isbn": isbn(b.get("isbn")), "year": year(str(b.get("datePublished") or "")),
+                        "pages": pages(str(b.get("numberOfPages") or "")), "language": b.get("inLanguage"), "cover": img[0] if isinstance(img, list) and img else img}
+    return {"title": None}   # not a book's page
+
+
+def guardian(page: str, row: dict) -> dict:
+    m = re.search(r'<script id="ng-state"[^>]*>(.*?)</script>', page, re.S)
+    slug = ident_of(row["url"])
+    for v in (json.loads(m.group(1)) if m else {}).values():
+        b = (v.get("b") or {}).get("data") if isinstance(v, dict) and isinstance(v.get("b"), dict) else None
+        if isinstance(b, dict) and b.get("slug") == slug:
+            return {"title": _title(b.get("name")), "authors": [n for a in b.get("author") or [] for n in names(a.get("name"))],
+                    "translators": [n for a in b.get("translatorName") or [] for n in names(a)], "publisher": clean((b.get("publisher") or {}).get("name")),
+                    "isbn": isbn(b.get("isbn")), "year": year(b.get("publishedDate")), "pages": pages(str(b.get("totalPages") or "")),
+                    "language": b.get("language"), "cover": (b.get("images") or [None])[0]}
+    return {"title": None}
+
+
+def _adorn_list(get):
+    seen, n = set(), 1
+    while True:
+        new = 0
+        for b in get(f"https://adornbooks.com/books/?page={n}").split('class="book-item"')[1:]:
+            m = re.search(r'class="title"><a href="(/books/\d+/[^"]*)"[^>]*>(.*?)</a>', b, re.S)
+            img = re.search(r'<img\s+src="([^"]+/covers/[^"]+)"', b)
+            if m and m.group(1) not in seen:
+                seen.add(m.group(1))
+                new += 1
+                yield {"url": "https://adornbooks.com" + m.group(1), "title": _title(m.group(2)), "cover": img.group(1) if img else None,
+                       "authors": [x for w in re.findall(r'class="name">(.*?)</span>', b, re.S) for x in names(_title(w))]}
+        if not new:
+            return
+        n += 1
+
+
+_AD = {"Format", "Year", "Language", "ISBN", "Edition", "Pages", "Country", "Publisher"}
+
+
+def adorn(page: str, row: dict) -> dict:
+    t = tokens(page)
+    at = next((i for i, x in enumerate(t) if x == "Format"), 0)
+    g = lambda k: after(t, k, _AD, at)
+    return {"publisher": "অ্যাডর্ন পাবলিকেশন", "isbn": isbn(g("ISBN")), "year": year(g("Year")), "pages": pages(g("Pages")), "language": g("Language")}
+
+
+def _gyankosh_list(get):
+    base = "https://gyankoshprokashoni.com/"
+    for c in dict.fromkeys(re.findall(r'href="(?:https://gyankoshprokashoni\.com/)?(category/[^"#?]+)"', get(base + "categories"))):
+        for b in get(base + c).split('class="card product-item')[1:]:
+            m = re.search(r'href="(?:https://gyankoshprokashoni\.com/)?(book/[^"]+)"[^>]*>\s*([^<]+?)\s*</a>', b)
+            img = re.search(r'src="(?:https://gyankoshprokashoni\.com/)?/?([^"]*images/books/[^"]+)"', b)
+            if m:
+                yield {"url": base + m.group(1), "title": _title(m.group(2)), "cover": base + img.group(1) if img else None,
+                       "authors": [x for w in re.findall(r'href="[^"]*writer/[^"]*"[^>]*>(.*?)</a>', b, re.S) for x in names(_title(w))]}
+
+
+_GY = {"1st Edition", "Page Number", "Langauge", "ISBN", "Specification", "About Author"}
+
+
+def gyankosh(page: str, row: dict) -> dict:
+    t = tokens(page)
+    at = next((i for i, x in enumerate(t) if x == "Specification"), 0)
+    g = lambda k: after(t, k, _GY, at)
+    return {"publisher": "জ্ঞানকোষ প্রকাশনী", "isbn": isbn(g("ISBN")), "year": year(g("1st Edition")), "pages": pages(g("Page Number")), "language": g("Langauge")}
+
+
 # a None reader: the list already has everything
 # site → (list, book page reader, the publisher's names in the catalog: the first is written on new books, imprints after it)
 SITES = {
@@ -206,6 +386,16 @@ SITES = {
             ["দি ইউনিভার্সিটি প্রেস লিমিটেড(ইউ পি এল)", "UPL"]),
     "oitijjhya": (_oitijjhya_list, oitijjhya, ["ঐতিহ্য"]),
     "anyaprokash": (_anyaprokash_list, None, ["অন্যপ্রকাশ"]),
+    "somoy": (_somoy_list, None, ["সময় প্রকাশন", "Somoy Prokashon"]),
+    "anindya": (_anindya_list, None, ["অনিন্দ্য প্রকাশ", "Anindya Prokash"]),
+    "mowla": (_mowla_list, mowla, ["মাওলা ব্রাদার্স", "Maula Brothers"]),
+    "utso": (_utso_list, None, ["উৎস প্রকাশন", "Uttso Prokashon"]),
+    "shahitya": (_woo_list("https://shahityaprakash.com.bd"), shahitya, ["সাহিত্য প্রকাশ", "Shahitya Prakash"]),
+    "anupranon": (_woo_list("https://anupranon.com"), anupranon, ["অনুপ্রাণন প্রকাশন", "Anupranon Prokashon"]),
+    "adarsha": (_sitemap("https://adarsha.bd/sitemap.xml", r"https://adarsha\.bd/(?=[a-z]*\d)[0-9a-z]{6}/[^/]+$"), adarsha, ["আদর্শ", "Adorsho"]),
+    "adorn": (_adorn_list, adorn, ["অ্যাডর্ন পাবলিকেশন", "Adorn Publication"]),
+    "gyankosh": (_gyankosh_list, gyankosh, ["জ্ঞানকোষ প্রকাশনী", "Gyankosh Prokashony"]),
+    "guardian": (_sitemap("https://www.guardianpubs.com/sitemap.xml", r"https://www\.guardianpubs\.com/product-details/"), guardian, ["গার্ডিয়ান পাবলিকেশনস", "Guardian Publications"]),
     "kathaprokash": (_kathaprokash_list, None, ["কথাপ্রকাশ", "Kathaprokash", "শৈশব প্রকাশ"]),
 }
 
@@ -289,7 +479,9 @@ def store(conn, site: str) -> tuple[int, int]:
 # ───────────── plan: site books → purok records ─────────────
 
 SCHEME = {"nanl": "nanl", "rokomari_id": "rokomari", "ol_edition": "ol_edition"}   # catalog.identifier → raw source
-PACKAGE = re.compile(r"box ?set|প্যাকেজ|প্যাক\b|কম্বো|combo|package|গিফট|gift|সেট\)?$|নোটবুক|ক্যালেন্ডার", re.I)
+# shops that sell other houses' books too: how the page names its own
+MIXED = {"upl": r"the university press", "mowla": "মাওলা", "utso": "উৎস", "guardian": unicodedata.normalize("NFC", "গার্ডিয়ান")}
+PACKAGE = re.compile(r"(?:বর্ষ|মাসিক|ত্রৈমাসিক).*সংখ্যা|box ?set|প্যাকেজ|প্যাক\b|কম্বো|combo|package|গিফট|gift|সেট\)?$|নোটবুক|ক্যালেন্ডার", re.I)
 SURE = re.compile(r"isbn|title\+author")   # how a match list says it matched; the rest needs the author to agree
 
 
@@ -358,7 +550,8 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
         if m.get("type", "book") != "book" or PACKAGE.search(b["title"]):
             st["skipped: package, periodical or not a book"] += 1
             continue
-        if site == "upl" and not re.match(r"the university press", b.get("publisher") or "", re.I):
+        house = b.get("publisher")
+        if site in MIXED and house and not re.match(MIXED[site], unicodedata.normalize("NFC", house), re.I):
             st["skipped: another publisher's book in the shop"] += 1
             continue
         k, num = tkey(b["title"]), isbn13(b.get("isbn"))
@@ -396,6 +589,9 @@ def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter
             if not joins and not (k in {tkey(x[3]) for x in eds[w]} and agree(w)):
                 st["skipped: held, but no edition to join"] += 1
                 continue
+        elif site in MIXED and not house:
+            st["skipped: new, but the shop does not say whose book it is"] += 1
+            continue
         elif not people:
             st["skipped: new, but nobody named"] += 1
             continue
@@ -423,7 +619,7 @@ def tidy(b: dict) -> dict:
     b = dict(b)
     others = {*(b.get("translators") or []), *(b.get("editors") or [])}
     b["authors"] = [n for n in b.get("authors") or [] if n not in others]
-    m = re.match(r"(.{2,}?)\s+[-–—]\s+(.+)$", b["title"])
+    m = re.match(r"(.{2,}?)\s*[-–—]\s+(.+)$", b["title"])
     if m and any(same_name(m.group(2), n) for n in (*b["authors"], *others)):
         b["title"] = m.group(1)
     return b
