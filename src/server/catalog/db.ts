@@ -1356,10 +1356,12 @@ async function loadWork(id: string): Promise<Work | null> {
        ORDER BY (e.isbn13 IS NOT NULL) DESC, e.pages IS NULL, e.pub_year DESC NULLS LAST`,
       [wid],
     ),
-    // Raw subjects, plus the build's derived markers (lib/genres.ts mark), which live only in serving.book_search.
+    // As the lists see them: raw subjects without the ones wrong for this book, plus the derived markers
+    // (lib/genres.ts mark, GENRE_MARK). Before the serving view had subjects: the raw ones.
     pool.query<{ subject: string }>(
-      `(SELECT DISTINCT subject FROM catalog.subject WHERE work_id = $1 LIMIT 12)
-       UNION SELECT s FROM serving.book_search b, unnest(b.subjects) s WHERE b.work_id = $1 AND s LIKE 'Boi-O: %'`,
+      (await servingCols()).has("subjects")
+        ? "SELECT unnest(b.subjects) AS subject FROM serving.book_search b WHERE b.work_id = $1"
+        : "SELECT DISTINCT subject FROM catalog.subject WHERE work_id = $1",
       [wid],
     ),
     // Optional: older builds lack these.

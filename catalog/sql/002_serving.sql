@@ -160,10 +160,16 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
                           AND s.subject ~* '\m(bangla|bengali)\M' AND s.subject !~* 'translat')
           AND EXISTS (SELECT 1 FROM wa JOIN ta ON ta.person_id = wa.person_id WHERE wa.work_id = w.id AND wa.main))
     )
-), sub AS (   -- raw subjects, plus derived Boi-O markers (lib/genres.ts MARKS)
+), wg AS (    -- genres added to a work and categories taken off it (catalog.work_genre), merges followed
+  SELECT DISTINCT coalesce(r.new_id, g.work_id) AS work_id, g.action, g.subject
+  FROM catalog.work_genre g LEFT JOIN catalog.redirect r ON r.old_id = g.work_id
+  WHERE g.revoked_at IS NULL
+), sub AS (   -- raw subjects, plus derived Boi-O markers (lib/genres.ts mark, GENRE_MARK)
   SELECT work_id, array_agg(DISTINCT subject ORDER BY subject) AS subjects
-  FROM (SELECT work_id, subject FROM catalog.subject
-        UNION ALL SELECT work_id, 'Boi-O: translated into Bangla' FROM tr) x
+  FROM (SELECT s.work_id, s.subject FROM catalog.subject s
+        WHERE NOT EXISTS (SELECT 1 FROM wg WHERE wg.work_id = s.work_id AND wg.action = 'drop' AND wg.subject = s.subject)
+        UNION ALL SELECT work_id, 'Boi-O: translated into Bangla' FROM tr
+        UNION ALL SELECT work_id, subject FROM wg WHERE action = 'add') x
   GROUP BY work_id
 ), au AS (    -- main authors, most-credited first (serving.work_author)
   SELECT wa.work_id,

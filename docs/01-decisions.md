@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-073 | 2026-12-22 | Five more genres (Philosophy, Politics & society, Business & economics, Health & food, Arts & music); a book can get a genre from its library class number, a word in its title or its author's other books, and loses one only a stray edition gives; each row has its reason and can be revoked | Accepted |
 | D-072 | 2026-12-22 | Progress is a page number in the reader's own copy: the edition on screen becomes the copy on Reading, changeable from the book page, My library and the + sheet, with a page count the reader can add or correct; no percentages | Accepted |
 | D-071 | 2026-12-22 | Long lists of books, authors and publishers have numbered pages in the URL (`?page=`) instead of Load more; a book's editions are grouped by language only, the translator is named on the edition's row (changes D-023's grouping by language and translator) | Accepted |
 | D-070 | 2026-12-22 | Poem and story pages (D-032) and trivia (D-033) go live: catalog snapshots carry them, live rows only, texts and recordings only while the piece is public domain | Accepted |
@@ -78,6 +79,19 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-073 · More genres, and genres checked per book (2026-12-22)
+
+- **Why:** 60% of listed books had no genre: most have no category at all, and whole subjects (philosophy, politics, business,
+  health, art) had no genre to go to. Famous books had wrong ones: one edition of 60 on a wrong shelf put পথের পাঁচালী in Poetry.
+- **New genres:** Philosophy · Politics & society · Business & economics · Health & food · Arts & music. Fiction shelves
+  ("Political Novel") and university departments stay out of them.
+- **Mixed shelves:** "Mystery, Detective, Horror, Thriller …" is Thriller & mystery, no longer also Horror; books about poets are
+  Biography, not Poetry; "Hindustani music" is not Religion.
+- **Per book:** catalog/RULES.md "Genres". A book none of the signals speaks for keeps no genre: we do not guess from a title
+  like "নীল আকাশ".
+- **Popular books without a genre:** read in batches by two AI readers who do not see each other's answers; only what both say,
+  or a second look confirms, is used.
 
 ### D-072 · Progress in your own copy (2026-12-22)
 
