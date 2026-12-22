@@ -495,6 +495,9 @@ def volumes(title: str) -> list[int]:
     return sorted([int(x) for x in re.findall(r"\d+", t) if len(x) < 4] + [n for w, n in ORDINAL.items() if w in t.split() or f"({w}" in t])
 
 
+_VOLUME = re.compile(unicodedata.normalize("NFC", r"\b(\d{1,3})(?:য়|ম|র্থ|ষ্ঠ|শ|st|nd|rd|th)?(?:\s+(?:খণ্ড|খন্ড|ভাগ|পর্ব|part|volume|vol))?(?!\S)"))
+
+
 def near(a: str, b: str) -> float:
     """How surely two titles by one author are one book: 1 the same but for a subtitle, a series note in brackets or
     spelling; between 0.85 and 0.9 a person should look; 0 other volumes or other books."""
@@ -503,7 +506,10 @@ def near(a: str, b: str) -> float:
         return re.sub(r"\s*[:;].*$", "", t) if sub else t
 
     def flat(t):
-        return re.sub(r"[^\w\u0980-\u09ff]", "", unicodedata.normalize("NFC", t).lower())
+        t = unicodedata.normalize("NFC", t).translate(_DIGITS).lower()
+        t = " ".join(str(ORDINAL.get(w, w)) for w in re.split(r"[\s()\[\],-]+", t))   # "দ্বিতীয় খণ্ড", "২য় খণ্ড" and "-২" are one thing
+        t = re.sub(_VOLUME, r"\1", t)
+        return re.sub(r"[^\w\u0980-\u09ff]", "", t)
     x, y = cut(a, False), cut(b, False)
     if volumes(x) != volumes(y) or any(re.search(r"একত্রে|সেট", t) for t in (a, b)):
         return 0
