@@ -481,7 +481,7 @@ def store(conn, site: str) -> tuple[int, int]:
 SCHEME = {"nanl": "nanl", "rokomari_id": "rokomari", "ol_edition": "ol_edition"}   # catalog.identifier → raw source
 # shops that sell other houses' books too: how the page names its own
 MIXED = {"upl": r"the university press", "mowla": "মাওলা", "utso": "উৎস", "guardian": unicodedata.normalize("NFC", "গার্ডিয়ান")}
-PACKAGE = re.compile(r"(?:বর্ষ|মাসিক|ত্রৈমাসিক).*সংখ্যা|box ?set|প্যাকেজ|প্যাক\b|কম্বো|combo|package|গিফট|gift|সেট\)?$|নোটবুক|ক্যালেন্ডার", re.I)
+PACKAGE = re.compile(r"(?:সিরিজ|খণ্ড|পর্ব)?\s*[(-]?\s*[০-৯\d]{1,2}\s*(?:-|–|থেকে)\s*[০-৯\d]{1,2}\s*(?:খণ্ড|সিরিজ|একত্রে)|(?:সিরিজ|খণ্ড)\s*[০-৯\d]{1,2}\s*[-–]\s*[০-৯\d]{1,2}\)?$|(?:বর্ষ|মাসিক|ত্রৈমাসিক).*সংখ্যা|box ?set|প্যাকেজ|প্যাক\b|কম্বো|combo|package|গিফট|gift|সেট\)?$|নোটবুক|ক্যালেন্ডার", re.I)
 SURE = re.compile(r"isbn|title\+author")   # how a match list says it matched; the rest needs the author to agree
 
 
@@ -680,7 +680,7 @@ def tidy(b: dict) -> dict:
     """What every site does now and then: the translator or editor given as the author too, the author after the title."""
     b = dict(b)
     for f in ("authors", "translators", "editors"):
-        b[f] = list(b.get(f) or [])
+        b[f] = [n for n in b.get(f) or [] if not re.fullmatch(r"(?:পিএইচ\.?\s*ডি|এমবিবিএস|এফসিএ|ph\.?\s*d|mbbs|fca|অন্যান্য|others)\.?", n, re.I)]   # a degree after a comma
     for n in b["authors"][:]:   # "অনুবাদ শিশির কুমার দাশ", "মূল লরেন বিনিয়ান" typed into the author field
         m = re.match(r"(অনুবাদক?|ভাষান্তর|রূপান্তর|সম্পাদনা|সম্পাদক|সম্পাদিত|মূল)\s*[:ঃ-]?\s+(.{3,})$|(.{3,}?)\s*\((অনুবাদক?|সম্পাদক|সম্পাদিত|মূল)\)$", n)
         if m:

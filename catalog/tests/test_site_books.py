@@ -33,6 +33,13 @@ class Readers(unittest.TestCase):
         self.assertIsNone(S.tidy({"title": "ক", "isbn": "9789840764242", "year": 1966})["year"])
         self.assertEqual(S.tidy({"title": "ক", "isbn": "9840734962", "year": 1984})["year"], 1984)
 
+    def test_degrees_and_packages(self):
+        self.assertEqual(S.tidy({"title": "ক", "authors": ["জাবেদ মুহাম্মাদ", "পিএইচডি"]})["authors"], ["জাবেদ মুহাম্মাদ"])
+        for t in ("আলোর গল্প, ভালোর গল্প সিরিজ ১-৫", "রচনাবলি (১-৩০ খণ্ড)"):
+            self.assertTrue(S.PACKAGE.search(t), t)
+        for t in ("আজব আজাব | আলোর গল্প, ভালোর গল্প সিরিজ-৪", "ইতিহাস ১৯৪৭-৭১", "কোষ ২য় খণ্ড", "গল্পসমগ্র-৫"):
+            self.assertFalse(S.PACKAGE.search(t), t)
+
     def test_json_ld_and_state_pages(self):
         page = '<script type="application/ld+json">{"@type": "Book", "name": "ক খ", "author": [{"name": "গ ঘ"}], "isbn": "978-984-9266-10-5", "numberOfPages": 96, "datePublished": "2019-02-01", "image": "https://x/y.jpg"}</script>'
         b = S.adarsha(page, {"url": "https://adarsha.bd/1s2e63/k"})
