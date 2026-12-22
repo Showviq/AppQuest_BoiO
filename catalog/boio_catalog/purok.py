@@ -262,6 +262,9 @@ def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
             out.append((m.group(1), None))
         return [(t, v) for t, v in out if t]
 
+    def other_house(site, c) -> bool:   # a publisher's own page speaks of its own edition
+        return site.source_id.startswith("site:") and bool(c.publisher) and norm(site.publisher) != norm(c.publisher)
+
     def who(c) -> set:
         return {k for n in (*c.authors, *c.translators, *c.editors, c.publisher) if n and (k := norm(n))}
 
@@ -280,7 +283,7 @@ def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
     for g, c, ts in keyed:
         for t, v in ts:
             for m in want.get((tkey(t), v), ()):
-                if id(m) not in gone and who(cands[m[0]]) & who(c) \
+                if id(m) not in gone and who(cands[m[0]]) & who(c) and not other_house(cands[m[0]], c) \
                         and same_printing([cands[i] for i in m], [cands[i] for i in g]):
                     g.extend(m)
                     gone.add(id(m))

@@ -635,6 +635,22 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   credits the site's author, in exactly one work. Measured 2026-12-21 on Kathaprokash: 259 of 468 authors, 519 of
   1,341 books; 15 + 15 sampled, all right. Unmatched ones are not guessed (spelling differences stay out).
   `covers apply` adds them: covers as source `publisher`; photos only for people with no Wikidata photo.
+- **Publishers' own shops** (`sources/site_books.py`, D-077): each book page gives facts (title, people, ISBN, year,
+  pages) and the cover's address; descriptions are never kept. Each book becomes a `purok` record (`basis: source`, the
+  page as its evidence, id `site:<site>:<page>`). One reader per site, slower where asked; a site that answers 403 or
+  429 is left alone. How a book is matched:
+  - to an edition we hold: the same ISBN with a similar title or the same person; the same title and person; a title of
+    its own (3+ words) at that publisher. People are compared without titles (ড., বিচারপতি, মোঃ) and with small spelling
+    differences. It `joins` that record: it fills blanks, never replaces a value, and brings the cover.
+  - a reprint (another ISBN, or a year more than one apart) is another edition of the work, never an ISBN on the old one.
+  - an ISBN we hold on a different book by different people is left out (the registry's word stands).
+  - a new book needs someone named; the same short title with other names, a package or a whole set is skipped, not guessed.
+  - A book we held and left out (one shop only) is listed then: its publisher is the second source.
+- **Which cover wins**: the publisher's own, then Open Library, then Rokomari (the fallback). Publishers' covers are low
+  resolution, for discovery, while the app is small and until a partnership; they go when asked:
+  `covers takedown publisher|work|url|site VALUE --reason "…" [--yes]` removes them from the catalog and our storage,
+  keeps every later build and mirror from bringing them back, and `covers push` removes them from the bucket
+  (`covers restore ID` undoes it).
 - **Author photos**: the same files and checks, cut to a square around the face (OpenCV face finder; the top square when none is found; a head the photo itself cuts stays cut), 128 and 256 px; CC BY / CC BY-SA ones shown with a © link to the Commons page, only when the facts box says not living (`enrich.CREDIT_LICENSE`),
   `profile.photo.copy`. Wikidata portraits (`covers photos --top N`): public domain / CC0 shown; other free
   licences and living people stored only (tier 3). A publisher's own photo is shown for a living author.

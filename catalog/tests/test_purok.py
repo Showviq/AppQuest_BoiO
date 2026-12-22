@@ -96,6 +96,11 @@ class SiteRecords(unittest.TestCase):
         old.isbns = ["9789845063579"]
         self.assertEqual(self.run_attach(old, new)[0], 0)
 
+    def test_not_another_house(self):
+        other = c("rokomari", "7", "কবিতা", ["খ"], "ঘ")
+        self.assertEqual(self.run_attach(other, self.site("site:x:1", "কবিতা"))[0], 0)
+        self.assertEqual(self.run_attach(c("rokomari", "7", "কবিতা", ["খ"], "গ"), self.site("site:x:1", "কবিতা"))[0], 1)
+
     def test_cover_only_from_the_publisher(self):
         d = {"kind": "work", "basis": "list", "url": "https://x", "title": "ক", "authors": ["খ"], "cover": "https://x/y.jpg"}
         self.assertTrue(purok.problems(d))

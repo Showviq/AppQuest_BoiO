@@ -255,7 +255,7 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   JOIN catalog.cover c ON c.edition_id = e.id
   WHERE (CASE WHEN e.lang = 'bn' THEN 1 WHEN e.lang = w.orig_lang THEN 2 ELSE 3 END) = wl.lr
     AND (c.file IS NOT NULL OR c.source = 'openlibrary')
-  ORDER BY e.id, c.source = 'rokomari', c.file IS NULL, c.url
+  ORDER BY e.id, c.source = 'rokomari', c.file IS NULL, c.source <> 'publisher', c.url
 ), cvb AS (
   SELECT work_id, min(lvl) AS lvl FROM cvl GROUP BY work_id
 ), cvr AS (

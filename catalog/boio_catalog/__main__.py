@@ -162,6 +162,10 @@ def main(argv=None) -> None:
         from .sources.publisher_sites import main as ps_main
         ps_main(argv[1:])
         return
+    if argv[:1] == ["site-books"]:   # publishers' own shops: book facts and covers (sources/site_books.py)
+        from .sources.site_books import main as sb_main
+        sb_main(argv[1:])
+        return
     if argv[:1] == ["covers"]:   # covers in our own storage (covers.py, D-061)
         from .covers import main as covers_main
         covers_main(argv[1:])

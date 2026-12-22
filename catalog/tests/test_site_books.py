@@ -19,6 +19,12 @@ class Readers(unittest.TestCase):
         r = S.oitijjhya("<a>লেখক</a><a>ক্রেতা</a><b>লেখক : </b><i>সাব্বির জাদিদ</i><b>পৃষ্ঠা : </b><i>২৩২</i><b>সংস্করণ : </b><i>নভেম্বর ২০২৫</i>", {})
         self.assertEqual((r["authors"], r["pages"], r["year"]), (["সাব্বির জাদিদ"], 232, 2025))
 
+    def test_tidy(self):
+        b = S.tidy({"title": "ফুল - মোকারম হোসেন", "authors": ["মোকারম হোসেন"]})
+        self.assertEqual((b["title"], b["authors"]), ("ফুল", ["মোকারম হোসেন"]))
+        b = S.tidy({"title": "গল্প - ২", "authors": ["ক খ গ"], "translators": ["ক খ গ"]})
+        self.assertEqual((b["title"], b["authors"]), ("গল্প - ২", []))
+
     def test_values(self):
         self.assertIsNone(S.isbn("978-984"))
         self.assertIsNone(S.year("১২৩৪"))

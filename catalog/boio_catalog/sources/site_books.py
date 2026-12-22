@@ -1,7 +1,8 @@
 """Publishers' own shop pages → one book record each: facts and the cover's address (D-077, RULES.md "Publishers' own sites").
 
-    python -m boio_catalog site-books fetch SITE     list pages, then each book page (1 request/second; resumable)
+    python -m boio_catalog site-books fetch SITE     list pages, then each book page (one reader, 1 request/second or slower; resumable)
     python -m boio_catalog site-books store SITE     the fetched file → raw.record, source 'site_<site>_book'
+    python -m boio_catalog site-books plan SITE [--matches CSV] --out FILE    → records for `purok add FILE --tag T`
 
 Facts only: title, people, ISBN, year, pages, language, and where the cover is. Descriptions are not kept: they are
 the publisher's text. A site that refuses (403, 429) is left alone: the run stops there.
@@ -9,21 +10,25 @@ the publisher's text. A site that refuses (403, 429) is left alone: the run stop
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import hashlib
 import html
+import io
 import json
 import os
 import re
 import time
 import unicodedata
 import urllib.parse
+from collections import Counter, defaultdict
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import httpx
 
 from ..db import DATA_DIR, connect, upsert_raw
-from ..text import clean
+from ..text import Normalizer, clean, isbn13
 
 USER_AGENT = "Mozilla/5.0 (compatible; book-catalog/1.0)"
 OUT = DATA_DIR / "publisher-sites"
@@ -65,7 +70,7 @@ def year(v: str | None) -> int | None:
 
 def pages(v: str | None) -> int | None:
     m = re.match(r"\s*(\d{1,4})\b", (v or "").translate(_DIGITS))
-    return int(m.group(1)) if m and 4 <= int(m.group(1)) <= 5000 else None
+    return int(m.group(1)) if m and 16 <= int(m.group(1)) <= 5000 else None
 
 
 def names(v: str | None) -> list[str]:
@@ -114,9 +119,12 @@ _OI = {"লেখক", "বিষয়", "বিষয়", "পৃষ্ঠা
 def oitijjhya(page: str, row: dict) -> dict:
     t = tokens(page)
     at = next((i for i, x in enumerate(t) if re.match(r"লেখক\s*:", x)), 0)      # the menu has a "লেখক" too
+    end = next((i for i in range(at, len(t)) if t[i].startswith(("Sold by", "সংক্ষেপে এই বই"))), len(t))
+    num = after(t, "ISBN", _OI, at)
+    t = t[:end]
     g = lambda k: after(t, k, _OI, at)
     return {"authors": names(g("লেখক")) or names(row.get("author")), "translators": names(g("অনুবাদক")), "editors": names(g("সম্পাদক")),
-            "publisher": "ঐতিহ্য", "isbn": isbn(g("ISBN")), "year": year(g("সংস্করণ")), "pages": pages(g("পৃষ্ঠা")), "cover": _og_image(page)}
+            "publisher": "ঐতিহ্য", "isbn": isbn(num), "year": year(g("সংস্করণ")), "pages": pages(g("পৃষ্ঠা")), "cover": _og_image(page)}
 
 
 _BA = {"প্রকাশক", "ISBN", "১ম প্রকাশ", "পুনর্মুদ্রণ", "প্রচ্ছদশিল্পী", "পৃষ্ঠা সংখ্যা", "আকার", "ভাষা", "সম্পর্কিত বই", "সংস্করণ", "লেখক",
@@ -169,19 +177,41 @@ def _banglaacademy_list(get):
             yield {"url": html.unescape(m.group(1)), "title": clean(" ".join(tokens(m.group(2)))), "author": td[1] if len(td) > 1 else None}
 
 
-# site → (list, book page reader, the publisher's names in the catalog)
+def _anyaprokash_list(get):
+    """The shop's product feed: titles and covers, nobody named (so no book is added from it, only matched)."""
+    n = 1
+    while ps := json.loads(get(f"https://anyaprokash.com/products.json?limit=250&page={n}") or "{}").get("products"):
+        for p in ps:
+            yield {"url": "https://anyaprokash.com/products/" + p["handle"], "title": clean(re.sub(r"\s*\([A-Za-z0-9 ,.'’:&-]+\)\s*$", "", p["title"])),
+                   "cover": (p.get("images") or [{}])[0].get("src")}
+        n += 1
+
+
+def _kathaprokash_list(get):
+    """Fetched already for photos and covers (publisher_sites.py): raw.record."""
+    for i, b in connect().execute("SELECT source_id, data FROM raw.record WHERE source = 'site_kathaprokash_book'"):
+        yield {"url": f"https://kathaprokash.com/book/{i}", "title": clean(b.get("title")), "authors": names(b.get("author_name")), "cover": b.get("cover")}
+
+
+# a None reader: the list already has everything
+# site → (list, book page reader, the publisher's names in the catalog: the first is written on new books, imprints after it)
 SITES = {
     "banglaacademy": (_banglaacademy_list, banglaacademy, ["বাংলা একাডেমি"]),
     "prothoma": (lambda get: _odoo(get, "https://www.prothoma.com", "/shop/category/prothoma-prokashon-124708",
-                                   r'itemprop="name" href="(/shop/[^"?]*)[^"]*" content="([^"]*)"'), prothoma, ["প্রথমা প্রকাশন"]),
+                                   r'itemprop="name" href="(/shop/[^"?]*)[^"]*" content="([^"]*)"'), prothoma, ["প্রথমা প্রকাশন", "প্র প্রকাশন"]),
     "upl": (lambda get: _odoo(get, "https://uplbooks.com", "/shop",
                               r'<a class="tp-link-dark[^>]*?href="(/shop/[^"?]*)[^"]*" content="([^"]*)"'), upl,
             ["দি ইউনিভার্সিটি প্রেস লিমিটেড(ইউ পি এল)", "UPL"]),
     "oitijjhya": (_oitijjhya_list, oitijjhya, ["ঐতিহ্য"]),
+    "anyaprokash": (_anyaprokash_list, None, ["অন্যপ্রকাশ"]),
+    "kathaprokash": (_kathaprokash_list, None, ["কথাপ্রকাশ", "Kathaprokash", "শৈশব প্রকাশ"]),
 }
 
 
-def _getter(client: httpx.Client):
+PAUSE = {"prothoma": 5.0, "anyaprokash": 10.0}   # seconds between requests (else 1): both answered 429 to a faster reader
+
+
+def _getter(client: httpx.Client, pause: float):
     def get(url: str) -> str:
         for attempt in range(3):
             try:
@@ -189,7 +219,7 @@ def _getter(client: httpx.Client):
             except httpx.HTTPError:
                 time.sleep(10 * (attempt + 1))
                 continue
-            time.sleep(1.0)
+            time.sleep(pause)
             if r.status_code in (403, 429):
                 raise Refused(f"{r.status_code} {url}")
             if r.status_code == 200:
@@ -205,16 +235,25 @@ def _read(p: Path) -> list[dict]:
     return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x] if p.exists() else []
 
 
+def books(site: str) -> list[dict]:
+    """The books read so far, one per page."""
+    return list({r["url"]: r for r in _read(OUT / f"{site}.jsonl")}.values())
+
+
 def fetch(site: str, limit: int | None = None) -> None:
     lister, reader, _ = SITES[site]
     OUT.mkdir(parents=True, exist_ok=True)
     lst, out = OUT / f"{site}.list.jsonl", OUT / f"{site}.jsonl"
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True) as client:
-        get = _getter(client)
+        get = _getter(client, PAUSE.get(site, 1.0))
         if not lst.exists():
             rows = {r["url"]: r for r in lister(get) if r["title"]}
             lst.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows.values()), encoding="utf-8")
-        done = {r["url"] for r in _read(out)}
+        if reader is None:
+            out.write_text(lst.read_text(encoding="utf-8"), encoding="utf-8")
+            print(f"{site}: done, {len(books(site))} books", flush=True)
+            return
+        done = {r["url"] for r in books(site)}
         todo = [r for r in _read(lst) if r["url"] not in done][:limit]
         print(f"{site}: {len(done)} read, {len(todo)} to read", flush=True)
         with out.open("a", encoding="utf-8", newline="\n") as f:
@@ -229,27 +268,202 @@ def fetch(site: str, limit: int | None = None) -> None:
                     f.flush()
                 if n % 200 == 0:
                     print(f"{site}: {n}/{len(todo)}", flush=True)
-    print(f"{site}: done, {len(_read(out))} books", flush=True)
+    print(f"{site}: done, {len(books(site))} books", flush=True)
+
+
+def ident_of(url: str) -> str:
+    return urllib.parse.unquote(urllib.parse.urlsplit(url).path).rstrip("/").rsplit("/", 1)[-1]
 
 
 def store(conn, site: str) -> tuple[int, int]:
     rows = {}
-    for r in _read(OUT / f"{site}.jsonl"):
-        ident = urllib.parse.unquote(urllib.parse.urlsplit(r["url"]).path).rstrip("/").rsplit("/", 1)[-1]
-        rows[ident] = {k: v for k, v in r.items() if v not in (None, [], "")}
+    for r in books(site):
+        rows[ident_of(r["url"])] = {k: v for k, v in r.items() if v not in (None, [], "")}
     res = upsert_raw(conn, f"site_{site}_book", list(rows.items()))
     conn.commit()
     return res
 
 
+# ───────────── plan: site books → purok records ─────────────
+
+SCHEME = {"nanl": "nanl", "rokomari_id": "rokomari", "ol_edition": "ol_edition"}   # catalog.identifier → raw source
+PACKAGE = re.compile(r"box ?set|প্যাকেজ|প্যাক\b|কম্বো|combo|package|গিফট|gift|সেট\)?$|নোটবুক|ক্যালেন্ডার", re.I)
+SURE = re.compile(r"isbn|title\+author")   # how a match list says it matched; the rest needs the author to agree
+
+
+def similar(k: str, others: set[str]) -> bool:
+    """One title within the other, or nearly the same letters."""
+    return any(k in o or o in k or SequenceMatcher(None, k, o).ratio() >= 0.6 for o in others if o)
+
+
+HONORIFIC = {unicodedata.normalize("NFC", x) for x in (
+    "ড ড. ডঃ ডা ডা. ডাঃ মো মো. মোঃ মোহাম্মদ মুহাম্মদ মোহাম্মাদ মুহম্মদ মোহম্মদ প্রফেসর অধ্যাপক বিচারপতি মেজর জেনারেল কর্নেল লে ব্রিগেডিয়ার অব অব. "
+    "সৈয়দ বেগম কাজী শেখ আ dr dr. md md. mohammad muhammad mohammed prof prof. professor justice sir major general").split()}
+_FOLD = str.maketrans({"ী": "ি", "ূ": "ু", "ণ": "ন", "শ": "স", "ষ": "স", "য": "জ", "ঙ": "ং", "ঁ": None, "\u09cd": None, "\u09bc": None, "\u200c": None, "\u200d": None})
+GENERIC = re.compile(r"^(?:(?:শ্রেষ্ঠ|নির্বাচিত|সেরা|প্রিয়|প্রিয়|কিশোর|শিশু|প্রেমের|ছোট|গল্প|গল্পসমগ্র|ছোটগল্প|উপন্যাস|উপন্যাসসমগ্র|কবিতা|কবিতাসমগ্র|প্রবন্ধ|নাটক|"
+                     r"রচনা|রচনাবলি|রচনাবলী|সমগ্র|সংগ্রহ|সংকলন|কাব্য|কাব্যসমগ্র|আত্মজীবনী|[০-৯0-9]+|selected|collected|poems|stories|works)\s*)+$", re.I)
+
+
+def name_words(n: str) -> list[str]:
+    n = unicodedata.normalize("NFC", n).lower()
+    return [f for w in re.split(r"[\s,()]+", n) if w and w not in HONORIFIC
+            and (f := unicodedata.normalize("NFD", w).translate(_FOLD).strip(".:-'"))]
+
+
+def same_name(a: str, b: str) -> bool:
+    """One person's name in two spellings: titles left out, nearly the same letters, or one name's words within the other's."""
+    x, y = name_words(a), name_words(b)
+    if not x or not y:
+        return False
+    if SequenceMatcher(None, "".join(x), "".join(y)).ratio() >= 0.85:
+        return True
+    return min(len(x), len(y)) >= 2 and (set(x) <= set(y) or set(y) <= set(x))
+
+
+def plan(conn, site: str, matches: dict[str, dict]) -> tuple[list[dict], Counter, list[tuple]]:
+    """One purok record per book of the site: joined to the edition we hold (it fills blanks and brings the cover),
+    or a book of its own. matches: page url → {"status", "work_id", "type", "match_method"} from a comparison.
+    Returns (records, counts, pairs to look at)."""
+    norm, tkey = Normalizer(conn), Normalizer(conn, "catalog.title_key")
+    pubs = [i for (i,) in conn.execute("SELECT id FROM catalog.publisher WHERE name_bn = ANY(%s) OR name_en = ANY(%s)", (SITES[site][2],) * 2)]
+    rows = [tidy(b) for b in books(site) if b.get("title")]
+    tkey.prime([b["title"] for b in rows])
+    norm.prime([n for b in rows for f in ("authors", "translators", "editors") for n in b.get(f) or []])
+    eds, who, idents = defaultdict(list), defaultdict(set), defaultdict(list)
+    for w, e, i, y, t, own in conn.execute("""SELECT e.work_id::text, e.id::text, e.isbn13, e.pub_year, e.title, e.publisher_id = ANY(%s)
+            FROM catalog.edition e WHERE e.publisher_id = ANY(%s) OR e.isbn13 = ANY(%s) OR e.work_id = ANY(%s::uuid[])""",
+            (pubs, pubs, [x for b in rows if (x := isbn13(b.get("isbn")))], [m["work_id"] for m in matches.values() if m.get("work_id")])):
+        eds[w].append((e, i, int(y) if y else None, t, own))
+    for w, bn, rom in conn.execute("""SELECT DISTINCT e.work_id::text, p.name_bn, p.name_rom FROM catalog.edition e
+            JOIN catalog.contribution c ON c.edition_id = e.id JOIN catalog.person p ON p.id = c.person_id WHERE e.work_id = ANY(%s::uuid[])""", (list(eds),)):
+        who[w] |= {n for n in (bn, rom) if n}
+    for e, sch, v in conn.execute("""SELECT entity_id::text, scheme, value FROM catalog.identifier WHERE entity_type = 'edition'
+            AND scheme = ANY(%s) AND entity_id = ANY(%s::uuid[])""", (list(SCHEME), [x[0] for v in eds.values() for x in v])):
+        idents[e].append(f"{SCHEME[sch]}:{v}")
+    norm.prime([n for v in who.values() for n in v])
+    tkey.prime([x[3] for v in eds.values() for x in v])
+    by_isbn = {x[1]: w for w, v in eds.items() for x in v if x[1]}
+    by_title = defaultdict(set)
+    for w, v in eds.items():
+        for x in v:
+            if x[4]:
+                by_title[tkey(x[3])].add(w)
+    out, st, look, seen = [], Counter(), [], set()
+    for b in rows:
+        m = matches.get(b["url"]) or {}
+        names_here = [n for f in ("authors", "translators", "editors") for n in b.get(f) or [] if n not in ("অন্যান্য", "others")]
+        people = {norm(n) for n in names_here} - {""}
+        if m.get("type", "book") != "book" or PACKAGE.search(b["title"]):
+            st["skipped: package, periodical or not a book"] += 1
+            continue
+        if site == "upl" and not re.match(r"the university press", b.get("publisher") or "", re.I):
+            st["skipped: another publisher's book in the shop"] += 1
+            continue
+        k, num = tkey(b["title"]), isbn13(b.get("isbn"))
+
+        def agree(w: str) -> bool:
+            return bool(people & {norm(n) for n in who[w]}) or any(same_name(a, b) for a in names_here for b in who[w])
+        if re.search(r"সেট|একত্রে", m.get("our_title") or "") and m.get("status", "").startswith("excluded"):
+            st["skipped: a whole set, left out on purpose"] += 1
+            continue
+        if num and num in by_isbn and not (similar(k, {tkey(x[3]) for x in eds[by_isbn[num]]}) or agree(by_isbn[num])
+                                           or by_isbn[num] == m.get("work_id")):
+            st["(isbn left out: we have it on another title)"] += 1
+            look.append(("isbn", b["title"], num, eds[by_isbn[num]][0][3], b["url"]))
+            num = None
+        w = by_isbn.get(num) if num else None
+        if not w:
+            same = [x for x in by_title.get(k, ()) if agree(x)]
+            w = same[0] if len(same) == 1 else None
+            here = by_title.get(k, ())
+            if not w and len(here) == 1 and not GENERIC.match(b["title"]) and (len(k.split()) >= 3 or len(k) >= 14):
+                w = next(iter(here))   # a title of its own at one publisher is one book; one side names the translator, say
+        if not w and m.get("work_id") in eds:
+            old = m["work_id"]
+            if agree(old) or (not who[old] and k in {tkey(x[3]) for x in eds[old]}):
+                w = old
+            elif SURE.search(m.get("match_method") or "") or not people:
+                st["skipped: matched before, but the authors differ or are unknown"] += 1
+                look.append(("author", b["title"], sorted(people), eds[old][0][3], sorted(who[old])[:3]))
+                continue
+        joins = None
+        if w:
+            fit = [x for x in eds[w] if x[4] is not False and idents[x[0]] and (not num or x[1] in (None, num))]
+            fit.sort(key=lambda x: (x[1] != num, abs((x[2] or 0) - (b.get("year") or 0))))
+            joins = min(idents[fit[0][0]]) if fit else None
+            if not joins and not (k in {tkey(x[3]) for x in eds[w]} and agree(w)):
+                st["skipped: held, but no edition to join"] += 1
+                continue
+        elif not people:
+            st["skipped: new, but nobody named"] += 1
+            continue
+        elif by_title.get(k) and not GENERIC.match(b["title"]):
+            st["skipped: same short title here, other names"] += 1
+            look.append(("short title", b["title"], sorted(people), "", sorted(n for x in by_title[k] for n in who[x])[:3]))
+            continue
+        elif by_title.get(k):
+            look.append(("same title", b["title"], sorted(people), "", sorted(n for x in by_title[k] for n in who[x])[:3]))
+        if not w and (k, frozenset(people)) in seen:
+            st["skipped: twice on the site"] += 1
+            continue
+        seen.add((k, frozenset(people)))
+        st["joins an edition we hold" if joins else "another edition of a book we hold" if w else "new book"] += 1
+        eng = re.match(r"english", b.get("language") or "", re.I)
+        rec = {"id": f"site:{site}:{ident_of(b['url'])}", "kind": "work", "basis": "source", "title": b["title"],
+               **{f: b.get(f) for f in ("authors", "translators", "editors", "year", "pages", "cover")}, "isbn": num,
+               "publisher": SITES[site][2][0], "lang": "en" if eng else None, "url": b["url"], "joins": joins}
+        out.append({a: v for a, v in rec.items() if v not in (None, [], "")})
+    return out, st, look
+
+
+def tidy(b: dict) -> dict:
+    """What every site does now and then: the translator or editor given as the author too, the author after the title."""
+    b = dict(b)
+    others = {*(b.get("translators") or []), *(b.get("editors") or [])}
+    b["authors"] = [n for n in b.get("authors") or [] if n not in others]
+    m = re.match(r"(.{2,}?)\s+[-–—]\s+(.+)$", b["title"])
+    if m and any(same_name(m.group(2), n) for n in (*b["authors"], *others)):
+        b["title"] = m.group(1)
+    return b
+
+
+def reread(site: str) -> int:
+    """The kept pages through the reader again (SITE_PAGES), after a fix to it."""
+    if SITES[site][1] is None:
+        return len(books(site))
+    rows = {r["url"]: r for r in _read(OUT / f"{site}.list.jsonl")}
+    out = []
+    for b in books(site):
+        p = Path(PAGES) / site / (hashlib.sha1(b["url"].encode()).hexdigest() + ".gz")
+        row = rows.get(b["url"], b)
+        out.append({**row, **SITES[site][1](gzip.decompress(p.read_bytes()).decode("utf-8"), row)} if p.exists() else b)
+    (OUT / f"{site}.jsonl").write_text("".join(json.dumps(b, ensure_ascii=False) + "\n" for b in out), encoding="utf-8")
+    return len(out)
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="boio_catalog site-books", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["fetch", "store"])
+    ap.add_argument("cmd", choices=["fetch", "reread", "store", "plan"])
     ap.add_argument("site", choices=list(SITES))
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--matches", help="plan: a comparison's CSV (url, status, work_id, type, match_method)")
+    ap.add_argument("--out", help="plan: purok records, for `purok add`")
     a = ap.parse_args(argv)
     if a.cmd == "store":
         print(a.site, "records seen, added or changed:", store(connect(), a.site))
+        return
+    if a.cmd == "reread":
+        print(a.site, "books read again:", reread(a.site))
+        return
+    if a.cmd == "plan":
+        with open(a.matches, encoding="utf-8-sig") if a.matches else io.StringIO("") as f:
+            m = {r["url"]: r for r in csv.DictReader(f)}
+        recs, st, look = plan(connect(), a.site, m)
+        for k, n in st.most_common():
+            print(f"{n:6}  {k}")
+        if a.out:
+            Path(a.out).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in recs), encoding="utf-8")
+            Path(a.out).with_suffix(".look.txt").write_text("\n".join(" | ".join(map(str, x)) for x in look), encoding="utf-8")
         return
     try:
         fetch(a.site, a.limit)
