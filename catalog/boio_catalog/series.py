@@ -881,6 +881,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     for w in entry:
         stats[f"entries: {works[w][1]}"] += 1
     entries: dict[tuple, tuple] = {}     # (series natural key, work) → (position, sort_key, is_collection, source)
+    named_before: dict[str, set] = defaultdict(set)   # a title series → the keys its other people would give it
     series_meta: dict[str, tuple] = {}   # natural key → (title, title_rom, source)
     contents: dict[str, list] = {}       # collection work → [(title, author, linked work | None)]
     content_src: dict[str, str] = {}
@@ -1103,6 +1104,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                            or Counter(p for w in comp for p in editors.get(w, ())))
                 anchor = pick_anchor(anchors, lambda a: resolver.created.get(resolver.key_to_id.get(f"t:{k}|{a}")))
                 nk = f"t:{k}|{anchor}"
+                named_before[nk] |= {f"t:{k}|{a}" for a in anchors if a != anchor}
                 if nk not in series_meta:
                     names = Counter(clean(info[w].series or info[w].base) for w in comp)
                     spelt = Counter(_display_name(read_from[w], info[w]) for w in comp)
@@ -1507,6 +1509,12 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         while end in joined:
             end = joined[end]
         into_keys[end].append(k)
+    # an id the series had under another of its people redirects to the one it keeps
+    taken = {*used, *joined}
+    for k, others in named_before.items():
+        while k in joined:
+            k = joined[k]
+        into_keys[k] += sorted(o for o in others if o in resolver.key_to_id and o not in taken)
     keep = {str(resolver.key_to_id[nk]) for nk in into_keys if nk in resolver.key_to_id}
     ids = dict(zip(used, resolver.resolve([[nk, *into_keys.get(nk, ())] for nk in used], prefer=keep)))
     series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk]) for nk in used]
