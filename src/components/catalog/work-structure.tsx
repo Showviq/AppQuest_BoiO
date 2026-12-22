@@ -80,10 +80,11 @@ function SeriesLine({ s }: { s: SeriesRef }) {
     <p className="flex flex-wrap items-center gap-2">
       <span>
         {t("Series: ", "সিরিজ: ")}
-        <Link href={seriesHref(s.slug ?? s.id)} className="font-medium text-forest underline-offset-4 hover:underline">
+        <Link href={seriesHref(s.slug ?? s.id) + (s.set_key ? `?set=${encodeURIComponent(s.set_key)}` : "")} className="font-medium text-forest underline-offset-4 hover:underline">
           {s.title}
         </Link>
         {s.position ? ` ${positionLabel(s.position)}` : ""}
+        {s.set ? ` · ${s.set}` : ""}
       </span>
       {(s.prev || s.next) && (
         <span className="inline-flex gap-1">

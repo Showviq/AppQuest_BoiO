@@ -3159,6 +3159,9 @@ def exclude_unbacked(conn) -> dict:
          SELECT w.id FROM catalog.work w
          WHERE NOT EXISTS (SELECT 1 FROM serving.work_backed b WHERE b.work_id = w.id)
            AND w.id NOT IN (SELECT work_id FROM ok)
+           -- a complete set is easy to recognise, one shop is enough (user 2026-12-22)
+           AND NOT EXISTS (SELECT 1 FROM catalog.set_bundle b WHERE b.work_id = w.id AND b.first_vol = 1
+                           AND (b.last_vol IS NULL OR b.last_vol >= coalesce(b.top_vol, 0)))
            AND NOT EXISTS (SELECT 1 FROM catalog.override o
                            WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""")
     # a series found from titles with one book left links nothing

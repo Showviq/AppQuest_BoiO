@@ -27,7 +27,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from .contents import read_list
+from .contents import read_list, wiki_book_list
 from .sets import keep_set, line_tag, series_kind, set_lines, stated_count, verdict
 from .text import ENTRY_KINDS, Normalizer, clean, is_bangla, romanize_bn, strip_bundle_marker, title_phon_keys
 from .text import title_rom as rom_fold
@@ -1147,6 +1147,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             nk_by_name.setdefault((tkey(series_meta[nk][0]), a), nk)
     tkey.prime([_set_base(wtext[w]) for w, k in kind.items() if k in ("collection", "part")])
     set_rows = []      # (work, series natural key | None, title, first, last)
+    whole_rows = []    # the same for sets kept: build.exclude_unbacked needs to know them, exclude_sets clears them
     top_of: dict[tuple, int] = defaultdict(int)     # (set name key, author) → the highest volume any title names
     found = []
     for w in works:
@@ -1181,6 +1182,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             contents.pop(w, None)
         else:
             stats["sets kept as the whole work"] += 1
+            whole_rows.append((w, nk, works[w][0], a, b, top))
             for x in of_work.get(w, ()):
                 old = entries[(x, w)]
                 entries[(x, w)] = (f"{_digits(str(a), True)}–{_digits(str(b), True)} খণ্ড" if b and is_bangla(works[w][0]) else None,
@@ -1368,6 +1370,36 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         content_src[w] = "openlibrary"
     stats["contents lists from library records"] = len(typed)
 
+    # ── 4c. a book's printed contents (Bangla Wikisource) or its article's list (Bangla Wikipedia): only for
+    # the one work of that title whose only author the item names; a library's list stays ──
+    recs = [d for d, in conn.execute("SELECT data FROM raw.record WHERE source = 'wiki_book_contents' ORDER BY source_id")]
+    of_qid: dict[str, list] = defaultdict(list)
+    for p, q, *names in conn.execute(f"SELECT id::text, wikidata_qid, name_bn, name_rom FROM {schema}.person WHERE wikidata_qid IS NOT NULL"):
+        of_qid[q].append((p, {n for n in names if n}))
+    wiki_found: dict[str, tuple] = {}
+    for d in recs:
+        who = of_qid.get((d.get("authors") or [""])[0], ())
+        if len(d.get("authors") or ()) != 1 or len(who) != 1:
+            continue
+        items, src, why = wiki_book_list(d, who[0][1])
+        if not items:
+            stats[f"wiki lists not used: {why}"] += why != "no list"
+            continue
+        names = {re.sub(r"\s*\(.*?\)\s*$", "", n) for n in (d.get("label_bn"), (d.get("bnwiki") or {}).get("title")) if n}
+        hits = {w for n in names for w in by_title.get(tkey(n) or "", ()) if authors.get(w) == [who[0][0]] and w not in entry}
+        if len(hits) != 1:
+            stats["wiki lists not used: no single work of that title"] += 1
+            continue
+        w = hits.pop()
+        # two items of one book (the article, the Wikisource edition): the printed contents win
+        if w not in contents and (w not in wiki_found or (src == "wikisource" and wiki_found[w][1] == "wikipedia")):
+            wiki_found[w] = (items, src)
+    tkey.prime([t for items, _ in wiki_found.values() for t, _ in items])
+    for w, (items, src) in wiki_found.items():
+        contents[w] = [(t, a, None) for t, a in items]
+        content_src[w] = src
+    stats["contents lists from Wikipedia and Wikisource"] = len(wiki_found)
+
     # ── 5. link contents to works: title_key + the same author ──
     rows_content, n_linked = [], 0
     for cw, items in contents.items():
@@ -1387,7 +1419,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 # happen to share a story title (51 of 57 in curation run 12) stay unlinked, as with
                 # no candidate
                 kin = [x for x in ws if author_keys(x) & series_auth]
-                if content_src.get(cw) == "openlibrary" and k == tkey(works[cw][0]):
+                if cw in content_src and k == tkey(works[cw][0]):
                     pass        # a collection named after its story: a work of that name is the collection again
                 elif len(ok) == 1:
                     linked = ok[0]
@@ -1447,7 +1479,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     series_rows = [(ids[nk], *series_meta[nk], *extra[nk], skind[nk]) for nk in used]
     entry_rows = [(ids[nk], w, pos, sk, coll, src, *lines.get((nk, w), (None, None)))
                   for (nk, w), (pos, sk, coll, src) in entries.items()]
-    set_works = [(w, ids.get(fixed_key([nk]) if nk else None), t, a, b, top) for w, nk, t, a, b, top in set_rows]
+    set_works = [(w, ids.get(fixed_key([nk]) if nk else None), t, a, b, top) for w, nk, t, a, b, top in set_rows + whole_rows]
     stats["series"] = len(series_rows)
     stats["series entries"] = len(entry_rows)
     stats["collections with contents"] = len(contents)

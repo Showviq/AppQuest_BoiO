@@ -2,6 +2,7 @@
 
 import { ChevronDown, Flag, Library, Plus } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { SeriesStack, seriesCount, toLatin, workHref } from "@/components/catalog/parts";
@@ -130,7 +131,7 @@ function SetVolumes({ items, series, onAdd }: { items: SeriesItem[]; series: str
   const t = useT();
   const num = useNum();
   const groups = useMemo(() => setGroups(items), [items]);
-  const [key, setKey] = useState(groups[0].key);
+  const [key, setKey] = useState(useSearchParams().get("set") ?? groups[0].key); // ?set=: from a volume's own page
   const label = (g: SetGroup<SeriesItem>) => [g.name ?? t("Others", "অন্যান্য"), g.tag].filter(Boolean).join(" · ");
   const shown = groups.find((g) => g.key === key) ?? groups[0];
   return (

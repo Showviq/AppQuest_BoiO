@@ -84,10 +84,11 @@ export function catalogEdited(): void {
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
  * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
  */
+const PAGE_SHAPE = "2"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamp()]);
   const day = new Date().toISOString().slice(0, 10);
-  return unstable_cache(compute, ["catalog-page", ver, stamp, day, kind, id], { revalidate: 6 * 60 * 60 })();
+  return unstable_cache(compute, ["catalog-page", PAGE_SHAPE, ver, stamp, day, kind, id], { revalidate: 6 * 60 * 60 })();
 }
 
 export type WorkHit = {
@@ -253,6 +254,9 @@ export type SeriesRef = {
   title: string;
   position: string | null;
   is_collection: boolean;
+  /** The publisher's set this volume is in ("ঐতিহ্য", or "বিশ্বভারতী · কালানুক্রমিক"): prev and next stay in it. */
+  set: string | null;
+  set_key: string | null;
   prev: (RelatedWork & { position: string | null }) | null;
   next: (RelatedWork & { position: string | null }) | null;
 };
@@ -1005,6 +1009,16 @@ async function cachedList(key: string, p: ListParams) {
   }
 }
 
+/** Home's "Popular picks" for a new reader: the same cached list as Discover's Popular rail. */
+export async function popularBooks() {
+  return cachedList("popular", { sort: "popular", limit: 16 });
+}
+
+/** The catalog's cover of each of these works now (null: it has none), cached like the rails. */
+export async function coversOf(ids: string[]): Promise<Record<string, string | null>> {
+  return lasting(`covers:${ids.join()}`, async () => Object.fromEntries((await getWorkHitsAsAsked(ids)).map((h) => [h.work_id, h.cover_url])));
+}
+
 /** Home's "New books": the same cached list as Discover's New rail (one key, one query). */
 export async function newBooks() {
   return cachedList("new", { sort: "newest", limit: 16 });
@@ -1732,25 +1746,29 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
          LIMIT 60`,
         [wid],
       ),
-      // Each series with this work's neighbours among entries of the same type (books / collections).
+      // Each series with this work's neighbours among entries of the same type (books / collections) and
+      // the same publisher's set: after volume 5 of ঐতিহ্য's রবীন্দ্র-রচনাবলি comes ঐতিহ্য's volume 6.
       pool.query<{
-        id: string; slug: string | null; title: string; position: string | null; is_collection: boolean;
+        id: string; slug: string | null; title: string; position: string | null; is_collection: boolean; set: string | null; set_key: string | null;
         prev: (RelatedWork & { position: string | null }) | null; next: (RelatedWork & { position: string | null }) | null;
       }>(
         `WITH e AS (
-           SELECT se.series_id, se.work_id, se.position, se.is_collection,
-                  row_number() OVER (PARTITION BY se.series_id, se.is_collection ORDER BY se.sort_key NULLS LAST, o.title, se.work_id) AS n
+           SELECT se.series_id, se.work_id, se.position, se.is_collection, x.set_pub, x.set_tag,
+                  row_number() OVER (PARTITION BY se.series_id, se.is_collection, x.set_pub, x.set_tag ORDER BY se.sort_key NULLS LAST, o.title, se.work_id) AS n
            FROM catalog.series_entry se JOIN catalog.work o ON o.id = se.work_id AND o.visibility <> 'hidden'
+           CROSS JOIN LATERAL (SELECT (to_jsonb(se)->>'set_publisher_id')::uuid AS set_pub, coalesce(to_jsonb(se)->>'set_tag', '') AS set_tag) x
            WHERE se.series_id IN (SELECT series_id FROM catalog.series_entry WHERE work_id = $1)),
          nb AS (
-           SELECT e.series_id, e.is_collection, e.n, e.position,
+           SELECT e.series_id, e.is_collection, e.set_pub, e.set_tag, e.n, e.position,
                   json_build_object('id', o.id, 'slug', ${slugOf("o.id")}, 'title', o.title, 'detail', NULL,
                                     'cover_url', ${COVER()}, 'authors', b.authors, 'position', e.position) AS j
            FROM e JOIN catalog.work o ON o.id = e.work_id LEFT JOIN serving.book_search b ON b.work_id = o.id)
          SELECT s.id, ${slugSql(slugs ? "series" : null, "s.id")} AS slug, s.title, me.position, me.is_collection,
-                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.n = me.n - 1) AS prev,
-                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.n = me.n + 1) AS next
-         FROM e me JOIN catalog.series s ON s.id = me.series_id
+                nullif(concat_ws(' · ', coalesce(sp.name_bn, sp.name_en), CASE WHEN sp.id IS NOT NULL THEN nullif(me.set_tag, '') END), '') AS set,
+                CASE WHEN sp.id IS NOT NULL THEN sp.id || '|' || me.set_tag END AS set_key,
+                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.set_pub IS NOT DISTINCT FROM me.set_pub AND nb.set_tag = me.set_tag AND nb.n = me.n - 1) AS prev,
+                (SELECT j FROM nb WHERE nb.series_id = me.series_id AND nb.is_collection = me.is_collection AND nb.set_pub IS NOT DISTINCT FROM me.set_pub AND nb.set_tag = me.set_tag AND nb.n = me.n + 1) AS next
+         FROM e me JOIN catalog.series s ON s.id = me.series_id LEFT JOIN catalog.publisher sp ON sp.id = me.set_pub
          WHERE me.work_id = $1 ORDER BY s.title`,
         [wid],
       ),

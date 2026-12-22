@@ -142,7 +142,7 @@ def _pages(c, api: str, titles: list[str]) -> dict[str, dict]:
     out = {}
     for i in range(0, len(titles), 50):
         r = c.get(api, {"action": "query", "prop": "revisions", "rvprop": "content|ids|timestamp", "rvslots": "main",
-                        "titles": "|".join(titles[i:i + 50]), "redirects": "1"})
+                        "titles": "|".join(titles[i:i + 50]), "redirects": "1"}, post=True)   # 50 Bangla titles are too long for a URL
         back = {x["to"]: x["from"] for x in r["query"].get("redirects", [])}
         for p in r["query"]["pages"]:
             if "revisions" in p:

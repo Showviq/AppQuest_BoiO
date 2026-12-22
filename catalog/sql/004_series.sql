@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS catalog.work_content (
   title             text NOT NULL,
   author            text,
   contained_work_id uuid,
-  source            text NOT NULL,               -- wikipedia | openlibrary | owner
+  source            text NOT NULL,               -- wikipedia | wikisource | openlibrary | owner
   PRIMARY KEY (work_id, position)
 );
 CREATE INDEX IF NOT EXISTS work_content_contained ON catalog.work_content (contained_work_id);

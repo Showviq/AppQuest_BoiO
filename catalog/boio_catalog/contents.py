@@ -93,3 +93,62 @@ def read_list(toc) -> tuple[list[tuple[str, str | None]], str]:
     if sum(bool(_BN_VOLUME.search(t)) for t, _ in out) >= 2:
         return [], "names volumes"
     return (out, "") if len(out) >= MIN_ITEMS else ([], "too few titles")
+
+
+# ───────────────────────── Bangla Wikipedia / Wikisource (raw wiki_book_contents) ─────────────────────────
+
+_SOME = re.compile(r"(?:উল্লেখযোগ্য|নির্বাচিত|বিখ্যাত|কয়েকটি|কিছু)\s+(?:কবিতা|গল্প|প্রবন্ধ)")
+_SAID = re.compile(r"([\d০-৯]+)\s*(?:টি|খানা|খানি)\s*(?:\[\[)?(?:ছোট\s*)?(?:কবিতা|গল্প|প্রবন্ধ)")
+_VOL_WORD = re.compile(r"(?:খ[ণন]্[ডদ]|ভাগ|পর্ব)(?![ঀ-৿])")
+
+
+def wiki_book_list(d: dict, person_names: set[str]) -> tuple[list[tuple[str, None]], str, str]:
+    """One book item stored by `piece-lists fetch` → (titles, source, why it is not used | ''). The printed
+    table of contents of a Wikisource edition first, else the article's list. Whole or not at all."""
+    from .piece_lists import NOT_PIECES, clean_title, infobox, title_problem, wiki_lists, wikisource_toc
+
+    def titles(raw: list[str]) -> tuple[list[tuple[str, None]], str]:
+        out: list[tuple[str, None]] = []
+        for x in raw:
+            t = clean_title(x)
+            if t and _NOT_TITLE.match(t):
+                continue
+            if not t or title_problem(t):
+                return [], "an unclear title"
+            out.append((t, None))
+        if len({t for t, _ in out}) != len(out):
+            return [], "a title twice"
+        return (out, "") if MIN_ITEMS <= len(out) <= MAX_ITEMS else ([], "too few or too many titles")
+
+    why = "no list"
+    ws = d.get("wikisource")
+    if ws:
+        # only the first contents page is stored, so a table over several pages would be cut short; and an
+        # index of one volume says nothing about the book as a whole
+        pages = len(re.findall(r"\{\{পাতা:", ws.get("text") or ""))
+        if _VOL_WORD.search(ws["index"]) and not _VOL_WORD.search(d.get("label_bn") or ""):
+            why = "one volume's contents"
+        elif ws.get("toc") and pages != 1:
+            why = "a table over several pages"
+        elif raw := wikisource_toc(ws):
+            items, why = titles(raw)
+            if items:
+                return items, "wikisource", ""
+    art = d.get("bnwiki")
+    if art:
+        box = infobox(art["text"])
+        writer = box.get("author") or box.get("লেখক")
+        if writer and not any(n in writer for n in person_names):
+            return [], "", "the article names another author"
+        if NOT_PIECES.search(" ".join(filter(None, [box.get("genre"), box.get("ধরন")]))):
+            return [], "", "a novel, play or song book"
+        raw = [x for _, items in wiki_lists(art["text"]) for x in items]
+        if raw:
+            items, why = titles(raw)
+            # ছায়ানট's article lists 8 "notable poems" and says the book has 50
+            said = {int(n) for n in _SAID.findall(art["text"])}
+            if items and (_SOME.search(art["text"]) or said and len(items) not in said):
+                return [], "", "a part of the contents"
+            if items:
+                return items, "wikipedia", ""
+    return [], "", why

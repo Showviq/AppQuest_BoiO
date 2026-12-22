@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from boio_catalog.contents import fix_slips, read_list  # noqa: E402
+from boio_catalog.contents import fix_slips, read_list, wiki_book_list  # noqa: E402
 
 
 class Contents(unittest.TestCase):
@@ -33,6 +33,36 @@ class Contents(unittest.TestCase):
     def test_slips(self):
         self.assertEqual(fix_slips("ও রাধা ও কৃষ্ঞ"), "ও রাধা ও কৃষ্ণ")
         self.assertEqual(fix_slips("বিচার চাই সম্রাত"), "বিচার চাই সম্রাট")
+
+
+class WikiLists(unittest.TestCase):
+    ART = "{{তথ্যছক বই\n| লেখক = [[%s]]\n| ধরন = %s\n}}\n== গল্পের তালিকা ==\n* [[এক রাত্রি]]\n* মহামায়া\n* %s\n"
+
+    def read(self, author="রবীন্দ্রনাথ ঠাকুর", genre="ছোটগল্প", third="জীবিত ও মৃত", **more):
+        d = {"label_bn": "গল্পের বই", "bnwiki": {"title": "গল্পের বই", "text": self.ART % (author, genre, third)}, **more}
+        items, src, _ = wiki_book_list(d, {"রবীন্দ্রনাথ ঠাকুর"})
+        return [t for t, _ in items], src
+
+    def test_an_articles_list(self):
+        self.assertEqual(self.read(), (["এক রাত্রি", "মহামায়া", "জীবিত ও মৃত"], "wikipedia"))
+
+    def test_not_used(self):
+        for kw in ({"author": "অন্য কেউ"}, {"genre": "উপন্যাস"}, {"third": "Selected stories"}, {"third": "মহামায়া"}):
+            self.assertEqual(self.read(**kw), ([], ""), kw)
+
+    def test_part_of_the_contents(self):
+        for note in ("এতে রয়েছে ৫০টি [[গল্প]]।", "উল্লেখযোগ্য গল্প"):
+            d = {"label_bn": "গল্পের বই", "bnwiki": {"title": "গল্পের বই", "text": note + "\n" + self.ART % ("রবীন্দ্রনাথ ঠাকুর", "ছোটগল্প", "ছুটি")}}
+            self.assertEqual(wiki_book_list(d, {"রবীন্দ্রনাথ ঠাকুর"})[2], "a part of the contents")
+
+    def test_printed_contents(self):
+        toc = {"text": "".join(f"[[গল্পের বই/{t}|{t}]]\n" for t in ("মেঘ", "রৌদ্র", "ছুটি"))}
+        one = {"index": "নির্ঘণ্ট:গল্পের বই.djvu", "text": "{{পাতা:গল্পের বই.djvu/৫}}", "toc": toc}
+        self.assertEqual(self.read(wikisource=one), (["মেঘ", "রৌদ্র", "ছুটি"], "wikisource"))
+        two = {**one, "text": one["text"] + "{{পাতা:গল্পের বই.djvu/৬}}"}           # cut short: only page one is stored
+        volume = {**one, "index": "নির্ঘণ্ট:গল্পের বই (তৃতীয় খণ্ড).djvu"}
+        for ws in (two, volume):
+            self.assertEqual(self.read(wikisource=ws)[1], "wikipedia")
 
 
 if __name__ == "__main__":

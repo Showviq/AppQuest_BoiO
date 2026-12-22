@@ -78,10 +78,12 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 ### D-068 · Contents lists (2026-12-22)
 - Why: of 5,500 collections about 105 said what they hold. Shop descriptions carry no lists in our copy; library records do, as romanized titles, which convert back to Bangla letter by letter.
 - A partial list would mislead, so one unreadable title, a skipped number or a volume name drops the whole list. Titles link to a book only on title and author, as before. Owners' and librarians' own lists still win.
-- Not covered: the famous shop collections (গল্পগুচ্ছ, শ্রেষ্ঠ গল্প …), whose library records have no contents note; they need Wikipedia and Wikisource.
+- Not covered: the famous shop collections (গল্পগুচ্ছ, শ্রেষ্ঠ গল্প …), whose library records have no contents note; they need Wikipedia and Wikisource. Lists from there are read since the same day (popular authors first), under the same whole-or-nothing rule.
 
 ### D-067 · Hearts, reviews and progress on a series (2026-12-22)
+- The previous / next arrows on a volume's page, and its link to the series, stay in its publisher's set.
 - Stars stay on books and volumes: a second star score for the whole would compete with them. The series page shows the average of its books' ratings (each reader's own average first, so one reader of 40 volumes counts once), hidden under 5 readers.
+- Home shows the catalog's popular books and today's covers, sent with the page; a copy kept in the browser is only a fallback.
 - One written review per reader and series (spoiler flag, hearts, comments: the same threads as book reviews through `library.review_ref`). Writing again edits it.
 - A merged series passes its hearts and reviews on (`ops.reconcile_series_ids`, called by `ops.reconcile_catalog_ids`).
 
