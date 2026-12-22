@@ -16,6 +16,8 @@
     python -m boio_catalog ref fetch-winners [--apply]     Wikidata items of award winners never fetched (network)
     python -m boio_catalog ref credit-names [--apply]      NANL (library) and Rokomari (trade) spellings of linked
                                                             people, from their own editions' author credits
+    python -m boio_catalog ref life-dates [--apply]        library life dates (Open Library's bare years) and the
+                                                            English Wikipedia lead's dates; mixed / split people listed
     python -m boio_catalog ref revoke --tag TAG             revoke a run's claims (never deleted)
     python -m boio_catalog ref stats
 
@@ -166,6 +168,13 @@ WHERE p.wikidata_qid IS NOT NULL
 """
 
 
+def seed_year(prop: str, year: int | None) -> bool:
+    """May a stored Wikidata year become a claim? wikidata_author keeps BCE years without their sign
+    (Plato 427), so nothing before 1000; nor does it keep the precision ("20th century" is stored as
+    2000), so no century-round year either."""
+    return bool(year) and plausible_year(prop, year) and year % 100 != 0
+
+
 def cmd_seed(conn, a):
     tag = "seed:" + a.tag
     n = Counter()
@@ -210,8 +219,7 @@ def cmd_seed(conn, a):
                 n[f"name claims"] += _claim(conn, pid, f"name_{lang}" if i == 0 else "alias", nm, src, tag,
                                             locator="label" if i == 0 else f"alias.{lang}")
         for prop, key in (("born_year", "born"), ("died_year", "died")):
-            # wikidata_author keeps BCE years without their sign (Plato 427): before 1000, no claim
-            if plausible_year(prop, d.get(key)):
+            if seed_year(prop, d.get(key)):
                 n["life claims"] += _claim(conn, pid, prop, d[key], src, tag, locator="P569" if key == "born" else "P570")
         for occ in d.get("occupation") or []:
             _claim(conn, pid, "occupation", occ, src, tag, locator="P106")
@@ -498,6 +506,147 @@ def cmd_credit_names(conn, a):
     _finish(conn, a.apply, n)
 
 
+MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+DATE = rf"(?:\d{{1,2}}(?:st|nd|rd|th)? {MONTH},? |{MONTH} \d{{1,2}}(?:st|nd|rd|th)?, |{MONTH},? )?(?P<%s>[12]\d{{3}})"
+LEAD_BOTH = re.compile(rf"{DATE % 'b'}\s*[–—-]\s*{DATE % 'd'}(?!\d)")
+LEAD_BORN = re.compile(rf"\bborn (?:on )?{DATE % 'b'}(?!\d)")
+VAGUE = re.compile(r"\bc\.|\bca\b|circa|\bor\b|\?|/|\bBC|\bAH\b|\bfl\b|\breign|\bactive|before|after|between|baptis", re.I)
+
+
+def exact_year(s: str | None) -> int | None:
+    """The year of a library date that is a plain date ("1930", "8 May 1970", "1867-01-19"); None for a guess
+    ("ca. 1253", "1409?", "1948 or 1949"), a century or a floruit date."""
+    s = re.sub(r"\s+", " ", (s or "").strip().rstrip("."))
+    m = re.fullmatch(DATE % "y", s) or re.fullmatch(r"(?P<y>[12]\d{3})-\d{2}-\d{2}", s)
+    return int(m.group("y")) if m and int(m.group("y")) <= 2026 else None
+
+
+def lead_life(text: str) -> tuple[int | None, int | None, str] | None:
+    """(born, died, quote) from the first brackets of an English Wikipedia lead, when they give plain dates."""
+    line = norm_space((text or "").split("\n", 1)[0])[:500]
+    for m in re.finditer(r"\(([^()]*)\)", line[:350]):
+        inner = m.group(1)
+        if VAGUE.search(inner):
+            if re.search(r"\d{3}", inner):
+                return None                       # the lead's own dates are a guess
+            continue
+        both, born = LEAD_BOTH.search(inner), LEAD_BORN.search(inner)
+        if both:
+            b, d = int(both.group("b")), int(both.group("d"))
+            return (b, d, both.group(0)) if 8 <= d - b <= 115 and d <= 2026 else None
+        if born:
+            return int(born.group("b")), None, born.group(0)
+        if re.search(r"[12]\d{3}", inner):
+            return None
+    return None
+
+
+def cmd_life_dates(conn, a):
+    """Life years from two stored sources nobody read before, no network.
+    Library: an Open Library author record's bare year ("1930") comes from library authority files, so it is an
+    independent group; a full date there may be copied from Wikipedia and is never claimed. A record that names the
+    person's Wikidata item is claimed as it stands. A record joined by name only is claimed only when it repeats a
+    known birth year (same name and same year); one that differs is not a fact about this person but a sign of two people.
+    Reports people to check: `mixed` (one catalog person, birth years 2+ apart), `split` (two catalog people, one
+    name, one exact birth year)."""
+    from .text import name_keys, names_compatible
+    tag, n = a.tag, Counter()
+    ent = {}      # catalog person → registry entity
+    qent = {}     # Wikidata item → registry entity
+    for eid, scheme, v in conn.execute("""SELECT x.entity_id::text, x.scheme, x.value FROM ref.external x JOIN ref.entity e
+            ON e.id = x.entity_id AND e.kind = 'person' AND e.retired_at IS NULL WHERE x.scheme IN ('catalog_person', 'wikidata')"""):
+        (ent if scheme == "catalog_person" else qent)[v] = eid
+    known: dict[str, set] = defaultdict(set)
+    for eid, v in conn.execute("""SELECT k.entity_id::text, (k.value #>> '{}')::int FROM ref.claim k JOIN ref.source s ON s.id = k.source_id
+            WHERE k.prop = 'born_year' AND k.revoked_at IS NULL AND s.origin <> 'openlibrary'"""):
+        known[eid].add(v)
+    # 1. English Wikipedia leads of registry people
+    for eid, title, text, rid, fetched in conn.execute("""
+            SELECT DISTINCT ON (x.entity_id) x.entity_id::text, w.data->>'enwiki', left(t.data->>'text', 1200), t.source_id, t.fetched_at
+            FROM ref.external x JOIN raw.record w ON w.source = 'wikidata_author' AND w.source_id = x.value
+            JOIN raw.record t ON t.source = 'wikipedia_author' AND t.source_id = 'en:' || (w.data->>'enwiki')
+            WHERE x.scheme = 'wikidata'""").fetchall():
+        n["enwiki leads"] += 1
+        life = lead_life(text)
+        if not life:
+            continue
+        src = _source(conn, f"enwiki:{title}@{fetched.date()}", "wikipedia_en", "wikimedia", title,
+                      f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}", "CC BY-SA 4.0", None, fetched.date(),
+                      "wikipedia_author", rid)
+        for prop, y in (("born_year", life[0]), ("died_year", life[1])):
+            if y:
+                n[f"enwiki {prop}"] += _claim(conn, eid, prop, y, src, tag, locator="lead", quote=life[2])
+        if life[0]:
+            known[eid].add(life[0])
+    # 2. Open Library author records
+    of_ol = defaultdict(set)
+    for pid, k in conn.execute("SELECT entity_id::text, value FROM catalog.identifier WHERE scheme = 'ol_author' AND entity_type = 'person'"):
+        of_ol[k.rsplit("/", 1)[-1]].add(pid)
+    people = {i: (bn, rom, born, qid) for i, bn, rom, born, qid in conn.execute(
+        "SELECT id::text, name_bn, name_rom, born, wikidata_qid FROM catalog.person")}
+    dated: dict[str, list] = defaultdict(list)     # catalog person → [(OL id, name, year)]
+    for sid, d in conn.execute("SELECT source_id, data - 'bio' FROM raw.record WHERE source = 'ol_author' AND data ? 'birth_date'"):
+        y, key = exact_year(d.get("birth_date")), (d.get("key") or sid).rsplit("/", 1)[-1]
+        if not y:
+            n["OL birth date not plain"] += 1
+            continue
+        pids = of_ol.get(key, ())
+        for pid in pids:
+            dated[pid].append((key, d.get("name"), y))
+        direct = qent.get((d.get("remote_ids") or {}).get("wikidata"))
+        eid = direct or next((ent[p] for p in pids if p in ent), None)
+        if not eid:
+            continue
+        bare = {p: d.get(f, "").strip() for p, f in (("born_year", "birth_date"), ("died_year", "death_date"))}
+        if not re.fullmatch(r"[12]\d{3}", bare["born_year"]):
+            n["OL full date, not claimed"] += 1
+            continue
+        if not direct and y not in known[eid]:
+            n["OL year differs or unknown, not claimed"] += 1
+            continue
+        src = _source(conn, f"ol:{key}", "openlibrary", "library", d.get("name"), f"https://openlibrary.org/authors/{key}", "CC0",
+                      str(d.get("revision") or ""), None, "ol_author", sid)
+        for prop, v in bare.items():
+            if re.fullmatch(r"[12]\d{3}", v) and plausible_year(prop, int(v)):
+                n[f"openlibrary {prop}"] += _claim(conn, eid, prop, int(v), src, tag, locator="birth_date" if prop == "born_year" else "death_date", quote=v)
+    # 3. people to check
+    report = {"mixed": [], "split": []}
+    by_year = defaultdict(list)
+    for pid, recs in dated.items():
+        if pid not in people:
+            continue
+        bn, rom, born, qid = people[pid]
+        eid = ent.get(pid)
+        ref_years = {y for y in ({born} | known.get(eid, set())) if y} if qid else set()
+        years = {y for *_, y in recs} | ref_years
+        if max(years) - min(years) >= 2:
+            report["mixed"].append({"person": pid, "name": bn or rom, "rom": rom, "qid": qid, "reference_years": sorted(ref_years),
+                                    "records": sorted(recs, key=lambda r: r[2])})
+        else:
+            for y in years:
+                by_year[y].append(pid)
+    for pid, (bn, rom, born, qid) in people.items():
+        if born and pid not in dated:
+            by_year[born].append(pid)
+    for y, pids in by_year.items():
+        pids = sorted(set(pids))
+        keys = {p: {k for nm in people[p][:2] if nm for k in name_keys(nm)} for p in pids}
+        for i, p in enumerate(pids):
+            for r in pids[i + 1:]:
+                if people[p][3] and people[r][3]:
+                    continue
+                same = bool(keys[p] & keys[r])
+                if same or any(names_compatible(x, z) for x in people[p][:2] for z in people[r][:2] if x and z):
+                    report["split"].append({"year": y, "a": p, "b": r, "a_name": people[p][:2], "b_name": people[r][:2],
+                                            "qid": people[p][3] or people[r][3], "names": "key" if same else "compat"})
+    for k, v in report.items():
+        n[f"report {k}"] = len(v)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("→", a.out)
+    _finish(conn, a.apply, n)
+
+
 def title_key(t: str | None) -> str:
     """Exact-match key for a Bangla or Latin title: NFC, nukta forms folded, tags, punctuation, spaces and
     joiners dropped. Same script only; a title in another script is never matched by this key."""
@@ -677,6 +826,8 @@ def main(argv=None):
     s = sub.add_parser("fetch-winners"); s.add_argument("--apply", action="store_true")
     s = sub.add_parser("credit-names"); s.add_argument("--tag", default="credit:1")
     s.add_argument("--apply", action="store_true")
+    s = sub.add_parser("life-dates"); s.add_argument("--tag", default="life:1"); s.add_argument("--apply", action="store_true")
+    s.add_argument("--out", default=str(DATA_DIR / "ref" / "life-dates.json"))
     s = sub.add_parser("authorship"); s.add_argument("--tag", default="authorship:1")
     s.add_argument("--apply", action="store_true")
     s.add_argument("--out", default=str(DATA_DIR / "ref" / "authorship.json"))
@@ -684,7 +835,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     conn = connect()
     {"init": cmd_init, "seed": cmd_seed, "link": cmd_link, "extract-export": cmd_extract_export,
-     "extract-load": cmd_extract_load, "verify": cmd_verify, "authorship": cmd_authorship, "credit-names": cmd_credit_names, "fetch-winners": cmd_fetch_winners, "review": cmd_review, "revoke": cmd_revoke, "stats": cmd_stats}[a.cmd](conn, a)
+     "extract-load": cmd_extract_load, "verify": cmd_verify, "authorship": cmd_authorship, "credit-names": cmd_credit_names, "life-dates": cmd_life_dates, "fetch-winners": cmd_fetch_winners, "review": cmd_review, "revoke": cmd_revoke, "stats": cmd_stats}[a.cmd](conn, a)
 
 
 if __name__ == "__main__":

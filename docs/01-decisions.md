@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-069 | 2026-12-22 | Requests to Wikimedia name the public GitHub repository as contact (default in code, `WIKIMEDIA_CONTACT` overrides); never a personal address | Accepted |
 | D-064 | 2026-12-21 | "Md." before a one-word name stays in the person's name-node key: "Md. Zainuddin" and "Zainuddin" are joined only by book evidence, never by the name | Proposed |
 | D-063 | 2026-12-21 | A person with a death from any source is never shown as living (Wikidata author record for BCE dates, a Wikipedia lead for deaths Wikidata lacks; a disputed death stays 'uncertain'); a work's First published is Wikidata's publication year when earlier than every edition held, never moved later | Proposed |
 | D-062 | 2026-12-21 | Boi-O reference registry (`ref.*`, internal): what sources say about people, works and awards, one claim per row with its source and its own words; facts are corroborated (two origins), confirmed (two source groups) or disputed; `ref verify` compares the catalog with it and never writes the catalog | Proposed |
@@ -70,6 +71,13 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-069 · The GitHub repository is the contact for Wikimedia requests (2026-12-22)
+
+- Wikimedia refuses requests whose User-Agent has no way to reach the operator. Boi-O gives
+  `https://github.com/Showviq/AppQuest_BoiO`: public, not a person, and already used by the link check.
+- It is the default in `sources/wikipedia.py`; `WIKIMEDIA_CONTACT` still overrides it. No personal e-mail or name.
+- (D-065 to D-068 are on branch catalog/series-sets.)
 
 ### D-064 · "Md." before a one-word name keeps people apart (2026-12-21, Proposed)
 

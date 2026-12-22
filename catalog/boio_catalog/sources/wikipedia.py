@@ -33,9 +33,10 @@ from ..text import Normalizer, is_bangla
 
 UA = "BoiO-catalog/0.1 (Bangla book catalog)"
 # Wikimedia's robot policy (https://w.wiki/4wJS) rejects (HTTP 403) any User-Agent without a
-# way to contact the operator. Set WIKIMEDIA_CONTACT to a project URL or a role mailbox; the
-# fetcher refuses to start without it.
+# way to contact the operator: the public repository (D-069), never a personal address.
+# WIKIMEDIA_CONTACT overrides it.
 CONTACT_ENV = "WIKIMEDIA_CONTACT"
+DEFAULT_CONTACT = "https://github.com/Showviq/AppQuest_BoiO"
 WIKIDATA = "https://www.wikidata.org/w/api.php"
 MIN_INTERVAL = 1.05  # seconds between requests to the same host
 MAX_CHARS = 1200
@@ -69,10 +70,7 @@ _SUFFIX = re.compile(r"\s*\([^()]*\)\s*$")
 
 
 def user_agent() -> str:
-    contact = (os.environ.get(CONTACT_ENV) or "").strip()
-    if not contact:
-        raise SystemExit(f"wiki-fetch: set {CONTACT_ENV} (a project URL or role e-mail) first; "
-                         "Wikimedia blocks requests whose User-Agent has no contact.")
+    contact = (os.environ.get(CONTACT_ENV) or "").strip() or DEFAULT_CONTACT
     return f"{UA[:-1]}; {contact})"
 
 

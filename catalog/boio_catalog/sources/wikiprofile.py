@@ -14,7 +14,7 @@ Raw records (never edited; build and `enrich` read them):
 
 Politeness as sources/wikipedia.py: one request at a time, ≤ 1 request/second per host, maxlag,
 Retry-After, batch endpoints (50 ids per wbgetentities / pageprops / imageinfo call, 20 intros
-per extracts call). WIKIMEDIA_CONTACT must be set (a project URL). Nothing personal is sent.
+per extracts call). The contact is the repository URL (D-069). Nothing personal is sent.
 """
 from __future__ import annotations
 

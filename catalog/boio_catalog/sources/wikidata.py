@@ -27,7 +27,7 @@ Every attempt is remembered in raw.crawl_state['wikidata'] (resumable); matches 
 refs there, and the detail records are re-fetched in batches of 50 at the end of each run.
 
 Politeness: sequential, ≤ 1 request/second per host, maxlag=5, Retry-After honoured, batch
-endpoints (wbgetentities / Commons imageinfo: 50 per call). WIKIMEDIA_CONTACT must be set.
+endpoints (wbgetentities / Commons imageinfo: 50 per call). The contact is the repository URL (D-069).
 """
 from __future__ import annotations
 

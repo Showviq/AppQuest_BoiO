@@ -1,6 +1,6 @@
 import unittest
 
-from boio_catalog.ref import award_quote, check_extract_claim, quote_in_text, status_of, year_in_quote
+from boio_catalog.ref import award_quote, check_extract_claim, exact_year, lead_life, quote_in_text, seed_year, status_of, year_in_quote
 
 TEXT = ("রবীন্দ্রনাথ ঠাকুর (৭ মে ১৮৬১ – ৭ আগস্ট ১৯৪১; ২৫ বৈশাখ ১২৬৮ বঙ্গাব্দ – ২২ শ্রাবণ ১৩৪৮ বঙ্গাব্দ) ছিলেন "
         "অগ্রণী বাঙালি কবি। তিনি ভানুসিংহ ঠাকুর ছদ্মনামে লিখতেন। তাঁর গীতাঞ্জলি কাব্যগ্রন্থ বিখ্যাত।")
@@ -33,6 +33,27 @@ class QuoteChecks(unittest.TestCase):
         self.assertEqual(check_extract_claim({**pen, "value": "ভানু"}, TEXT), None)   # a substring of the quote
         self.assertEqual(check_extract_claim({**pen, "value": "কবিগুরু"}, TEXT), "value not in quote")
         self.assertEqual(check_extract_claim({**pen, "quote": "তিনি ভানুসিংহ নামে লিখতেন"}, TEXT), "quote not in text")
+
+
+class LifeDates(unittest.TestCase):
+    def test_seed_year(self):
+        self.assertTrue(seed_year("born_year", 1861))
+        for y in (1900, 2000, 427, 0, None):          # century precision, BCE without its sign, missing
+            self.assertFalse(seed_year("born_year", y), y)
+
+    def test_exact_year(self):
+        for s, y in (("1930", 1930), ("8 May 1970", 1970), ("November 21, 1902", 1902), ("1867-01-19", 1867), ("1st June 1996", 1996)):
+            self.assertEqual(exact_year(s), y, s)
+        for s in ("1409?", "1948 or 1949", "ca. 1253", "15th cent.", "approximately 1900", "fl. 976", "", None, "19301"):
+            self.assertIsNone(exact_year(s), s)
+
+    def test_lead(self):
+        self.assertEqual(lead_life("Dilara Hashem (née Khanom, 25 August 1935 – 19 March 2022) was a writer.")[:2], (1935, 2022))
+        self.assertEqual(lead_life("Sayaka Murata (村田沙耶香 Murata Sayaka; born August 14, 1979) is a writer.")[:2], (1979, None))
+        self.assertIsNone(lead_life("Anwarul Haque (c. 1956 – 13 July 2017) was a justice."))
+        self.assertIsNone(lead_life("Afzal Hossain (Bengali: আফজাল হোসেন) is a politician. He won (1973)."))
+        self.assertIsNone(lead_life("The Company (1657 – 1858) was a firm."))     # too long for a life
+        self.assertIsNone(lead_life("X (born 1950 or 1951) is a poet."))
 
 
 class Status(unittest.TestCase):

@@ -15,14 +15,14 @@ Our own Bangla-first book database, built from open sources. Decision: [D-023](.
 - **Verified:** a work is `verified` when any edition is in the NANL registry. Rokomari-only books stay in the catalog (many older and Indian books will never be in NANL) but are unverified. Search gives verified works a small tie-break boost (never above an exact title match).
 - **Prices:** `edition.price_bdt` is the NANL registry list price only. Seller prices live in `catalog.offer` (seller, product URL, list price, `seen_at` = the date the Rokomari dataset was scraped, i.e. its Hugging Face `lastModified`, stored in `raw.crawl_state['rokomari']` by `rokomari-load` / `rokomari-meta`).
 - **Descriptions:** every source's text is kept in `catalog.description` (one row per work and source: `wikipedia`, `openlibrary`, `rokomari`; with `lang`, `url`, `license`). What the app shows is `catalog.work.description` / `description_source` / `description_url`, filled by `build` from the first source in `DISPLAY_DESCRIPTION_SOURCES` (`build.py`) that has text. **Today that list is `["wikipedia"]`**, so only Wikipedia text is shown, as "Source: Wikipedia" linked to the article (CC BY-SA 4.0). Showing Open Library too is a one-line change. `serving.book_search.has_description` follows the displayed description only. Rokomari text (store boilerplate dropped at load) is kept but not cleared for public use.
-- **Wikipedia matching** (`wiki-fetch`): Wikidata search on the title (Bangla, then romanized); a hit counts only if its label equals the title (`catalog.title_key`), it is a written work (P31 in a fixed list of book classes), and one of its authors (P50) matches one of the work's main authors (or, without P50, the item description names the author: confidence `medium`). Then the bnwiki intro (enwiki fallback) is fetched, cleaned and cut to ~1200 characters at a sentence end. Hits go to `raw.record` (`source='wikipedia'`, `source_id` = QID, with the work ids, the match reason and confidence); misses are remembered in `raw.crawl_state['wikipedia']`, so reruns skip every attempted work. `build` stores the QID as identifier `wikidata` on the work. Wikimedia blocks clients without a contact, so set `WIKIMEDIA_CONTACT` (a project URL or role mailbox) first.
+- **Wikipedia matching** (`wiki-fetch`): Wikidata search on the title (Bangla, then romanized); a hit counts only if its label equals the title (`catalog.title_key`), it is a written work (P31 in a fixed list of book classes), and one of its authors (P50) matches one of the work's main authors (or, without P50, the item description names the author: confidence `medium`). Then the bnwiki intro (enwiki fallback) is fetched, cleaned and cut to ~1200 characters at a sentence end. Hits go to `raw.record` (`source='wikipedia'`, `source_id` = QID, with the work ids, the match reason and confidence); misses are remembered in `raw.crawl_state['wikipedia']`, so reruns skip every attempted work. `build` stores the QID as identifier `wikidata` on the work. Wikimedia blocks clients without a contact: the repository URL is sent by default (D-069; `WIKIMEDIA_CONTACT` overrides).
 - **Wikidata works** (`wikidata-fetch`): the same strict match as `wiki-fetch` (title = label/alias, written-work class, a P50 author matching a main author, now also by phonetic key across scripts), re-using `wiki-fetch` matches, plus a full-text label+alias search restricted to book-like items and Latin edition titles (Crime and Punishment). An edition/translation item (P629 "edition or translation of", e.g. the Bangla edition item of পদ্মানদীর মাঝি or Gorky's মা) is followed to its work item. Two equally good items → no match, listed in `review_queue` (`wikidata_match`). Raw records: `wikidata_work` and `wikidata_person` (keyed by QID); attempts and matches in `raw.crawl_state['wikidata']`. `build` then (a) ties people credited on editions of a matched work whose name spells one of the item's authors (Bangla label, Latin letters, or long phonetic key) to that author, joining those spellings (অর্নেস্ট / আর্নেস্ট হেমিংওয়ে, Fyodor Dostoyevsky) — never by label alone; a name fitting two authors or a cluster already tied to another QID goes to review (`person_wikidata`); (b) joins editions titled like any of the item's titles (bn/en/original-language labels, aliases, P1476; or a Latin label by phonetic key) when an author matches (হ্যারি পটার ও পরশপাথর = Harry Potter and the Philosopher's Stone); (c) sets `orig_lang` / `orig_title` from Wikidata where it says (The Alchemist → pt, O Alquimista), overriding the edition-based guess; (d) stores identifier `wikidata` on works and persons (`catalog.person.wikidata_qid` falls back to it). An edition that credits its own author as translator (THE OLD MAN AND THE SEA / Ernest Hemingway) loses the translator credit.
 - **Visibility** (`catalog.work.visibility`, in `serving.book_search`): `listed`, `unlisted` (Arabic/Urdu titles, exam guides and textbooks = `kind_hint 'academic'`, foreign Open Library-only books) or `hidden` (titles in other scripts: Korean, Chinese …). Computed by `build` (`text.visibility`, `text.is_academic`), overridable. The app lists only `listed` works in Discover, rails, browse and author/publisher pages; search shows `unlisted` ones only on an exact title match; an ISBN scan finds all but `hidden`; a hidden work's page is a 404 (`src/middleware.ts`). Rules: [`RULES.md`](RULES.md).
 - **Main author first:** editions disagree about authors (one edition of পথের পাঁচালী credits its editor আনিসুজ্জামান as author). `serving.work_author` counts, per work, the editions crediting each person as author. Someone credited on a strict minority of editions while the top person is on a strict majority is a contributor, not a co-author. `serving.book_search.authors` / `author_ids` list main authors only, most-credited first; `contributors` holds the rest (still searchable). The app's work page uses the same view, showing contributors as editors. Real co-authors credited together on most editions stay co-authors.
 
 Downloaded data lives in `/.data/catalog/` (git-ignored). Never commit source data.
 
-- **Series lists** (`wiki-lists`): 7 Bangla Wikipedia pages that list a series in order (তিন গোয়েন্দা with volume contents, মাসুদ রানা, ফেলুদা with its collections, হিমু, মিসির আলি, ব্যোমকেশ বক্সী, শার্লক হোমস), fetched in **one** MediaWiki request (`sources/wikilists.py`, needs `WIKIMEDIA_CONTACT`). Stored raw as `source='wikipedia_list'` with revision id, timestamp, URL and licence (CC BY-SA 4.0). Used only by `series.py`. See RULES.md, "Collections, volumes and series". স্বরবিতান (Tagore's song notations, 66 volumes) is configured without a list: its volumes are single works ordered by volume number (`distinct_volumes`), its sets ("১-১৯ খণ্ড") collections in it. "<series> সমগ্র / অমনিবাস" collections are listed in their base series.
+- **Series lists** (`wiki-lists`): 7 Bangla Wikipedia pages that list a series in order (তিন গোয়েন্দা with volume contents, মাসুদ রানা, ফেলুদা with its collections, হিমু, মিসির আলি, ব্যোমকেশ বক্সী, শার্লক হোমস), fetched in **one** MediaWiki request (`sources/wikilists.py`). Stored raw as `source='wikipedia_list'` with revision id, timestamp, URL and licence (CC BY-SA 4.0). Used only by `series.py`. See RULES.md, "Collections, volumes and series". স্বরবিতান (Tagore's song notations, 66 volumes) is configured without a list: its volumes are single works ordered by volume number (`distinct_volumes`), its sets ("১-১৯ খণ্ড") collections in it. "<series> সমগ্র / অমনিবাস" collections are listed in their base series.
 - **Inferred authors** (`series.py`, RULES.md "Series author inference"): a series member with no author credit gets the single author every other credited member (3+) shares, when its title names the series. Stored as ordinary `contribution` rows marked by `field_source` (`entity_type 'edition'`, `field 'author'`, `source 'inferred'`, `source_id 'series:<id>'`), so a page can show them as inferred; `series` and `build` recompute them.
 
 ## Layers
@@ -102,17 +102,17 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 .venv/Scripts/python -m boio_catalog rokomari-load     # needs parquet files in /.data/catalog/rokomari/ (+ stores dataset date)
 .venv/Scripts/python -m boio_catalog ol-fetch          # streams ~17 GB of dumps, keeps only Bangla records
 .venv/Scripts/python -m boio_catalog ol-load
-WIKIMEDIA_CONTACT=<project URL or role e-mail> .venv/Scripts/python -m boio_catalog wiki-fetch --top 3000   # ~1–2 h, resumable
-WIKIMEDIA_CONTACT=<project URL or role e-mail> .venv/Scripts/python -m boio_catalog wikidata-fetch --top 3000 --cap 5000   # ~2 h, resumable
+.venv/Scripts/python -m boio_catalog wiki-fetch --top 3000   # ~1–2 h, resumable
+.venv/Scripts/python -m boio_catalog wikidata-fetch --top 3000 --cap 5000   # ~2 h, resumable
 
-WIKIMEDIA_CONTACT=<project URL or role e-mail> .venv/Scripts/python -m boio_catalog wiki-lists            # 1 request: series lists
+.venv/Scripts/python -m boio_catalog wiki-lists            # 1 request: series lists
 
 .venv/Scripts/python -m boio_catalog build             # ~16 min, peak ~1.7 GB: run one at a time (includes series)
 .venv/Scripts/python -m boio_catalog series [--dry]    # ~35 s: recompute kinds, series and contents alone
 .venv/Scripts/python -m boio_catalog slugs             # after every build that changed works
 .venv/Scripts/python -m boio_catalog covers mirror     # ~15 covers/s, resumable: new covers → .data/covers (D-061), then apply
 .venv/Scripts/python -m boio_catalog covers stats      # files per source and status; works with a cover
-.venv/Scripts/python -m boio_catalog covers photos --top 2000   # Wikidata portraits for the most-read authors (WIKIMEDIA_CONTACT)
+.venv/Scripts/python -m boio_catalog covers photos --top 2000   # Wikidata portraits for the most-read authors
 .venv/Scripts/python -m boio_catalog publishers-site fetch   # publishers' own sites → raw (1 req/s), then: publishers-site match, covers apply, covers mirror
 .venv/Scripts/python -m boio_catalog search "mayurakkhi"
 .venv/Scripts/python -m boio_catalog stats
@@ -143,7 +143,6 @@ Human edits go into `catalog.override` and are re-applied on every build.
 Rules: RULES.md "Author profiles and AI summaries". Code: `boio_catalog/enrich.py` (+ `sources/wikiprofile.py`), schema `sql/008_profiles.sql` (idempotent; `build` also runs it).
 
 ```bash
-export WIKIMEDIA_CONTACT=<project URL>
 .venv/Scripts/python -m boio_catalog enrich fetch --no-works      # award winner lists first (16 enwiki pages, ~40 requests)
 .venv/Scripts/python -m boio_catalog enrich select --authors 600 --works 500   # → raw.crawl_state['enrich']
 .venv/Scripts/python -m boio_catalog enrich link --tag ai:enrich-1  # people → Wikidata (~7 requests a person, resumable)
@@ -180,7 +179,6 @@ Rules: RULES.md "Pieces" and "Anthologies". Anthologies are computed by the app 
 
 ```bash
 docker exec -i boio-catalog-db psql -U boio -d boio_catalog < sql/010_pieces.sql
-export WIKIMEDIA_CONTACT=<project URL>
 .venv/Scripts/python -m boio_catalog pieces fetch                    # WDQS, ~15 queries → raw 'wikidata_piece'
 .venv/Scripts/python -m boio_catalog pieces editions                 # WDQS: edition items (text page, book printed in) → raw 'wikidata_piece_edition'
 .venv/Scripts/python -m boio_catalog pieces plan --out plan.json     # dry run: counts, by author, random samples
@@ -205,7 +203,6 @@ Rules: RULES.md "Trivia". Code `boio_catalog/trivia.py`, schema `sql/011_trivia.
 
 ```bash
 docker exec -i boio-catalog-db psql -U boio -d boio_catalog < sql/011_trivia.sql
-export WIKIMEDIA_CONTACT=<project URL>
 .venv/Scripts/python -m boio_catalog trivia fetch                     # WDQS + wbgetentities → raw 'wikidata_trivia_cand', 'wikidata_trivia'
 .venv/Scripts/python -m boio_catalog trivia plan --out plan.json      # dry run: matches, facts by kind, 30 random shown facts
 .venv/Scripts/python -m boio_catalog trivia apply --tag wd:trivia-1   # catalog.trivia

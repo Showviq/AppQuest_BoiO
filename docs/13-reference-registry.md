@@ -45,6 +45,9 @@ Origins and groups (two origins in one group corroborate; two groups confirm):
   claim is loaded; structured sources give a locator (the Wikidata property, the list row).
 - **Readers extract, code checks.** An AI reader may only copy what the text says. A year must appear in its quote
   as a Gregorian year (a year followed by বঙ্গাব্দ or সন is refused); a name must appear in its quote.
+- **Life years.** An Open Library author record's bare year ("1930") comes from library files and counts as `library`; its
+  full dates may be copied from Wikipedia and are never claimed. A century-round Wikidata year (1900, 2000) is no claim:
+  the stored item has lost its precision.
 - **Nicknames are not names.** Wikidata aliases (কবিগুরু, বিশ্বকবি, initials) are `alias`, never `name_bn`.
 - **Never overwrite.** A wrong claim is revoked by its tag; a wrong entity is retired or merged, never deleted.
 - **Library and trade spellings need repetition.** A NANL or Rokomari spelling of a person counts only when it is on
@@ -65,6 +68,7 @@ python -m boio_catalog ref extract-export --out DIR --n 400
 python -m boio_catalog ref extract-load --out DIR --tag extract:bnwiki-1 --apply
 python -m boio_catalog ref credit-names --apply     NANL (library) and Rokomari (trade) spellings of linked people
 python -m boio_catalog ref authorship --apply       readers' named books ↔ catalog works by the same person
+python -m boio_catalog ref life-dates --apply       library life dates (Open Library bare years) + English Wikipedia leads; lists mixed / split people
 python -m boio_catalog ref verify                   → .data/catalog/ref/verify.json
 python -m boio_catalog ref revoke --tag TAG
 python -m boio_catalog ref stats
