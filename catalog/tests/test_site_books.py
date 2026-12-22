@@ -1,0 +1,30 @@
+"""Publishers' shop pages read into facts (sources/site_books.py). The pages here are made up."""
+import unittest
+
+from boio_catalog.sources import site_books as S
+
+
+class Readers(unittest.TestCase):
+    def test_banglaacademy(self):
+        page = """<script>var x = "ISBN";</script><a>ISBN</a><a>বই খুঁজুন</a><h3>বইয়ের বিবরণ</h3>
+          <td>প্রকাশক</td><td>বাংলা একাডেমি</td><td>ISBN</td><td>978-984-07-6138-8</td><td>১ম প্রকাশ</td><td>April 2003</td>
+          <td>পুনর্মুদ্রণ</td><td>পৃষ্ঠা সংখ্যা</td><td>২২৮</td><h3>সম্পর্কিত বই</h3><td>ISBN</td><td>1</td>
+          <img src="https://esales.banglaacademy.gov.bd/images/book/thumb/9.jpg"><img src="https://esales.banglaacademy.gov.bd/images/book/1.jpg">"""
+        r = S.banglaacademy(page, {"author": "ক খ, গ ঘ"})
+        self.assertEqual((r["isbn"], r["year"], r["pages"], r["printing"]), ("9789840761388", 2003, 228, None))
+        self.assertEqual(r["authors"], ["ক খ", "গ ঘ"])
+        self.assertTrue(r["cover"].endswith("/book/1.jpg"))
+
+    def test_oitijjhya_menu_is_not_the_author(self):
+        r = S.oitijjhya("<a>লেখক</a><a>ক্রেতা</a><b>লেখক : </b><i>সাব্বির জাদিদ</i><b>পৃষ্ঠা : </b><i>২৩২</i><b>সংস্করণ : </b><i>নভেম্বর ২০২৫</i>", {})
+        self.assertEqual((r["authors"], r["pages"], r["year"]), (["সাব্বির জাদিদ"], 232, 2025))
+
+    def test_values(self):
+        self.assertIsNone(S.isbn("978-984"))
+        self.assertIsNone(S.year("১২৩৪"))
+        self.assertIsNone(S.pages("0"))
+        self.assertEqual(S.names("আবদুল হক ও আনিসুজ্জামান"), ["আবদুল হক", "আনিসুজ্জামান"])
+
+
+if __name__ == "__main__":
+    unittest.main()

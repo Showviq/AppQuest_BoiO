@@ -69,5 +69,38 @@ class Attach(unittest.TestCase):
         self.assertEqual(n, 0)
 
 
+class SiteRecords(unittest.TestCase):
+    """A publisher's own page: matched with a record we hold, or the same printing by title."""
+
+    def run_attach(self, *cs):
+        groups = [[i] for i in range(len(cs))]
+        k = Keys()
+        return purok.attach(groups, list(cs), k, k), sorted(sorted(cs[i].source_id for i in g) for g in groups)
+
+    def site(self, sid, title, joins=None, isbn=None, year=None):
+        return purok.cand(sid, {"kind": "work", "basis": "source", "title": title, "authors": ["খ"], "publisher": "গ",
+                                "isbn": isbn, "year": year, "cover": "https://x/y.jpg", "joins": joins})
+
+    def test_joins_what_it_was_matched_with(self):
+        real = c("rokomari", "7", "অন্য বানান", ["খ"], "গ")
+        self.assertEqual(self.run_attach(real, self.site("s", "অন্য বানাণ", "rokomari:7")), (1, [["7", "s"]]))
+        self.assertEqual(self.run_attach(real, self.site("s", "অন্য বানাণ")), (0, [["7"], ["s"]]))
+
+    def test_a_reprint_is_another_edition(self):
+        old = c("ol_edition", "o", "কবিতা", ["খ"], "গ")
+        old.year = 1966
+        new = self.site("s", "কবিতা", "ol_edition:o", "9789840761388", 2012)
+        self.assertEqual(self.run_attach(old, new)[0], 0)
+        old.year = None
+        self.assertEqual(self.run_attach(old, new)[0], 1)
+        old.isbns = ["9789845063579"]
+        self.assertEqual(self.run_attach(old, new)[0], 0)
+
+    def test_cover_only_from_the_publisher(self):
+        d = {"kind": "work", "basis": "list", "url": "https://x", "title": "ক", "authors": ["খ"], "cover": "https://x/y.jpg"}
+        self.assertTrue(purok.problems(d))
+        self.assertEqual(purok.problems({**d, "basis": "source"}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -43,8 +43,11 @@ PLACEHOLDER_WORKS = 5          # one image on this many different works = a "no 
 USER_AGENT = "BoiO-catalog/1.0 (book cover thumbnails" + (f"; {os.environ['WIKIMEDIA_CONTACT']})" if os.environ.get("WIKIMEDIA_CONTACT") else ")")
 # Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
 # policy refuses bursts with 403), and a pause after each request.
-HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1}
-HOST_DELAY = {"upload.wikimedia.org": 0.5}
+HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1,
+              # publishers' own small shops: one at a time
+              "esales.banglaacademy.gov.bd": 1, "www.prothoma.com": 1, "uplbooks.com": 1, "oitijjhya.com": 1}
+HOST_DELAY = {"upload.wikimedia.org": 0.5, "esales.banglaacademy.gov.bd": 0.5, "www.prothoma.com": 0.5, "uplbooks.com": 0.5,
+              "oitijjhya.com": 0.5}
 DEFAULT_LIMIT = 6
 RETRY_AFTER_DAYS = 7           # an error is tried again after this long (3 tries at most)
 
@@ -278,12 +281,15 @@ def apply(conn, refresh: bool = True) -> dict:
     conn.commit()
     with conn.transaction():
         # publishers' own covers (sources/publisher_sites.py): source 'publisher', one per edition
-        conn.execute("DELETE FROM catalog.cover WHERE source = 'publisher'")
+        # (a cover that came with a purok record is build's)
+        conn.execute("""DELETE FROM catalog.cover WHERE source = 'publisher' AND url NOT IN
+                        (SELECT data->>'cover' FROM raw.record WHERE source = 'purok' AND data ? 'cover')""")
         pub_n = conn.execute("""
           INSERT INTO catalog.cover (edition_id, source, rights, url)
           SELECT DISTINCT ON (m.entity_id) m.entity_id, 'publisher', 'publisher_site', m.url
           FROM clean.publisher_media m JOIN catalog.edition e ON e.id = m.entity_id
-          WHERE m.kind = 'cover' ORDER BY m.entity_id, m.site""").rowcount
+          WHERE m.kind = 'cover' ORDER BY m.entity_id, m.site ON CONFLICT DO NOTHING""").rowcount
+        gone_n = enforce_takedowns(conn)
         # publishers' author photos: for people with no other photo (a Wikidata one stays). Shown for living
         # authors too: the publisher shows them publicly as its author (D-061)
         pph_n = conn.execute("""
@@ -311,15 +317,88 @@ def apply(conn, refresh: bool = True) -> dict:
           WHERE f.url = p.profile->'photo'->>'url' AND f.status = 'ok'
             AND p.profile->'photo'->>'copy' IS DISTINCT FROM f.key""").rowcount
     conn.commit()
-    st = {"publisher covers": pub_n, "publisher photos": pph_n, "file set": set_n, "file cleared": clear_n,
+    delete_unused_files(conn)
+    st = {"publisher covers": pub_n, "taken down": gone_n, "publisher photos": pph_n, "file set": set_n, "file cleared": clear_n,
           "dropped (placeholder/broken/rejected)": drop_n, "photos set": photo_n}
-    if refresh and (set_n or clear_n or drop_n or pub_n):   # photos are read from catalog.person directly
+    if refresh and (set_n or clear_n or drop_n or pub_n or gone_n):   # photos are read from catalog.person directly
         from .build import refresh_serving
         t = time.monotonic()
         refresh_serving(conn)
         st["serving refreshed s"] = round(time.monotonic() - t)
     print(f"covers apply: {st}")
     return st
+
+
+# ───────────── takedown ─────────────
+# A publisher (or anyone with the rights) asks: its covers go, from every source, and never come back at a build.
+
+_TAKEDOWN_DDL = """CREATE TABLE IF NOT EXISTS clean.cover_takedown (
+  id serial PRIMARY KEY, scope text NOT NULL CHECK (scope IN ('url', 'work', 'publisher', 'site')), value text NOT NULL,
+  reason text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz)"""
+
+
+def _taken(conn, tid: int | None = None) -> int:
+    """Temp table _taken: (edition, url, takedown) of every stored cover under a live takedown. Returns the covers."""
+    conn.execute("DROP TABLE IF EXISTS _taken")
+    conn.execute("CREATE TEMP TABLE _taken (edition_id uuid, url text, t int) ON COMMIT DROP")
+    for t, scope, value in conn.execute("SELECT id, scope, value FROM clean.cover_takedown WHERE revoked_at IS NULL AND (%s::int IS NULL OR id = %s)",
+                                        (tid, tid)).fetchall():
+        if scope in ("work", "publisher"):   # merged since: the page it is now
+            new = conn.execute("SELECT new_id FROM catalog.redirect WHERE old_id = %s::uuid", (value,)).fetchone()
+            conn.execute(f"INSERT INTO _taken SELECT c.edition_id, c.url, %s FROM catalog.edition e JOIN catalog.cover c ON c.edition_id = e.id "
+                         f"WHERE e.{scope}_id = %s::uuid", (t, new[0] if new else value))
+        elif scope == "url":
+            conn.execute("INSERT INTO _taken SELECT edition_id, url, %s FROM catalog.cover WHERE url = %s", (t, value))
+        else:
+            conn.execute("INSERT INTO _taken SELECT edition_id, url, %s FROM catalog.cover "
+                         "WHERE split_part(split_part(url, '://', 2), '/', 1) = %s", (t, value))
+    return conn.execute("SELECT count(DISTINCT url) FROM _taken").fetchone()[0]
+
+
+def enforce_takedowns(conn) -> int:
+    """Covers under a live takedown leave the catalog; their files are marked rejected (no commit)."""
+    conn.execute(_TAKEDOWN_DDL)
+    if not _taken(conn):
+        return 0
+    conn.execute("""INSERT INTO clean.cover_file (url, source, status, note)
+                    SELECT DISTINCT ON (k.url) k.url, c.source, 'rejected', 'takedown ' || k.t FROM _taken k JOIN catalog.cover c USING (edition_id, url)
+                    ORDER BY k.url, k.t
+                    ON CONFLICT (url) DO UPDATE SET status = 'rejected', note = excluded.note""")
+    return conn.execute("DELETE FROM catalog.cover c USING _taken k WHERE k.edition_id = c.edition_id AND k.url = c.url").rowcount
+
+
+def _taken_keys(conn) -> list[str]:
+    """Files only a taken-down cover used (one image can stand at two addresses)."""
+    return [k for (k,) in conn.execute("""
+        SELECT DISTINCT f.key FROM clean.cover_file f WHERE f.status = 'rejected' AND f.note LIKE 'takedown %' AND f.key IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM clean.cover_file o WHERE o.key = f.key AND o.status = 'ok')""")]
+
+
+def delete_unused_files(conn) -> int:
+    n = 0
+    for key in _taken_keys(conn):
+        for d in (Path(COVER_DIR), CLEAN_DIR, SERVE_DIR):
+            for w in WIDTHS:
+                p = d / f"{key}-{w}.webp"
+                if p.exists():
+                    p.unlink()
+                    n += 1
+    return n
+
+
+def takedown(conn, scope: str, value: str, reason: str) -> int:
+    conn.execute(_TAKEDOWN_DDL)
+    tid = conn.execute("INSERT INTO clean.cover_takedown (scope, value, reason) VALUES (%s, %s, %s) RETURNING id",
+                       (scope, value, reason)).fetchone()[0]
+    print(f"takedown {tid}: {_taken(conn, tid)} covers of {scope} {value}")
+    return tid
+
+
+def restore(conn, tid: int) -> int:
+    """Undo a takedown: its covers can be fetched again (the next build and mirror bring them back)."""
+    if not conn.execute("UPDATE clean.cover_takedown SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL", (tid,)).rowcount:
+        raise SystemExit(f"no live takedown {tid}")
+    return conn.execute("DELETE FROM clean.cover_file WHERE status = 'rejected' AND note = %s", (f"takedown {tid}",)).rowcount
 
 
 # ───────────── author photos: find ─────────────
@@ -411,6 +490,14 @@ def push(bucket: str, profile: str | None, dry: bool) -> None:
         cmd.append("--dryrun")
     print("covers push:", " ".join(cmd))
     subprocess.run(cmd, check=True)
+    gone = _taken_keys(connect())   # sync never deletes: taken-down covers leave the bucket here
+    for key in gone:
+        for w in WIDTHS:
+            rm = [aws, "s3", "rm", f"s3://{bucket}/{key}-{w}.webp", "--only-show-errors", *(["--profile", profile] if profile else [])]
+            subprocess.run(rm + (["--dryrun"] if dry else []), check=True)
+    if gone:
+        print(f"covers push: {len(gone)} taken-down covers removed. The CDN keeps copies: invalidate these paths:")
+        print("  " + " ".join(f"/{k}-*" for k in gone[:50]))
 
 def stats(conn) -> None:
     ensure(conn)
@@ -441,6 +528,12 @@ def main(argv: list[str]) -> None:
     s.add_argument("--profile")
     s.add_argument("--dry", action="store_true")
     sub.add_parser("stats")
+    s = sub.add_parser("takedown", help="remove covers on request, for good (every source; files too), then apply")
+    s.add_argument("scope", choices=["url", "work", "publisher", "site"])
+    s.add_argument("value", help="the cover's URL, a work or publisher id, or a site's host name")
+    s.add_argument("--reason", required=True)
+    s.add_argument("--yes", action="store_true", help="do it (without: only count)")
+    sub.add_parser("restore", help="undo a takedown").add_argument("id", type=int)
     sub.add_parser("serve", help="relink the served folder (clean Rokomari copies, else ours)")
     s = sub.add_parser("photos", help="find Wikidata portraits for the most popular authors (then enrich apply, covers mirror)")
     s.add_argument("--top", type=int, default=2000)
@@ -455,6 +548,18 @@ def main(argv: list[str]) -> None:
             apply(conn)
     elif a.cmd == "apply":
         apply(conn)
+    elif a.cmd == "takedown":
+        takedown(conn, a.scope, a.value, a.reason)
+        if a.yes:
+            conn.commit()
+            apply(conn)
+            print("now `covers push`: it removes them from the bucket")
+        else:
+            conn.rollback()
+            print("nothing changed: add --yes to do it")
+    elif a.cmd == "restore":
+        print("covers to fetch again:", restore(conn, a.id))
+        conn.commit()
     elif a.cmd == "photos":
         photos_find(conn, a.top)
     elif a.cmd == "serve":

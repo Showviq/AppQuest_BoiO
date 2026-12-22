@@ -76,7 +76,8 @@ from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, 
 PRIORITY = {"nanl": 1, "ol_edition": 2, "rokomari": 3, "purok": 4}   # purok: our own stand-ins (purok.py)
 # catalog.cover (source, rights) per record source. Rokomari covers: small copies for discovery only,
 # shown once mirrored (D-061; legal review before the public launch).
-COVER_SOURCE = {"ol_edition": ("openlibrary", "open"), "rokomari": ("rokomari", "display_low_res")}
+COVER_SOURCE = {"ol_edition": ("openlibrary", "open"), "rokomari": ("rokomari", "display_low_res"),
+                "purok": ("publisher", "publisher_site")}   # only a publisher's own page gives one (purok.problems)
 # Per-field exceptions. NANL's "Year" is the ISBN registration date, not publication,
 # so publication years from the others win; NANL stays the fallback.
 FIELD_PRIORITY = {
@@ -146,6 +147,7 @@ class Cand:
                                       # 8 out of scope: neither Bangla nor English (a clean.patch, RULES "Visibility")
     work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
                                       # still keeps authorless editions apart in work grouping
+    joins: str | None = None          # purok only: "source:source_id" of the record this book was matched with
     country: str | None = None        # BD / IN / other: Rokomari "Country", Open Library's place
     city: str | None = None           # Open Library's place of publication (publishers.place)
     publisher_src: str | None = None  # the publisher field as given, when publishers.parse_name

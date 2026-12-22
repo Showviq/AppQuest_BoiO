@@ -22,7 +22,7 @@ import sys
 from collections import Counter, defaultdict
 
 from .db import connect, upsert_raw
-from .text import Normalizer, clean, is_bangla
+from .text import Normalizer, clean, is_bangla, isbn13
 
 SOURCE = "purok"
 BASES = ("list", "gap", "source")
@@ -48,6 +48,8 @@ def problems(d: dict) -> list[str]:
         out.append("a listed or sourced record needs the url it was read from")
     if not any(d.get(f) for f in (*ROLES.values(), "publisher")):
         out.append("nobody named: no author, translator, editor or publisher")
+    if d.get("cover") and d.get("basis") != "source":
+        out.append("a cover comes only from the publisher's own page")
     for f in ROLES.values():
         if d.get(f) is not None and not (isinstance(d[f], list) and all(isinstance(x, str) and x.strip() for x in d[f])):
             out.append(f"{f} must be a list of names")
@@ -63,7 +65,8 @@ def cand(sid: str, d: dict):
     return Cand(SOURCE, sid, title=title, title_rom=clean(d.get("title_en")),
                 authors=list(d.get("authors") or []), translators=list(d.get("translators") or []),
                 editors=list(d.get("editors") or []), publisher=clean(d.get("publisher")), year=d.get("year"),
-                pages=d.get("pages"), subjects=["Magazine"] if d.get("kind") == "issue" else [], lang=d.get("lang") or ("bn" if is_bangla(title) else None))
+                pages=d.get("pages"), isbns=[x] if (x := isbn13(d.get("isbn"))) else [], cover=d.get("cover"), joins=d.get("joins"),
+                subjects=["Magazine"] if d.get("kind") == "issue" else [], lang=d.get("lang") or ("bn" if is_bangla(title) else None))
 
 
 def gap_title(base: str, position: str | None, n: int, parts: bool) -> str:
@@ -219,13 +222,34 @@ def retire(conn, reason: str, tag: str | None = None, ident: str | None = None) 
     return len(rows)
 
 
+def same_printing(mine: list, theirs: list) -> bool:
+    """A record with an ISBN or a year of its own fills the blanks of an edition only when they can be one edition:
+    a reprint's ISBN on the 1966 edition would be wrong. Both stay editions of one work then."""
+    a, b = {x for c in mine for x in c.isbns}, {x for c in theirs for x in c.isbns}
+    if a and b:
+        return bool(a & b)
+    # a registry year is the year of the ISBN, not of the book
+    ya, yb = {c.year for c in mine if c.year}, {c.year for c in theirs if c.year and c.source != "nanl"}
+    return not (ya and yb) or min(abs(x - y) for x in ya for y in yb) <= 1
+
+
 def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
     """Edition groups (indexes into cands), in place: a purok record joins the edition of the same book from another
-    source (same title, or same work and volume, with a shared person or publisher). Returns how many joined."""
+    source: the one it was matched with (`joins`), else same title, or same work and volume, with a shared person or
+    publisher. Returns how many joined."""
     from .series import parse_title, series_tag_base
+    at = {f"{cands[i].source}:{cands[i].source_id}": g for g in ed_groups for i in g if cands[i].source != SOURCE}
+    told = 0
+    for g in [g for g in ed_groups if all(cands[i].source == SOURCE for i in g)]:
+        to = next((at[j] for i in g if (j := cands[i].joins) in at), None)
+        if to is not None and same_printing([cands[i] for i in g], [cands[i] for i in to]):
+            to.extend(g)
+            g.clear()
+            told += 1
+    ed_groups[:] = [g for g in ed_groups if g]
     mine = [g for g in ed_groups if all(cands[i].source == SOURCE for i in g)]
     if not mine:
-        return 0
+        return told
 
     def titles(c) -> list[tuple]:
         i = parse_title(c.title)
@@ -256,12 +280,13 @@ def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
     for g, c, ts in keyed:
         for t, v in ts:
             for m in want.get((tkey(t), v), ()):
-                if id(m) not in gone and who(cands[m[0]]) & who(c):
+                if id(m) not in gone and who(cands[m[0]]) & who(c) \
+                        and same_printing([cands[i] for i in m], [cands[i] for i in g]):
                     g.extend(m)
                     gone.add(id(m))
                     joined += 1
     ed_groups[:] = [g for g in ed_groups if id(g) not in gone]
-    return joined
+    return told + joined
 
 
 def main(argv=None) -> None:

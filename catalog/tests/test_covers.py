@@ -79,5 +79,30 @@ class RokomariUrlTest(unittest.TestCase):
             self.assertIsNone(cover_url(bad))
 
 
+class Takedown(unittest.TestCase):
+    """On the local catalog, rolled back: a publisher's covers go, whatever their source."""
+
+    def test_publisher(self):
+        from boio_catalog.db import connect
+        try:
+            conn = connect()
+        except Exception:
+            self.skipTest("no catalog database")
+        try:
+            row = conn.execute("""SELECT e.publisher_id::text, e.id, c.url FROM catalog.cover c JOIN catalog.edition e ON e.id = c.edition_id
+                                  WHERE e.publisher_id IS NOT NULL LIMIT 1""").fetchone()
+            if not row:
+                self.skipTest("no covers")
+            covers.takedown(conn, "publisher", row[0], "test")
+            self.assertGreater(covers.enforce_takedowns(conn), 0)
+            left = conn.execute("""SELECT count(*) FROM catalog.cover c JOIN catalog.edition e ON e.id = c.edition_id
+                                   WHERE e.publisher_id = %s""", (row[0],)).fetchone()[0]
+            self.assertEqual(left, 0)
+            self.assertEqual(conn.execute("SELECT status FROM clean.cover_file WHERE url = %s", (row[2],)).fetchone()[0], "rejected")
+        finally:
+            conn.rollback()
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()
