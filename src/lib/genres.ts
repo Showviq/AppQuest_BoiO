@@ -5,11 +5,13 @@
 // ("Translated Novel" is Novel and Translated). The server turns a genre into its raw subject
 // list once an hour (genreSubjects in server/catalog/db.ts) so SQL stays `subjects && $1`
 // on the GIN index. Mirrors content.genre / content.genre_subject in db/.
+// Beyond the categories, the catalog adds genres to single books and takes wrong categories off them (GENRE_MARK).
 // Mock books (genres: string[]) map through MOCK_GENRE.
 
 import {
-  Atom, Backpack, BookImage, BookOpen, Contact, Drama, Feather, Fingerprint, Flag, Ghost, Heart, Hourglass, Landmark,
-  Languages, Laugh, MoonStar, Music, PenLine, Plane, Rocket, Scroll, ScrollText, Shapes, Sparkles, Sprout,
+  Atom, Backpack, BookImage, BookOpen, Contact, Drama, Feather, Fingerprint, Flag, Ghost, Heart, HeartPulse, Hourglass,
+  Landmark, Languages, Laugh, Lightbulb, MoonStar, Music, Palette, PenLine, Plane, Rocket, Scale, Scroll, ScrollText,
+  Shapes, Sparkles, Sprout, TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 
@@ -40,8 +42,18 @@ export type Genre = {
 /** D-058: a Bangla edition of a book first written in another language (catalog/RULES.md "Translated"). */
 export const TRANSLATED_MARK = "Boi-O: translated into Bangla";
 
+/**
+ * A genre the catalog gives the book itself ("Boi-O genre: philosophy"), from library class numbers, title words, the
+ * author's other books or a reader's check (catalog/RULES.md "Genres"). A sub-genre's marker counts for its parent.
+ */
+export const GENRE_MARK = "Boi-O genre: ";
+
 // Seller "department" textbooks and exam guides are not reading genres.
 const TEXTBOOK = /department of|\bhsc\b|\bssc\b|admission|job preparation|engineering|medical|nursing|dental|class [0-9]/i;
+// A category of made-up writing is not also a subject genre ("Political Novel" is not Politics).
+const FICTION = /novel|fiction|\bstor(y|ies)\b|\bpoe(m|ms|try)\b|\brhymes?\b|\bdrama\b|\bplays?\b|satire|in literature/i;
+/** Fits none of these. */
+const not = (...res: RegExp[]) => new RegExp(res.map((x) => x.source).join("|"), "i");
 
 export const GENRES: Genre[] = [
   {
@@ -52,7 +64,7 @@ export const GENRES: Genre[] = [
     tint: "#4f46e5",
     about: ["Long fiction, Bangla and from around the world.", "দীর্ঘ কথাসাহিত্য, বাংলা ও বিশ্বের।"],
     match: /novel|\bfiction\b/i,
-    except: /graphic|comic|science fiction|non-?fiction/i,
+    except: /graphic|comic|science fiction|non-?fiction|short stories|novelists|biographical/i,
   },
   {
     slug: "short-stories",
@@ -71,7 +83,8 @@ export const GENRES: Genre[] = [
     icon: Feather,
     tint: "#db2777",
     about: ["Poems, rhymes and songs.", "কবিতা, ছড়া ও গান।"],
-    match: /\bpoe(m|ms|try|t|ts)\b|\brhymes?\b|\bsongs?\b/i,
+    // "Bengali Poets" are books about poets
+    match: /\bpoe(m|ms|try)\b|\brhymes?\b|\bsongs?\b/i,
     except: /criticism/i,
   },
   {
@@ -83,6 +96,7 @@ export const GENRES: Genre[] = [
     tint: "#e11d48",
     about: ["Rhymes for all ages.", "সব বয়সের ছড়া।"],
     match: /\brhymes?\b/i,
+    except: /poems?\b/i, // "Poem and Rhyme" is a mixed shelf
   },
   {
     slug: "classics",
@@ -92,6 +106,7 @@ export const GENRES: Genre[] = [
     tint: "#a16207",
     about: ["Books that have lasted.", "যে বই টিকে আছে সময় পেরিয়ে।"],
     match: /\bclassic/i,
+    except: /classical music/i,
   },
   {
     slug: "thriller-mystery",
@@ -101,6 +116,7 @@ export const GENRES: Genre[] = [
     tint: "#475569",
     about: ["Detectives, suspense and adventure.", "গোয়েন্দা, রহস্য আর রোমাঞ্চ।"],
     match: /thriller|mystery|detective|horror|supernatural|adventure/i,
+    except: /in literature/i,
   },
   {
     slug: "horror",
@@ -110,7 +126,9 @@ export const GENRES: Genre[] = [
     icon: Ghost,
     tint: "#7c3aed",
     about: ["Ghosts and the supernatural.", "ভূত আর অতিপ্রাকৃত।"],
-    match: /horror|supernatural/i,
+    // "Mystery, Detective, Horror, Thriller …" is a mixed shelf, mostly not horror
+    match: /horror|supernatural|ghost stor/i,
+    except: /mystery|detective|thriller|in literature/i,
   },
   {
     slug: "sf-fantasy",
@@ -119,7 +137,7 @@ export const GENRES: Genre[] = [
     icon: Rocket,
     tint: "#2563eb",
     about: ["Other worlds, futures and magic.", "অন্য জগৎ, ভবিষ্যৎ আর জাদু।"],
-    match: /science fiction|fantasy|\bmyth/i,
+    match: /science fiction|fantasy|\bmythological/i,
     except: /detective/i,
   },
   {
@@ -130,6 +148,7 @@ export const GENRES: Genre[] = [
     tint: "#e11d48",
     about: ["Love stories and love poems.", "প্রেমের গল্প, উপন্যাস ও কবিতা।"],
     match: /romanc|romantic|\blove\b/i,
+    except: /parenting|romanticism|religious|worship/i,
   },
   {
     slug: "historical-fiction",
@@ -148,7 +167,7 @@ export const GENRES: Genre[] = [
     tint: "#ea580c",
     about: ["Picture books, fables and first stories.", "ছবির বই, উপকথা আর প্রথম গল্প।"],
     match: /\bchild|childish|when [048]-|fables?\b|primary learning/i,
-    except: TEXTBOOK,
+    except: not(TEXTBOOK, /women|child (welfare|marriage|labor|development|care|abuse)|childhood|childbirth/),
   },
   {
     slug: "teen",
@@ -178,7 +197,7 @@ export const GENRES: Genre[] = [
     icon: BookImage,
     tint: "#ca8a04",
     about: ["Comics and graphic novels.", "কমিকস ও গ্রাফিক নভেল।"],
-    match: /comic|graphic (novel|story)|pictorial/i,
+    match: /comic|graphic (novel|story)/i,
   },
   {
     slug: "biography",
@@ -189,7 +208,7 @@ export const GENRES: Genre[] = [
     about: ["Lives, memoirs, diaries and letters.", "জীবনী, আত্মজীবনী, ডায়েরি ও চিঠি।"],
     match:
       /biograph|memoir|memor(y|ies)\b|diar(y|ies)|letters|correspondence|interviews?|personal narratives|renowned persons|literary person|personalit|^(politicians|scientists?|singers|painters|journalists|revolutionaries|educators|nationalists|communists)$|bengali (authors|poets)|^authors, bengali/i,
-    except: /memorials/i,
+    except: /memorials|student life/i,
   },
   {
     slug: "history",
@@ -199,7 +218,7 @@ export const GENRES: Genre[] = [
     tint: "#92400e",
     about: ["Bangladesh, the subcontinent and the world.", "বাংলাদেশ, উপমহাদেশ ও বিশ্বের ইতিহাস।"],
     match: /histor|civilization|antiquities|language movement/i,
-    except: /historical (novel|fiction|stor)|historically|history and criticism|islamic history/i,
+    except: not(FICTION, /historically|history and criticism|islamic history|department of/),
   },
   {
     slug: "liberation-war",
@@ -218,8 +237,8 @@ export const GENRES: Genre[] = [
     tint: "#0f766e",
     about: ["Faith, scripture and the spiritual life.", "বিশ্বাস, ধর্মগ্রন্থ ও আধ্যাত্মিক জীবন।"],
     match:
-      /islam|hadith|quran|qur'aan|sirat|prophet|tafseer|salah|\bdua\b|sufism|spiritual|religio|hindu|faith|ramadan|fiqh|fatwa|tabligue|muslim|sunnah|afterlife|buddh|christian|bible|zikr|sahaba/i,
-    except: TEXTBOOK,
+      /islam|hadith|quran|qur'aan|qurʼan|koran|sirat|prophet|tafseer|salah|\bdua\b|sufism|spiritual|religio|hindu(?!stan)|faith|ramadan|fiqh|fatwa|tabligue|muslim|sunnah|afterlife|buddh|christian|bible|zikr|sahaba|vaishnav|tantri|\bvedas?\b|upanishad/i,
+    except: not(TEXTBOOK, /^(hindus|muslims)$|muslim (women|authors)/),
   },
   {
     slug: "islamic",
@@ -229,7 +248,8 @@ export const GENRES: Genre[] = [
     icon: MoonStar,
     tint: "#047857",
     about: ["Qur'an, hadith, seerah and Islamic life.", "কুরআন, হাদিস, সিরাত ও ইসলামি জীবন।"],
-    match: /islam|hadith|quran|qur'aan|sirat|prophets|tafseer|salah|\bdua\b|ramadan|fiqh|fatwa|sunnah|sahaba|tabligue|muslim|zikr|tawbah|daoyat/i,
+    match: /islam|hadith|quran|qur'aan|qurʼan|koran|sirat|prophets|tafseer|salah|\bdua\b|ramadan|fiqh|fatwa|sunnah|sahaba|tabligue|muslim|zikr|tawbah|daoyat/i,
+    except: not(TEXTBOOK, /^muslims$|muslim (women|authors)/), // libraries' "Muslims" is a people, not the faith
   },
   {
     slug: "science",
@@ -238,8 +258,8 @@ export const GENRES: Genre[] = [
     icon: Atom,
     tint: "#0284c7",
     about: ["Popular science, space, animals and the natural world.", "জনপ্রিয় বিজ্ঞান, মহাকাশ, প্রাণী ও প্রকৃতি।"],
-    match: /\bscien(ce|tific|tists?)\b|\bnature\b|animal|space|astronomy|environment|outdoors/i,
-    except: /science fiction|computer science|social science|political|\bscientist and|^scientists?$|islam & science/i,
+    match: /\bscien(ce|tific|tists?)\b|\bnature\b|animal|space|astronomy|environment|outdoors|agricultur|farming|gardening|\b(biology|physics|ecology|botany|zoology|mathematics|birds?|climatic changes)\b/i,
+    except: not(TEXTBOOK, FICTION, /computer science|social science|political|\bscientist and|^scientists?$|islam (&|and) science|library science|genius/),
   },
   {
     slug: "self-help",
@@ -268,6 +288,7 @@ export const GENRES: Genre[] = [
     tint: "#be123c",
     about: ["Plays for the page and the stage.", "পড়ার ও মঞ্চের নাটক।"],
     match: /drama|\bplays?\b|theat(er|re)/i,
+    except: /dramatists|play group|department of/i,
   },
   {
     slug: "travel",
@@ -287,6 +308,64 @@ export const GENRES: Genre[] = [
     about: ["Funny stories and satire.", "হাসির গল্প আর ব্যঙ্গ।"],
     match: /humou?r|jokes|delightful literature|satire/i,
   },
+  {
+    slug: "philosophy",
+    en: "Philosophy",
+    bn: "দর্শন",
+    icon: Lightbulb,
+    tint: "#7e22ce",
+    about: ["Ideas, ethics and the meaning of things.", "ভাবনা, নৈতিকতা ও জীবনজিজ্ঞাসা।"],
+    match: /philosoph|\bethics\b|\blogic\b|advaita|vedanta|metaphysic|aesthetics|existentialism|stoic/i,
+    except: not(TEXTBOOK, FICTION),
+  },
+  {
+    slug: "politics-society",
+    en: "Politics & society",
+    bn: "রাজনীতি ও সমাজ",
+    icon: Scale,
+    tint: "#b91c1c",
+    about: ["Power, people, law, education and how we live together.", "ক্ষমতা, মানুষ, আইন, শিক্ষা ও সমাজজীবন।"],
+    match:
+      /politic|social (condition|life|aspect|polic|change|movement|problem|welfare|service|work|justice|class|science)|societ|government|democra|communis[mt]|socialism|nationalism|communalism|feminis|\bwomen|gender|human rights|civil (service|rights|society|law)|public administration|elections?\b|\blaws?\b|legal|constitution|terrorism|\bcastes?\b|dalit|\btribes?\b|adivasi|indigenous|ethnic|ethnology|refugee|rural|peasant|poverty|\bpoor\b|corruption|journalis[mt]|mass media|\beducation|foreign relations|international relation|globali[sz]ation|minorities|^(hindus|muslims)$|state and|and state/i,
+    except: not(
+      TEXTBOOK,
+      FICTION,
+      /history and criticism|political and social views|biograph|memoir|personal narratives|teen & educational|women.*(health|biograph)|health|islamic law|children|^when |evidence law|physical education/,
+    ),
+  },
+  {
+    slug: "business-economics",
+    en: "Business & economics",
+    bn: "ব্যবসা ও অর্থনীতি",
+    icon: TrendingUp,
+    tint: "#0e7490",
+    about: ["Money, work, enterprise and economies.", "টাকা, কাজ, উদ্যোগ ও অর্থনীতি।"],
+    match:
+      /econom|business|entrepreneur|marketing|management|financ|investment|\bbank(s|ing)?\b|accounting|\bindustr|commerc|\btrade\b|freelanc|branding|\bbudget|capitalism|micro-?credit|rural credit/i,
+    except: not(TEXTBOOK, FICTION, /home economics|(water|waste|disaster|crop|soil|classroom|natural resources) management|trade union/),
+  },
+  {
+    slug: "health-food",
+    en: "Health & food",
+    bn: "স্বাস্থ্য ও রান্না",
+    icon: HeartPulse,
+    tint: "#dc2626",
+    about: ["Body, mind, parenting and the kitchen.", "শরীর, মন, সন্তান পালন ও রান্নাঘর।"],
+    match:
+      /health|\bmedicine\b|medical care|recipe|\bcook|nutrition|fitness|\byoga\b|\bdiet|disease|parenting|pregnan|ayurved|hom(o?)eopath|psycholog|counsel|skin care|\bexercise\b/i,
+    except: not(FICTION, /department of|nursing|dental|engineering|admission/),
+  },
+  {
+    slug: "arts-music",
+    en: "Arts & music",
+    bn: "শিল্প ও সংগীত",
+    icon: Palette,
+    tint: "#c026d3",
+    about: ["Painting, film, photography, music and dance.", "চিত্রকলা, চলচ্চিত্র, আলোকচিত্র, সংগীত ও নৃত্য।"],
+    match:
+      /\barts?\b|\bartists?\b|painting|painters|\bmusic|\bfilms?\b|cinema|motion pictures?\b|photograph|\bdance|architecture|sculpture|^singers$|^notation$|drawing|calligraphy|handicraft|decoration and ornament|pictorial works/i,
+    except: not(TEXTBOOK, FICTION, /artist and literary|poet, musician|martial/),
+  },
 ];
 
 const BY_SLUG = new Map(GENRES.map((g) => [g.slug, g]));
@@ -299,6 +378,7 @@ export const genreHref = (slug: string) => `/genre/${slug}`;
 /** marked: the catalog carries g.mark (false only on an older build, where the subject rules stand in). */
 export function genreHas(g: Genre, subject: string, marked = true) {
   const s = subject.trim();
+  if (s.startsWith(GENRE_MARK)) return s === GENRE_MARK + g.slug || BY_SLUG.get(s.slice(GENRE_MARK.length))?.parent === g.slug;
   if (g.mark && marked) return s === g.mark;
   if (g.exact?.some((x) => x.toLowerCase() === s.toLowerCase())) return true;
   return Boolean(g.match?.test(s) && !g.except?.test(s));
@@ -325,7 +405,7 @@ export const MOCK_GENRE: Record<string, string> = {
   Adventure: "thriller-mystery",
   "Young adult": "teen",
   Psychological: "novel",
-  Philosophy: "essays",
+  Philosophy: "philosophy",
   Memoir: "biography",
   History: "history",
   Dystopia: "sf-fantasy",
@@ -353,7 +433,7 @@ export function bookGenres(subjects: string[], words: string[] = []): Genre[] {
 
 /**
  * Genres whose name matches a search query (EN or BN, word start), for the suggest box.
- * Cheap: ~25 genres, no database.
+ * Cheap: ~30 genres, no database.
  */
 export function matchGenres(q: string, max = 3): Genre[] {
   const n = q.trim().toLowerCase();

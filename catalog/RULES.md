@@ -521,6 +521,23 @@ Bangla"; the app's genre is that marker (`lib/genres.ts` `mark`). Measured 2026-
 108 left (Bangla originals, English-language books), 2,528 joined (classics, Islamic and self-help translations
 without a category); 30 random joins read, 29 translations, 1 a retold English tale.
 
+## Genres (D-073)
+
+The app maps raw categories to genres by rules (`src/lib/genres.ts`). `genres.py` corrects single books in `catalog.work_genre`:
+`add` a genre ("Boi-O genre: philosophy") or `drop` a category that is wrong for the book. `serving.book_search` applies the live
+rows, following merges; the build never touches the table. Precision over recall: no signal, no genre.
+
+| Signal | Rule |
+|---|---|
+| Votes (`votes`) | Each edition's shop or library record votes with its category. In a book with 5+ such editions, a genre that at most one of them, or a tenth, gives is taken off. Not the qualities a single shop may notice (classics, romance, horror, historical, SF, humour), not a genre the title names, and Novel stays on a thriller |
+| Class number (`lc`) | Library of Congress class of an Open Library edition (BP Islam, HB–HJ economics, N art), only for a book with no genre. An author number (PK1718) says nothing about the form |
+| Title (`title`) | A word that names the form or subject (কবিতাসমগ্র, মুক্তিযুদ্ধ). Not when the title is *about* the form (কবিতার কথা, উপন্যাসে নারী), not a subject word on made-up writing (রাজনৈতিক গল্প), no subject for textbooks |
+| Author (`author`) | A book with no genre and one author, who has 5+ books of known genre with 90% in one. Never essays, history, biography, politics or science |
+| By hand (`checked`) | `genres fix FILE --tag ai:genres-<n>`. Wins over the rules: a genre dropped by hand is not added back. In batches (most popular first): two readers answer the same list without seeing each other, `-` when they do not know the book; what both say is used, what only one says needs a second look |
+
+Run `genres plan --out DIR` and read the samples before `genres apply`; after a build, `genres apply` again (it replaces the last
+rules run) and refresh serving. `genres revoke --tag` takes a run back.
+
 ## Book types
 
 A work's type (`work.kind_hint`) decides where the app lists it and what readers can do with it. The app reads one map, `src/lib/book-types.ts`; change a type's rules there only.

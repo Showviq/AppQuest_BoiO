@@ -286,6 +286,20 @@ CREATE TABLE IF NOT EXISTS catalog.subject (
   PRIMARY KEY (work_id, subject, source)
 );
 
+-- Genres a book gets beyond its categories, and categories that are wrong for it (genres.py, RULES.md "Genres").
+-- Persistent (never truncated or swapped by build); serving.book_search applies the live rows, following merges.
+CREATE TABLE IF NOT EXISTS catalog.work_genre (
+  work_id    uuid NOT NULL,                      -- catalog.work at write time (follow catalog.redirect)
+  action     text NOT NULL CHECK (action IN ('add', 'drop')),
+  subject    text NOT NULL,                      -- add: 'Boi-O genre: <slug>'; drop: a raw category, or the marker the rules may not add
+  basis      text NOT NULL,                      -- lc | title | author | votes | checked
+  tag        text NOT NULL,                      -- run: rule:genres-<n>, or a hand-checked run (ai:…, librarian)
+  note       text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  PRIMARY KEY (work_id, action, subject, tag)
+);
+
 CREATE TABLE IF NOT EXISTS catalog.cover (
   edition_id uuid NOT NULL,
   source     text NOT NULL,                      -- openlibrary | rokomari | publisher | user | generated

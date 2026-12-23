@@ -45,7 +45,7 @@ Groups (D-028): the group's admin can set or change a **group picture** (camera 
 cropped square on the device, same cropper as profile pictures; shown in group lists and the header).
 Covers and themes come later.
 
-Genres (D-028): one Boi-O list (`src/lib/genres.ts`, ~20 genres, a few sub-genres) mapped from the
+Genres (D-028): one Boi-O list (`src/lib/genres.ts`, ~30 genres, a few sub-genres) mapped from the
 catalog's raw subjects by rules. **Discover** = search → **Browse by genre** tiles (two rows, then All
 genres) → rails (Popular, New, Classics, a few genres) → Popular shelves → Authors. A **genre page**
 has sub-genre chips, Popular / New / Classics rails, top authors and the full list. Full lists

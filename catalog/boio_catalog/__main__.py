@@ -89,6 +89,8 @@ def main(argv=None) -> None:
     sub.add_parser("purok", add_help=False, help="our own records for entries no source has (purok --help)")
     s = sub.add_parser("trivia", add_help=False, help="'Did you know?' facts for famous works (trivia --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("genres", add_help=False, help="genres by class number, title, author; wrong categories off a book (genres --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("links", add_help=False, help="external links: check reported, sweep stored (links --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("snapshot", add_help=False, help="production snapshots: export / load / rollback / pull (snapshot --help)")
@@ -145,6 +147,10 @@ def main(argv=None) -> None:
     if argv[:1] == ["purok"]:   # our own raw source for missing entries (purok.py, RULES.md "purok")
         from .purok import main as purok_main
         purok_main(argv[1:])
+        return
+    if argv[:1] == ["genres"]:   # genres beyond the categories (genres.py, RULES.md "Genres")
+        from .genres import main as genres_main
+        genres_main(argv[1:])
         return
     if argv[:1] == ["trivia"]:   # "Did you know?" facts (trivia.py, RULES.md "Trivia")
         from .trivia import main as trivia_main
