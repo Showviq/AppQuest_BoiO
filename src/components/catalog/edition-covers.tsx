@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ExternalImg } from "@/components/external-media";
 import { useNum, useT } from "@/components/i18n";
-import { Button, motionOK } from "@/components/ui";
+import { Button, cn, motionOK } from "@/components/ui";
 import { coverSrc } from "@/lib/cover-src";
 import type { Edition, Work } from "@/server/catalog/db";
 
-/** Covers shown before "Show all": the rest are not in the page, so a book with 70 covers loads like any other. */
+/** Covers shown before "Show all", in full rows: two of 4 on a phone, one of 6 when wider. The rest are not in the page, so a book with 70 covers loads like any other. */
 const FIRST = 8;
+const FIRST_WIDE = 6;
 
 /** The covers of the work's other editions, each picture once. Picking one shows that edition in the header. */
 export function EditionCovers({ work, current, href }: { work: Work; current: Edition; href: (e: Edition) => string }) {
@@ -29,11 +30,11 @@ export function EditionCovers({ work, current, href }: { work: Work; current: Ed
         </h2>
         <span className="text-sm tabular-nums text-ink-soft">{num(list.length)}</span>
       </div>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">
-        {(all ? list : list.slice(0, FIRST)).map((e) => {
+      <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        {(all ? list : list.slice(0, FIRST)).map((e, i) => {
           const label = [e.publisher, e.pub_year ? num(e.pub_year) : null].filter(Boolean).join(" · ") || t("Publisher unknown", "প্রকাশক অজানা");
           return (
-            <li key={e.id} className="min-w-0">
+            <li key={e.id} className={cn("min-w-0", !all && i >= FIRST_WIDE && "sm:hidden")}>
               <Link
                 href={href(e)}
                 replace
@@ -60,8 +61,8 @@ export function EditionCovers({ work, current, href }: { work: Work; current: Ed
           );
         })}
       </ul>
-      {list.length > FIRST && (
-        <Button variant="ghost" size="sm" className="mt-2 w-full" aria-expanded={all} onClick={() => setAll(!all)}>
+      {list.length > FIRST_WIDE && (
+        <Button variant="ghost" size="sm" className={cn("mt-2 w-full", list.length <= FIRST && "hidden sm:inline-flex")} aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? t("Show fewer", "কম দেখুন") : t(`Show all ${num(list.length)}`, `সব ${num(list.length)}টি দেখুন`)}
         </Button>
       )}
