@@ -412,7 +412,8 @@ function VolumeRow({ h, series }: { h: SeriesItem; series: string }) {
   const t = useT();
   const num = useNum();
   const n = volumeNo(h, true);
-  const vol = n != null && h.position ? t(`Volume ${n}`, /^[\d০-৯.]+$/.test(h.position) ? `খণ্ড ${num(n)}` : h.position) : null;
+  const half = /[\d০-৯]+\/[\d০-৯]+/.exec(h.position ?? "")?.[0]; // "ভলিউম ২/১": volume 2 came out as two books
+  const vol = half ? t(`Volume ${toLatin(half)}`, h.position ?? "") : n != null && h.position ? t(`Volume ${n}`, /^[\d০-৯.]+$/.test(h.position) ? `খণ্ড ${num(n)}` : h.position) : null;
   const own = vol ? volumeOwnName(h.title, series) : null;
   const [open, setOpen] = useState(false);
   const contents = h.contents ?? [];

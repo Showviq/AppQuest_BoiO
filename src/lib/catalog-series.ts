@@ -77,6 +77,14 @@ export function volumeNo(h: Pick<Placed, "position" | "sort_key">, set: boolean)
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
+/** Where an entry stands in its list: its number, or for half of a split volume ("২/১") the number it is half of. */
+function placeNo(h: Pick<Placed, "position" | "sort_key">, set: boolean): number | null {
+  const n = volumeNo(h, set);
+  if (n != null || h.sort_key == null || !h.position) return n;
+  const half = /(\d+)\s*\/\s*\d+/.exec(latin(h.position));
+  return half && Number(half[1]) === Math.floor(set ? h.sort_key % VARIANT : h.sort_key) ? Number(half[1]) : null;
+}
+
 /** The last number an entry covers: "১০১–১০২" is 102. */
 function lastNo(position: string | null, first: number): number {
   const m = position && /(\d+)\D{0,3}\s*[–-]\s*(\d+)/.exec(latin(position));
@@ -89,8 +97,8 @@ function lastNo(position: string | null, first: number): number {
  * mostly holes.
  */
 export function withGaps<T extends Placed>(items: T[], set: boolean): Slot<T>[] {
-  const all = items.map((h) => ({ h, n: volumeNo(h, set) }));
-  const numbered = all.filter((x): x is { h: T; n: number } => x.n != null).sort((a, b) => a.n - b.n);
+  const all = items.map((h) => ({ h, n: placeNo(h, set) }));
+  const numbered = all.filter((x): x is { h: T; n: number } => x.n != null).sort((a, b) => a.n - b.n || (a.h.sort_key ?? 0) - (b.h.sort_key ?? 0));
   const loose = all.filter((x) => x.n == null);
   const known = new Set<number>();
   for (const x of numbered) for (let i = x.n; i <= lastNo(x.h.position, x.n); i++) known.add(i);
