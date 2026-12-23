@@ -1,16 +1,17 @@
 "use client";
 
-import { BadgeCheck, Flag, Hourglass, PenLine, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Flag, Hourglass, ImageOff, PenLine, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CoverReportForm } from "@/components/catalog/cover-report";
 import { EntityPicker } from "@/components/catalog/entity-picker";
 import { guestMay } from "@/components/guest-gate";
 import { useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Chip, Field, buttonClass, field, textareaField } from "@/components/ui";
-import { type Choice, type EntityKind, type PageClaim, REPORT_REASONS, STAFF_NOTE, type WorkEditable } from "@/lib/catalog-review";
+import { type Choice, type EntityKind, type PageClaim, type PageCover, REPORT_REASONS, STAFF_NOTE, type WorkEditable } from "@/lib/catalog-review";
 
 export async function post(url: string, body: unknown): Promise<string | null> {
   try {
@@ -24,7 +25,8 @@ export async function post(url: string, body: unknown): Promise<string | null> {
 
 /**
  * Footer of a book / author / publisher page: "Suggest an edit", "Claim this page" (authors,
- * publishers) and, for a verified owner of this book, "Edit" (docs/07-catalog-plan.md D).
+ * publishers), "Report the cover" (books with one, D-078) and, for a verified owner of this book, "Edit"
+ * (docs/07-catalog-plan.md D).
  * Catalog staff also get "Note for the curator". Series pages have their own form (series-suggest.tsx).
  */
 export function CatalogPageActions({
@@ -33,15 +35,17 @@ export function CatalogPageActions({
   claim,
   editable,
   staff = false,
+  covers = [],
 }: {
   type: EntityKind;
   id: string;
   claim?: PageClaim;
   editable?: WorkEditable | null;
   staff?: boolean;
+  covers?: PageCover[];
 }) {
   const t = useT();
-  const [open, setOpen] = useState<"report" | "claim" | "edit" | null>(null);
+  const [open, setOpen] = useState<"report" | "cover" | "claim" | "edit" | null>(null);
   const [sent, setSent] = useState(false);
   const close = () => setOpen(null);
 
@@ -55,6 +59,11 @@ export function CatalogPageActions({
       <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => guestMay("social") && setOpen("report")}>
         <Flag size={16} aria-hidden /> {t("Suggest an edit", "সংশোধনের প্রস্তাব")}
       </Button>
+      {!!covers.length && (
+        <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => setOpen("cover")}>
+          <ImageOff size={16} aria-hidden /> {t("Report the cover", "প্রচ্ছদ রিপোর্ট")}
+        </Button>
+      )}
       {claim &&
         (claim.mine ? (
           <Badge tone="forest">
@@ -73,6 +82,11 @@ export function CatalogPageActions({
       <Sheet open={open === "report"} onClose={close} title={t("Suggest an edit", "সংশোধনের প্রস্তাব")}>
         <ReportForm type={type} id={id} staff={staff} onDone={close} />
       </Sheet>
+      {!!covers.length && (
+        <Sheet open={open === "cover"} onClose={close} title={t("Report the cover", "প্রচ্ছদ রিপোর্ট")}>
+          <CoverReportForm work={id} covers={covers} onDone={close} />
+        </Sheet>
+      )}
       {claim && (
         <Sheet open={open === "claim"} onClose={close} title={t("Claim this page", "পাতাটি দাবি করুন")}>
           {claim.signedIn ? (

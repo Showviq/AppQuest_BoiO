@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-078 | 2026-12-23 | Covers may show anywhere they identify a book (Home, shelves, lists, series, publisher pages), never in ads or promotions without the publisher's consent; other sources before Rokomari's; "Report the cover" on the book page takes a rights holder's removal request without an account, and staff confirm who asked before the cover goes | Accepted |
 | D-077 | 2026-12-23 | Publishers' own sites are a source: facts of every book in their shops (through `purok`) and their covers in low resolution, ahead of Rokomari's, which are the fallback; until partnerships, while the app is small; a cover goes on request (`covers takedown`) and stays away; descriptions are not taken | Accepted |
 | D-076 | 2026-12-22 | A popular magazine has one page with its issues inside, from a list people keep with sources; from the shops' records only with 6 or more issues, with no minimum for issues we add ourselves or for a magazine the list marks popular; heart and written reviews on the magazine, no stars; issues stay out of search lists and Discover | Accepted |
 | D-075 | 2026-12-22 | Missing volumes, magazine issues and books get entries from our own raw source, `purok` (পূরক), with its evidence on every record and the lowest priority; a real record takes over on the same page. Temporary, until one raw database of our own with publishers' covers | Accepted |
@@ -83,6 +84,15 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-078 · Where covers show, and taking one down (2026-12-23)
+
+- **Where:** any page that identifies the book. A paid or promotional placement (Book Boost, Boi Mela Spotlight, social posts, merchandise) uses a cover only with the publisher's consent.
+- **Sources for the first release:** publishers' own sites and Open Library first, Rokomari as the fallback, all as small copies (D-061). Publisher partnerships replace them with originals later. No source was found that clearly allows or forbids this in Bangladesh; a lawyer's check is still planned before the full public launch (D-061).
+- **Asking:** "Report the cover" on a book page: a wrong cover (needs an account, D-066) or "I hold the rights: remove it" (no account: name, official email or phone, note).
+- **Who may:** anyone can ask; asking changes nothing. Staff see whether the sender is signed in as the verified owner of the publisher's or author's page. Otherwise they confirm through a contact found independently (the publisher's own site, or printed in the book), not only the one typed in the form. An author's page is not proof for a cover the publisher owns.
+- **Taking it down:** approval blocks every stored cover of the editions showing it, so another shop's picture of the same cover does not take its place. It leaves every page at once (within a minute on other servers), stays out at every build, and Undo brings it back. The files go at the next `covers push`.
+- **Private:** the name and contact are for staff only; the AI curator never gets these requests.
 
 ### D-073 · More genres, and genres checked per book (2026-12-22)
 

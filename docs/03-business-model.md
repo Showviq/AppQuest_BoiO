@@ -17,7 +17,7 @@
 ## Publisher partners (D-034)
 - **Free and open to every publisher:** claim the page, keep the profile and links, upload covers, correct edition data (checked by Boi-O), add new releases, and see basic totals (views, shelves, ratings, edition quality from readers).
 - **Neutral:** which edition opens, which cover shows and every list are decided by readers and by how complete the data is, with ties rotating daily. Partnership and payment never change them.
-- **Paid extras later**, always labelled: deeper analytics, announcements to followers, sponsored spots (Book Boost, Boi Mela Spotlight) kept apart from organic lists.
+- **Paid extras later**, always labelled: deeper analytics, announcements to followers, sponsored spots (Book Boost, Boi Mela Spotlight) kept apart from organic lists. They show a cover only with the publisher's consent (D-078).
 - **Stores:** no store links for now; stores and e-book apps are added when they partner, all under one rule.
 
 **Free forever:** search, library, ratings, reviews, Boi Mela guide in the app. Free features drive growth; Pro adds depth.

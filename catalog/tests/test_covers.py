@@ -71,6 +71,39 @@ class ShrinkTest(unittest.TestCase):
         self.assertEqual(covers.face_square(im), (0, 0, 300, 300))
 
 
+class TakenDownTest(unittest.TestCase):
+    """A rights holder's removal (cover_block with file + edition, D-078). Local database, rolled back."""
+
+    def test_drop_blocked(self):
+        from boio_catalog.db import connect
+        try:
+            conn = connect()
+        except Exception:
+            self.skipTest("no local catalog database")
+        try:
+            row = conn.execute("""SELECT c.edition_id, e.work_id, c.url, c.file FROM catalog.cover c JOIN catalog.edition e ON e.id = c.edition_id
+                                  WHERE c.file IS NOT NULL LIMIT 1""").fetchone()
+            if not row:
+                self.skipTest("no stored cover")
+            eid, wid, url, file = row
+            did = conn.execute("""INSERT INTO catalog.decision (kind, subject_type, subject_id, data, source, decided_by)
+                VALUES ('cover_block', 'work', %s, jsonb_build_object('url', %s::text, 'file', %s::text, 'edition', %s::text), 'test', 'test')
+                RETURNING id""", (wid, url, file, str(eid))).fetchone()[0]
+            left = "SELECT count(*) FROM catalog.cover WHERE edition_id = %s OR file = %s"
+            self.assertIn(file, covers.blocked_keys(conn))
+            covers.drop_blocked(conn)
+            self.assertEqual(conn.execute(left, (eid, file)).fetchone()[0], 0)
+            # a new source's cover of that edition stays out too
+            conn.execute("INSERT INTO catalog.cover (edition_id, source, rights, url) VALUES (%s, 'publisher', 'publisher_site', 'https://example.org/new.jpg')", (eid,))
+            covers.drop_blocked(conn)
+            self.assertEqual(conn.execute(left, (eid, file)).fetchone()[0], 0)
+            conn.execute("UPDATE catalog.decision SET revoked_at = now() WHERE id = %s", (did,))
+            self.assertNotIn(file, covers.blocked_keys(conn))
+        finally:
+            conn.rollback()
+            conn.close()
+
+
 class RokomariUrlTest(unittest.TestCase):
     def test_filter(self):
         ok = "https://rokbucket.rokomari.io/ProductNew20190903/260X372/Noukadubi-Rabindranath_Tagore-72a39-3.JPG"

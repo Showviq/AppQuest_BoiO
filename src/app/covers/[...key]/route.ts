@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { coverTakenDown } from "@/server/catalog/db";
 
 // Stored cover copies (D-061) when no CDN is set (NEXT_PUBLIC_COVER_BASE): dev, or a server that keeps
 // the files itself. Names are content hashes, so a file never changes: cached for a year.
@@ -13,6 +14,8 @@ const NAME = /^[0-9a-f]{2}\/[0-9a-f]{20}-(?:128|256)\.webp$/;
 export async function GET(_req: Request, { params }: { params: Promise<{ key: string[] }> }) {
   const name = (await params).key.join("/");
   if (!NAME.test(name)) return new NextResponse(null, { status: 404 });
+  // Taken down for a rights holder (D-078). While the catalog can't answer, covers still show.
+  if (await coverTakenDown(name.replace(/-\d+\.webp$/, "")).catch(() => false)) return new NextResponse(null, { status: 404 });
   let bytes: Buffer;
   try {
     bytes = await readFile(path.join(SERVE, name)).catch(() => readFile(path.join(DIR, name)));

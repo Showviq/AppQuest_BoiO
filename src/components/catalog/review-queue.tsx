@@ -172,7 +172,7 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
   return (
     <Card className={cn("p-4", pending && "opacity-60")}>
       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-        <Badge tone={it.kind === "staff_note" ? "forest" : it.kind === "user_report" || it.kind === "claim" || it.kind === "owner_edit" ? "gold" : "neutral"}>
+        <Badge tone={it.kind === "staff_note" ? "forest" : it.kind === "cover_removal" || it.kind === "user_report" || it.kind === "claim" || it.kind === "owner_edit" ? "gold" : "neutral"}>
           {kindLabel}
         </Badge>
         <span>{it.created_at.slice(0, 10)}</span>

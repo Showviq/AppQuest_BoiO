@@ -20,12 +20,15 @@ import {
   type QueueItem,
   type QueueStatus,
   type Ref,
+  REMOVE_COVER,
   REPORT_REASONS,
   SERIES_REASONS,
   STAFF_NOTE,
+  isContact,
   type WorkEditable,
 } from "@/lib/catalog-review";
 import { SERIES_KINDS, type SeriesKind } from "@/lib/catalog-series";
+import { coverSrc } from "@/lib/cover-src";
 import { catalogEdited, catalogPool as pool, searchSeries } from "@/server/catalog/db";
 import { SeriesFixError, applySeriesFix, seriesKeys, seriesPos, undoSeriesFixes } from "@/server/catalog/series-fix";
 import { displayNames } from "@/server/store/users";
@@ -52,8 +55,8 @@ const STATUS: Record<QueueStatus, { review: string[]; claim: string[]; check: st
 };
 
 const INDEX_SQL = `
-  SELECT 'suggestion:' || id AS ref, CASE WHEN is_staff THEN 'staff_note' ELSE 'user_report' END AS kind, created_at,
-         CASE WHEN is_staff THEN -1 ELSE 0 END AS pri, id FROM catalog.suggestion WHERE status = ANY($1)
+  SELECT 'suggestion:' || id AS ref, CASE WHEN reason = '${REMOVE_COVER}' THEN 'cover_removal' WHEN is_staff THEN 'staff_note' ELSE 'user_report' END AS kind, created_at,
+         CASE WHEN reason = '${REMOVE_COVER}' THEN -2 WHEN is_staff THEN -1 ELSE 0 END AS pri, id FROM catalog.suggestion WHERE status = ANY($1)
   UNION ALL SELECT 'claim:' || id, 'claim', created_at, 1, id FROM catalog.claim WHERE status = ANY($2)
   UNION ALL SELECT 'override:' || id, 'owner_edit', created_at, 2, id FROM catalog.override WHERE check_status = ANY($3)
   UNION ALL SELECT 'review:' || id, kind, created_at, 3, id FROM catalog.review_queue WHERE status = ANY($1)`;
@@ -483,7 +486,42 @@ async function creditedAuthors(c: PoolClient | typeof pool, workId: string | nul
   return rows.map((x) => x.id);
 }
 
+/** A rights holder's request: who asks, whether they own a page of this book, and the cover they named. */
+async function coverRemovalItem(r: Row): Promise<QueueItem> {
+  const it = base(`suggestion:${r.id}`, "cover_removal", r, r.decision_note);
+  const d = (r.data ?? {}) as { cover?: string; name?: string; contact?: string };
+  const refs = await workRefs([r.entity_id]);
+  const work = refs.get(r.entity_id);
+  if (work) it.refs.push({ k: ["Book", "বই"], items: [work] });
+  it.facts.push({ k: ["From", "পাঠিয়েছেন"], v: d.name ?? "" }, { k: ["Contact", "যোগাযোগ"], v: d.contact ?? "" });
+  if (r.note) it.facts.push({ k: ["Note", "নোট"], v: r.note });
+  const covers = await shownCovers(pool, work?.id ?? r.entity_id);
+  const pubs = [...new Set(covers.filter((c) => c.cover === d.cover && c.publisher).map((c) => c.publisher!))];
+  if (pubs.length) it.facts.push({ k: ["Cover's publisher", "প্রচ্ছদের প্রকাশক"], v: pubs.join(", ") });
+  // An author's page is named as such: the cover is usually the publisher's.
+  const own = r.reporter_id ? await ownerOf(pool, r.reporter_id, work?.id ?? r.entity_id) : null;
+  const page = own ? (await refsOf(own.entity_type as EntityKind)([own.entity_id])).get(own.entity_id) : undefined;
+  it.facts.push({
+    k: ["Verified", "যাচাই"],
+    v: own
+      ? `Yes: owns the ${own.entity_type === "publisher" ? "publisher" : "author"} page ${page?.label ?? ""}`.trim()
+      : "No: confirm through the contact on the publisher's own site or in the book, not only the one above",
+  });
+  const urls = [...new Set(covers.map((c) => c.cover))].sort((a, b) => Number(b === d.cover) - Number(a === d.cover));
+  it.choices = urls.map((u) => ({
+    id: u,
+    label: u === d.cover ? "The cover they named" : "Another cover",
+    sub: [...new Set(covers.filter((c) => c.cover === u).map((c) => [c.publisher, c.source].filter(Boolean).join(" · ")))].join(", "),
+    href: coverSrc(u),
+  }));
+  it.needChoice = urls.length !== 1;
+  it.approve = ["Remove this cover", "এই প্রচ্ছদ সরান"];
+  it.reject = ["Keep it", "রেখে দিন"];
+  return it;
+}
+
 async function suggestionItem(r: Row): Promise<QueueItem> {
+  if (r.reason === REMOVE_COVER) return coverRemovalItem(r);
   const it = base(`suggestion:${r.id}`, r.is_staff ? "staff_note" : "user_report", r, r.decision_note);
   const type = r.entity_type as NoteKind;
   const refs = await refsOf(type)([r.entity_id, r.target_id].filter(Boolean));
@@ -716,6 +754,23 @@ async function workCovers(q: Pick<PoolClient, "query">, wid: string): Promise<st
   return rows.map((x) => x.url);
 }
 
+/** The work's stored covers as the app names them (our copy's key, else the URL), with the edition's publisher. */
+async function shownCovers(q: Pick<PoolClient, "query">, wid: string) {
+  const { rows } = await q.query<{ cover: string; edition: string; source: string; publisher: string | null }>(
+    `SELECT coalesce(cv.file, cv.url) AS cover, e.id::text AS edition, cv.source, coalesce(pb.name_bn, pb.name_en) AS publisher
+     FROM catalog.cover cv JOIN catalog.edition e ON e.id = cv.edition_id LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
+     WHERE e.work_id = $1 ORDER BY e.id, cv.source`,
+    [wid],
+  );
+  return rows;
+}
+
+/** The clean layer lives on the build database only (snapshots don't carry it): on the live site there is none. */
+async function hasClean(c: Pick<PoolClient, "query">) {
+  const { rows } = await c.query<{ ok: boolean }>("SELECT to_regclass('clean.patch') IS NOT NULL AS ok");
+  return rows[0].ok;
+}
+
 /**
  * A fix to one work as corrections to its source records (clean.patch, docs/12-clean-sources.md): the
  * same queries as catalog/boio_catalog/clean.py credit_targets / cover_targets. Tagged with the ref, so
@@ -740,6 +795,7 @@ async function patchRecords(
 }
 
 async function patchCredit(c: PoolClient, wid: string, pid: string, role: "author", reason: string, tag: string, by: string) {
+  if (!(await hasClean(c))) return 0;
   const { rows } = await c.query<{ source: string; source_id: string; value: string }>(
     `SELECT DISTINCT cs.source, cs.source_id, cs.name AS value FROM catalog.credit_source cs
      JOIN catalog.edition e ON e.id = cs.edition_id
@@ -751,6 +807,7 @@ async function patchCredit(c: PoolClient, wid: string, pid: string, role: "autho
 }
 
 async function patchCover(c: PoolClient, wid: string, url: string, reason: string, tag: string, by: string) {
+  if (!(await hasClean(c))) return 0;
   const { rows } = await c.query<{ source: string; source_id: string }>(
     `SELECT DISTINCT r.source, r.source_id FROM catalog.edition e
      JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'rokomari_id', 'ol_edition')
@@ -814,13 +871,14 @@ export async function decide(actor: string, b: DecideBody): Promise<void> {
     else throw new ReviewError("bad ref");
     await log(c, actor, b.action, ref, { choice: b.choice, field: b.field, value: b.value, note });
   });
+  catalogEdited(); // after the commit: a cover taken down or put back shows on the next page read
 }
 
 /** Undo a decided item: revoke its decisions, revert its overrides. */
 async function undoEffects(c: PoolClient, ref: string, actor: string) {
   await undoSeriesFixes(c, ref);
   await c.query(`UPDATE catalog.decision SET revoked_at = now(), revoked_by = $2 WHERE source = $1 AND revoked_at IS NULL`, [ref, actor]);
-  await c.query(`UPDATE clean.patch SET revoked_at = now(), revoked_by = $2 WHERE tag = $1 AND revoked_at IS NULL`, [ref, actor]);
+  if (await hasClean(c)) await c.query(`UPDATE clean.patch SET revoked_at = now(), revoked_by = $2 WHERE tag = $1 AND revoked_at IS NULL`, [ref, actor]);
   const { rows } = await c.query<{ id: string }>(`SELECT id::text FROM catalog.override WHERE source = $1 ORDER BY created_at DESC`, [ref]);
   for (const o of rows) await revertOverride(c, o.id);
 }
@@ -982,6 +1040,18 @@ async function decideSuggestion(c: PoolClient, id: number, by: string, b: Decide
   const type = r.entity_type as EntityKind;
   const eid = (await follow([r.entity_id])).get(r.entity_id) ?? r.entity_id;
   const common = { source: ref, by, note };
+  if (r.reason === REMOVE_COVER) {
+    // Every stored cover of the editions showing it: another shop's picture of the same cover must not take its
+    // place. The rows stay (the app and `covers apply` leave blocked ones out), so Undo brings the cover back.
+    const eds = [...new Set((await shownCovers(c, eid)).filter((x) => x.cover === b.choice).map((x) => x.edition))];
+    if (!eds.length) throw new ReviewError("pick the cover first");
+    const { rows } = await c.query<{ url: string; file: string | null; edition: string }>(
+      `SELECT url, file, edition_id::text AS edition FROM catalog.cover WHERE edition_id = ANY($1::uuid[])`,
+      [eds],
+    );
+    for (const data of rows) await decision(c, { ...common, kind: "cover_block", st: "work", sid: eid, data });
+    return set("accepted");
+  }
   if (b.field) {
     if (!FIX_FIELDS[type]?.includes(b.field)) throw new ReviewError("field not allowed");
     await setField(c, { et: type, id: eid, field: b.field, value: coerce(b.field, b.value), editor: by, source: ref, note });
@@ -1136,6 +1206,27 @@ export async function createSuggestion(s: {
     `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, target_id, note, reporter_id, is_staff${data ? ", data" : ""}) VALUES ($1, $2, $3, $4, $5, $6, $7${data ? ", $8" : ""})`,
     [s.type, s.id, s.reason, target, note, s.reporter, !!s.isStaff, ...(data ? [JSON.stringify(data)] : [])],
   );
+}
+
+/**
+ * "I hold the rights: remove it" → catalog.suggestion (REMOVE_COVER). Open to anyone, since a rights holder may
+ * have no account; nothing changes until staff confirm who asked. The name and contact are for that only.
+ */
+export async function createCoverRemoval(s: { work: string; cover: string; name: string; contact: string; note: string; reporter: string | null }) {
+  if (!isUuid(s.work)) throw new ReviewError("bad id");
+  const [name, contact, note] = [s.name.trim().slice(0, 200), s.contact.trim().slice(0, 200), s.note.trim().slice(0, 1000) || null];
+  if (name.length < 2) throw new ReviewError("add your name");
+  if (!isContact(contact)) throw new ReviewError("add an email or phone number");
+  const wid = (await follow([s.work])).get(s.work) ?? s.work;
+  if (!(await shownCovers(pool, wid)).some((c) => c.cover === s.cover)) throw new ReviewError("not a cover of this book", 404);
+  const { rowCount } = await pool.query(
+    `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, note, reporter_id, is_staff, data)
+     SELECT 'work', $1::uuid, $2, $3, $4, false, $5::jsonb
+     WHERE NOT EXISTS (SELECT 1 FROM catalog.suggestion WHERE entity_id = $1::uuid AND reason = $2 AND status IN ('open', 'skipped')
+                       AND data->>'cover' = $6 AND data->>'contact' = $7)`,
+    [wid, REMOVE_COVER, note, s.reporter, JSON.stringify({ cover: s.cover, name, contact }), s.cover, contact],
+  );
+  if (!rowCount) throw new ReviewError("already sent", 409);
 }
 
 // ───────────────────────── claims and owners ─────────────────────────

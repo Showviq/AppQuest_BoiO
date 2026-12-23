@@ -356,7 +356,7 @@ export function DashboardView({ d, role }: { d: Dashboard; role: string }) {
   const n = useNum();
   const count = (k: string) => d.queue.find((x) => x.kind === k)?.n ?? 0;
   const total = d.queue.reduce((s, x) => s + x.n, 0);
-  const pipeline = d.queue.filter((x) => !["staff_note", "user_report", "claim", "owner_edit"].includes(x.kind));
+  const pipeline = d.queue.filter((x) => !["staff_note", "cover_removal", "user_report", "claim", "owner_edit"].includes(x.kind));
   const works = d.works.reduce((s, x) => s + x.n, 0);
   const by = (key: "visibility" | "kind") =>
     Object.entries(d.works.reduce<Record<string, number>>((m, x) => ({ ...m, [x[key]]: (m[x[key]] ?? 0) + x.n }), {})).sort((a, b) => b[1] - a[1]);

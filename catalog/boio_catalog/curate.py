@@ -871,7 +871,7 @@ QUEUE_SQL = """SELECT * FROM catalog.review_queue WHERE kind = %s AND status = A
 
 def cmd_queue(conn, kind: str, n: int, seed: str | None, include_seen: bool, status: list[str]) -> dict:
     if kind == "user_report":
-        rows = q(conn, "SELECT * FROM catalog.suggestion WHERE status = ANY(%s) AND NOT is_staff ORDER BY id LIMIT %s", (status, n))
+        rows = q(conn, "SELECT * FROM catalog.suggestion WHERE status = ANY(%s) AND NOT is_staff AND reason <> 'remove_cover' ORDER BY id LIMIT %s", (status, n))
         return {"kind": kind, "items": [suggestion_evidence(conn, r) for r in rows]}
     if kind == "claim":
         rows = q(conn, "SELECT * FROM catalog.claim WHERE status = ANY(%s) ORDER BY id LIMIT %s", (status, n))
@@ -894,9 +894,9 @@ def cmd_queue(conn, kind: str, n: int, seed: str | None, include_seen: bool, sta
 
 def cmd_notes(conn, limit: int, include_skipped: bool) -> dict:
     st = ["open", "skipped"] if include_skipped else ["open"]
-    rows = q(conn, "SELECT * FROM catalog.suggestion WHERE status = ANY(%s) ORDER BY is_staff DESC, created_at, id LIMIT %s", (st, limit))
+    rows = q(conn, "SELECT * FROM catalog.suggestion WHERE status = ANY(%s) AND reason <> 'remove_cover' ORDER BY is_staff DESC, created_at, id LIMIT %s", (st, limit))
     counts = q1(conn, """SELECT count(*) FILTER (WHERE is_staff)::int staff, count(*) FILTER (WHERE NOT is_staff)::int readers
-                         FROM catalog.suggestion WHERE status = 'open'""")
+                         FROM catalog.suggestion WHERE status = 'open' AND reason <> 'remove_cover'""")
     return {"open": counts, "items": [suggestion_evidence(conn, r) for r in rows]}
 
 
@@ -1309,6 +1309,8 @@ def _decide_suggestion(conn, sid, o, by) -> dict:
     r = q1(conn, "SELECT * FROM catalog.suggestion WHERE id = %s FOR UPDATE", (sid,))
     if not r:
         raise CurateError(f"suggestion:{sid} not found")
+    if r["reason"] == "remove_cover":   # D-078: someone has to check who asked, and the row holds their contact
+        raise CurateError("a rights holder's cover removal is decided by people only")
     ref, v, note = f"suggestion:{sid}", o["verdict"], o["reason"]
     res = {"ref": ref, "kind": "staff_note" if r["is_staff"] else "user_report", "effects": [], "decisions": [], "overrides": [],
            "entities": [], "old_note": r["decision_note"], "old_status": r["status"]}

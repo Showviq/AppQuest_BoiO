@@ -57,6 +57,7 @@ export type DecideBody = {
 
 export const KIND_LABEL: Record<string, Bi> = {
   staff_note: ["Staff notes", "স্টাফ নোট"],
+  cover_removal: ["Cover removal", "প্রচ্ছদ সরানো"],
   user_report: ["Reports", "রিপোর্ট"],
   claim: ["Claims", "দাবি"],
   owner_edit: ["Owner edits", "মালিকের সম্পাদনা"],
@@ -82,6 +83,16 @@ export const KIND_LABEL: Record<string, Bi> = {
 export const OWNER_ADD_WORK = "owner_add_work";
 export const OWNER_REMOVE_WORK = "owner_remove_work";
 export const OWNER_REASONS = [OWNER_ADD_WORK, OWNER_REMOVE_WORK];
+
+/**
+ * A rights holder's request to take a cover down (D-078): sent without an account from the book page, kept as
+ * a catalog.suggestion row (data: cover, name, contact), decided by people only (the curator never sees it).
+ */
+export const REMOVE_COVER = "remove_cover";
+/** An email address or a phone number (Bangla digits too). */
+export const isContact = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim()) || /^\+?[\d০-৯][\d০-৯\s-]{6,18}$/.test(s.trim());
+/** A cover shown on a book page: our stored copy's key or an outside URL. */
+export type PageCover = { url: string; label: string };
 
 export const REPORT_REASONS: { id: string; label: Bi; types: EntityKind[]; ownerOnly?: boolean }[] = [
   { id: "wrong_author", label: ["Wrong author", "ভুল লেখক"], types: ["work"] },

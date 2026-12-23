@@ -60,12 +60,13 @@ CREATE INDEX IF NOT EXISTS decision_kind ON catalog.decision (kind) WHERE revoke
 CREATE INDEX IF NOT EXISTS decision_subject ON catalog.decision (subject_id);
 CREATE INDEX IF NOT EXISTS decision_source ON catalog.decision (source);
 
--- Reader reports. No personal data beyond the signed-in user's id (rate limits are in memory).
+-- Reader reports. No personal data beyond the signed-in user's id (rate limits are in memory), except a rights
+-- holder's cover removal (remove_cover, D-078): data {"cover", "name", "contact"}, read by staff only.
 CREATE TABLE IF NOT EXISTS catalog.suggestion (
   id           bigserial PRIMARY KEY,
   entity_type  text NOT NULL,                  -- work | person | publisher
   entity_id    uuid NOT NULL,
-  reason       text NOT NULL,                  -- wrong_author | duplicate | wrong_title | wrong_year | wrong_cover | not_a_book | other
+  reason       text NOT NULL,                  -- wrong_author | duplicate | wrong_title | wrong_year | wrong_cover | not_a_book | remove_cover | other
   target_id    uuid,                           -- duplicate of … (same entity type)
   note         text,
   reporter_id  text,                           -- app user id, NULL when signed out
