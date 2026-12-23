@@ -54,11 +54,11 @@ export function CoverReportForm({ work, covers, onDone }: { work: string; covers
         </Chip>
       </div>
       {rights && covers.length > 1 && (
-        <fieldset className="mt-4">
+        <fieldset className="mt-4 min-w-0">
           <legend className="mb-2 text-sm font-medium">{t("Which cover?", "কোন প্রচ্ছদ?")}</legend>
-          <div className="flex gap-3 overflow-x-auto pb-2">
+          <div className="grid max-h-72 grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2 overflow-y-auto overscroll-contain p-0.5">
             {covers.map((c) => (
-              <label key={c.url} className={cn("w-20 shrink-0 cursor-pointer rounded-lg border-2 p-1 text-center text-xs text-ink-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-forest", cover === c.url ? "border-forest" : "border-transparent")}>
+              <label key={c.url} className={cn("relative min-w-0 cursor-pointer rounded-lg border-2 p-1 text-center text-xs text-ink-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-forest", cover === c.url ? "border-forest" : "border-transparent")}>
                 <input type="radio" name="cover" className="sr-only" checked={cover === c.url} onChange={() => setCover(c.url)} />
                 <ExternalImg
                   src={coverSrc(c.url, 128)}
