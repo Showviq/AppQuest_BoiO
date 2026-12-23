@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Flag, Library, Plus } from "lucide-react";
+import { ChevronDown, Flag, Library, Plus, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -17,6 +17,7 @@ import { BackButton, Badge, Button, Card, EmptyState, Tabs } from "@/components/
 import { SERIES_KIND_LABEL } from "@/lib/catalog-review";
 import { type MagazineAbout, type SetGroup, type Slot, bookTitleInSeries, isGenericSeries, issueYear, largerSection, majorAuthors, publishersOf, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
 import { bookHref } from "@/lib/links";
+import { searchSeries } from "@/lib/series-search";
 import type { Series, SeriesItem } from "@/server/catalog/db";
 
 const PAGE = 24;
@@ -35,6 +36,7 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
   const isSet = series.kind === "set" || series.kind === "parts";
   // Opens on the larger list (তিন গোয়েন্দা: its omnibus volumes).
   const [tab, setTab] = useState<Tab>(largerSection(books.length, collections.length));
+  const [q, setQ] = useState("");
   const social = useSeriesSocial(series.id);
   const [preset, setPreset] = useState<SuggestPreset | null>(null);
   const suggest = (p: SuggestPreset) => guestMay("social") && setPreset(p);
@@ -58,6 +60,7 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
   const publishers = useMemo(() => publishersOf(all), [all]);
   const both = !isSet && books.length > 0 && collections.length > 0;
   const magazine = series.kind === "magazine";
+  const found = useMemo(() => (q.trim() ? searchSeries(all, q) : null), [all, q]);
   const booksTitle = t("Books", "বই");
   const volTitle = t("Volumes & collections", "ভলিউম ও সংকলন");
 
@@ -84,7 +87,17 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
 
       {all.length === 0 && <EmptyState icon={Library} title={t("No books listed yet", "এখনো কোনো বই তালিকায় নেই")} />}
 
-      {magazine ? (
+      {all.length > PAGE && <SearchInside value={q} onChange={setQ} found={found?.length ?? null} />}
+
+      {found ? (
+        found.length === 0 ? (
+          <EmptyState icon={SearchIcon} title={t("Nothing found", "কিছু পাওয়া যায়নি")} />
+        ) : magazine ? (
+          <Issues key={q} items={found} magazine={series.title} />
+        ) : (
+          <Found key={q} items={found} volumes={isSet ? null : new Set(collections.map((c) => c.work_id))} series={series.title} />
+        )
+      ) : magazine ? (
         all.length > 0 && <Issues items={all} magazine={series.title} />
       ) : isSet ? (
         all.length > 0 && <SetVolumes items={all} series={series.title} onAdd={add} />
@@ -128,6 +141,54 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
         {preset && <SeriesSuggestForm series={series} staff={staff} preset={preset} onDone={() => setPreset(null)} />}
       </Sheet>
     </>
+  );
+}
+
+/** Search box of a long series: title in either script, a number, or a story inside a volume. */
+function SearchInside({ value, onChange, found }: { value: string; onChange: (v: string) => void; found: number | null }) {
+  const t = useT();
+  const num = useNum();
+  return (
+    <div role="search" className="relative mt-6">
+      <SearchIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        enterKeyHint="search"
+        placeholder={t("Title or number", "নাম বা নম্বর")}
+        aria-label={t("Search this series", "এই সিরিজে খুঁজুন")}
+        className="h-11 w-full rounded-full border border-line-strong/50 bg-surface pl-11 pr-24 shadow-xs outline-none placeholder:text-ink-soft/70 hover:border-line-strong [&::-webkit-search-cancel-button]:hidden"
+      />
+      <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1 text-sm text-ink-soft">
+        <span aria-live="polite">{found != null && num(found)}</span>
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            aria-label={t("Clear search", "মুছুন")}
+            className="grid size-9 place-items-center rounded-full hover:bg-surface-2 hover:text-ink"
+          >
+            <X size={16} aria-hidden />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Search results: books and volumes in one list. volumes: the ids shown as volumes, null for all. */
+function Found({ items, volumes, series }: { items: SeriesItem[]; volumes: Set<string> | null; series: string }) {
+  const { shown, left, more } = usePaged(items);
+  return (
+    <div className="mt-4">
+      <Card className="px-4">
+        <ol className="divide-y divide-line">
+          {shown.map((h) => (!volumes || volumes.has(h.work_id) ? <VolumeRow key={h.work_id} h={h} series={series} /> : <BookRow key={h.work_id} h={h} series={series} />))}
+        </ol>
+      </Card>
+      <MoreButton left={left} onClick={more} />
+    </div>
   );
 }
 

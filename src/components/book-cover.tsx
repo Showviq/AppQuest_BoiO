@@ -1,11 +1,12 @@
 import { AfterMount } from "@/components/after-mount";
+import { clothTitle } from "@/lib/cloth-title";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
 
 const sizes = {
-  sm: "text-2xs rounded-[3px_8px_8px_3px]",
-  md: "text-sm rounded-[4px_10px_10px_4px]",
-  lg: "text-lg rounded-[5px_12px_12px_5px]",
+  sm: "rounded-[3px_8px_8px_3px]",
+  md: "rounded-[4px_10px_10px_4px]",
+  lg: "rounded-[5px_12px_12px_5px]",
 };
 const widths = { sm: "w-14", md: "w-28", lg: "w-40" };
 
@@ -35,13 +36,16 @@ export function BookCover({ book, size = "md", fill = false }: { book: Book; siz
   return cloth;
 }
 
-/** The generated cloth cover. */
+/** The generated cloth cover. Letters are sized in % of its width (cqw), so any width shows the same cover. */
 function Cloth({ book, size, fill }: { book: Book; size: keyof typeof sizes; fill: boolean }) {
+  const fit = clothTitle(book.title, size === "sm");
+  const title = { fontSize: `${fit.size}cqw`, WebkitLineClamp: fit.lines };
+  const titleClass = "line-clamp-3 font-serif leading-tight [overflow-wrap:anywhere]"; // line count: from fit
   return (
     <div
       role="img"
       aria-label={`${book.title} — ${book.author}`}
-      className={`lift relative aspect-[2/3] shrink-0 overflow-hidden shadow-[0_6px_14px_-6px_rgba(0,0,0,.45)] ${sizes[size]} ${
+      className={`lift @container relative aspect-[2/3] shrink-0 overflow-hidden shadow-[0_6px_14px_-6px_rgba(0,0,0,.45)] ${sizes[size]} ${
         fill ? "w-full" : widths[size]
       }`}
       style={{ background: book.cover.bg, color: book.cover.fg }}
@@ -59,13 +63,15 @@ function Cloth({ book, size, fill }: { book: Book; size: keyof typeof sizes; fil
         aria-hidden
       />
       {size !== "sm" && (
-        <div className="relative flex h-full flex-col justify-between py-[14%] pl-[18%] pr-[10%]">
-          <span className="font-serif leading-tight">{book.title}</span>
-          <span className="text-[0.65em] opacity-80">{book.author}</span>
+        <div className="relative flex h-full flex-col justify-between gap-1 py-[14%] pl-[18%] pr-[10%]">
+          <span className={titleClass} style={title}>{book.title}</span>
+          <span className="line-clamp-2 shrink-0 text-[8cqw] leading-snug opacity-80 [overflow-wrap:anywhere]">{book.author}</span>
         </div>
       )}
       {size === "sm" && (
-        <span className="relative block px-[18%] pt-[20%] font-serif leading-tight">{book.title}</span>
+        <div className="relative pl-[18%] pr-[14%] pt-[16%]">
+          <span className={titleClass} style={title}>{book.title}</span>
+        </div>
       )}
     </div>
   );
