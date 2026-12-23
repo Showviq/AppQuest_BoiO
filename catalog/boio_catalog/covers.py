@@ -527,6 +527,23 @@ def photos_find(conn, top: int) -> dict:
 
 # ───────────── push / stats ─────────────
 
+def _listing(root: Path) -> dict[str, tuple[int, int]]:
+    """Every file below a folder, by its path from there: (size, time changed)."""
+    out, todo = {}, [(root, "")]
+    while todo:
+        folder, at = todo.pop()
+        if not folder.is_dir():
+            continue
+        with os.scandir(folder) as it:
+            for e in it:
+                if e.is_dir():
+                    todo.append((Path(e.path), f"{at}{e.name}/"))
+                else:
+                    st = e.stat()
+                    out[at + e.name] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
 def link_served(conn) -> dict:
     """SERVE_DIR ← hard links (no extra disk): each stored file, its clean copy for a Rokomari cover.
     A cover taken down leaves the folder (our own copy stays, so an undone removal needs no new fetch)."""
@@ -538,19 +555,21 @@ def link_served(conn) -> dict:
             if f.exists():
                 f.unlink()
                 n["taken down"] += 1
+    # one listing per folder instead of opening 200,000 files: two names of one file show the same size and time
+    clean_dir, own_dir, served = _listing(CLEAN_DIR), _listing(Path(COVER_DIR)), _listing(SERVE_DIR)
     for key, source in conn.execute("SELECT key, source FROM clean.cover_file WHERE status = 'ok' AND key IS NOT NULL"):
         if key in blocked:
             continue
         for w in WIDTHS:
             name = f"{key}-{w}.webp"
-            clean = source == "rokomari" and (CLEAN_DIR / name).exists()
-            src = CLEAN_DIR / name if clean else Path(COVER_DIR) / name
-            if not src.exists():
+            clean = source == "rokomari" and name in clean_dir
+            have = clean_dir[name] if clean else own_dir.get(name)
+            if not have:
                 continue
-            dst = SERVE_DIR / name
-            if dst.exists() and os.path.samefile(src, dst):
+            if served.get(name) == have:
                 n["unchanged"] += 1
                 continue
+            src, dst = (CLEAN_DIR if clean else Path(COVER_DIR)) / name, SERVE_DIR / name
             dst.parent.mkdir(parents=True, exist_ok=True)
             tmp = dst.with_name(dst.name + ".lnk")
             tmp.unlink(missing_ok=True)

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -168,7 +169,6 @@ class SourcesCsv(unittest.TestCase):
 class ShopRefusal(unittest.TestCase):
     def test_a_shop_that_refuses_is_asked_once(self):
         import asyncio
-        from unittest import mock
         import httpx
         from boio_catalog import covers as C
         asked, saved = [], []
@@ -182,6 +182,34 @@ class ShopRefusal(unittest.TestCase):
             asyncio.run(C._fetch_all(items, 2, lambda u, s, r: saved.append((u, r["status"]))))
         self.assertEqual(asked.count("oitijjhya.com"), 1)
         self.assertEqual(sorted(x for _, x in saved), ["broken", "error"])
+
+
+class LinkServed(unittest.TestCase):
+    """covers serve: folder listings decide what is already linked."""
+
+    def test_links_what_changed_and_leaves_the_rest(self):
+        class Conn:
+            def execute(self, *_):
+                return [("aa/shop", "rokomari"), ("aa/pub", "publisher")]
+
+        w = covers.WIDTHS[0]
+        with tempfile.TemporaryDirectory() as t:
+            own, clean, serve = (Path(t) / x for x in ("own", "clean", "serve"))
+            for d, name, text in ((own, "shop", "marked"), (own, "pub", "cover"), (clean, "shop", "clean copy")):
+                (d / "aa").mkdir(parents=True, exist_ok=True)
+                (d / "aa" / f"{name}-{w}.webp").write_text(text)
+            with mock.patch.multiple(covers, COVER_DIR=str(own), CLEAN_DIR=clean, SERVE_DIR=serve, blocked_keys=lambda c: set()):
+                n = covers.link_served(Conn())
+                self.assertEqual((n["clean"], n["ours"], n["unchanged"]), (1, 1, 0))
+                self.assertEqual((serve / "aa" / f"shop-{w}.webp").read_text(), "clean copy")
+                self.assertTrue(os.path.samefile(serve / "aa" / f"pub-{w}.webp", own / "aa" / f"pub-{w}.webp"))
+                n = covers.link_served(Conn())
+                self.assertEqual((n["clean"], n["ours"], n["unchanged"]), (0, 0, 2))
+                (clean / "aa" / "new").write_text("a better clean copy")
+                (clean / "aa" / "new").replace(clean / "aa" / f"shop-{w}.webp")
+                n = covers.link_served(Conn())
+                self.assertEqual((n["clean"], n["unchanged"]), (1, 1))
+                self.assertEqual((serve / "aa" / f"shop-{w}.webp").read_text(), "a better clean copy")
 
 
 if __name__ == "__main__":
