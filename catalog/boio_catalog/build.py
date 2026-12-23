@@ -3137,7 +3137,8 @@ def build(conn, refresh: bool = True) -> dict:
             r.flush(conn)
         # Open (undecided) items that this build no longer produces are stale; decided ones stay.
         review += enrich_review(get_state(conn, "enrich"))   # ambiguous enrich links (kept open across builds)
-        conn.execute("DELETE FROM catalog.review_queue WHERE status = 'open' AND NOT (dedupe_key = ANY(%s))",
+        # Books a publisher's page left unclear (`site_book`) come from the import, not from here: they stay.
+        conn.execute("DELETE FROM catalog.review_queue WHERE status = 'open' AND kind <> 'site_book' AND NOT (dedupe_key = ANY(%s))",
                      ([k for _, k, _ in review],))
         for kind, key, payload in review:
             conn.execute(

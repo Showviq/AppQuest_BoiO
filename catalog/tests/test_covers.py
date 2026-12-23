@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -102,6 +103,33 @@ class Takedown(unittest.TestCase):
         finally:
             conn.rollback()
             conn.close()
+
+
+class SourcesCsv(unittest.TestCase):
+    def test_every_stored_file_is_listed_with_its_source(self):
+        class Conn:
+            def execute(self, q, *_):
+                rows = ([("ba",)] if "DISTINCT key" in q else
+                        [("aa/aa1", "publisher", "oitijjhya.com", "ঐতিহ্য", "পথের পাঁচালী", "527x800", "2026-12-23", "https://x/1.jpg"),
+                         ("aa/gone", "rokomari", "r.com", None, "নেই", "1x1", "2026-12-23", "https://x/2.jpg")])
+                return type("R", (), {"fetchall": lambda s: rows, "__iter__": lambda s: iter(rows)})()
+
+            def commit(self):
+                pass
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "covers"
+            for f in ("aa/aa1-128.webp", "aa/aa1-256.webp", "bb/bb2-128.webp"):
+                (root / f).parent.mkdir(parents=True, exist_ok=True)
+                (root / f).touch()
+            old, covers.COVER_DIR = covers.COVER_DIR, root
+            try:
+                n = covers.sources_csv(Conn())
+            finally:
+                covers.COVER_DIR = old
+            text = (Path(d) / "covers-sources.csv").read_text(encoding="utf-8-sig")
+        self.assertEqual(dict(n), {"publisher": 1, "not recorded": 1})   # a record without its file is not listed
+        self.assertIn("aa/aa1,publisher,oitijjhya.com,ঐতিহ্য,পথের পাঁচালী", text)
+        self.assertIn("bb/bb2,not recorded", text)
 
 
 class ShopRefusal(unittest.TestCase):

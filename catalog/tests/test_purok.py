@@ -151,6 +151,14 @@ class Blanks(unittest.TestCase):
         purok.attach([[0, 1]], [a, b], None, None)
         self.assertEqual((a.authors, a.translators, b.authors), (["হুয়ান রুলফো"], ["লায়লা ফারজানা"], []))
 
+    def test_the_same_person_in_the_other_script_stays(self):
+        for ours, shop in (("Manish Roy", "মণীশ রায়"), ("Sadek Sarwar", "সাদেক সরওয়ার"), ("Ashique Mustafa", "আশিক মুস্তাফা"),
+                           ("Omar Suleiman", "ওমর সুলেইমান")):
+            _, b = self.two({"authors": [ours]}, {"authors": [shop]})
+            self.assertEqual(b.authors, [shop], ours)
+        _, b = self.two({"translators": ["Badiuddin Nazir"]}, {"authors": ["বদিউদ্দিন নাজির"]})
+        self.assertEqual(b.authors, [])
+
     def test_a_page_that_names_both_still_corrects_ours(self):
         a, b = self.two({"authors": ["আবুল বাসার"]}, {"authors": ["কার্লো রোভেল্লি"], "translators": ["আবুল বাসার"]})
         self.assertEqual((a.authors, a.translators, b.authors), ([], ["আবুল বাসার"], ["কার্লো রোভেল্লি"]))

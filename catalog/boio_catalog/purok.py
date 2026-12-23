@@ -22,7 +22,7 @@ import sys
 from collections import Counter, defaultdict
 
 from .db import connect, upsert_raw
-from .text import Normalizer, clean, is_bangla, isbn13, same_name
+from .text import Normalizer, clean, is_bangla, isbn13, names_compatible, same_name
 
 SOURCE = "purok"
 BASES = ("list", "gap", "source")
@@ -267,8 +267,10 @@ def _fill_blanks_only(s, ours: list) -> None:
     """A shop's page adds the people a joined edition lacks and never changes who did what: the "author" we know as the
     translator or editor is not an author, and other people than ours are left out (পেদ্রো পারামো "by" its translator
     once pushed out Juan Rulfo, whom our record names in Latin letters)."""
+    from .build import person_key_text
     known = {r: [n for c in ours for n in getattr(c, r)] for r in ("authors", "translators", "editors")}
-    alike = lambda n, ns: any(same_name(n, x) for x in ns)
+    # by sound too: "Manish Roy" of a library is মণীশ রায় of the shop, and that is how the two spellings become one person
+    alike = lambda n, ns: any(same_name(n, x) or names_compatible(person_key_text(n), person_key_text(x), loose=True) for x in ns)
     if not (s.authors and s.translators):   # both named: the page tells them apart, and is right more often than ours
         helped = known["translators"] + known["editors"]
         s.authors = [n for n in s.authors if alike(n, known["authors"]) or not alike(n, helped)]

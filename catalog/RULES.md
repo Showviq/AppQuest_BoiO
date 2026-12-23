@@ -663,7 +663,10 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
     we already hold by Bangla names (`build.link_alike`); a spelling only shops use never makes a name common or ambiguous.
   - on an edition we hold, the page adds the people that are missing and never changes who did what: its "author" whom we know as
     the translator or editor is not an author, and people other than ours are left out. Only a page that names author and
-    translator apart, or credits a person checked, corrects ours (`purok.set_credits_right`).
+    translator apart, or credits a person checked, corrects ours (`purok.set_credits_right`). Names are compared by sound across scripts:
+    "Manish Roy" of a library and মণীশ রায় of the shop are one person.
+- **Which picture came from where**: `clean.cover_file` (key = file name, source, address, date); `.data/covers-sources.csv` is the
+  same list for people, made again by every `covers mirror`, `serve`, `takedown` and by `covers sources`.
 - **Which cover wins**: the publisher's own, then Open Library, then Rokomari (the fallback). Publishers' covers are low
   resolution, for discovery, while the app is small and until a partnership; they go when asked:
   `covers takedown publisher|work|url|site VALUE --reason "…" [--yes]` removes them from the catalog and our storage,

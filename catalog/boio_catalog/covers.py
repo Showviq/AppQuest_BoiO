@@ -4,6 +4,7 @@
     python -m boio_catalog covers apply                                      catalog.cover.file from clean.cover_file, refresh serving
     python -m boio_catalog covers push --bucket NAME [--profile P] [--dry]   upload new files to S3 (aws s3 sync)
     python -m boio_catalog covers stats
+    python -m boio_catalog covers sources                                    covers-sources.csv beside COVER_DIR: which file came from where
     python -m boio_catalog covers photos [--top 2000]                        Wikidata portraits for popular authors (tiers: enrich)
 
 Each source cover is fetched once, checked (decodes, not tiny, not blank, not a shared placeholder),
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import csv
 import hashlib
 import io
 import os
@@ -40,7 +42,7 @@ WIDTHS = (128, 256)            # sm (rails, 2x of ~64 px) and md (book page, 2x 
 QUALITY = 70
 MIN_SIDE = 80                  # smaller sources are icons or placeholders, not covers
 PLACEHOLDER_WORKS = 5          # one image on this many different works = a "no cover" placeholder
-USER_AGENT = "BoiO-catalog/1.0 (book cover thumbnails" + (f"; {os.environ['WIKIMEDIA_CONTACT']})" if os.environ.get("WIKIMEDIA_CONTACT") else ")")
+USER_AGENT = "book-cover-thumbnails/1.0 (low-resolution covers" + (f"; {os.environ['WIKIMEDIA_CONTACT']})" if os.environ.get("WIKIMEDIA_CONTACT") else ")")
 # Publishers' own shops: seconds between covers, one at a time. The first refusal (403, 429) ends that shop for the run.
 SHOPS = {"esales.banglaacademy.gov.bd": 0.5, "uplbooks.com": 0.5, "www.uplbooks.com": 0.5, "oitijjhya.com": 0.5,
          "assets.professorsprokashon.com": 0.5, "www.prothoma.com": 5.0,
@@ -268,8 +270,8 @@ def mirror(conn, limit: int | None = None, everything: bool = False, workers: in
             n = sum(stats.values())
             print(f"  {n:,}/{len(items):,}  {dict(stats)}  {n / (time.monotonic() - t0):.1f}/s")
 
-    for i in range(0, len(items), 2000):   # chunks keep memory flat
-        asyncio.run(_fetch_all(items[i:i + 2000], workers, done))
+    conn.commit()                              # no read left open: a build's swap would wait for it
+    asyncio.run(_fetch_all(items, workers, done))   # every site in one queue: a slow one never holds up the rest
     if batch:
         _save(conn, batch)
     stats["placeholder (shared image)"] = mark_placeholders(conn)
@@ -412,6 +414,54 @@ def restore(conn, tid: int) -> int:
     return conn.execute("DELETE FROM clean.cover_file WHERE status = 'rejected' AND note = %s", (f"takedown {tid}",)).rowcount
 
 
+# ───────────── which file came from where ─────────────
+
+SOURCE_COLUMNS = ("file", "source", "site", "publisher", "title", "original_size", "fetched", "clean_copy", "url")
+
+
+def _files() -> set[str]:
+    """Keys of the stored pictures ("27/27eec5…")."""
+    root = Path(COVER_DIR)
+    return {f"{d.name}/{f.name.rsplit('-', 1)[0]}" for d in os.scandir(root) if d.is_dir()
+            for f in os.scandir(d.path) if f.name.endswith(".webp")}
+
+
+def sources_csv(conn, path: Path | None = None) -> Counter:
+    """covers-sources.csv, made again from clean.cover_file: a line per stored picture and address it came from. The
+    names on disk are only hashes. A file no record names is listed as "not recorded", so nothing is hidden."""
+    path = Path(path or Path(COVER_DIR).parent / "covers-sources.csv")
+    rows = conn.execute("""
+      SELECT f.key, f.source, split_part(f.url, '/', 3), min(coalesce(p.name_bn, p.name_en)), min(e.title),
+             f.width || 'x' || f.height, f.fetched_at::date, f.url
+      FROM clean.cover_file f LEFT JOIN catalog.cover c ON c.url = f.url LEFT JOIN catalog.edition e ON e.id = c.edition_id
+      LEFT JOIN catalog.publisher p ON p.id = e.publisher_id
+      WHERE f.key IS NOT NULL AND f.status = 'ok' GROUP BY f.url ORDER BY f.source, 3, f.key""").fetchall()
+    conn.commit()
+    files, n = _files(), Counter()
+    lost = files - {r[0] for r in rows}
+    rejected = {k for k, in conn.execute("SELECT DISTINCT key FROM clean.cover_file WHERE key IS NOT NULL AND status <> 'ok'")}
+    conn.commit()
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:   # the mark lets Excel read Bangla
+        w = csv.writer(fh)
+        w.writerow(SOURCE_COLUMNS)
+        for key, source, site, house, title, size, day, url in rows:
+            if key in files:
+                clean = "yes" if source == "rokomari" and (CLEAN_DIR / f"{key}-{WIDTHS[-1]}.webp").exists() else ""
+                w.writerow((key, source, site, house, title, size, day, clean, url))
+                n[source] += 1
+        for key in sorted(lost):
+            kind = "not used (placeholder or taken down)" if key in rejected else "not recorded"
+            w.writerow((key, kind, *[""] * (len(SOURCE_COLUMNS) - 2)))
+            n[kind] += 1
+    try:
+        tmp.replace(path)
+    except PermissionError:   # open in Excel: the new list waits beside it
+        path = tmp
+    print(f"covers sources: {dict(n)} → {path}")
+    return n
+
+
 # ───────────── author photos: find ─────────────
 
 PHOTO_TAG = "open:photos"
@@ -539,6 +589,7 @@ def main(argv: list[str]) -> None:
     s.add_argument("--profile")
     s.add_argument("--dry", action="store_true")
     sub.add_parser("stats")
+    sub.add_parser("sources", help="write covers-sources.csv: which stored picture came from where")
     s = sub.add_parser("takedown", help="remove covers on request, for good (every source; files too), then apply")
     s.add_argument("scope", choices=["url", "work", "publisher", "site"])
     s.add_argument("value", help="the cover's URL, a work or publisher id, or a site's host name")
@@ -575,5 +626,9 @@ def main(argv: list[str]) -> None:
         photos_find(conn, a.top)
     elif a.cmd == "serve":
         link_served(conn)
+    elif a.cmd == "sources":
+        pass
     else:
         stats(conn)
+    if a.cmd in ("mirror", "serve", "sources") or (a.cmd == "takedown" and a.yes):
+        sources_csv(conn)
