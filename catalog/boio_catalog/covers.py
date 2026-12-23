@@ -270,6 +270,21 @@ _PM_DDL = """CREATE TABLE IF NOT EXISTS clean.publisher_media (site text NOT NUL
   PRIMARY KEY (site, kind, source_id, entity_id))"""   # same as sources/publisher_sites.DDL
 
 
+# Covers taken down (cover_block decisions, D-078). A rights holder's removal names the stored copy and the
+# edition too: the same picture under another URL, or a new source's cover of that edition, stays out.
+_BLOCKED = """d.kind = 'cover_block' AND d.revoked_at IS NULL"""
+
+
+def drop_blocked(conn) -> int:
+    return conn.execute(f"""
+      DELETE FROM catalog.cover c USING catalog.decision d
+      WHERE {_BLOCKED} AND (c.url = d.data->>'url' OR c.file = d.data->>'file' OR c.edition_id::text = d.data->>'edition')""").rowcount
+
+
+def blocked_keys(conn) -> set[str]:
+    return {k for (k,) in conn.execute(f"SELECT DISTINCT d.data->>'file' FROM catalog.decision d WHERE {_BLOCKED} AND d.data->>'file' IS NOT NULL")}
+
+
 def apply(conn, refresh: bool = True) -> dict:
     """catalog.cover.file from clean.cover_file; a cover found to be a placeholder or broken is dropped
     (it is not a cover). Run by build after the swap, and after each mirror run."""
@@ -303,6 +318,7 @@ def apply(conn, refresh: bool = True) -> dict:
         drop_n = conn.execute("""
           DELETE FROM catalog.cover c USING clean.cover_file f
           WHERE f.url = c.url AND f.status IN ('placeholder', 'broken', 'rejected')""").rowcount
+        block_n = drop_blocked(conn)
         # author photos: profile.photo.copy = our copy (the app shows the outside URL until it exists;
         # photo.file is the Commons file name)
         photo_n = conn.execute("""
@@ -312,8 +328,8 @@ def apply(conn, refresh: bool = True) -> dict:
             AND p.profile->'photo'->>'copy' IS DISTINCT FROM f.key""").rowcount
     conn.commit()
     st = {"publisher covers": pub_n, "publisher photos": pph_n, "file set": set_n, "file cleared": clear_n,
-          "dropped (placeholder/broken/rejected)": drop_n, "photos set": photo_n}
-    if refresh and (set_n or clear_n or drop_n or pub_n):   # photos are read from catalog.person directly
+          "dropped (placeholder/broken/rejected)": drop_n, "taken down": block_n, "photos set": photo_n}
+    if refresh and (set_n or clear_n or drop_n or block_n or pub_n):   # photos are read from catalog.person directly
         from .build import refresh_serving
         t = time.monotonic()
         refresh_serving(conn)
@@ -372,9 +388,19 @@ def photos_find(conn, top: int) -> dict:
 # ───────────── push / stats ─────────────
 
 def link_served(conn) -> dict:
-    """SERVE_DIR ← hard links (no extra disk): each stored file, its clean copy for a Rokomari cover."""
-    n = {"clean": 0, "ours": 0, "unchanged": 0}
+    """SERVE_DIR ← hard links (no extra disk): each stored file, its clean copy for a Rokomari cover.
+    A cover taken down leaves the folder (our own copy stays, so an undone removal needs no new fetch)."""
+    n = {"clean": 0, "ours": 0, "unchanged": 0, "taken down": 0}
+    blocked = blocked_keys(conn)
+    for key in blocked:
+        for w in WIDTHS:
+            f = SERVE_DIR / f"{key}-{w}.webp"
+            if f.exists():
+                f.unlink()
+                n["taken down"] += 1
     for key, source in conn.execute("SELECT key, source FROM clean.cover_file WHERE status = 'ok' AND key IS NOT NULL"):
+        if key in blocked:
+            continue
         for w in WIDTHS:
             name = f"{key}-{w}.webp"
             clean = source == "rokomari" and (CLEAN_DIR / name).exists()
@@ -397,11 +423,12 @@ def link_served(conn) -> dict:
 
 def push(bucket: str, profile: str | None, dry: bool) -> None:
     """SERVE_DIR → s3://bucket/ (relinked first). Compares size and time, so a file whose served copy
-    changed (a clean copy arriving) goes up again under its name."""
+    changed (a clean copy arriving) goes up again under its name. Covers taken down are deleted there."""
     aws = shutil.which("aws")
     if not aws:
         raise SystemExit("aws CLI not found")
-    link_served(connect())
+    conn = connect()
+    link_served(conn)
     cmd = [aws, "s3", "sync", str(SERVE_DIR), f"s3://{bucket}/", "--exclude", "*", "--include", "*.webp",
            "--content-type", "image/webp", "--cache-control", "public, max-age=31536000, immutable",
            "--only-show-errors"]
@@ -411,6 +438,14 @@ def push(bucket: str, profile: str | None, dry: bool) -> None:
         cmd.append("--dryrun")
     print("covers push:", " ".join(cmd))
     subprocess.run(cmd, check=True)
+    gone = sorted(blocked_keys(conn))
+    for key in gone:
+        for w in WIDTHS:
+            rm = [aws, "s3", "rm", f"s3://{bucket}/{key}-{w}.webp", "--only-show-errors"]
+            subprocess.run(rm + (["--profile", profile] if profile else []) + (["--dryrun"] if dry else []), check=True)
+    if gone:   # the CDN keeps a file for a year
+        print("taken down; invalidate on the CDN:", " ".join(f"/{key}-*" for key in gone))
+
 
 def stats(conn) -> None:
     ensure(conn)

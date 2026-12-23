@@ -39,10 +39,14 @@ export default async function BookPage({
   ).catch((): AuthorAbout[] => []);
   // A verified author / publisher of this book may edit its safe fields (docs/07-catalog-plan.md D).
   const editable = await workEditable(await getSessionUserId(), work.id).catch(() => null);
+  // Each cover on this page once, named by its publisher and year: what "Report the cover" can point at.
+  const covers = [
+    ...new Map(work.editions.flatMap((e) => (e.cover_url ? [[e.cover_url, [e.publisher, e.pub_year].filter(Boolean).join(" · ")] as const] : []))),
+  ].map(([url, label]) => ({ url, label }));
   return (
     <>
       <WorkView work={work} editionId={edition} about={about} trivia={await triviaP} stats={await statsP} />
-      <CatalogPageActions staff={!!(await getStaff())} type="work" id={work.id} editable={editable} />
+      <CatalogPageActions staff={!!(await getStaff())} type="work" id={work.id} editable={editable} covers={covers} />
     </>
   );
 }

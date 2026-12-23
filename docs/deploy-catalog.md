@@ -282,6 +282,9 @@ Files are named by checksum and never change, so uploads only add files.
   `NEXT_PUBLIC_COVER_BASE=https://<distribution>.cloudfront.net`.
 - **After each `covers mirror`:** `.venv/Scripts/python -m boio_catalog covers push --bucket <bucket> --profile <profile>`
   (`--dry` first), before loading the snapshot that refers to the new files.
+- **After a cover is taken down (D-078):** pages stop showing it at once, but its files stay reachable until the next
+  `covers push`, which deletes them from the bucket and prints the paths to invalidate on CloudFront. Pull the live
+  decisions first (`snapshot pull`).
 - **Without a CDN:** run `covers serve`, then copy `.data/covers_serve` (what readers get) and `.data/covers` to the
   server's `.data/` (or set `COVER_SERVE_DIR` and `COVER_DIR`); the app's `/covers` route serves them with a
   one-year cache. About 1 GB each.

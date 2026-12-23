@@ -52,24 +52,30 @@ export async function catalogVersion(): Promise<string> {
  * Results shared by every visitor (Discover and genre rails, genre counts, top authors), kept on
  * disk by Next's data cache: they survive restarts, a stale copy is served while a fresh one is
  * computed in the background, and a new catalog snapshot starts a new key. A cold query here
- * takes seconds on the 1 GB server; a cached one, milliseconds.
+ * takes seconds on the 1 GB server; a cached one, milliseconds. A cover taken down or put back also
+ * starts new keys: a rights holder's request can't wait hours (D-078).
  */
 async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
-  return unstable_cache(compute, ["catalog", await catalogVersion(), key], { revalidate: 6 * 60 * 60 })();
+  return unstable_cache(compute, ["catalog", await catalogVersion(), (await editStamps()).covers, key], { revalidate: 6 * 60 * 60 })();
 }
 
 /**
  * Staff, owner and curator edits apply to catalog.* at once and always add or delete a
- * catalog.override row (review.ts setField / revertOverride), so this stamp changes with every edit.
+ * catalog.override row (review.ts setField / revertOverride), so `edits` changes with every edit;
+ * `covers` changes when a cover is taken down or put back (cover_block decisions).
  * Checked once a minute; catalogEdited() makes this process see an edit at once.
  */
-let editStampMemo: { at: number; v: string } | null = null;
-async function editStamp(): Promise<string> {
+type EditStamps = { edits: string; covers: string };
+let editStampMemo: { at: number; v: EditStamps } | null = null;
+async function editStamps(): Promise<EditStamps> {
   if (editStampMemo && Date.now() - editStampMemo.at < 60_000) return editStampMemo.v;
-  let v = "0";
+  let v: EditStamps = { edits: "0", covers: "0" };
   try {
-    const { rows } = await pool.query<{ v: string }>("SELECT count(*) || ':' || coalesce(max(created_at)::text, '') AS v FROM catalog.override");
-    v = rows[0]?.v ?? "0";
+    const { rows } = await pool.query<EditStamps>(
+      `SELECT (SELECT count(*) || ':' || coalesce(max(created_at)::text, '') FROM catalog.override) AS edits,
+              (SELECT count(*) || ':' || coalesce(max(id), 0) FROM catalog.decision WHERE kind = 'cover_block' AND revoked_at IS NULL) AS covers`,
+    );
+    v = rows[0] ?? v;
   } catch {}
   editStampMemo = { at: Date.now(), v };
   return v;
@@ -87,9 +93,9 @@ export function catalogEdited(): void {
  */
 const PAGE_SHAPE = "2"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
-  const [ver, stamp] = await Promise.all([catalogVersion(), editStamp()]);
+  const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
   const day = new Date().toISOString().slice(0, 10);
-  return unstable_cache(compute, ["catalog-page", PAGE_SHAPE, ver, stamp, day, kind, id], { revalidate: 6 * 60 * 60 })();
+  return unstable_cache(compute, ["catalog-page", PAGE_SHAPE, ver, stamp.edits, stamp.covers, day, kind, id], { revalidate: 6 * 60 * 60 })();
 }
 
 export type WorkHit = {
@@ -336,6 +342,34 @@ const SEARCH_WORDS = "#serving.search_word";
 const SEARCH_PHON = "#serving.search_phon";
 /** Pseudo-column in servingCols(): catalog.cover.file exists (stored cover copies, D-061, catalog/sql/019_covers.sql). */
 const COVER_FILES = "#catalog.cover.file";
+/**
+ * Covers taken down (live cover_block decisions: source URLs and stored copies' keys, D-078). Read with every
+ * cover, because the serving view keeps the old cover until the next build.
+ */
+const BLOCKED_COVERS = `ARRAY(SELECT v FROM catalog.decision d, unnest(ARRAY[d.data->>'url', d.data->>'file']) v
+  WHERE d.kind = 'cover_block' AND d.revoked_at IS NULL AND v IS NOT NULL)`;
+/** Whether a stored copy was taken down, for the /covers route (the file itself goes at the next `covers push`). */
+let takenDown: { stamp: string; keys: Set<string> } | null = null;
+export async function coverTakenDown(key: string): Promise<boolean> {
+  const stamp = (await editStamps()).covers;
+  if (takenDown?.stamp !== stamp) {
+    const { rows } = await pool.query<{ v: string }>(`SELECT unnest(${BLOCKED_COVERS}) AS v`);
+    takenDown = { stamp, keys: new Set(rows.map((r) => r.v)) };
+  }
+  return takenDown.keys.has(key);
+}
+/**
+ * SQL parts picking an edition's cover (catalog.cover cv): another source before Rokomari's (watermarked), our
+ * stored copy first; a Rokomari or publisher cover only as a stored copy (D-061); never one taken down.
+ */
+const EDITION_COVER = (cols: Set<string>) =>
+  cols.has(COVER_FILES)
+    ? {
+        url: "coalesce(cv.file, cv.url)",
+        where: `AND (cv.file IS NOT NULL OR cv.source = 'openlibrary') AND NOT cv.url = ANY(${BLOCKED_COVERS}) AND NOT coalesce(cv.file, '') = ANY(${BLOCKED_COVERS})`,
+        order: "cv.source = 'rokomari', cv.file IS NULL, cv.url",
+      }
+    : { url: "cv.url", where: `AND NOT cv.url = ANY(${BLOCKED_COVERS})`, order: "cv.url" };
 let colCache: { at: number; cols: Set<string> } | null = null;
 async function servingCols(): Promise<Set<string>> {
   if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
@@ -735,8 +769,8 @@ const SEARCH_MEM = 500;
 
 export async function listWorks(p: ListParams): Promise<WorkList> {
   if (!(p.q ?? "").trim()) return queryWorks(p);
-  const [ver, stamp] = await Promise.all([catalogVersion(), editStamp()]);
-  const key = [ver, stamp, new Date().toISOString().slice(0, 10), JSON.stringify(p)].join("|");
+  const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
+  const key = [ver, stamp.edits, stamp.covers, new Date().toISOString().slice(0, 10), JSON.stringify(p)].join("|");
   const hit = searchMem.get(key);
   if (hit) {
     searchMem.delete(key); // most recent last
@@ -842,9 +876,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
   if (isUuid(p.publisher)) {
     const pa = arg(p.publisher);
     where.push(`b.work_id IN (SELECT work_id FROM catalog.edition WHERE publisher_id = ${pa})`);
-    const cv = cols.has(COVER_FILES)
-      ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
-      : { url: "cv.url", where: "", order: "cv.url" };
+    const cv = EDITION_COVER(cols);
     pubJoin = ` LEFT JOIN LATERAL (
         SELECT pe.id, pe.pub_year, pp.name_bn, pp.name_en,
                (SELECT ${cv.url} FROM catalog.cover cv WHERE cv.edition_id = pe.id ${cv.where} ORDER BY ${cv.order} LIMIT 1) AS cover
@@ -995,9 +1027,7 @@ export async function atPublisherEdition(hits: WorkHit[], publisherId: string): 
   const multi = hits.filter((h) => h.edition_count > 1).map((h) => h.work_id);
   if (!isUuid(publisherId) || !multi.length) return hits;
   const cols = await servingCols();
-  const cv = cols.has(COVER_FILES)
-    ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
-    : { url: "cv.url", where: "", order: "cv.url" };
+  const cv = EDITION_COVER(cols);
   const { rows } = await pool.query<PubRow>(
     `SELECT DISTINCT ON (pe.work_id) pe.work_id, pe.id AS pub_edition, pe.pub_year, pp.name_bn AS pub_bn, pp.name_en AS pub_en,
             (SELECT ${cv.url} FROM catalog.cover cv WHERE cv.edition_id = pe.id ${cv.where} ORDER BY ${cv.order} LIMIT 1) AS pub_cover
@@ -1013,9 +1043,7 @@ export async function atPublisherEdition(hits: WorkHit[], publisherId: string): 
 
 /** Each edition's own cover, chosen as on the book page (D-061); null when it has none. */
 export async function editionCovers(ids: string[]): Promise<Record<string, string | null>> {
-  const cv = (await servingCols()).has(COVER_FILES)
-    ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
-    : { url: "cv.url", where: "", order: "cv.url" };
+  const cv = EDITION_COVER(await servingCols());
   const { rows } = await pool.query<{ id: string; cover: string | null }>(
     `SELECT e.id, (SELECT ${cv.url} FROM catalog.cover cv WHERE cv.edition_id = e.id ${cv.where} ORDER BY ${cv.order} LIMIT 1) AS cover
      FROM catalog.edition e WHERE e.id = ANY($1::uuid[])`,
@@ -1330,11 +1358,7 @@ async function loadWork(id: string): Promise<Work | null> {
 
   // a hidden publisher (no page) is shown as text, not linked
   const cols = await servingCols();
-  // An edition's cover: another source before Rokomari's (watermarked), our stored copy first; a Rokomari
-  // or publisher cover only as a stored copy (D-061).
-  const cover = cols.has(COVER_FILES)
-    ? { url: "coalesce(cv.file, cv.url)", where: "AND (cv.file IS NOT NULL OR cv.source = 'openlibrary')", order: "cv.source = 'rokomari', cv.file IS NULL, cv.url" }
-    : { url: "cv.url", where: "", order: "cv.url" };
+  const cover = EDITION_COVER(cols);
   const pubId = cols.has(PUB_PROFILE) ? "CASE WHEN pb.visibility = 'hidden' THEN NULL ELSE e.publisher_id END" : "e.publisher_id";
   const [authors, editions, subjects, translations, related] = await Promise.all([
     workPeople(wid),
@@ -1484,7 +1508,10 @@ async function todaysEdition(
 }
 
 /** Today's cover of a work among its best editions' covers (serving.daily_cover, 002_serving.sql). */
-const COVER = (a = "b") => `serving.daily_cover(${a}.work_id, ${a}.cover_urls, ${a}.cover_url)`;
+const COVER = (a = "b") =>
+  `serving.daily_cover(${a}.work_id,
+     ARRAY(SELECT x.u FROM unnest(${a}.cover_urls) WITH ORDINALITY x(u, i) WHERE NOT x.u = ANY(${BLOCKED_COVERS}) ORDER BY x.i),
+     CASE WHEN ${a}.cover_url = ANY(${BLOCKED_COVERS}) THEN NULL ELSE ${a}.cover_url END)`;
 
 // ───────────── notable pieces (catalog/sql/010_pieces.sql, catalog/RULES.md "Pieces") ─────────────
 const PIECE_COLS = (p: string) => `${p}.id, ${p}.slug, ${p}.title_bn AS title, ${p}.title_en, ${p}.kind, ${p}.year`;

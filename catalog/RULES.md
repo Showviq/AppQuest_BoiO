@@ -639,6 +639,9 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   `profile.photo.copy`. Wikidata portraits (`covers photos --top N`): public domain / CC0 shown; other free
   licences and living people stored only (tier 3). A publisher's own photo is shown for a living author.
 - Low resolution on purpose: never a full-size copy.
+- **Taken down for a rights holder** (D-078): staff confirm who asked, then every stored cover of the editions showing it
+  is blocked (`cover_block` with `file` and `edition`), whatever the source. No later source may fill that edition again.
+- Never in an ad or a paid placement without the publisher's consent (D-078).
 A work whose chosen language has no cover gets the generated cloth cover, not another language's.
 A confirmed wrong cover (a reader's "wrong cover" report, approved by staff or the curator) is a `set cover = null` patch on each source record carrying that URL (`clean.patch`), or a `cover_block` decision on the URL when no record is found (README "Decisions"). A confirmed wrong author is likewise a `drop` patch of that name on each record crediting the person (`catalog.credit_source`), else a `drop_credit` decision.
 
