@@ -258,7 +258,23 @@ def set_credits_right(group: list) -> int:
                 c.authors = [a for a in c.authors if a not in wrong]
                 c.translators = c.translators or wrong
                 n += 1
+    for s in [c for c in group if is_site(c) and not c.credits]:
+        _fill_blanks_only(s, [c for c in group if not is_site(c)])
     return n
+
+
+def _fill_blanks_only(s, ours: list) -> None:
+    """A shop's page adds the people a joined edition lacks and never changes who did what: the "author" we know as the
+    translator or editor is not an author, and other people than ours are left out (পেদ্রো পারামো "by" its translator
+    once pushed out Juan Rulfo, whom our record names in Latin letters)."""
+    known = {r: [n for c in ours for n in getattr(c, r)] for r in ("authors", "translators", "editors")}
+    alike = lambda n, ns: any(same_name(n, x) for x in ns)
+    if not (s.authors and s.translators):   # both named: the page tells them apart, and is right more often than ours
+        helped = known["translators"] + known["editors"]
+        s.authors = [n for n in s.authors if alike(n, known["authors"]) or not alike(n, helped)]
+    for r, ns in known.items():
+        if ns and getattr(s, r) and not any(alike(n, ns) for n in getattr(s, r)):
+            setattr(s, r, [])
 
 
 def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:

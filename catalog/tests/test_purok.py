@@ -127,6 +127,29 @@ class SiteRecords(unittest.TestCase):
         self.assertEqual(purok.problems({**d, "basis": "source"}), [])
 
 
+class Blanks(unittest.TestCase):
+    def two(self, ours, shop):
+        a, b = c("nanl", "1", "পেদ্রো পারামো"), c("purok", "site:mowla:1", "পেদ্রো পারামো")
+        for k, v in ours.items():
+            setattr(a, k, v)
+        for k, v in shop.items():
+            setattr(b, k, v)
+        purok.set_credits_right([a, b])
+        return a, b
+
+    def test_a_shop_never_changes_who_did_what(self):
+        _, b = self.two({"authors": ["Juan Rulfo"]}, {"authors": ["লায়লা ফারজানা"]})
+        self.assertEqual(b.authors, [])
+        a, b = self.two({"editors": ["মতিউর রহমান"]}, {"authors": ["মতিউর রহমান"]})
+        self.assertEqual((b.authors, a.editors), ([], ["মতিউর রহমান"]))
+        _, b = self.two({"translators": ["জিয়া হাশান"]}, {"authors": ["হারুকি মুরাকামি"]})
+        self.assertEqual(b.authors, ["হারুকি মুরাকামি"])
+
+    def test_a_page_that_names_both_still_corrects_ours(self):
+        a, b = self.two({"authors": ["আবুল বাসার"]}, {"authors": ["কার্লো রোভেল্লি"], "translators": ["আবুল বাসার"]})
+        self.assertEqual((a.authors, a.translators, b.authors), ([], ["আবুল বাসার"], ["কার্লো রোভেল্লি"]))
+
+
 class Names(unittest.TestCase):
     def test_a_shop_page_is_no_evidence_that_two_names_are_one(self):
         from boio_catalog.build import DSU, link_alike, one_name_edges, shop_edges
