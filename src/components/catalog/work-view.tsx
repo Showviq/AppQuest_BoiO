@@ -35,6 +35,7 @@ import { allLogs, reviewsFor, useReaders } from "@/components/social/readers-sto
 import type { WorkStats } from "@/server/reader/library";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, RelatedWork, Trivia, Work } from "@/server/catalog/db";
+import { EditionCovers } from "@/components/catalog/edition-covers";
 import { WorkTrivia } from "@/components/catalog/trivia";
 import { WhereToBuy } from "@/components/catalog/where-to-buy";
 import { AboutAuthor } from "@/components/catalog/about-author";
@@ -394,6 +395,7 @@ export function WorkView({
         )
       )}
       <WorkTrivia items={trivia} />
+      {many && <EditionCovers work={work} current={ed} href={(e) => `${workHref}?edition=${e.id}`} />}
       {/* Shared across editions */}
       {caps.rate && (
       <section aria-labelledby="w-rat" className="mt-8">
