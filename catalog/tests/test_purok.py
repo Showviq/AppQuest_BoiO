@@ -145,6 +145,12 @@ class Blanks(unittest.TestCase):
         _, b = self.two({"translators": ["জিয়া হাশান"]}, {"authors": ["হারুকি মুরাকামি"]})
         self.assertEqual(b.authors, ["হারুকি মুরাকামি"])
 
+    def test_editions_joined_by_isbn_before_get_the_same_care(self):
+        a, b = c("nanl", "1", "পেদ্রো পারামো"), c("purok", "site:mowla:1", "পেদ্রো পারামো")
+        a.authors, a.translators, b.authors = ["হুয়ান রুলফো"], ["লায়লা ফারজানা"], ["লায়লা ফারজানা"]
+        purok.attach([[0, 1]], [a, b], None, None)
+        self.assertEqual((a.authors, a.translators, b.authors), (["হুয়ান রুলফো"], ["লায়লা ফারজানা"], []))
+
     def test_a_page_that_names_both_still_corrects_ours(self):
         a, b = self.two({"authors": ["আবুল বাসার"]}, {"authors": ["কার্লো রোভেল্লি"], "translators": ["আবুল বাসার"]})
         self.assertEqual((a.authors, a.translators, b.authors), ([], ["আবুল বাসার"], ["কার্লো রোভেল্লি"]))

@@ -278,6 +278,17 @@ def _fill_blanks_only(s, ours: list) -> None:
 
 
 def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
+    """`_attach`, then the credits of every edition a publisher's page shares with another source: most of them were
+    one edition already, by ISBN, before this step."""
+    told = _attach(ed_groups, cands, tkey, norm)
+    for g in ed_groups:
+        cs = [cands[i] for i in g]
+        if any(map(is_site, cs)) and not all(map(is_site, cs)):
+            set_credits_right(cs)
+    return told
+
+
+def _attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
     """Edition groups (indexes into cands), in place: a purok record joins the edition of the same book from another
     source: the one it was matched with (`joins`), else same title, or same work and volume, with a shared person or
     publisher. Returns how many joined."""
