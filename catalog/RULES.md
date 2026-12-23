@@ -661,6 +661,9 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
     shops put the translator where the author goes, and two such books are enough to fuse the two. A shop's spelling joins the
     author of the same edition only when the two sound alike, the name is not a common one, and they are not two people
     we already hold by Bangla names (`build.link_alike`); a spelling only shops use never makes a name common or ambiguous.
+  - on an edition we hold, the page adds the people that are missing and never changes who did what: its "author" whom we know as
+    the translator or editor is not an author, and people other than ours are left out. Only a page that names author and
+    translator apart, or credits a person checked, corrects ours (`purok.set_credits_right`).
 - **Which cover wins**: the publisher's own, then Open Library, then Rokomari (the fallback). Publishers' covers are low
   resolution, for discovery, while the app is small and until a partnership; they go when asked:
   `covers takedown publisher|work|url|site VALUE --reason "…" [--yes]` removes them from the catalog and our storage,
