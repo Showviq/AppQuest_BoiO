@@ -137,7 +137,7 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<string | null>(null);
-  const [choice, setChoice] = useState<string | null>(it.choices?.length === 1 && !it.needChoice ? it.choices[0].id : null);
+  const [choice, setChoice] = useState<string | null>(it.preset ?? (it.choices?.length === 1 && !it.needChoice ? it.choices[0].id : null));
   const [picked, setPicked] = useState<Choice | null>(null);
   const [fixField, setFixField] = useState("");
   const [fixValue, setFixValue] = useState("");

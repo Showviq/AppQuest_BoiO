@@ -32,6 +32,8 @@ export type QueueItem = {
   refs: { k: Bi; items: Ref[] }[];
   /** Approval picks one of these … */
   choices?: Choice[];
+  /** The choice picked at the start: what the reporter named. */
+  preset?: string;
   /** … or searches for one of this type. */
   pick?: NoteKind;
   /** Approve is disabled until a choice / pick is made. */

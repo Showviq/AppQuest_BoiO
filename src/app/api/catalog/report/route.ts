@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
       isStaff: !!staff,
       pos: b.pos,
       value: b.value ? String(b.value) : null,
+      cover: typeof b.cover === "string" ? b.cover : null,
     });
     return NextResponse.json({ ok: true });
   } catch (e) {

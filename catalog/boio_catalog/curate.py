@@ -849,6 +849,8 @@ def suggestion_evidence(conn, r: dict) -> dict:
             rows = q(conn, """SELECT a.entity_id::text id, max(a.text) txt FROM catalog.alias a WHERE a.entity_type = 'person'
                               AND a.norm %% catalog.norm(%s) AND a.entity_id <> %s GROUP BY a.entity_id LIMIT 15""", (nm, item["entity"]["id"]))
             item["similar_people"] = [person_card(conn, x["id"], lite=True) for x in rows if names_close(nm, x["txt"])][:6]
+    if r["reason"] == "wrong_cover" and (r.get("data") or {}).get("url"):
+        item["reported_cover"] = r["data"]["url"]  # the cover the reader picked: look at it, then give it as choice
     if r.get("target_id"):
         tid = str(r["target_id"])
         item["target"] = (card(conn, t, tid, **({"n_eds": 6} if t == "work" else {}))

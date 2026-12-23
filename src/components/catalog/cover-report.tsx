@@ -25,7 +25,7 @@ export function CoverReportForm({ work, covers, onDone }: { work: string; covers
   const [busy, setBusy] = useState(false);
   const rights = kind === "rights";
   const contactBad = !!contact.trim() && !isContact(contact);
-  const ok = kind === "wrong" || (rights && cover && name.trim().length > 1 && isContact(contact));
+  const ok = cover && (kind === "wrong" || (rights && name.trim().length > 1 && isContact(contact)));
 
   return (
     <form
@@ -35,7 +35,7 @@ export function CoverReportForm({ work, covers, onDone }: { work: string; covers
         setBusy(true);
         const err = rights
           ? await post("/api/catalog/cover-removal", { work, cover, name, contact, note })
-          : await post("/api/catalog/report", { type: "work", id: work, reason: "wrong_cover", note });
+          : await post("/api/catalog/report", { type: "work", id: work, reason: "wrong_cover", cover, note });
         setBusy(false);
         if (err) return toast(err, "error");
         toast(
@@ -53,7 +53,7 @@ export function CoverReportForm({ work, covers, onDone }: { work: string; covers
           {t("I hold the rights: remove it", "স্বত্ব আমার: সরান")}
         </Chip>
       </div>
-      {rights && covers.length > 1 && (
+      {kind && covers.length > 1 && (
         <fieldset className="mt-4 min-w-0">
           <legend className="mb-2 text-sm font-medium">{t("Which cover?", "কোন প্রচ্ছদ?")}</legend>
           <div className="grid max-h-72 grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2 overflow-y-auto overscroll-contain p-0.5">

@@ -575,9 +575,14 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
     it.choices = [...people.values()].map(choiceOf);
     it.approve = ["Remove credit / fix", "ক্রেডিট সরান / ঠিক করুন"];
   } else if (r.reason === "wrong_cover" && type === "work") {
-    // The work's stored covers (catalog.cover): staff pick the wrong one; one cover is picked already.
+    // The work's stored covers (catalog.cover): staff pick the wrong one; the one the reader named (or the only
+    // one) is picked already and comes first.
+    const named = (r.data as { url?: string } | null)?.url;
     const urls = await workCovers(pool, refs.get(r.entity_id)?.id ?? r.entity_id);
-    it.choices = urls.map((u, i) => ({ id: u, label: `Cover ${i + 1}`, sub: u, href: u }));
+    it.choices = urls
+      .map((u, i) => ({ id: u, label: u === named ? "The cover they named" : `Cover ${i + 1}`, sub: u, href: u }))
+      .sort((a, b) => Number(b.id === named) - Number(a.id === named));
+    if (named && urls.includes(named)) it.preset = named;
     it.needChoice = urls.length > 1;
     it.approve = ["Remove this cover", "এই প্রচ্ছদ সরান"];
   } else if (r.reason === "not_a_book" || r.reason === OWNER_REMOVE_WORK) {
@@ -745,11 +750,12 @@ async function revertOverride(c: PoolClient, id: string) {
   if (!newer.rowCount && COLUMNS[o.entity_type]?.has(o.field)) await writeValue(c, o.entity_type, o.entity_id, o.field, o.old_value);
 }
 
-/** The distinct cover URLs stored for a work's editions. */
-async function workCovers(q: Pick<PoolClient, "query">, wid: string): Promise<string[]> {
+/** The distinct cover URLs stored for a work's editions; with `shown`, only those the app shows as that cover. */
+async function workCovers(q: Pick<PoolClient, "query">, wid: string, shown?: string): Promise<string[]> {
   const { rows } = await q.query<{ url: string }>(
-    `SELECT DISTINCT cv.url FROM catalog.cover cv JOIN catalog.edition e ON e.id = cv.edition_id WHERE e.work_id = $1 ORDER BY cv.url`,
-    [wid],
+    `SELECT DISTINCT cv.url FROM catalog.cover cv JOIN catalog.edition e ON e.id = cv.edition_id WHERE e.work_id = $1
+       AND ($2::text IS NULL OR coalesce(cv.file, cv.url) = $2) ORDER BY cv.url`,
+    [wid, shown ?? null],
   );
   return rows.map((x) => x.url);
 }
@@ -1181,6 +1187,8 @@ export async function createSuggestion(s: {
   /** Series suggestions: the number, and the new name or kind. */
   pos?: unknown;
   value?: string | null;
+  /** Wrong cover: the cover the reader picked, as the page names it. */
+  cover?: string | null;
 }) {
   const staffNote = s.reason === STAFF_NOTE;
   const sr = s.type === "series" ? SERIES_REASONS.find((x) => x.id === s.reason) : undefined;
@@ -1188,7 +1196,8 @@ export async function createSuggestion(s: {
     throw new ReviewError("bad reason");
   if (!isUuid(s.id) || (s.target && !isUuid(s.target))) throw new ReviewError("bad id");
   const table = s.type === "series" ? "catalog.series" : TABLE[s.type];
-  const exists = await pool.query(`SELECT 1 FROM ${table} WHERE id = $1`, [(await follow([s.id])).get(s.id)]);
+  const eid = (await follow([s.id])).get(s.id) ?? s.id;
+  const exists = await pool.query(`SELECT 1 FROM ${table} WHERE id = $1`, [eid]);
   if (!exists.rowCount) throw new ReviewError("not found", 404);
   const note = s.note?.trim().slice(0, staffNote ? 4000 : 1000) || null;
   if ((s.reason === "other" || staffNote) && !note) throw new ReviewError("add a note");
@@ -1201,7 +1210,10 @@ export async function createSuggestion(s: {
   const value = needs.includes("name") || needs.includes("kind") ? s.value?.trim().slice(0, 200) || null : null;
   if ((needs.includes("name") || needs.includes("kind")) && !value) throw new ReviewError("fill in the new value");
   if (needs.includes("kind") && !SERIES_KINDS.includes(value as SeriesKind)) throw new ReviewError("bad kind");
-  const data = pos != null || value ? { ...(pos != null && { pos }), ...(value && { value }) } : null;
+  // Kept as the cover's source URL: that is what review and the curator remove.
+  const url = s.reason === "wrong_cover" && s.cover ? (await workCovers(pool, eid, s.cover))[0] : null;
+  if (s.reason === "wrong_cover" && s.cover && !url) throw new ReviewError("not a cover of this book", 404);
+  const data = pos != null || value || url ? { ...(pos != null && { pos }), ...(value && { value }), ...(url && { url }) } : null;
   await pool.query(
     `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, target_id, note, reporter_id, is_staff${data ? ", data" : ""}) VALUES ($1, $2, $3, $4, $5, $6, $7${data ? ", $8" : ""})`,
     [s.type, s.id, s.reason, target, note, s.reporter, !!s.isStaff, ...(data ? [JSON.stringify(data)] : [])],
