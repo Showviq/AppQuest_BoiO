@@ -509,13 +509,16 @@ def _list_title(line: str) -> str:
 
 def parse_wiki_list(key: str, text: str) -> dict:
     """One raw 'wikipedia_list' page → {"members": [(pos text, sort_key, title, author|None)],
-    "volumes": {vol_key: [(title, author|None)]}, "collections": {title: [(title, author)]}}.
+    "volumes": {vol_key: [(title, author|None)]}, "collections": {title: [(title, author)]},
+    "doubles": {number: [(title, author|None)]}}.
     members: the series' own books in order; volumes: numbered omnibus volumes and what each holds;
+    doubles: one numbered book of two stories, listed as "২১৩.১" and "২১৩.২";
     collections: named collections (Feluda's গ্রন্থভুক্তি, Sherlock Holmes's story collections)."""
-    out = {"members": [], "volumes": {}, "collections": defaultdict(list)}
+    out = {"members": [], "volumes": {}, "collections": defaultdict(list), "doubles": {}}
     if key == "tin_goyenda":
         tables = wikitables(text)
         rows = tables[0] if tables else []
+        halves: dict[int, dict] = defaultdict(dict)
         for r in rows:
             if len(r) < 4:
                 continue
@@ -527,10 +530,14 @@ def parse_wiki_list(key: str, text: str) -> dict:
                 vk = "/".join(str(int(x)) for x in vol.split("/"))
                 out["volumes"].setdefault(vk, []).append((title, author))
             m = re.fullmatch(r"তিন গো[য]?়?েন্দা\s*(\d{1,3}(?:\.\d)?)", sub.replace(NUKTA, ""))
-            if m:
+            if m and "." in m.group(1):
+                n, half = m.group(1).split(".")
+                halves[int(n)][int(half)] = (title, author)
+            elif m:
                 n = float(m.group(1))
                 pos = m.group(1).lstrip("0") or "0"
                 out["members"].append((pos.translate(_TO_BN), n, title, author))
+        out["doubles"] = {n: [h[1], h[2]] for n, h in sorted(halves.items()) if set(h) == {1, 2}}
     elif key == "masud_rana":
         n = 0
         for line in text.splitlines():
@@ -886,6 +893,9 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     def author_keys(w: str) -> set:
         return {k for p in authors.get(w, ()) for k in pkeys.get(p, ())}
 
+    def listed_authors(a: str | None) -> frozenset:   # "টিপু কিবরিয়া/শামসুদ্দীন নওয়াব": either name
+        return frozenset(k for x in (a or "").split("/") if (k := name_fold(x)))
+
     def pub_keys(w: str) -> set:
         return {k for p in pubs.get(w, ()) for k in bkeys.get(p, ())}
 
@@ -928,10 +938,10 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         # members: unique title_key in the list; work by that title (or its series-stripped base)
         # with a configured author
         by_key: dict[str, list] = defaultdict(list)
-        for pos, sk, t, _a in pl["members"]:
+        for pos, sk, t, a in pl["members"]:
             k = tkey(t)
             if k:
-                by_key[k].append((pos, sk))
+                by_key[k].append((pos, sk, listed_authors(a)))
         prefixes = sorted({work_text(x) for x in [cfg["name"], *cfg["aliases"]]}, key=len, reverse=True)
         tkey.prime([_strip(tt[len(pf):]) for tt in wtext.values() for pf in prefixes if tt.startswith(pf)])
         for w, i in info.items():
@@ -956,7 +966,13 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 continue
             if cfg.get("books") and _BOOKS_IN_SET.search(works[w][0]):
                 continue                  # "… Chamber of Secrets (Series -2) (7 Book in One Set)"
-            opts = {p for k in hits for p in by_key[k]}
+            # the author the list names, not just any of the series' (রকিব হাসান's own দুর্গ রহস্য is not
+            # শামসুদ্দীন নওয়াব's no. 179)
+            who = author_keys(w)
+            opts = {(pos, sk) for k in hits for pos, sk, need in by_key[k] if not need or need & who}
+            if not opts:
+                stats[f"{key}: title of a list entry by another author"] += 1
+                continue
             if len(opts) != 1:
                 stats[f"{key}: title fits several list entries"] += 1
                 continue
@@ -1477,7 +1493,24 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         content_src[w] = src
     stats["contents lists from Wikipedia and Wikisource"] = len(wiki_found)
 
-    # ── 5. link contents to works: title_key + the same author ──
+    # ── 5. link contents to works: the book at the story's own number in the series' list, else
+    # title_key + the same author ──
+    at_number: dict[tuple, list] = defaultdict(list)
+    for (nk, w), (_pos, sk, coll, _src) in entries.items():
+        if nk.startswith("wiki:") and not coll and sk is not None:
+            at_number[(nk[5:], float(sk))].append(w)
+    story_book: dict[tuple, str] = {}    # (series key, listed title) → its own book
+    for key, pl in parsed_lists.items():
+        times = Counter(t for _, _, t, _ in pl["members"])
+        for _pos, sk, t, _a in pl["members"]:
+            if times[t] == 1 and len(ws := at_number.get((key, float(sk)), ())) == 1:
+                story_book[(key, t)] = ws[0]
+        for n, items in pl["doubles"].items():     # two stories in one numbered book
+            for w in at_number.get((key, float(n)), ()):
+                if w not in contents:
+                    contents[w] = [(t, a, None) for t, a in items]
+                    content_src[w], content_cfg[w] = "wikipedia", key
+                    stats[f"{key}: two-in-one books with contents"] += 1
     rows_content, n_linked = [], 0
     for cw, items in contents.items():
         cauth = author_keys(cw)
@@ -1496,7 +1529,11 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 # happen to share a story title (51 of 57 in curation run 12) stay unlinked, as with
                 # no candidate
                 kin = [x for x in ws if author_keys(x) & series_auth]
-                if cw in content_src and k == tkey(works[cw][0]):
+                own = story_book.get((content_cfg.get(cw), t))
+                if own and own != cw:
+                    linked = own
+                    n_linked += 1
+                elif cw in content_src and k == tkey(works[cw][0]):
                     pass        # a collection named after its story: a work of that name is the collection again
                 elif len(ok) == 1:
                     linked = ok[0]

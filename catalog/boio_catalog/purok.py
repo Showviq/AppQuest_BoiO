@@ -172,13 +172,17 @@ def _gaps(conn, tkey, stats: Counter) -> list[tuple[str, dict]]:
 
 
 def _listed(conn, tkey, stats: Counter) -> list[tuple[str, dict]]:
-    """Books a stored series list names and the catalog does not have."""
-    from .series import WIKI_SERIES, parse_wiki_list
+    """Books and omnibus volumes a stored series list names and the catalog does not have."""
+    from .series import WIKI_SERIES, name_fold, parse_title, parse_wiki_list
     out = []
     for key, d in conn.execute("SELECT data->>'series', data FROM raw.record WHERE source = 'wikipedia_list'").fetchall():
         if key not in LISTED:
             continue
-        cfg, members = WIKI_SERIES[key], parse_wiki_list(key, d.get("wikitext") or "")["members"]
+        cfg, pl = WIKI_SERIES[key], parse_wiki_list(key, d.get("wikitext") or "")
+        # one numbered book of two stories: both names are its title
+        members = pl["members"] + [(str(n).translate(_TO_BN), float(n), ", ".join(t for t, _ in items), items[0][1])
+                                   for n, items in pl["doubles"].items()]
+        source = {"url": d["url"], "revid": d.get("revid"), "license": d.get("license")}
         have = {float(k) for (k,) in conn.execute("""
             SELECT e.sort_key FROM catalog.series_entry e JOIN catalog.series s ON s.id = e.series_id
             JOIN catalog.edition x ON x.work_id = e.work_id
@@ -195,7 +199,25 @@ def _listed(conn, tkey, stats: Counter) -> list[tuple[str, dict]]:
                 out.append((f"list:{key}:{int(n)}", {
                     "kind": "volume", "basis": "list", "title": f"{cfg['name']} {pos} : {title}",
                     "authors": [author or cfg["authors"][0]], "publisher": cfg["publishers"][0], "series": cfg["name"],
-                    "number": int(n), "url": d["url"], "revid": d.get("revid"), "license": d.get("license")}))
+                    "number": int(n), **source}))
+        # omnibus volumes, held by an edition's own title: a volume once filed under another is still held
+        vols = {parse_title(t).vol_key for (t,) in conn.execute("""
+            SELECT DISTINCT x.title FROM catalog.series_entry e JOIN catalog.series s ON s.id = e.series_id
+            JOIN catalog.edition x ON x.work_id = e.work_id
+            JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = x.id AND i.scheme <> 'purok'
+            WHERE s.title = %s AND s.source = 'wikipedia' AND e.is_collection""", (cfg["name"],))}
+        spelled = {name_fold(a): a for a in reversed(cfg["authors"]) if is_bangla(a)}
+        for vk, items in pl["volumes"].items():
+            if vk in vols:
+                stats[f"list {key}: volume held"] += 1
+                continue
+            stats[f"list {key}: volume missing"] += 1
+            # the name on the cover: of "কাজী শাহনূর হোসেন/শামসুদ্দীন নওয়াব" the one the series is published under
+            who = {k for _, a in items for x in (a or "").split("/") if (k := name_fold(x)) in spelled}
+            out.append((f"list:{key}:v{vk}", {
+                "kind": "volume", "basis": "list", "title": f"{cfg['name']} ভলিউম {vk.translate(_TO_BN)}",
+                "authors": [a for k, a in spelled.items() if k in who][::-1] or None, "publisher": cfg["publishers"][0],
+                "series": cfg["name"], "volume": vk, **source}))
     return out
 
 

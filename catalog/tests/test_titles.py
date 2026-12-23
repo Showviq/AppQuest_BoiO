@@ -191,6 +191,7 @@ class SqlTitleKeyTest(unittest.TestCase):
         ("সঙ্গীত", "সংগীত"), ("রঙ", "রং"), ("ভবিষ্যৎ", "ভবিষ্যত্‌"), ("দুঃখ", "দুখ"),
         ("আরণ্যক", "আরন্যক"), ("স্লোগান", "শ্লোগান"), ("পথের পাঁচালী", "পথেরপাচালি"),
         ("তিন গোয়েন্দা ভলিয়ম ১৫১", "তিন গোয়েন্দা ভলিউম ১৫১"),
+        ("তিন গোয়েন্দা ভলিউম ২/১", "তিন গোয়েন্দা ভলিয়ম - ২ / ১"), ("Tin Goyenda Volume 2/1", "tin goyenda volume ২/১"),
     ]
     SAME_FORMAT = [   # paper / size / edition words are no part of the title (2026-12-10)
         ("আর রাহীকুল মাখতূম - অফসেট", "আর রাহীকুল মাখতুম"), ("আর-রাহীকুল মাখতুম (ডিমাই)", "আর রাহীকুল মাখতুম"),
@@ -216,6 +217,10 @@ class SqlTitleKeyTest(unittest.TestCase):
         k = lambda t: conn.execute("SELECT catalog.title_key(%s)", (t,)).fetchone()[0]  # noqa: E731
         for a, b in self.SAME + self.SAME_FORMAT:
             assert k(a) == k(b), (a, k(a), b, k(b))
+        # half volumes: 2/1 is not 21 (five Tin Goyenda volumes were once fused this way)
+        for a, b in (("২/১", "২১"), ("১/২", "১২"), ("৩/২", "৩২"), ("২/১", "২/২"), ("১০৪/২", "১০৪")):
+            assert k(f"তিন গোয়েন্দা ভলিউম {a}") != k(f"তিন গোয়েন্দা ভলিউম {b}"), (a, b)
+        assert k("Volume 2/1") != k("Volume 21")
         for a, b in self.DIFFERENT:
             assert k(a) != k(b), (a, b)
         assert k("the") == "the" and k("দ্য") == "দ্য"   # an article alone is kept

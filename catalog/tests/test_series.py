@@ -87,6 +87,17 @@ TG = """{| class="wikitable"
 |রকিব হাসান
 |গোয়েন্দা রাজু ১৩
 |
+|-
+| rowspan="2" |৯৪
+|হিমপিশাচের কবলে
+|শামসুদ্দীন নওয়াব
+|তিন গোয়েন্দা ২১৩.১
+|
+|-
+|গোপন ডায়েরি
+|শামসুদ্দীন নওয়াব
+|তিন গোয়েন্দা ২১৩.২
+|
 |}"""
 
 MR = """=== বইয়ের তালিকা ===
@@ -154,7 +165,7 @@ class SeriesTest(unittest.TestCase):
 
     def test_wikitable_rowspan(self):
         rows = wikitables(TG)[0]
-        self.assertEqual(len(rows), 5)
+        self.assertEqual(len(rows), 7)
         self.assertEqual([wiki_clean(c) for c in rows[1][:3]], ["১/১", "কঙ্কাল দ্বীপ", "রকিব হাসান"])
         self.assertEqual(wiki_clean(rows[4][0]), "৮০")
 
@@ -165,6 +176,10 @@ class SeriesTest(unittest.TestCase):
         # books of the তিন গোয়েন্দা sub-series only (not গোয়েন্দা রাজু)
         self.assertEqual([(m[1], m[2]) for m in pl["members"]],
                          [(1.0, "তিন গোয়েন্দা"), (2.0, "কঙ্কাল দ্বীপ"), (3.0, "রূপালী মাকড়সা"), (187.0, "মুখোশ পরা মানুষ")])
+        # "২১৩.১" and "২১৩.২": one book of two stories
+        self.assertEqual(pl["doubles"], {213: [("হিমপিশাচের কবলে", "শামসুদ্দীন নওয়াব"), ("গোপন ডায়েরি", "শামসুদ্দীন নওয়াব")]})
+        i = parse_title("তিন গোয়েন্দা ২১৩ : হিমপিশাচের কবলে, গোপন ডায়েরি")
+        self.assertEqual((i.kind, i.vol_key, i.multi), ("single", "213", False))
 
     def test_masud_rana_list(self):
         pl = parse_wiki_list("masud_rana", MR)

@@ -44,6 +44,7 @@ $$;
 --   * article words: দি দ্যা দা(not দা ভিঞ্চি) → দ্য anywhere; a leading দ্য / the / a / an dropped
 --     (দি আলকেমিস্ট = দ্য আলকেমিস্ট = আলকেমিস্ট; The Alchemist = Alchemist);
 --   * transliterated "of"/"and": অফ অভ → অব, অ্যান্ড এ্যান্ড → এন্ড; খন্ড → খণ্ড; ভলিয়ম ভল্যুম → ভলিউম;
+--     a half-volume number keeps its slash (ভলিউম ২/১ is not ভলিউম ২১);
 --     প্রথম/দ্বিতীয়/… খণ্ড → ১ম/২য়/… খণ্ড; a word-final hasanta dropped (শাহ্ = শাহ)
 --   * removes all spaces            পথেরপাঁচালী = পথের পাঁচালী
 --   * removes chandrabindu ঁ, nukta ় and visarga ঃ   (আঁধারে = আধাঁরে, দুঃখ = দুখ, সাঃ = সা.)
@@ -87,6 +88,8 @@ BEGIN
                           || '|(?:[:|]|\s[-–—])\s*উপন্যাস)\s*$', '\1', 'i');
     END IF;
   END LOOP;
+  -- volume 2/1 is not volume 21: norm() drops the slash, so a letter stands in for it
+  s := regexp_replace(s, '((?:ভলিউম|ভলিযম|ভল্যুম|\yvol(?:ume)?)[\s\-–—:.]*[০-৯0-9]+)\s*/\s*(?=[০-৯0-9])', '\1x', 'gi');
   s := catalog.norm(s);                    -- lower case, digits, zero-width, punctuation → space
   IF s IS NULL THEN RETURN NULL; END IF;
   s := ' ' || s || ' ';
