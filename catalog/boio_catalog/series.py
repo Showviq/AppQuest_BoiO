@@ -507,6 +507,19 @@ def _list_title(line: str) -> str:
     return clean(t.strip(' "“”')) or ""
 
 
+def own_list(cfg: dict) -> dict:
+    """The books WIKI_SERIES itself names (cfg["books"]), shaped as parse_wiki_list gives a page."""
+    return {"members": [(None, None, t, None) if cfg.get("unnumbered") else (str(n), float(n), t, None)
+                        for n, ts in enumerate(cfg["books"], 1) for t in ts],
+            "volumes": {}, "collections": {}, "doubles": {}}
+
+
+def numbered_once(pl: dict) -> dict[str, float]:
+    """Listed title → its number, for titles the list gives one number."""
+    times = Counter(t for _, _, t, _ in pl["members"])
+    return {t: float(sk) for _, sk, t, _ in pl["members"] if sk is not None and times[t] == 1}
+
+
 def parse_wiki_list(key: str, text: str) -> dict:
     """One raw 'wikipedia_list' page → {"members": [(pos text, sort_key, title, author|None)],
     "volumes": {vol_key: [(title, author|None)]}, "collections": {title: [(title, author)]},
@@ -856,9 +869,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     parsed_lists = {k: parse_wiki_list(k, d.get("wikitext") or "") for k, d in lists.items() if k in WIKI_SERIES}
     for k, cfg in WIKI_SERIES.items():
         if cfg.get("books"):
-            parsed_lists[k] = {"members": [(None, None, t, None) if cfg.get("unnumbered") else (str(n), float(n), t, None)
-                                           for n, ts in enumerate(cfg["books"], 1) for t in ts],
-                               "volumes": {}, "collections": {}}
+            parsed_lists[k] = own_list(cfg)
     prime = [t for t, _ in works.values()]
     prime += [x for i in info.values() for x in (i.base, i.series) if x]
     prime += [*bundle_title.values(), *(_PARENS.sub(" ", t) for t in bundle_title.values()),
@@ -868,6 +879,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     for pl in parsed_lists.values():
         prime += [m[2] for m in pl["members"]] + [t for v in pl["volumes"].values() for t, _ in v]
         prime += list(pl["collections"]) + [t for v in pl["collections"].values() for t, _ in v]
+        prime += [t for v in pl["doubles"].values() for t, _ in v]
     tkey.prime(prime)
     if verbose:
         print(f"series: loaded and keyed in {time.monotonic() - t0:.0f}s")
@@ -1501,9 +1513,8 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             at_number[(nk[5:], float(sk))].append(w)
     story_book: dict[tuple, str] = {}    # (series key, listed title) → its own book
     for key, pl in parsed_lists.items():
-        times = Counter(t for _, _, t, _ in pl["members"])
-        for _pos, sk, t, _a in pl["members"]:
-            if times[t] == 1 and len(ws := at_number.get((key, float(sk)), ())) == 1:
+        for t, n in numbered_once(pl).items():
+            if len(ws := at_number.get((key, n), ())) == 1:
                 story_book[(key, t)] = ws[0]
         for n, items in pl["doubles"].items():     # two stories in one numbered book
             for w in at_number.get((key, float(n)), ()):

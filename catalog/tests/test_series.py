@@ -12,7 +12,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.series import (_SERIES_COLL, edition_info, name_fold, pick_anchor, parse_title, parse_wiki_list, sanskrit_ordinal,  # noqa: E402
+from boio_catalog.series import (WIKI_SERIES, _SERIES_COLL, edition_info, name_fold, pick_anchor, parse_title, numbered_once, own_list, parse_wiki_list, sanskrit_ordinal,  # noqa: E402
                                  series_tag_base, wiki_clean, wikitables)
 
 # title → (kind, marker, series name or base (matching form), position text)
@@ -168,6 +168,15 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual(len(rows), 7)
         self.assertEqual([wiki_clean(c) for c in rows[1][:3]], ["১/১", "কঙ্কাল দ্বীপ", "রকিব হাসান"])
         self.assertEqual(wiki_clean(rows[4][0]), "৮০")
+
+    def test_every_series_list_has_the_same_shape(self):
+        page = parse_wiki_list("tin_goyenda", TG)
+        for key, cfg in WIKI_SERIES.items():
+            if cfg.get("books"):
+                pl = own_list(cfg)
+                self.assertEqual(set(pl), set(page), key)
+                numbers = numbered_once(pl)   # a list without numbers gives none
+                self.assertEqual(bool(numbers), not cfg.get("unnumbered"), key)
 
     def test_tin_goyenda_list(self):
         pl = parse_wiki_list("tin_goyenda", TG)
