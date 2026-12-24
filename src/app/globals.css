@@ -95,6 +95,106 @@
   color-scheme: dark;
 }
 
+/* A publisher's own colours on its page (D-089): lib/publisher-page.ts themeVars gives readable pairs for
+   each theme, used here in place of the app's primary. */
+.pub-theme {
+  --forest: var(--pub-l);
+  --on-forest: var(--pub-l-on);
+  --forest-soft: var(--pub-l-soft);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pub-theme {
+    --forest: var(--pub-d);
+    --on-forest: var(--pub-d-on);
+    --forest-soft: var(--pub-d-soft);
+  }
+}
+:root[data-theme="dark"] .pub-theme {
+  --forest: var(--pub-d);
+  --on-forest: var(--pub-d-on);
+  --forest-soft: var(--pub-d-soft);
+}
+
+/* Its own background too: every colour on the page comes from it (pageOn), so the page fills its column. */
+.pub-ground {
+  --bg: var(--pub-l-bg);
+  --surface: var(--pub-l-surface);
+  --surface-2: var(--pub-l-surface-2);
+  --ink: var(--pub-l-ink);
+  --ink-soft: var(--pub-l-ink-soft);
+  --line: var(--pub-l-line);
+  --line-strong: var(--pub-l-line-strong);
+  --gold: var(--pub-l-gold);
+  --gold-soft: var(--pub-l-gold-soft);
+  --rose: var(--pub-l-rose);
+  --marigold: var(--pub-l-marigold);
+  --teal: var(--pub-l-teal);
+  --danger: var(--pub-l-danger);
+  --danger-soft: var(--pub-l-danger-soft);
+  color-scheme: var(--pub-l-scheme);
+  background: var(--bg);
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pub-ground {
+    --bg: var(--pub-d-bg);
+    --surface: var(--pub-d-surface);
+    --surface-2: var(--pub-d-surface-2);
+    --ink: var(--pub-d-ink);
+    --ink-soft: var(--pub-d-ink-soft);
+    --line: var(--pub-d-line);
+    --line-strong: var(--pub-d-line-strong);
+    --gold: var(--pub-d-gold);
+    --gold-soft: var(--pub-d-gold-soft);
+    --rose: var(--pub-d-rose);
+    --marigold: var(--pub-d-marigold);
+    --teal: var(--pub-d-teal);
+    --danger: var(--pub-d-danger);
+    --danger-soft: var(--pub-d-danger-soft);
+    color-scheme: var(--pub-d-scheme);
+  }
+}
+:root[data-theme="dark"] .pub-ground {
+  --bg: var(--pub-d-bg);
+  --surface: var(--pub-d-surface);
+  --surface-2: var(--pub-d-surface-2);
+  --ink: var(--pub-d-ink);
+  --ink-soft: var(--pub-d-ink-soft);
+  --line: var(--pub-d-line);
+  --line-strong: var(--pub-d-line-strong);
+  --gold: var(--pub-d-gold);
+  --gold-soft: var(--pub-d-gold-soft);
+  --rose: var(--pub-d-rose);
+  --marigold: var(--pub-d-marigold);
+  --teal: var(--pub-d-teal);
+  --danger: var(--pub-d-danger);
+  --danger-soft: var(--pub-d-danger-soft);
+  color-scheme: var(--pub-d-scheme);
+}
+
+/* Its header: the main colour as the ground, so everything on it takes the ink that reads there. */
+.pub-band {
+  --ink: var(--pub-ink);
+  --ink-soft: var(--pub-ink);
+  --forest: var(--pub-ink);
+  background: var(--pub-main);
+  color: var(--pub-ink);
+}
+.pub-accent h2::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 0.85em;
+  margin-right: 0.5rem;
+  border-radius: 3px;
+  background: var(--pub-second);
+  vertical-align: -0.06em;
+}
+
+/* What a post is, by colour as well as by its label (D-090). */
+.tone { background: color-mix(in srgb, var(--tone) 5%, var(--surface)); border-color: color-mix(in srgb, var(--tone) 28%, var(--line)); }
+.tone-label { background: color-mix(in srgb, var(--tone) 9%, var(--surface)); color: var(--tone); }
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);

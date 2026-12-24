@@ -1,6 +1,7 @@
 // The shapes the reader API sends to the browser (D-036 chunk B). The screens were built on sample
 // data (src/lib/mock), so the API answers in those same shapes: Person, Log and PublicShelf.
 
+import type { Colours } from "@/lib/publisher-page";
 import type { PieceForm } from "@/lib/limits";
 import type { Highlight } from "@/lib/mock/highlights";
 import type { Log } from "@/lib/mock/logs";
@@ -166,7 +167,7 @@ export type AuthorPost = {
   /** First on the writer's page. */
   pinned?: boolean;
   /** personId or publisherId, and slug: the catalog page it stands on. A reader who writes has neither. */
-  author: { personId?: string; publisherId?: string; slug?: string; name: string; nameEn: string; handle: string; demo?: boolean };
+  author: { personId?: string; publisherId?: string; slug?: string; name: string; nameEn: string; handle: string; demo?: boolean; /** A publisher's own look (D-089). */ colours?: Colours; logo?: string };
   created: number;
   mine?: boolean;
   /** Hidden by reports until staff decide (only its writer still sees it). */

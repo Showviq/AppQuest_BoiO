@@ -41,6 +41,7 @@ _Started 2026-12-11. Decision: [D-026](01-decisions.md). Living document: every 
 | **Author post** (informal writing, excerpt) | **10,000**; an excerpt of the author's own book at most **2,000 words** | Engagement without republishing books |
 | **Author piece** (a whole poem, story or essay, with date and place) | **30,000**; poem **600 words**, story **4,000**, essay **3,000**; place 60 | Short works for readers, never a book in parts |
 | Author or publisher update | 280 | A publisher: 3 a day for the whole team |
+| Publisher page (D-089) | 8 rows, 20 books a row (their own only); title 50, note 120; cover 600 KB, logo 200 KB | 120 saves and 30 pictures an hour |
 | Listing note | 200; up to 4 photos | |
 | Deal message / reply | 300 | |
 | Report note | 500 | |

@@ -599,7 +599,7 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
         { k: ["Title", "শিরোনাম"], v: d.title },
         { k: ["Author", "লেখক"], v: d.author },
         { k: ["Publisher", "প্রকাশক"], v: d.publisher },
-        ...(d.isbn ? [{ k: ["ISBN", "আইএসবিএন"] as [string, string], v: d.isbn }] : []),
+        ...(d.isbn ? [{ k: ["ISBN", "আইএসবিএন"] as [string, string], v: d.isbn }] : d.noIsbn ? [{ k: ["ISBN", "আইএসবিএন"] as [string, string], v: "None, says the sender" }] : []),
         ...(d.info ? [{ k: ["More", "আরও"] as [string, string], v: d.info }] : []),
         // Its own fields say it all: the note repeats them for the curator.
         ...it.facts.filter((f) => f.k[0] !== "Note"),
@@ -1156,7 +1156,8 @@ async function dropOwner(c: PoolClient, type: "person" | "publisher", id: string
     await c.query(`UPDATE community.story SET person_id = NULL WHERE user_id = $1 AND person_id = $2`, [userId, id]);
     await c.query(`UPDATE community.author_post SET person_id = NULL, pinned_at = NULL WHERE user_id = $1 AND person_id = $2 AND kind = 'piece'`, [userId, id]);
   } else if (!(await c.query(`SELECT 1 FROM catalog.owner WHERE entity_type = 'publisher' AND entity_id = $1`, [id])).rowCount) {
-    // Nobody checked is left: the team it chose goes too.
+    // Nobody checked is left: the team it chose goes too, and the page it made, so the next owner starts clean.
+    await c.query(`DELETE FROM community.publisher_page WHERE publisher_id = $1`, [id]);
     await c.query(`DELETE FROM community.publisher_editor WHERE publisher_id = $1`, [id]);
     await c.query(`DELETE FROM community.publisher_invite WHERE publisher_id = $1`, [id]);
   }

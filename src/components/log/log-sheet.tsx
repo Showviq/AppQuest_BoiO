@@ -5,7 +5,7 @@
 // Saving writes to the social store AND marks the book Read in the library.
 
 import { ChevronRight, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { RequestBookLink } from "@/components/catalog/book-request";
 import { useNum, useT } from "@/components/i18n";
@@ -56,17 +56,22 @@ export function LogSheet({
 
 export function LogForm({
   initialBookId,
+  onBook,
   onDone,
   editions,
   edition,
 }: {
   initialBookId?: string;
+  /** Told which book is chosen (the + sheet). */
+  onBook?: (id?: string) => void;
   onDone: () => void;
   editions?: EditionChoice[];
   edition?: string;
 }) {
   const t = useT();
   const [book, setBook] = useState<Book | undefined>(initialBookId ? getBook(initialBookId) : undefined);
+  const chosen = book?.id;
+  useEffect(() => onBook?.(chosen), [chosen, onBook]);
   if (!book) return <BookPicker onPick={setBook} />;
   return (
     <LogDetails

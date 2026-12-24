@@ -53,10 +53,38 @@ export async function catalogVersion(): Promise<string> {
  * disk by Next's data cache: they survive restarts, a stale copy is served while a fresh one is
  * computed in the background, and a new catalog snapshot starts a new key. A cold query here
  * takes seconds on the 1 GB server; a cached one, milliseconds. A cover taken down or put back also
- * starts new keys: a rights holder's request can't wait hours (D-078).
+ * starts new keys: a rights holder's request can't wait hours (D-078). Under a new key the last answer is
+ * given while the new one is computed (seconds): no visitor waits for a snapshot or a cover. The stored
+ * copy of a cover taken down is refused by its own route at once (coverTakenDown).
  */
+type Kept = { stamp: string; at: number; v: unknown };
+const lastingMem = new Map<string, Kept>();
+const lastingBusy = new Map<string, Promise<unknown>>();
+const LASTING_MEM = 300;
+/** How long memory answers before asking the disk cache, which knows when six hours are over. */
+const LASTING_LOOK = 5 * 60_000;
 async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
-  return unstable_cache(compute, ["catalog", await catalogVersion(), (await editStamps()).covers, key], { revalidate: 6 * 60 * 60 })();
+  const [ver, { covers }] = await Promise.all([catalogVersion(), editStamps()]);
+  const stamp = `${ver}|${covers}`;
+  const renew = (): Promise<T> => {
+    const id = `${stamp}|${key}`;
+    const busy = lastingBusy.get(id);
+    if (busy) return busy as Promise<T>;
+    const p = unstable_cache(compute, ["catalog", ver, covers, key], { revalidate: 6 * 60 * 60 })()
+      .then((v) => {
+        lastingMem.delete(key);
+        lastingMem.set(key, { stamp, at: Date.now(), v });
+        if (lastingMem.size > LASTING_MEM) lastingMem.delete(lastingMem.keys().next().value!);
+        return v;
+      })
+      .finally(() => lastingBusy.delete(id));
+    lastingBusy.set(id, p);
+    return p;
+  };
+  const m = lastingMem.get(key);
+  if (!m) return renew();
+  if (m.stamp !== stamp || Date.now() - m.at > LASTING_LOOK) void renew().catch(() => {});
+  return m.v as T;
 }
 
 /**
@@ -576,26 +604,24 @@ async function subjectNames(subject: string): Promise<string[]> {
 }
 
 /**
- * Book counts per genre (listed works). Discover tiles, genre pages. The counts run one after
- * another: in parallel they fought for the server's small cache and hit the statement timeout.
+ * Book counts per genre (listed works). Discover tiles, genre pages. All in one pass over the books,
+ * which share some 18,000 subject lists: a query per genre read most of the table some twenty times.
  */
 async function countGenres(): Promise<Record<string, number>> {
   const cols = await servingCols();
   if (!cols.has("subjects")) return {};
   const subjects = await subjectList();
-  const counts: Record<string, number> = {};
+  const slugsOf = new Map<string, string[]>();
   for (const g of GENRES) {
-    const names = subjects.filter((s) => genreHas(g, s, marked(g, subjects)));
-    if (!names.length) {
-      counts[g.slug] = 0;
-      continue;
-    }
-    const { rows } = await pool.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM serving.book_search b WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)}`,
-      [names],
-    );
-    counts[g.slug] = rows[0]?.n ?? 0;
+    const mark = marked(g, subjects);
+    for (const x of subjects) if (genreHas(g, x, mark)) slugsOf.set(x, [...(slugsOf.get(x) ?? []), g.slug]);
   }
+  const { rows } = await pool.query<{ subjects: string[]; n: number }>(
+    `SELECT b.subjects, count(*)::int AS n FROM serving.book_search b WHERE b.subjects <> '{}' AND ${DISCOVERABLE(cols)} GROUP BY 1`,
+  );
+  const counts: Record<string, number> = Object.fromEntries(GENRES.map((g) => [g.slug, 0]));
+  // A book counts once in a genre, however many of its subjects are the genre's.
+  for (const r of rows) for (const slug of new Set(r.subjects.flatMap((x) => slugsOf.get(x) ?? []))) counts[slug] += r.n;
   return counts;
 }
 let genreCountMem: Record<string, number> | null = null;
@@ -770,24 +796,28 @@ async function pageAfter(head: WorkList, page: number, at: (n: number) => Promis
  * Recent searches, in memory: popular words (গল্প, হুমায়ূন) are asked again and again, and a result
  * changes only with a new snapshot, an edit or the day (the key holds all three, as pageCached).
  */
-const searchMem = new Map<string, Promise<WorkList>>();
-const SEARCH_MEM = 500;
+const searchMem = new Map<string, Promise<unknown>>();
+const SEARCH_MEM = 1000;
 
-export async function listWorks(p: ListParams): Promise<WorkList> {
-  if (!(p.q ?? "").trim()) return queryWorks(p);
+/** An answer to a typed query, remembered until the catalog, an edit or the day changes it. */
+export async function remembered<T>(what: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
-  const key = [ver, stamp.edits, stamp.covers, new Date().toISOString().slice(0, 10), JSON.stringify(p)].join("|");
-  const hit = searchMem.get(key);
+  const key = [ver, stamp.edits, stamp.covers, new Date().toISOString().slice(0, 10), what].join("|");
+  const hit = searchMem.get(key) as Promise<T> | undefined;
   if (hit) {
     searchMem.delete(key); // most recent last
     searchMem.set(key, hit);
     return hit;
   }
-  const res = queryWorks(p);
+  const res = compute();
   searchMem.set(key, res);
   res.catch(() => searchMem.delete(key));
   if (searchMem.size > SEARCH_MEM) searchMem.delete(searchMem.keys().next().value!);
   return res;
+}
+
+export async function listWorks(p: ListParams): Promise<WorkList> {
+  return (p.q ?? "").trim() ? remembered(`works:${JSON.stringify(p)}`, () => queryWorks(p)) : queryWorks(p);
 }
 
 type PubRow = WorkHit & { pub_edition?: string | null; pub_year?: number | null; pub_cover?: string | null; pub_bn?: string | null; pub_en?: string | null };

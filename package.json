@@ -21,6 +21,7 @@
     "smoke:groups": "node scripts/smoke/groups.mjs",
     "smoke:posts": "node scripts/smoke/posts.mjs",
     "smoke:requests": "node scripts/smoke/requests.mjs",
+    "smoke:publisher-page": "node scripts/smoke/publisher-page.mjs",
     "smoke:pages": "node scripts/smoke/pages.mjs",
     "smoke:tips": "node scripts/smoke/tips.mjs",
     "smoke:series": "node scripts/smoke/series.mjs",

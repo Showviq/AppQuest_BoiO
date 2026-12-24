@@ -31,8 +31,8 @@ function set(next: ReaderSnapshot) {
   });
 }
 
-function load() {
-  loading ??= fetch("/api/readers", { cache: "no-store" })
+function load(fresh = false) {
+  loading ??= fetch("/api/readers", { cache: fresh ? "reload" : "default" })
     .then((r) => (r.ok ? (r.json() as Promise<ReaderSnapshot>) : EMPTY))
     .then(set)
     .catch(() => set(EMPTY));
@@ -42,7 +42,7 @@ function load() {
 /** Fetch again after something that changes what I may see (follow, accept, block, privacy). */
 export function refreshReaders() {
   loading = null;
-  void load();
+  void load(true);
 }
 
 const subscribe = (f: () => void) => {

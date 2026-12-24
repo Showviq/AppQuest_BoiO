@@ -14,6 +14,7 @@ Phase: **MVP** = submission (deadline extended) · **S** = enhancement sprint ·
 | Search a writer's pieces by words, type and date (D-088) | MVP | ✅ |
 | Request a book the catalog lacks (D-088) | MVP | ✅ |
 | Publisher page: team, updates, books (D-087) | MVP | ✅ |
+| Publisher page: own cover, logo, colours, background, pattern and rows of books (D-089 to D-091) | MVP | ✅ |
 | Publisher page: Boi Mela stall, promotions; Insights | MVP | 🎨 |
 
 ## Catalog & search

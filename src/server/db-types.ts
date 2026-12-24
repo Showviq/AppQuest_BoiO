@@ -165,6 +165,21 @@ export interface CommunityPublisherInvite {
   user_id: string;
 }
 
+export interface CommunityPublisherPage {
+  background: string | null;
+  colour: string | null;
+  colour_2: string | null;
+  cover_key: string | null;
+  logo_key: string | null;
+  pattern: string | null;
+  picture_version: Generated<number>;
+  publisher_id: string;
+  sections: Generated<Json>;
+  updated_at: Generated<Timestamp>;
+  updated_by: string | null;
+  version: Generated<number>;
+}
+
 export interface CommunityReadingGroup {
   about: string | null;
   closed_at: Timestamp | null;
@@ -578,6 +593,7 @@ export interface DB {
   "community.group_vote": CommunityGroupVote;
   "community.publisher_editor": CommunityPublisherEditor;
   "community.publisher_invite": CommunityPublisherInvite;
+  "community.publisher_page": CommunityPublisherPage;
   "community.reading_group": CommunityReadingGroup;
   "community.story": CommunityStory;
   "community.story_follow": CommunityStoryFollow;

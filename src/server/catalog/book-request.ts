@@ -28,7 +28,7 @@ async function byIsbn(isbn: string): Promise<InCatalog | null> {
   return rows[0] ?? null;
 }
 
-/** { page?, title, author, publisher, isbn?, cover? (data URL), info? }. `exists`: the ISBN is in the catalog already. */
+/** { page?, title, author, publisher, isbn?, noIsbn?, cover? (data URL), info? }. `exists`: the ISBN is in the catalog already. */
 export async function requestBook(userId: string, b: Record<string, unknown>): Promise<{ ok: true } | { exists: InCatalog }> {
   const text = (v: unknown) => (typeof v === "string" ? v.replaceAll("\u0000", "").replace(/\s+/g, " ").trim() : "");
   const page = b.page ? (await ownedEntities(userId)).find((p) => p.id === b.page) : undefined;
@@ -44,7 +44,8 @@ export async function requestBook(userId: string, b: Record<string, unknown>): P
   const given = text(b.isbn);
   const isbn = given ? isbn13(given) : null;
   if (given && !isbn) throw new ReviewError("That ISBN is not right. Check the digits.");
-  if (page && !isbn) throw new ReviewError("Write the ISBN.");
+  const noIsbn = b.noIsbn === true && !isbn;
+  if (page && !isbn && !noIsbn) throw new ReviewError("Write the ISBN.");
   const m = typeof b.cover === "string" ? /^data:image\/(?:webp|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(b.cover) : null;
   const bytes = m && Buffer.from(m[1], "base64");
   const type = bytes && photoType(bytes);
@@ -66,14 +67,14 @@ export async function requestBook(userId: string, b: Record<string, unknown>): P
     await mkdir(DIR, { recursive: true });
     await writeFile(path.join(DIR, cover), bytes);
   }
-  const data: BookRequest = { title, author, publisher, isbn: isbn ?? undefined, info: info || undefined, cover };
+  const data: BookRequest = { title, author, publisher, isbn: isbn ?? undefined, noIsbn: noIsbn || undefined, info: info || undefined, cover };
   try {
     await pool.query(`INSERT INTO catalog.suggestion (entity_type, entity_id, reason, note, reporter_id, is_staff, data) VALUES ($1, $2, $3, $4, $5, false, $6)`, [
       page?.type ?? "work",
       page?.id ?? randomUUID(),
       page ? OWNER_ADD_WORK : READER_ADD_WORK,
       // For the curator, who reads notes: the whole request in one line.
-      [title, author, publisher, isbn && `ISBN ${isbn}`, info].filter(Boolean).join(" · "),
+      [title, author, publisher, isbn ? `ISBN ${isbn}` : noIsbn && "no ISBN", info].filter(Boolean).join(" · "),
       userId,
       JSON.stringify(data),
     ]);

@@ -94,7 +94,7 @@ export const READER_ADD_WORK = "add_work";
  * What a request to add a book says (suggestion.data). A reader fills in everything but may leave out the
  * ISBN and the cover; an author's or publisher's own name comes from the page they ask on.
  */
-export type BookRequest = { title: string; author: string; publisher: string; isbn?: string; info?: string; cover?: string };
+export type BookRequest = { title: string; author: string; publisher: string; isbn?: string; noIsbn?: true; info?: string; cover?: string };
 export const BOOK_REQUEST_MAX = { title: 200, name: 150, info: 500 } as const;
 
 /** An ISBN-10 or 13 as 13 digits, Bangla digits and dashes allowed; null when its check digit is wrong. */

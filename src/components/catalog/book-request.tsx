@@ -2,7 +2,7 @@
 
 // Ask for a book the catalog lacks (D-088). One form for everyone: a reader's page (/request-book), an
 // author's Books in Studio and a publisher's Manage. On those two pages their own name is filled in, and
-// the ISBN and the cover are needed; a reader may leave both out.
+// the ISBN (or "no ISBN": many older Bangla books have none) and the cover are needed; a reader may leave both out.
 
 import { BookPlus, ImagePlus, X } from "lucide-react";
 import Link from "next/link";
@@ -56,6 +56,7 @@ export function BookRequestForm({ page, title: first = "", onSent }: { page?: { 
   const [author, setAuthor] = useState("");
   const [publisher, setPublisher] = useState("");
   const [isbn, setIsbn] = useState("");
+  const [noIsbn, setNoIsbn] = useState(false);
   const [info, setInfo] = useState("");
   const [cover, setCover] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -64,8 +65,8 @@ export function BookRequestForm({ page, title: first = "", onSent }: { page?: { 
   const [exists, setExists] = useState<{ title: string; slug: string } | null>(null);
   const near = useBookSearch(title.trim().length > 2 ? title : "", 3).books.slice(0, 3);
   const optional = <span className="text-xs text-ink-soft">{t("Optional", "ঐচ্ছিক")}</span>;
-  const badIsbn = isbn.trim() !== "" && !isbn13(isbn);
-  const ready = title.trim() && (page?.type === "person" || author.trim()) && (page?.type === "publisher" || publisher.trim()) && !badIsbn && (!page || (isbn.trim() && cover));
+  const badIsbn = !noIsbn && isbn.trim() !== "" && !isbn13(isbn);
+  const ready = title.trim() && (page?.type === "person" || author.trim()) && (page?.type === "publisher" || publisher.trim()) && !badIsbn && (!page || ((noIsbn || isbn.trim()) && cover));
 
   const send = async () => {
     setBusy(true);
@@ -74,7 +75,7 @@ export function BookRequestForm({ page, title: first = "", onSent }: { page?: { 
     const r = await fetch("/api/catalog/book-request", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ page: page?.id, title, author, publisher, isbn, info, cover }),
+      body: JSON.stringify({ page: page?.id, title, author, publisher, isbn: noIsbn ? "" : isbn, noIsbn: noIsbn || undefined, info, cover }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { error?: string; exists?: { title: string; slug: string } } | null;
     setBusy(false);
@@ -114,9 +115,17 @@ export function BookRequestForm({ page, title: first = "", onSent }: { page?: { 
       </div>
       {page?.type === "person" ? fixed(t("Author", "লেখক"), page.name) : <Field label={t("Author", "লেখক")}>{(a) => <NameInput {...a} type="person" value={author} onChange={setAuthor} />}</Field>}
       {page?.type === "publisher" ? fixed(t("Publisher", "প্রকাশক"), page.name) : <Field label={t("Publisher", "প্রকাশক")}>{(a) => <NameInput {...a} type="publisher" value={publisher} onChange={setPublisher} />}</Field>}
+      <div>
       <Field label={t("ISBN", "আইএসবিএন")} aside={!page && optional} error={badIsbn && isbn.trim().length >= 10 ? t("Check the digits", "সংখ্যাগুলো মিলিয়ে দেখুন") : undefined}>
-        {(a) => <input {...a} value={isbn} onChange={(e) => setIsbn(e.target.value)} maxLength={25} inputMode="text" required={!!page} autoComplete="off" className={`${field} tabular-nums`} />}
+        {(a) => <input {...a} value={isbn} onChange={(e) => setIsbn(e.target.value)} maxLength={25} inputMode="text" required={!!page && !noIsbn} disabled={noIsbn} autoComplete="off" className={`${field} tabular-nums`} />}
       </Field>
+      {page && (
+        <label className="mt-1 flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" checked={noIsbn} onChange={(e) => setNoIsbn(e.target.checked)} className="size-5 accent-forest" />
+          {t("This book has no ISBN", "এই বইয়ের আইএসবিএন নেই")}
+        </label>
+      )}
+      </div>
       <div>
         <p className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
           {t("Cover", "প্রচ্ছদ")} {!page && optional}

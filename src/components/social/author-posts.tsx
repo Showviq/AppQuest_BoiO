@@ -5,7 +5,7 @@
 // writer. Comments are two levels, with the author's own marked and one pinned. Demo writers are invented
 // and carry the Demo label.
 
-import { BadgeCheck, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Ellipsis, EyeOff, Flag, MapPin, MessageCircle, Pencil, Pin, PinOff, ThumbsDown, ThumbsUp, Trash2, UserPlus } from "lucide-react";
+import { BadgeCheck, BookOpen, BookOpenText, CalendarDays, Check, ChevronLeft, ChevronRight, Ellipsis, EyeOff, Feather, Flag, type LucideIcon, MapPin, Megaphone, MessageCircle, MessageSquareText, Pencil, Pin, PinOff, Quote, ScrollText, ThumbsDown, ThumbsUp, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -14,14 +14,16 @@ import { guestMay } from "@/components/guest-gate";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { meApi, newId } from "@/components/me-data";
 import { useMe } from "@/components/me-store";
+import { StitchLine } from "@/components/kantha/motifs";
 import { Sheet } from "@/components/sheet";
 import { ReportSheet } from "@/components/shelf/shelf-talk";
 import { Comments } from "@/components/social/comments";
 import { StoryFollow } from "@/components/social/story-parts";
 import { postsChanged, setAuthorFollow, useAuthorFollows, usePosts } from "@/components/social/posts-store";
 import { useToast } from "@/components/toast";
-import { Badge, Button, type ButtonSize, DemoBadge, IconButton, SectionHead, buttonClass, cn } from "@/components/ui";
+import { Button, type ButtonSize, DemoBadge, IconButton, SectionHead, buttonClass, cn } from "@/components/ui";
 import { shortAgo } from "@/lib/dates";
+import { themeVars } from "@/lib/publisher-page";
 import type { PieceForm } from "@/lib/limits";
 import { authorHref, bookHref, postedPieceHref, publisherHref } from "@/lib/links";
 import type { Comment } from "@/lib/mock/social";
@@ -41,6 +43,17 @@ export const pieceFormLabel: Record<PieceForm, [string, string]> = {
   essay: ["Essay", "প্রবন্ধ"],
 };
 export const postLabel = (p: AuthorPost) => (p.kind === "piece" && p.form ? pieceFormLabel[p.form] : kindLabel[p.kind]);
+/** The thread colour and mark of each kind. A publisher's update takes the publisher's own colours. */
+const TONE: Record<PieceForm | AuthorPostKind, [colour: string, icon: LucideIcon]> = {
+  poem: ["var(--rose)", Feather],
+  story: ["var(--teal)", BookOpenText],
+  essay: ["var(--marigold)", ScrollText],
+  piece: ["var(--rose)", Feather],
+  excerpt: ["var(--gold)", Quote],
+  note: ["var(--forest)", MessageSquareText],
+  update: ["var(--forest)", Megaphone],
+};
+export const postTone = (p: AuthorPost) => TONE[p.kind === "piece" && p.form ? p.form : p.kind];
 /** A post's own page. */
 export const postHref = (p: AuthorPost) => (p.kind === "piece" ? postedPieceHref(p.id) : `/post/${p.id}`);
 /** My post in the Studio form, on the page it belongs to. */
@@ -62,6 +75,10 @@ export function Writer({ author, link = true, className = "" }: { author: Author
   const name = t(author.nameEn, author.name);
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
+      {author.logo && (
+        // eslint-disable-next-line @next/next/no-img-element -- cropped to size on upload, served by our own route
+        <img src={author.logo} alt="" width={24} height={24} className="mr-0.5 size-6 shrink-0 rounded-md object-cover" />
+      )}
       {link ? (
         <Link href={writerHref({ author })} className="truncate hover:text-forest">
           {name}
@@ -107,13 +124,23 @@ export function AuthorPostCard({ post, showAuthor = true }: { post: AuthorPost; 
   const long = post.body.length > 280 || post.body.split("\n").length > 6;
   const piece = post.kind === "piece";
   const href = postHref(post);
+  const [tone, Icon] = postTone(post);
+  // On the publisher's own page (no name shown) the page has already set the colours, for its background.
+  const own = post.author.colours;
 
   return (
-    <article className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
+    <article className={cn("tone relative overflow-hidden rounded-2xl border p-4 shadow-xs", own && showAuthor && "pub-theme")} style={{ ...(own && showAuthor && themeVars(own)), "--tone": tone } as React.CSSProperties}>
+      {own ? (
+        <span aria-hidden className="absolute inset-x-0 top-0 h-1.5" style={{ background: "linear-gradient(90deg, var(--pub-main) 75%, var(--pub-second) 75%)" }} />
+      ) : (
+        <StitchLine className="absolute inset-x-0 top-0 text-(--tone)" />
+      )}
       <header className="flex items-center gap-2 text-sm">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           {showAuthor && <Writer author={post.author} className="font-semibold" />}
-          <Badge className="h-5 px-2 text-2xs">{t(...postLabel(post))}</Badge>
+          <span className="tone-label inline-flex h-5 items-center gap-1 rounded-full px-2 text-2xs font-medium">
+            <Icon size={11} aria-hidden /> {t(...postLabel(post))}
+          </span>
           {post.pinned && !showAuthor && <Pin size={13} className="text-ink-soft" role="img" aria-label={t("Pinned", "পিন করা")} />}
           <Link href={href} className="text-ink-soft hover:underline">
             {since(post.created, clock, t, (x) => n(x))}

@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { findById, type User } from "@/server/store/users";
@@ -40,9 +41,8 @@ export function clearSession(res: NextResponse) {
   res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
-export async function getSession(): Promise<{ user: User; otpFresh: boolean } | null> {
-  return await sessionFromCookie((await cookies()).get(SESSION_COOKIE)?.value);
-}
+/** Looked up once per page render, however many parts of the page ask. */
+export const getSession = cache(async (): Promise<{ user: User; otpFresh: boolean } | null> => sessionFromCookie((await cookies()).get(SESSION_COOKIE)?.value));
 
 /** The session a raw cookie value carries (signature, expiry and session version checked). Also used by src/middleware.ts. */
 export async function sessionFromCookie(raw: string | undefined): Promise<{ user: User; otpFresh: boolean } | null> {

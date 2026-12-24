@@ -11,6 +11,7 @@ import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { pageClaim } from "@/server/catalog/review";
 import { followerCount, listPosts } from "@/server/reader/posts";
+import { publisherPage } from "@/server/reader/publisher-page";
 import { teamInvite, teamRole } from "@/server/reader/teams";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,8 @@ export default async function PublisherPage({
     const uid = await getSessionUserId();
     const seed = picksFor(publisher.id);
     const reportFilters = { publisher: publisher.id, type: "report" as const };
-    const [list, claim, pickHits, reports, followers, posts, team, invite] = await Promise.all([
+    const role = teamRole(uid, publisher.id).catch(() => null);
+    const [list, claim, pickHits, reports, followers, posts, team, invite, page] = await Promise.all([
       listWorksPage(filters, parsePage(sp)),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
       getWorkHits(seed.map((x) => x.workId))
@@ -45,12 +47,12 @@ export default async function PublisherPage({
       listWorksPage(reportFilters, 1).catch(() => undefined),
       followerCount(publisher.id, "publisher").catch(() => 0),
       listPosts(uid, { by: publisher.id, kind: "post" }).catch(() => undefined),
-      teamRole(uid, publisher.id).catch(() => null),
+      role,
       teamInvite(uid, publisher.id).catch(() => null),
+      role.then((r) => publisherPage(publisher.id, !!r)).catch(() => undefined),
     ]);
     const picks = pickHits.map((h) => ({ ...h, note: seed.find((x) => x.workId === h.work_id)?.note }));
     return (
-      <>
         <PublisherView
           publisher={publisher}
           filters={filters}
@@ -61,11 +63,13 @@ export default async function PublisherPage({
           posts={posts}
           team={team}
           invite={invite}
+          // An unclaimed page has no look of its own: removing the owner takes it down.
+          look={claim?.claimed ? page?.look : undefined}
+          sections={claim?.claimed ? page?.sections : undefined}
           tab={typeof sp.tab === "string" ? sp.tab : undefined}
           reports={reports?.hits.length ? { list: reports, filters: reportFilters } : undefined}
+          footer={<CatalogPageActions key="actions" staff={!!(await getStaff())} type="publisher" id={publisher.id} claim={claim} />}
         />
-        <CatalogPageActions staff={!!(await getStaff())} type="publisher" id={publisher.id} claim={claim} />
-      </>
     );
   } catch (e) {
     if (isCatalogUnavailable(e)) return <CatalogBusy />;

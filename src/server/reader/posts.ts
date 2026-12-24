@@ -8,6 +8,7 @@ import {
   AUTHOR_POST_MAX, PIECE_MAX_WORDS, PIECE_PLACE_MAX, type PieceForm, RATE, STORY_PARTS_MAX, STUDIO_ANNOUNCEMENT_MAX, THREAD_TITLE_MAX, authorPostOk, fits, pieceOk,
 } from "@/lib/limits";
 import { UUID_RE, type AuthorPost, type AuthorPostKind, type ClassicPiece, type MyPosts, type PieceLibrary, type PostList, type Story, type StoryCard, type Writing } from "@/lib/reader-data";
+import { publisherPictureUrl } from "./publisher-page";
 import { ReaderError, canonicalWork } from "./library";
 import { onTeam } from "./teams";
 
@@ -52,6 +53,7 @@ type Row = {
   person_id: string | null; person_slug: string | null; name_bn: string | null; name_rom: string | null; handle: string; display_name: string | null; is_demo: boolean;
   work_id: string | null; work_title: string | null; work_slug: string | null; pinned: boolean;
   publisher_id: string | null; publisher_slug: string | null; pub_bn: string | null; pub_en: string | null;
+  pub_colour: string | null; pub_colour_2: string | null; pub_logo: number | null;
   story_id: string | null; story_title: string | null; part_no: number | null; parts: number | null; finished: boolean | null;
 };
 
@@ -63,7 +65,8 @@ const rows = (viewer: string | null, where: RawBuilder<unknown>, limit: number, 
            CASE WHEN ${ours(viewer)} THEN p.dislike_count END AS dislike_count,
            (SELECT r.value FROM community.author_post_reaction r WHERE r.post_id = p.id AND r.user_id = ${viewer}::uuid) AS reaction,
            p.person_id, ${slugOf("person", sql`p.person_id`)} AS person_slug, pe.name_bn, pe.name_rom,
-           p.publisher_id, ${slugOf("publisher", sql`p.publisher_id`)} AS publisher_slug, pb.name_bn AS pub_bn, pb.name_en AS pub_en, p.pinned_at IS NOT NULL AS pinned,
+           p.publisher_id, ${slugOf("publisher", sql`p.publisher_id`)} AS publisher_slug, pb.name_bn AS pub_bn, pb.name_en AS pub_en,
+           pp.colour AS pub_colour, pp.colour_2 AS pub_colour_2, CASE WHEN pp.logo_key IS NOT NULL THEN pp.picture_version END AS pub_logo, p.pinned_at IS NOT NULL AS pinned,
            p.story_id, st.title AS story_title, p.part_no, st.finished_at IS NOT NULL AS finished,
            CASE WHEN p.story_id IS NOT NULL THEN (SELECT count(*)::int FROM community.author_post x WHERE x.story_id = p.story_id AND x.deleted_at IS NULL) END AS parts,
            u.handle::text AS handle, u.display_name, u.is_demo,
@@ -72,6 +75,7 @@ const rows = (viewer: string | null, where: RawBuilder<unknown>, limit: number, 
     JOIN identity.app_user u ON u.id = p.user_id
     LEFT JOIN catalog.person pe ON pe.id = p.person_id
     LEFT JOIN catalog.publisher pb ON pb.id = p.publisher_id
+    LEFT JOIN community.publisher_page pp ON pp.publisher_id = p.publisher_id
     LEFT JOIN community.story st ON st.id = p.story_id
     LEFT JOIN catalog.work w ON w.id = p.work_id AND w.visibility IS DISTINCT FROM 'hidden'
     WHERE ${visible(viewer)} AND ${where}
@@ -88,7 +92,9 @@ function writer(r: WriterRow): AuthorPost["author"] {
 function shape(r: Row): AuthorPost {
   // Who on the team typed a publisher's update is the team's business: no handle.
   const author = r.publisher_id
-    ? { publisherId: r.publisher_id, slug: r.publisher_slug ?? undefined, name: r.pub_bn ?? r.pub_en ?? "", nameEn: r.pub_en ?? r.pub_bn ?? "", handle: "" }
+    ? { publisherId: r.publisher_id, slug: r.publisher_slug ?? undefined, name: r.pub_bn ?? r.pub_en ?? "", nameEn: r.pub_en ?? r.pub_bn ?? "", handle: "",
+        colours: r.pub_colour && r.pub_colour_2 ? { main: r.pub_colour, second: r.pub_colour_2 } : undefined,
+        logo: r.pub_logo === null ? undefined : publisherPictureUrl(r.publisher_id, "logo", r.pub_logo) }
     : writer(r);
   return {
     id: r.id,

@@ -1,6 +1,7 @@
 "use client";
 
 import { BadgeCheck, Check, ChevronRight, MapPin, Share2, Ticket } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -10,18 +11,28 @@ import { RailHead } from "@/components/home/parts";
 import { useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { IconButton, Rail } from "@/components/ui";
+import { IconButton, Rail, SkeletonList } from "@/components/ui";
 import { WorkTabList } from "@/components/catalog/work-list";
 import { type CatalogFilters } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
-import { AuthorFollowButton } from "@/components/social/author-posts";
-import { PublisherManage, PublisherUpdates, TeamInvite } from "@/components/catalog/publisher-manage";
+import { AuthorFollowButton, AuthorPostList } from "@/components/social/author-posts";
+import { LookPreview } from "@/components/catalog/look-preview";
+import { PublisherBand, PublisherCover, PublisherLogo, PublisherSections } from "@/components/catalog/publisher-home";
+import { TeamInvite } from "@/components/catalog/team-invite";
+import { type Colours, type PublisherLook, type ShownSection, themeVars } from "@/lib/publisher-page";
 import type { PostList, PublisherRole } from "@/lib/reader-data";
-import { bookHref, mockPublisherHref } from "@/lib/links";
+import { bookHref, mockPublisherHref, publisherHref } from "@/lib/links";
 import { mockPublisherFor } from "@/lib/mock/catalog-map";
 import { getPublisher as getStore, publishers as stores } from "@/lib/mock/market";
 import { getBook } from "@/lib/mock-data";
 import type { Publisher, WorkPage } from "@/server/catalog/db";
+
+/** Fills the whole column (its padding in (app)/layout.tsx), to the bottom of the screen. */
+const GROUND = "pub-ground -mx-4 -mb-28 -mt-4 min-h-dvh px-4 pb-28 pt-4 lg:-mx-8 lg:-mb-12 lg:px-8 lg:pb-12";
+
+// The team's tools: readers never load them.
+const PublisherManage = dynamic(() => import("@/components/catalog/publisher-manage").then((m) => m.PublisherManage), { loading: () => <SkeletonList rows={3} /> });
+const PublisherUpdates = dynamic(() => import("@/components/catalog/publisher-manage").then((m) => m.PublisherUpdates), { loading: () => <SkeletonList rows={2} /> });
 
 /**
  * /publisher/<slug>: the catalog publisher (names, counts, all books) plus, for a publisher that
@@ -40,6 +51,9 @@ export function PublisherView({
   team,
   invite,
   tab,
+  look: saved = {},
+  sections = [],
+  footer,
 }: {
   publisher: Publisher;
   filters: CatalogFilters;
@@ -59,6 +73,11 @@ export function PublisherView({
   invite?: PublisherRole | null;
   /** The tab to open (?tab=). */
   tab?: string;
+  /** Its own colours, cover and logo, and its rows of books (D-089). */
+  look?: PublisherLook;
+  sections?: ShownSection[];
+  /** Under everything, on the same background. */
+  footer?: React.ReactNode;
 }) {
   const t = useT();
   const n = useNum();
@@ -71,9 +90,25 @@ export function PublisherView({
   const stall = (s: string) => t(s, n(s.replace(/^Pavilion/, "প্যাভিলিয়ন").replace(/^Stall/, "স্টল")));
 
   const badge = <BadgeCheck size={22} className="shrink-0 text-forest" role="img" aria-label={t("Verified publisher", "যাচাই করা প্রকাশক")} />;
-  const pickSection = <StaffPicks publisherId={publisher.id} seed={picks} />;
+  const [tried, setTried] = useState<Colours | null>();
+  const look: PublisherLook = tried === undefined ? saved : { ...saved, colours: tried ?? undefined };
+  const home = sections.length ? <PublisherSections sections={sections} path={publisherHref(publisher.slug ?? publisher.id)} colours={look.colours} /> : undefined;
+  const custom = Boolean(look.cover || look.logo || look.colours);
+  const cover = saved.cover ? <PublisherCover look={look} /> : undefined;
+  const band = look.colours && <PublisherBand colours={look.colours} />;
+  // Always the same wrapper: trying colours must not remount the page (and the form they are tried in).
+  const themed = (view: React.ReactNode) => (
+    <LookPreview.Provider value={setTried}>
+      <div className={look.colours ? `pub-theme ${look.colours.background ? GROUND : ""}` : undefined} style={look.colours && (themeVars(look.colours) as React.CSSProperties)}>
+        {view}
+        {footer}
+      </div>
+    </LookPreview.Provider>
+  );
+  // The sample picks and storefront rows give way to what the publisher chose.
+  const pickSection = home ? null : <StaffPicks publisherId={publisher.id} seed={picks} />;
   const tabs = [
-    ...(team || posts?.posts.length ? [{ id: "posts", label: t("Updates", "আপডেট"), content: <PublisherUpdates id={publisher.id} team={!!team} initial={posts} /> }] : []),
+    ...(team || posts?.posts.length ? [{ id: "posts", label: t("Updates", "আপডেট"), content: team ? <PublisherUpdates id={publisher.id} team initial={posts} /> : <div className="mt-4"><AuthorPostList personId={publisher.id} initial={posts} /></div> }] : []),
     ...(reports
       ? [
           {
@@ -87,7 +122,7 @@ export function PublisherView({
           },
         ]
       : []),
-    ...(team ? [{ id: "manage", label: t("Manage", "পরিচালনা"), content: <PublisherManage id={publisher.id} /> }] : []),
+    ...(team ? [{ id: "manage", label: t("Manage", "পরিচালনা"), content: <PublisherManage id={publisher.id} name={name} samples={(sections.find((s) => s.hits.length)?.hits ?? list.hits).slice(0, 4)} /> }] : []),
   ];
   const follow = (
     <>
@@ -103,7 +138,7 @@ export function PublisherView({
     </>
   );
   if (!p)
-    return (
+    return themed(
       <EntityView
         kind="publisher"
         publisher={publisher}
@@ -111,6 +146,10 @@ export function PublisherView({
         list={list}
         layer={{
           badge: verified ? badge : undefined,
+          avatar: custom ? <PublisherLogo look={look} name={name} /> : undefined,
+          cover,
+          band,
+          home,
           extra: (
             <>
               {follow}
@@ -120,7 +159,7 @@ export function PublisherView({
           tabs,
           tab,
         }}
-      />
+      />,
     );
 
   const extra = (
@@ -191,7 +230,7 @@ export function PublisherView({
         </Rail>
       </section>
 
-      {p.sections.map((s) => (
+      {!home && p.sections.map((s) => (
         <section key={s.title} className="mt-8">
           <RailHead title={term(s.title)} />
           <Rail className="gap-4 pb-3 pt-1">
@@ -237,14 +276,19 @@ export function PublisherView({
     </>
   );
 
-  return (
+  return themed(
     <EntityView
       kind="publisher"
       publisher={publisher}
       filters={filters}
       list={list}
       layer={{
-        avatar: (
+        cover,
+        band,
+        home,
+        avatar: custom ? (
+          <PublisherLogo look={look} name={name} />
+        ) : (
           <span
             aria-hidden
             className="grid size-20 shrink-0 place-items-center rounded-2xl font-serif text-3xl text-white shadow-lg"
@@ -258,6 +302,6 @@ export function PublisherView({
         tabs,
         tab,
       }}
-    />
+    />,
   );
 }

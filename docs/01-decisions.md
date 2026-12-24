@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-091 | 2026-12-24 | A publisher may set its page's background too (tints of its pair, a deep shade, or any colour). The choice is theirs; reading is ours: text, cards, lines and buttons are worked out from the background, and a mid tone where neither black nor white reads is moved until one does. In the dark theme a light background becomes a dark one of the same hue. Colours are tried beside the publisher's own covers. Replaces "the page behind stays Boi-O's" in D-090 | Accepted |
+| D-090 | 2026-12-24 | A publisher's colours are seen: a band in the main colour behind its name, the second colour on section titles, the offer label and an optional kantha pattern; the page behind stays Boi-O's, so covers look right. Colours are tried on the page before they are saved. Writers' posts are told apart by colour, mark and label (poem, story, essay, excerpt, note), and a publisher's update wears the publisher's own colours and logo, everywhere they are listed | Accepted |
+| D-089 | 2026-12-24 | A verified publisher makes its page its own: a cover, a logo, two colours, and up to eight rows of up to twenty books each (Staff picks, New books, "25% off" or any title), which open the page as Home. Admins set the look, the whole team the rows. A book request from an author or publisher may say the book has no ISBN (changes D-088). The + sheet asks before it throws away what was started | Accepted |
 | D-088 | 2026-12-24 | Anyone signed in can ask for a book the catalog lacks, on one form: title, author, publisher, and a reader may leave out ISBN and cover; an author or publisher must give both, and their own name is filled in. Everything a writer posted is one searchable list (words, type, year, month), in Studio, on the author page and on the profile. The + sheet also logs a reading session or a note, and links to Studio and to my publisher pages | Accepted |
 | D-087 | 2026-12-24 | Stories and essays can come in numbered parts, and a reader can follow one that is still going; a piece or excerpt links only the author's own books; a writer's pieces are shown in order, with one pinned; pieces move to a new author page only when the writer says so, and return to the profile if staff remove the owner. A publisher's page has a team, Admins and Editors, whose tools are on the page itself; it posts short updates, and following it is real (changes D-086: Studio is only for writing) | Accepted |
 | D-086 | 2026-12-24 | One login per person; author and publisher pages are things a person manages, never a kind of account (replaces the apply step of D-013). Anyone can post poems, stories and essays on their own profile, two a day (changes D-080); an author page needs a staff check, an ISBN is not required; a dead author's page can be looked after by family, who never post as the author; one Studio, with a page switcher only for two or more pages; staff work under /staff | Accepted |
@@ -94,6 +97,16 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-089 · A publisher's own page (2026-12-24)
+
+- **Rows** are chosen by hand, or fill themselves (newest, popular), so a page nobody tends stays fresh. Hand-picked rows hold only the publisher's own books. A row may have a last day: after it readers no longer see the row, the team does.
+- **An offer is words only.** Boi-O sells nothing (D-048), so "25% off" is the publisher's own notice; it has no price, link or checkout.
+- **Colours** can be anything: text and buttons are moved toward black or white until they read (WCAG AA) in light and dark. Only the page is recoloured, never the app's navigation.
+- **Two people editing:** a save on top of someone's newer one is refused, not merged.
+- **Removing the last owner** deletes the look and the rows: the next owner never inherits an impostor's.
+- **Pictures** are in `.data/publisher-pictures` on the server.
+- **Speed:** lists every visitor shares are computed before a visitor asks (`src/instrumentation.ts`) and the old answer is given while a new one is made; genre counts are one pass, not one per genre; a repeated search is answered from memory.
 
 ### D-088 · Book requests and a searchable list of writing (2026-12-24)
 

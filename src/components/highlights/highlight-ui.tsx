@@ -6,7 +6,7 @@
 
 import { Check, Ellipsis, EyeOff, Globe, ImageDown, Lock, Pencil, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import {
   type Highlight,
@@ -361,9 +361,11 @@ export function HighlightBookPicker({
 }
 
 /** New highlight (pick a book unless given) or edit one: page, passage (typed or scanned), note, spoiler, visibility. */
-export function HighlightForm({ initialBookId, editing, onDone }: { initialBookId?: string; editing?: Highlight; onDone: () => void }) {
+export function HighlightForm({ initialBookId, editing, onBook, onDone }: { initialBookId?: string; editing?: Highlight; onBook?: (id?: string) => void; onDone: () => void }) {
   const start = editing?.bookId ?? initialBookId;
   const [book, setBook] = useState<Book | undefined>(start ? getBook(start) : undefined);
+  const chosen = book?.id;
+  useEffect(() => onBook?.(chosen), [chosen, onBook]);
   if (!book) return <BookPicker onPick={setBook} />;
   return <HighlightDetails book={book} editing={editing} onChange={start ? undefined : () => setBook(undefined)} onDone={onDone} />;
 }

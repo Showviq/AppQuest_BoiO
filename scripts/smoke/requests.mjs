@@ -95,8 +95,10 @@ try {
   await db.query(`INSERT INTO catalog.owner (user_id, entity_type, entity_id, verified_by) VALUES ($1, 'person', $2, 'smoke')`, [a.id, person.id]);
   const mine = { title: `Smoke Own ${a.handle}`, publisher: "Smoke Prokashoni", author: "Not Me", page: person.id };
   expect("an author needs the ISBN and the cover", (await ask(A, { ...mine, cover })).status === 400 && (await ask(A, { ...mine, isbn: "9780306406157" })).status === 400);
+  r = await ask(A, { ...mine, title: `Smoke Old ${a.handle}`, noIsbn: true, cover });
+  expect("or says that it has none", r.status === 200 && r.json.ok, r);
   r = await ask(A, { ...mine, isbn: "০-৩০৬-৪০৬১৫-২", cover });
-  const row = (await db.query(`SELECT entity_id, reason, data FROM catalog.suggestion WHERE reporter_id = $1`, [a.id])).rows[0];
+  const row = (await db.query(`SELECT entity_id, reason, data FROM catalog.suggestion WHERE reporter_id = $1 AND data->>'title' LIKE 'Smoke Own%'`, [a.id])).rows[0];
   expect("an author's own name comes from the page, an ISBN-10 in Bangla digits is kept as 13", r.status === 200 && row?.data.author === person.name && row.data.isbn === "9780306406157" && row.entity_id === person.id, { r, row });
 
   // ── staff ──

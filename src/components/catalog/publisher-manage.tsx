@@ -6,6 +6,8 @@
 import { ChevronRight, LogOut, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { PageEditor } from "@/components/catalog/page-editor";
+import { roleName } from "@/components/catalog/team-invite";
 import { useQueryState } from "@/components/highlights/highlight-lists";
 import { useT } from "@/components/i18n";
 import { meApi } from "@/components/me-data";
@@ -18,9 +20,9 @@ import { Composer } from "@/components/studio/studio-posts";
 import { StudioWorks } from "@/components/studio/studio-works";
 import { useToast } from "@/components/toast";
 import { Avatar, Badge, Button, Chip, DemoBadge, Field, Rail, SkeletonList, field } from "@/components/ui";
+import type { WorkHit } from "@/server/catalog/db";
 import type { AuthorPost, PostList, PublisherRole, PublisherTeam } from "@/lib/reader-data";
 
-const roleName: Record<PublisherRole, [string, string]> = { admin: ["Admin", "অ্যাডমিন"], editor: ["Editor", "সম্পাদক"] };
 type Member = PublisherTeam["members"][number];
 
 export function PublisherUpdates({ id, team, initial }: { id: string; team: boolean; initial?: PostList }) {
@@ -58,8 +60,9 @@ export function PublisherUpdates({ id, team, initial }: { id: string; team: bool
   );
 }
 
-type Tool = "books" | "team" | "events" | "promotions" | "insights";
+type Tool = "page" | "books" | "team" | "events" | "promotions" | "insights";
 const TOOLS: [Tool, string, string][] = [
+  ["page", "Page", "পাতা"],
   ["books", "Books", "বই"],
   ["team", "Team", "দল"],
   ["events", "Events & stall", "ইভেন্ট ও স্টল"],
@@ -67,9 +70,9 @@ const TOOLS: [Tool, string, string][] = [
   ["insights", "Insights", "বিশ্লেষণ"],
 ];
 
-export function PublisherManage({ id }: { id: string }) {
+export function PublisherManage({ id, name, samples }: { id: string; name: string; /** Some of its books, to try colours beside. */ samples: WorkHit[] }) {
   const t = useT();
-  const [tool, setTool] = useState<Tool>("books");
+  const [tool, setTool] = useState<Tool>("page");
   return (
     <div className="mt-4">
       <Rail as="div" className="mb-4 gap-2" role="group" label={t("Tools", "টুল")}>
@@ -79,11 +82,12 @@ export function PublisherManage({ id }: { id: string }) {
           </Chip>
         ))}
       </Rail>
-      {tool !== "books" && tool !== "team" && (
+      {tool !== "page" && tool !== "books" && tool !== "team" && (
         <p className="mb-3">
           <DemoBadge />
         </p>
       )}
+      {tool === "page" && <PageEditor id={id} name={name} samples={samples} />}
       {tool === "books" && <StudioWorks page={id} />}
       {tool === "team" && <Team id={id} />}
       {tool === "events" && <PublisherEvents />}
@@ -211,32 +215,5 @@ function Team({ id }: { id: string }) {
         )}
       </Sheet>
     </>
-  );
-}
-
-export function TeamInvite({ id, role }: { id: string; role: PublisherRole }) {
-  const t = useT();
-  const toast = useToast();
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const answer = async (action: "accept" | "decline") => {
-    setBusy(true);
-    const r = await meApi("POST", `/api/me/publishers/${id}/team`, { action });
-    setBusy(false);
-    if (!r.ok) toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
-    router.refresh();
-  };
-  return (
-    <div className="mt-4 rounded-2xl border border-forest/40 bg-surface p-4 shadow-xs">
-      <p className="font-medium">{t(`You're invited to the team as ${roleName[role][0].toLowerCase()}`, `আপনাকে ${roleName[role][1]} হিসেবে দলে আমন্ত্রণ জানানো হয়েছে`)}</p>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" loading={busy} onClick={() => void answer("accept")}>
-          {t("Join", "যোগ দিন")}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void answer("decline")}>
-          {t("Decline", "না")}
-        </Button>
-      </div>
-    </div>
   );
 }

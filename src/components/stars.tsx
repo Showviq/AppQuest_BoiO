@@ -26,7 +26,7 @@ export function StarInput({ value, onChange }: { value: number; onChange: (v: nu
   const t = useT();
   const n = useNum();
   return (
-    <div className="flex items-center justify-center gap-1 text-gold" role="radiogroup" aria-label={t("Rating", "রেটিং")}>
+    <div data-stars className="flex items-center justify-center gap-1 text-gold" role="radiogroup" aria-label={t("Rating", "রেটিং")}>
       {[1, 2, 3, 4, 5].map((i) => (
         <span key={i} className="relative transition-transform has-[:hover]:scale-110 has-[:focus-visible]:scale-110">
           {value >= i ? (

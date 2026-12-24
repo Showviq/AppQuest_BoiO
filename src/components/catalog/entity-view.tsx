@@ -31,6 +31,12 @@ export type EntityLayer = {
   badge?: React.ReactNode;
   /** Replaces the initial / avatar. */
   avatar?: React.ReactNode;
+  /** Colours the block with the name and the counts: what is drawn behind them. */
+  band?: React.ReactNode;
+  /** A banner above the name. */
+  cover?: React.ReactNode;
+  /** A first tab before "Books", opened unless the visitor asked for the books. */
+  home?: React.ReactNode;
   /** Under the stats: follow buttons, bio, offers … */
   extra?: React.ReactNode;
   /** More tabs after "Books" (reviews, upcoming …). Without any, the list shows on its own. */
@@ -61,7 +67,10 @@ export function EntityView(
   const path = usePathname();
   const [pending, start] = useTransition();
   const { filters, list, layer, sets = [] } = props;
-  const asked = layer?.tabs?.some((x) => x.id === layer.tab) ? layer.tab! : "books";
+  // Searching, sorting and turning pages keep to the books.
+  const inBooks = Boolean(filters.q || filters.sort || list.page > 1 || layer?.tab === "books");
+  const asked = layer?.tabs?.some((x) => x.id === layer.tab) ? layer.tab! : layer?.home && !inBooks ? "home" : "books";
+  const hasTabs = Boolean(layer?.tabs?.length || layer?.home);
   const [tab, setTab] = useState(asked);
   useEffect(() => setTab(asked), [asked]);
 
@@ -100,6 +109,7 @@ export function EntityView(
   // The URL holds the search and sort: shareable, and Back works. A sort left at its default is dropped.
   const go = (nq: string, ns?: string) => {
     const sp = new URLSearchParams();
+    if (layer?.home) sp.set("tab", "books");
     if (nq) sp.set("q", nq);
     if (ns && ns !== (nq ? "relevance" : "popular")) sp.set("sort", ns);
     sent.current = nq;
@@ -124,9 +134,12 @@ export function EntityView(
   return (
     <>
       <BackButton />
+      {layer?.cover}
 
+      <div className={layer?.band ? `pub-band relative -mx-4 overflow-hidden px-4 pb-3 pt-4 lg:mx-0 lg:px-6 ${layer.cover ? "lg:rounded-b-2xl" : "lg:rounded-2xl"}` : ""}>
+      {layer?.band}
       <div className="relative flex items-center gap-4 overflow-hidden">
-        <Kalka className="pointer-events-none absolute -right-2 top-0 h-24 w-18 text-rose opacity-15" />
+        {!layer?.band && <Kalka className="pointer-events-none absolute -right-2 top-0 h-24 w-18 text-rose opacity-15" />}
         {layer?.avatar ? (
           layer.avatar
         ) : props.kind === "author" ? (
@@ -149,7 +162,18 @@ export function EntityView(
         </div>
       </div>
 
-      {stats.length > 0 && (
+      {layer?.band && stats.length > 0 && (
+        <p className="relative mt-3 flex gap-5 text-sm">
+          {stats.map((s) => (
+            <span key={s.label}>
+              <b className="text-lg tabular-nums">{num(groupNum(s.value))}</b> {s.label}
+            </span>
+          ))}
+        </p>
+      )}
+      </div>
+
+      {!layer?.band && stats.length > 0 && (
         <Card className="mt-5 flex divide-x divide-line py-4">
           {stats.slice(0, 3).map((s) => (
             <div key={s.label} className="flex-1">
@@ -161,19 +185,20 @@ export function EntityView(
 
       {layer?.extra}
 
-      {layer?.tabs?.length ? (
+      {hasTabs ? (
         <div className="mt-6">
           <Tabs
-            tabs={[{ id: "books", label: t("Books", "বই") }, ...layer.tabs.map(({ id, label }) => ({ id, label }))]}
+            tabs={[...(layer?.home ? [{ id: "home", label: t("Home", "হোম") }] : []), { id: "books", label: t("Books", "বই") }, ...(layer?.tabs ?? []).map(({ id, label }) => ({ id, label }))]}
             value={tab}
             onChange={setTab}
             label={props.kind === "author" ? t("Author", "লেখক") : t("Publisher", "প্রকাশক")}
           />
         </div>
       ) : null}
+      {tab === "home" && layer?.home}
       {tab !== "books" && layer?.tabs?.find((x) => x.id === tab)?.content}
 
-      <div id="books" hidden={tab !== "books"} className={`scroll-mt-20 ${layer?.tabs?.length ? "" : "mt-6"}`}>
+      <div id="books" hidden={tab !== "books"} className={`scroll-mt-20 ${hasTabs ? "" : "mt-6"}`}>
       {searchable && (
         <form
           role="search"
@@ -239,7 +264,7 @@ export function EntityView(
         ) : (
           <WorkList
             list={list}
-            href={(n) => pageHref(path, filterQuery({ q: filters.q, sort: filters.sort }), n, "#books")}
+            href={(n) => pageHref(path, filterQuery({ q: filters.q, sort: filters.sort }, layer?.home ? { tab: "books" } : {}), n, "#books")}
             empty={
               q ? (
                 <EmptyState

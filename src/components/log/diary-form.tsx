@@ -3,7 +3,7 @@
 // A diary entry for one of my books: a reading session (pages, minutes) or a private note. Used by the
 // Diary page and the + sheet.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { MyCover } from "@/components/library/my-cover";
@@ -16,7 +16,7 @@ import { type Book, getBook } from "@/lib/mock-data";
 
 export type DiaryKind = "session" | "note";
 
-export function DiaryForm({ kind, bookId, onDone }: { kind: DiaryKind; bookId?: string; onDone: () => void }) {
+export function DiaryForm({ kind, bookId, onBook, onDone }: { kind: DiaryKind; bookId?: string; onBook?: (id?: string) => void; onDone: () => void }) {
   const t = useT();
   const toast = useToast();
   const { library, logSession, addNote, set } = useLibrary();
@@ -29,6 +29,8 @@ export function DiaryForm({ kind, bookId, onDone }: { kind: DiaryKind; bookId?: 
   const [pages, setPages] = useState("10");
   const [minutes, setMinutes] = useState("20");
   const [note, setNote] = useState("");
+  const chosen = book?.id;
+  useEffect(() => onBook?.(chosen), [chosen, onBook]);
   if (!book) return <BookPicker onPick={setBook} />;
 
   const whole = (s: string) => Math.trunc(Number(s));

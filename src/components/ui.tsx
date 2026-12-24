@@ -428,6 +428,7 @@ export function Tabs<T extends string>({
   label: string;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const ids = tabs.map((t) => t.id).join();
   const [bar, setBar] = useState<{ x: number; w: number } | null>(null);
 
   // Sliding underline: measure the active tab, keep it in view.
@@ -443,8 +444,10 @@ export function Tabs<T extends string>({
       strip.scrollTo({ left, behavior: motionOK() ? "smooth" : "auto" });
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    ro.observe(strip); // its side padding changes with the width of the screen
     return () => ro.disconnect();
-  }, [value]);
+    // A tab added before this one moves it.
+  }, [value, ids]);
 
   return (
     <div
