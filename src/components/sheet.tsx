@@ -13,12 +13,15 @@ export function Sheet({
   open,
   onClose,
   title,
+  action,
   children,
   dismissible = true,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** Beside the title: always in reach, however long the sheet is. */
+  action?: React.ReactNode;
   children: React.ReactNode;
   dismissible?: boolean;
 }) {
@@ -46,9 +49,9 @@ export function Sheet({
 
   // Callers often clear their content as they close; keep showing the last
   // open content while the exit animation runs.
-  const last = useRef({ title, children });
-  if (open) last.current = { title, children };
-  const shown = open ? { title, children } : last.current;
+  const last = useRef({ title, action, children });
+  if (open) last.current = { title, action, children };
+  const shown = open ? { title, action, children } : last.current;
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -111,6 +114,7 @@ export function Sheet({
           <h2 id={titleId} className="text-lg font-semibold tracking-tight">
             {shown.title}
           </h2>
+          {shown.action && <div className="ml-auto min-w-0">{shown.action}</div>}
           {dismissible && (
             <button
               type="button"

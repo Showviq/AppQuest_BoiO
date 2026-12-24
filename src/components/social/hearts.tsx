@@ -6,6 +6,9 @@
 // signed out) keep this device's hearts in localStorage; counts = seed + mine. Optimistic toggle.
 
 import { guestMay } from "@/components/guest-gate";
+import { loadMyState } from "@/components/me-data";
+import { currentMe } from "@/components/me-store";
+import { UUID_RE } from "@/lib/reader-data";
 import { Heart } from "lucide-react";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useNum, useT } from "@/components/i18n";
@@ -51,13 +54,25 @@ export function useHearts() {
   const db = useCallback((kind: HeartKind, id: string) => (kind === "log" || kind === "highlight") && talk.server && isServerItem(id), [talk]);
   const has = useCallback((kind: HeartKind, id: string) => (db(kind, id) ? talk.hearts.has(id) : mine[kind].includes(id)), [mine, talk, db]);
   const count = useCallback(
-    (kind: HeartKind, id: string) => (db(kind, id) ? (talk.heartCount[id] ?? (kind === "highlight" ? findHighlight(id)?.hearts : findLog(id)?.hearts) ?? talk.own[id]?.hearts ?? 0) : baseHearts(kind, id) + (mine[kind].includes(id) ? 1 : 0)),
+    (kind: HeartKind, id: string) => {
+      // A real review or highlight has its real count, signed in or not; only samples have seeded ones.
+      const real = kind !== "piece" && UUID_RE.test(id) ? (talk.heartCount[id] ?? (kind === "highlight" ? findHighlight(id)?.hearts : findLog(id)?.hearts) ?? talk.own[id]?.hearts ?? 0) : null;
+      return db(kind, id) ? (real ?? 0) : (real ?? baseHearts(kind, id)) + (mine[kind].includes(id) ? 1 : 0);
+    },
     [mine, talk, db],
   );
   const toggle = useCallback(
     (kind: HeartKind, id: string) => {
       if (db(kind, id)) {
         void toggleHeart(id, count(kind, id), kind === "highlight" ? "highlight" : "log").then((r) => !r.ok && r.error && toast(r.error, "error"));
+        return;
+      }
+      // Signed in, but my hearts are still on their way: one I gave before stays given.
+      if (kind !== "piece" && UUID_RE.test(id) && currentMe() !== null) {
+        const base = count(kind, id);
+        void loadMyState().then((s) => {
+          if (s && !(kind === "highlight" ? s.highlightHearts : s.hearts).includes(id)) void toggleHeart(id, base, kind).then((r) => !r.ok && r.error && toast(r.error, "error"));
+        });
         return;
       }
       if (!guestMay("social")) return;

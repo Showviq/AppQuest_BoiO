@@ -1,23 +1,20 @@
 import "server-only";
-import { sql } from "kysely";
+import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
+import type { DB } from "@/server/db-types";
 import { type BookCaps, bookType, capsOf } from "@/lib/book-types";
-import { type Entry, type EntryStatus, type Note, type Session, UUID_RE } from "@/lib/reader-data";
+import { DIARY_NOTE_MAX, REVIEW_MAX } from "@/lib/limits";
+import { type Entry, type EntryStatus, UUID_RE } from "@/lib/reader-data";
+import { ReaderError } from "./error";
+import { mayAddVideo, videoIdOf } from "./video";
+
+export { ReaderError };
 
 /**
- * My library: one library.entry per book, plus reading sessions and notes (D-036 chunk B).
- * The browser keeps its own reducer logic (library-store) and sends the resulting entry; this module
- * checks it, stores it and writes Activity when the status changes.
+ * My library: one library.entry per book, its readings and review (library.log), daily lines and notes
+ * (docs/14-reading-model.md). The rules are lib/reading.ts, run in the browser; this module checks what
+ * they produced, stores it and keeps Activity in step.
  */
-
-export class ReaderError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 const STATUS_TO_DB: Record<EntryStatus, string | null> = { want: "want", reading: "reading", read: "read", dnf: "not_finished", none: null };
 const STATUS_FROM_DB: Record<string, EntryStatus> = { want: "want", reading: "reading", read: "read", not_finished: "dnf" };
@@ -60,8 +57,8 @@ async function workOrThrow(workId: string) {
 export async function myLibrary(userId: string): Promise<Record<string, Entry>> {
   const [entries, sessions, notes] = await Promise.all([
     db.selectFrom("library.entry").selectAll().where("user_id", "=", userId).execute(),
-    db.selectFrom("library.reading_session").select(["work_id", "read_at", "pages", "minutes"]).where("user_id", "=", userId).orderBy("read_at").execute(),
-    db.selectFrom("library.note").select(["work_id", "created_at", "body", "page"]).where("user_id", "=", userId).orderBy("created_at").execute(),
+    db.selectFrom("library.reading_session").select(["id", "work_id", "read_at", "pages", "minutes"]).where("user_id", "=", userId).orderBy("read_at").execute(),
+    db.selectFrom("library.note").select(["id", "work_id", "created_at", "body", "page"]).where("user_id", "=", userId).orderBy("created_at").execute(),
   ]);
   const out: Record<string, Entry> = {};
   for (const e of entries) {
@@ -69,6 +66,7 @@ export async function myLibrary(userId: string): Promise<Record<string, Entry>> 
       shelf: e.status ? STATUS_FROM_DB[e.status] : "none",
       page: e.current_page,
       rating: fromHalf(e.rating),
+      readBefore: e.read_before || undefined,
       favourite: e.favourite_pos != null || undefined,
       owned: e.is_owned || undefined,
       forSale: e.for_sale || undefined,
@@ -82,98 +80,231 @@ export async function myLibrary(userId: string): Promise<Record<string, Entry>> 
   const blank = (): Entry => ({ shelf: "none", page: 0, updated: 0 });
   for (const s of sessions) {
     const e = (out[s.work_id] ??= blank());
-    (e.sessions ??= []).push({ date: ms(s.read_at)!, pages: s.pages, minutes: s.minutes });
+    (e.sessions ??= []).push({ id: s.id, date: ms(s.read_at)!, pages: s.pages, minutes: s.minutes });
   }
   for (const n of notes) {
     const e = (out[n.work_id] ??= blank());
-    (e.notes ??= []).push({ date: ms(n.created_at)!, text: n.body, page: n.page ?? undefined });
+    (e.notes ??= []).push({ id: n.id, date: ms(n.created_at)!, text: n.body, page: n.page ?? undefined });
   }
   return out;
 }
 
-/** Store the entry the browser computed (status, page, rating, flags). Notes and sessions have their own calls. */
-export async function putEntry(userId: string, workId: string, input: Record<string, unknown>) {
-  const shelf = String(input.shelf ?? "none") as EntryStatus;
-  if (!(shelf in STATUS_TO_DB)) throw new ReaderError(400, "Unknown status.");
-  const page = Number(input.page ?? 0);
-  if (!Number.isInteger(page) || page < 0 || page > 100000) throw new ReaderError(400, "Page must be a whole number.");
-  const rating = input.rating == null || input.rating === 0 ? null : Number(input.rating);
-  if (rating !== null && !(rating >= 0.5 && rating <= 5 && Number.isInteger(rating * 2))) throw new ReaderError(400, "Rating: 0.5 to 5 in half stars.");
-  const editionId = typeof input.editionId === "string" && UUID_RE.test(input.editionId) ? input.editionId : null;
-  const copyPages = input.pages == null ? null : Number(input.pages);
-  if (copyPages !== null && !(Number.isInteger(copyPages) && copyPages >= 1 && copyPages <= 100000)) throw new ReaderError(400, "Pages in your copy: 1 to 100,000.");
+type Row = Record<string, unknown>;
+const list = (v: unknown, what: string): Row[] => {
+  if (v === undefined) return [];
+  // A device copy moving into an account comes in one save; nobody has this many lines on a book.
+  if (!Array.isArray(v) || v.length > 1000) throw new ReaderError(400, `${what}: too many.`);
+  return v.filter((x): x is Row => !!x && typeof x === "object");
+};
+const ids = (v: unknown) => (Array.isArray(v) ? v.slice(0, 1000).filter((x): x is string => typeof x === "string" && UUID_RE.test(x)) : []);
+const idOf = (r: Row) => {
+  if (typeof r.id !== "string" || !UUID_RE.test(r.id)) throw new ReaderError(400, "Each line needs an id (UUID).");
+  return r.id;
+};
+const whole = (v: unknown, max: number, what: string) => {
+  const n = Number(v ?? 0);
+  if (!Number.isInteger(n) || n < 0 || n > max) throw new ReaderError(400, `${what} must be a whole number.`);
+  return n;
+};
+const halfStars = (v: unknown) => {
+  const n = v == null || v === 0 ? null : Number(v);
+  if (n !== null && !(n >= 0.5 && n <= 5 && Number.isInteger(n * 2))) throw new ReaderError(400, "Rating: 0.5 to 5 in half stars.");
+  return n;
+};
+const soon = () => Date.now() + 86_400_000;
+const day = (v: unknown) => {
+  if (v == null || v === "") return null;
+  const at = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(v) : NaN;
+  // 31 February parses as 3 March: the day must come back as it was written.
+  if (typeof v !== "string" || Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== v) throw new ReaderError(400, "Dates: YYYY-MM-DD.");
+  if (at > soon()) throw new ReaderError(400, "That date is in the future.");
+  return v;
+};
 
+/**
+ * Save what changed about one book of mine (lib/reading.ts `difference`): its entry (null = it left my
+ * library), readings with their review, daily lines and notes, and the ids of those that went. The
+ * browser makes the ids, so a retry is harmless and Undo can bring the same rows back.
+ */
+export async function saveBook(userId: string, workId: string, input: Row) {
   const { id: work, caps } = await workOrThrow(workId);
-  if (shelf !== "none" && !caps.log) throw new ReaderError(400, "This kind of book can only be shelved.");
-  if (rating !== null && !caps.rate) throw new ReaderError(400, "This kind of book can't be rated.");
+  const logs = list(input.logs, "Readings").map((l) => readLog(l, caps));
+  const sessions = list(input.sessions, "Diary").map((s) => {
+    const at = dateOrNull(s.date) ?? new Date();
+    if (at.getTime() > soon()) throw new ReaderError(400, "That date is in the future.");
+    return { id: idOf(s), read_at: at, pages: whole(s.pages, 100000, "Pages"), minutes: whole(s.minutes, 1440, "Minutes") };
+  });
+  const notes = list(input.notes, "Notes").map((n) => {
+    const body = String(n.text ?? "").trim();
+    if (!body || body.length > DIARY_NOTE_MAX) throw new ReaderError(400, `Note: 1–${DIARY_NOTE_MAX} characters.`);
+    return { id: idOf(n), body, page: n.page == null ? null : whole(n.page, 100000, "Page"), created_at: dateOrNull(n.date) ?? new Date() };
+  });
+  if (!caps.log && (sessions.length || logs.some((l) => l.state !== "finished" || l.started_on))) throw new ReaderError(400, "This kind of book can only be shelved.");
+  const e = input.entry === undefined || input.entry === null ? input.entry : readEntry(input.entry as Row, caps);
+  const gone = (input.gone ?? {}) as Row;
+  const goneLogs = ids(gone.logs);
 
-  const status = STATUS_TO_DB[shelf];
+  // A new or changed video is checked against the new-account rule; taking one off never is.
+  const videos = logs.filter((l) => l.video_id);
+  if (videos.length) {
+    const had = await db.selectFrom("library.log").select("video_id").where("user_id", "=", userId).where("id", "in", videos.map((l) => l.id)).execute();
+    if (videos.some((l) => !had.some((h) => h.video_id === l.video_id))) await mayAddVideo(userId);
+  }
+
   await db.transaction().execute(async (trx) => {
-    const prev = await trx.selectFrom("library.entry").select(["status", "favourite_pos"]).where("user_id", "=", userId).where("work_id", "=", work).forUpdate().executeTakeFirst();
-    // Favourite 10: keep the slot, or take the first free one (none free: stays off).
-    let favourite_pos: number | null = null;
-    if (input.favourite === true) {
-      favourite_pos = prev?.favourite_pos ?? null;
-      if (favourite_pos == null) {
-        const used = new Set(
-          (await trx.selectFrom("library.entry").select("favourite_pos").where("user_id", "=", userId).where("favourite_pos", "is not", null).execute()).map((r) => r.favourite_pos),
-        );
-        favourite_pos = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((p) => !used.has(p)) ?? null;
+    if (e === null) await trx.deleteFrom("library.entry").where("user_id", "=", userId).where("work_id", "=", work).execute();
+    else if (e) await putEntry(trx, userId, work, e);
+
+    const mine = { user_id: userId, work_id: work };
+    if (goneLogs.length) {
+      await trx.updateTable("library.log").set({ deleted_at: new Date() }).where("user_id", "=", userId).where("id", "in", goneLogs).where("deleted_at", "is", null).execute();
+      await trx.updateTable("social.activity").set({ deleted_at: new Date() }).where("actor_id", "=", userId).where("object_id", "in", goneLogs).where("deleted_at", "is", null).execute();
+    }
+    for (const l of logs) await putLog(trx, userId, work, l);
+    for (const [table, rows, out] of [
+      ["library.reading_session", sessions, ids(gone.sessions)],
+      ["library.note", notes, ids(gone.notes)],
+    ] as const) {
+      if (out.length) await trx.deleteFrom(table).where("user_id", "=", userId).where("id", "in", out).execute();
+      for (const row of rows) {
+        const { id, ...rest } = row;
+        const r = await trx
+          .insertInto(table)
+          .values({ id, ...mine, ...rest } as never)
+          .onConflict((oc) => oc.column("id").doUpdateSet(rest as never).where(sql.ref(`${table}.user_id`), "=", userId))
+          .returning("id")
+          .executeTakeFirst();
+        if (!r) throw new ReaderError(404, "Not found.");
       }
     }
-    const row = {
-      status,
-      current_page: page,
+    // One rating per book: my readings show the book's.
+    if (e || logs.length)
+      await sql`UPDATE library.log l SET rating = e.rating FROM library.entry e
+        WHERE e.user_id = ${userId} AND e.work_id = ${work} AND l.user_id = e.user_id AND l.work_id = e.work_id
+          AND l.deleted_at IS NULL AND NOT l.is_earlier AND l.rating IS DISTINCT FROM e.rating`.execute(trx);
+  });
+}
+
+function readEntry(input: Row, caps: BookCaps) {
+  const shelf = String(input.shelf ?? "none") as EntryStatus;
+  if (!Object.hasOwn(STATUS_TO_DB, shelf)) throw new ReaderError(400, "Unknown status.");
+  const rating = halfStars(input.rating);
+  const copyPages = input.pages == null ? null : Number(input.pages);
+  if (copyPages !== null && !(Number.isInteger(copyPages) && copyPages >= 1 && copyPages <= 100000)) throw new ReaderError(400, "Pages in your copy: 1 to 100,000.");
+  if (shelf !== "none" && !caps.log) throw new ReaderError(400, "This kind of book can only be shelved.");
+  if (rating !== null && !caps.rate) throw new ReaderError(400, "This kind of book can't be rated.");
+  return {
+    favourite: input.favourite === true,
+    row: {
+      status: STATUS_TO_DB[shelf],
+      current_page: whole(input.page, 100000, "Page"),
       rating: toHalf(rating),
-      favourite_pos,
+      read_before: input.readBefore === true,
       is_owned: input.owned === true,
       for_sale: input.forSale === true,
-      edition_id: editionId,
+      edition_id: typeof input.editionId === "string" && UUID_RE.test(input.editionId) ? input.editionId : null,
       copy_pages: copyPages,
       last_progress_at: dateOrNull(input.progressAt),
       auto_not_finished_at: dateOrNull(input.autoNotFinishedAt),
       updated_at: new Date(),
-    };
-    await trx
-      .insertInto("library.entry")
-      .values({ user_id: userId, work_id: work, ...row })
-      .onConflict((oc) => oc.columns(["user_id", "work_id"]).doUpdateSet(row))
-      .execute();
-    if (status !== (prev?.status ?? null) && (status === "want" || status === "reading")) {
-      await trx.insertInto("social.activity").values({ actor_id: userId, verb: status === "want" ? "want" : "started", work_id: work }).execute();
+    },
+  };
+}
+
+async function putEntry(trx: Transaction<DB>, userId: string, work: string, e: ReturnType<typeof readEntry>) {
+  const prev = await trx.selectFrom("library.entry").select(["status", "favourite_pos"]).where("user_id", "=", userId).where("work_id", "=", work).forUpdate().executeTakeFirst();
+  // Favourite 10: keep the slot, or take the first free one (none free: stays off).
+  let favourite_pos: number | null = null;
+  if (e.favourite) {
+    favourite_pos = prev?.favourite_pos ?? null;
+    if (favourite_pos == null) {
+      const used = new Set(
+        (await trx.selectFrom("library.entry").select("favourite_pos").where("user_id", "=", userId).where("favourite_pos", "is not", null).execute()).map((r) => r.favourite_pos),
+      );
+      favourite_pos = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((p) => !used.has(p)) ?? null;
     }
-  });
+  }
+  const row = { ...e.row, favourite_pos };
+  await trx
+    .insertInto("library.entry")
+    .values({ user_id: userId, work_id: work, ...row })
+    .onConflict((oc) => oc.columns(["user_id", "work_id"]).doUpdateSet(row))
+    .execute();
+  const was = prev?.status ?? null;
+  if (row.status === was) return;
+  // A stray tap leaves nothing in the feed: the status it set is gone, so is its line.
+  if (was === "want" || was === "reading")
+    await sql`UPDATE social.activity SET deleted_at = now() WHERE actor_id = ${userId} AND work_id = ${work} AND verb = ${was === "want" ? "want" : "started"}
+      AND deleted_at IS NULL AND created_at > now() - interval '10 minutes'`.execute(trx);
+  if (row.status === "want" || row.status === "reading")
+    await trx.insertInto("social.activity").values({ actor_id: userId, verb: row.status === "want" ? "want" : "started", work_id: work }).execute();
 }
 
-export async function removeEntry(userId: string, bookId: string) {
-  if (!UUID_RE.test(bookId)) throw new ReaderError(404, "Book not found.");
-  const workId = (await canonicalWork(bookId))?.id ?? bookId;
-  await db.transaction().execute(async (trx) => {
-    await trx.deleteFrom("library.entry").where("user_id", "=", userId).where("work_id", "=", workId).execute();
-    await trx.deleteFrom("library.reading_session").where("user_id", "=", userId).where("work_id", "=", workId).execute();
-    await trx.deleteFrom("library.note").where("user_id", "=", userId).where("work_id", "=", workId).execute();
-  });
+function readLog(l: Row, caps: BookCaps) {
+  const review = typeof l.review === "string" && l.review.trim() ? l.review.trim() : null;
+  if (review && review.length > REVIEW_MAX) throw new ReaderError(400, `Review: at most ${REVIEW_MAX} characters.`);
+  if (review && !caps.review) throw new ReaderError(400, "This kind of book can't be reviewed.");
+  if (!review && !caps.log) throw new ReaderError(400, "This kind of book can only be shelved.");
+  const rating = halfStars(l.rating);
+  if (rating !== null && !caps.rate) throw new ReaderError(400, "This kind of book can't be rated.");
+  const videoId = videoIdOf(l.videoId);
+  if (videoId && !review) throw new ReaderError(400, "Write a line of review to go with the video.");
+  const editionRating = l.editionRating == null ? null : Number(l.editionRating);
+  if (editionRating !== null && !(Number.isInteger(editionRating) && editionRating >= 1 && editionRating <= 5)) throw new ReaderError(400, "Edition rating: 1 to 5.");
+  if (l.state !== undefined && l.state !== "reading" && l.state !== "stopped") throw new ReaderError(400, "Unknown state.");
+  const state = l.state ?? "finished";
+  const ended = state === "reading" ? null : day(l.date);
+  const started = day(l.startedOn);
+  if (started && ended && started > ended) throw new ReaderError(400, "It can't end before it started.");
+  return {
+    id: idOf(l),
+    rating: toHalf(rating),
+    review,
+    has_spoiler: l.spoiler === true && !!review,
+    video_id: videoId,
+    is_reread: l.reread === true,
+    is_earlier: l.earlier === true && !!review,
+    edition_id: typeof l.editionId === "string" && UUID_RE.test(l.editionId) ? l.editionId : null,
+    edition_rating: editionRating,
+    state,
+    started_on: started,
+    finished_on: ended,
+    stopped_page: state === "stopped" && l.stoppedPage != null ? whole(l.stoppedPage, 100000, "Page") : null,
+  };
 }
 
-export async function addSession(userId: string, workId: string, s: Partial<Session>) {
-  const pages = Number(s.pages ?? 0);
-  const minutes = Number(s.minutes ?? 0);
-  if (!Number.isInteger(pages) || pages < 0 || pages > 10000 || !Number.isInteger(minutes) || minutes < 0 || minutes > 1440)
-    throw new ReaderError(400, "Pages and minutes must be whole numbers.");
-  const { id: work, caps } = await workOrThrow(workId);
-  if (!caps.log) throw new ReaderError(400, "This kind of book can only be shelved.");
-  const at = dateOrNull(s.date) ?? new Date();
-  if (at.getTime() > Date.now() + 86_400_000) throw new ReaderError(400, "That date is in the future.");
-  await db.insertInto("library.reading_session").values({ user_id: userId, work_id: work, read_at: at, pages, minutes }).execute();
-}
+/** What other readers see of a reading: a review, or a finish with its day. */
+const shows = (l: { review: string | null; state: string; finished_on: unknown }) => (l.review ? "reviewed" : l.state === "finished" && l.finished_on ? "logged" : null);
 
-export async function addNote(userId: string, workId: string, n: Partial<Note>) {
-  const text = String(n.text ?? "").trim();
-  if (!text || text.length > 2000) throw new ReaderError(400, "Note: 1–2000 characters.");
-  const page = n.page == null ? null : Number(n.page);
-  if (page !== null && (!Number.isInteger(page) || page < 0)) throw new ReaderError(400, "Page must be a whole number.");
-  const { id: work } = await workOrThrow(workId);
-  await db.insertInto("library.note").values({ user_id: userId, work_id: work, body: text, page }).execute();
+async function putLog(trx: Transaction<DB>, userId: string, work: string, l: ReturnType<typeof readLog>) {
+  const was = await trx.selectFrom("library.log").select(["user_id", "work_id", "review", "state", "finished_on", "deleted_at"]).where("id", "=", l.id).forUpdate().executeTakeFirst();
+  if (was && (was.user_id !== userId || was.work_id !== work)) throw new ReaderError(404, "Not found.");
+  if (l.review && !l.is_earlier) {
+    const other = await trx
+      .selectFrom("library.log").select("id")
+      .where("user_id", "=", userId).where("work_id", "=", work).where("id", "<>", l.id)
+      .where("review", "is not", null).where("deleted_at", "is", null).where("is_earlier", "=", false)
+      .executeTakeFirst();
+    // Written on another device meanwhile: the screen reloads and shows it.
+    if (other) throw new ReaderError(409, "You already have a review of this book. Edit that one.");
+  }
+  const { id, ...row } = l;
+  const before = was && !was.deleted_at ? shows(was) : null;
+  const now = shows(l);
+  // "2h ago" counts from when it became something to see, not from the first page.
+  const posted = was && now && now !== before && !was.deleted_at ? { created_at: new Date() } : {};
+  await trx
+    .insertInto("library.log")
+    .values({ id, user_id: userId, work_id: work, ...row })
+    .onConflict((oc) => oc.column("id").doUpdateSet({ ...row, ...posted, updated_at: new Date(), deleted_at: null }))
+    .execute();
+  if (now === before) return;
+  await trx.updateTable("social.activity").set({ deleted_at: new Date() }).where("actor_id", "=", userId).where("object_id", "=", id).where("deleted_at", "is", null).execute();
+  if (!now) return;
+  // Undo brings the line back instead of adding a second.
+  const back = await sql`UPDATE social.activity SET deleted_at = NULL WHERE id = (
+      SELECT id FROM social.activity WHERE actor_id = ${userId} AND object_id = ${id} AND verb = ${now} ORDER BY created_at DESC LIMIT 1) RETURNING id`.execute(trx);
+  if (!back.rows.length) await trx.insertInto("social.activity").values({ actor_id: userId, verb: now, work_id: work, object_id: id }).execute();
 }
 
 export type WorkStats = { rating: number; ratings: number; hist: number[]; readingNow: number; reviews: number };

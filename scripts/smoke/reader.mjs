@@ -56,35 +56,36 @@ const snap = await A("/api/readers");
 expect("demo readers visible", snap.json?.people?.some((p) => p.handle === "nusrat.reads") && snap.json.logs.length > 10, snap.json?.people?.length);
 
 // Library
-let r = await A(`/api/me/library/${HIMU}`, { shelf: "reading", page: 12 }, { method: "PUT" });
+let r = await A(`/api/me/library/${HIMU}`, { entry: { shelf: "reading", page: 12 } }, { method: "PUT" });
 expect("shelve as Reading", r.status === 200, r);
-r = await A(`/api/me/library/${HIMU}/sessions`, { date: Date.now(), pages: 12, minutes: 20 });
+r = await A(`/api/me/library/${HIMU}`, { sessions: [{ id: randomUUID(), date: Date.now(), pages: 12, minutes: 20 }] }, { method: "PUT" });
 expect("log a session", r.status === 200, r);
 // Your copy (D-072): the edition and its page count are kept with the book (under its surviving id if it was merged).
-r = await A("/api/me/library/" + FELUDA, { shelf: "reading", page: 40, editionId: HIMU, pages: 212 }, { method: "PUT" });
+r = await A("/api/me/library/" + FELUDA, { entry: { shelf: "reading", page: 40, editionId: HIMU, pages: 212 } }, { method: "PUT" });
 r = await A("/api/me/state");
 expect("copy kept", Object.values(r.json?.library ?? {}).some((e) => e.pages === 212 && e.editionId === HIMU), r.json?.library ?? "");
-r = await A("/api/me/library/" + FELUDA, { shelf: "reading", page: 40, pages: 0 }, { method: "PUT" });
+r = await A("/api/me/library/" + FELUDA, { entry: { shelf: "reading", page: 40, pages: 0 } }, { method: "PUT" });
 expect("0-page copy refused", r.status === 400, r);
-await A("/api/me/library/" + FELUDA, undefined, { method: "DELETE" });
-r = await A(`/api/me/library/${HIMU}`, { shelf: "read", page: 0, rating: 7 }, { method: "PUT" });
+await A("/api/me/library/" + FELUDA, { entry: null }, { method: "PUT" });
+r = await A(`/api/me/library/${HIMU}`, { entry: { shelf: "read", page: 0, rating: 7 } }, { method: "PUT" });
 expect("rating 7 refused", r.status === 400, r);
-r = await A(`/api/me/library/${randomUUID()}`, { shelf: "want", page: 0 }, { method: "PUT" });
+r = await A(`/api/me/library/${randomUUID()}`, { entry: { shelf: "want", page: 0 } }, { method: "PUT" });
 expect("unknown book refused", r.status === 404, r);
 if (REPORT) {
-  r = await A(`/api/me/library/${REPORT}`, { shelf: "read", page: 0 }, { method: "PUT" });
+  r = await A(`/api/me/library/${REPORT}`, { entry: { shelf: "read", page: 0 } }, { method: "PUT" });
   expect("report can't be logged", r.status === 400, r);
 }
-r = await A(`/api/me/library/${HIMU}`, { shelf: "reading", page: 13 }, { method: "PUT", origin: "https://evil.example" });
+r = await A(`/api/me/library/${HIMU}`, { entry: { shelf: "reading", page: 13 } }, { method: "PUT", origin: "https://evil.example" });
 expect("cross-site write refused", r.status === 403, r);
-r = await guest(`/api/me/library/${HIMU}`, { shelf: "reading", page: 1 }, { method: "PUT" });
+r = await guest(`/api/me/library/${HIMU}`, { entry: { shelf: "reading", page: 1 } }, { method: "PUT" });
 expect("signed-out write refused", r.status === 401, r);
 
 // Review
 const logId = randomUUID();
-r = await A("/api/me/logs", { id: logId, bookId: HIMU, rating: 4.5, review: "Smoke review.", date: "2026-12-12" });
-expect("review a book", r.status === 200 && r.json?.id === logId, r);
-r = await A("/api/me/logs", { id: logId, bookId: HIMU, rating: 4.5, review: "Smoke review.", date: "2026-12-12" });
+const reviewed = { entry: { shelf: "read", page: 12, rating: 4.5 }, logs: [{ id: logId, review: "Smoke review.", date: "2026-12-12" }] };
+r = await A(`/api/me/library/${HIMU}`, reviewed, { method: "PUT" });
+expect("review a book", r.status === 200, r);
+r = await A(`/api/me/library/${HIMU}`, reviewed, { method: "PUT" });
 let st = await A("/api/me/state");
 expect("retry does not double", st.json?.logs?.filter((l) => l.id === logId).length === 1, st.json?.logs);
 expect("review sets Read + rating", st.json?.library?.[HIMU]?.shelf === "read" && st.json.library[HIMU].rating === 4.5, st.json?.library?.[HIMU]);
@@ -107,10 +108,10 @@ r = await A("/api/me/follows", { action: "follow", handle: "nusrat.reads" });
 expect("follow public demo reader → following", r.json?.state === "following", r);
 
 // B reviews; A (approved follower) sees it.
-r = await B(`/api/me/library/${FELUDA}`, { shelf: "read", page: 0, rating: 4 }, { method: "PUT" });
+r = await B(`/api/me/library/${FELUDA}`, { entry: { shelf: "read", page: 0, rating: 4 } }, { method: "PUT" });
 expect("B rates a book", r.status === 200, r);
 const bLog = randomUUID();
-r = await B("/api/me/logs", { id: bLog, bookId: FELUDA, rating: 4, review: "B's private review." });
+r = await B(`/api/me/library/${FELUDA}`, { logs: [{ id: bLog, review: "B's private review.", date: "" }] }, { method: "PUT" });
 expect("B reviews it", r.status === 200, r);
 let logs = (await A("/api/readers")).json?.logs ?? [];
 expect("follower sees private B's review", logs.some((l) => l.handle === b.handle && l.review === "B's private review."), logs.slice(0, 3));
@@ -238,7 +239,7 @@ r = await A("/api/me/highlight-hearts", { highlightId: hPub, on: true });
 expect("A can't heart B's highlight after the block", r.status === 404, r);
 
 // Delete
-r = await A(`/api/me/logs/${logId}`, undefined, { method: "DELETE" });
+r = await A(`/api/me/library/${HIMU}`, { gone: { logs: [logId] } }, { method: "PUT" });
 st = await A("/api/me/state");
 expect("delete review", r.status === 200 && !st.json?.logs?.some((l) => l.id === logId), r);
 r = await A(`/api/me/shelves/${shelfId}`, undefined, { method: "DELETE", origin: "https://evil.example" });

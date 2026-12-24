@@ -215,9 +215,9 @@ await patch(O, P3, { title: "Two for winter", bookIds: [books[0], books[2]] });
 expect("its books can be changed", (await guest(`/api/threads/${P3}`)).json.books.length === 2);
 expect("sharing my own shelf", (await thread(O, id(), { groupId: Ch, title: "My shelf", shelfId: S })).status === 200);
 expect("not a new account's video", (await thread(O, id(), { groupId: Ch, title: "Watch", videoId: "dQw4w9WgXcQ" })).status === 403);
-r = (await M("/api/threads?scope=channels")).json;
-expect("in followers' activity", r?.threads.some((t) => t.id === P1), r);
-expect("not in others'", !(await X("/api/threads?scope=channels")).json.threads.length);
+r = (await M("/api/activity")).json;
+expect("in followers' activity", r?.items.some((i) => i.kind === "thread" && i.id === P1), r);
+expect("not in others'", !(await X("/api/activity")).json.items.length);
 r = (await guest("/api/groups?q=" + encodeURIComponent("Smoke channel"))).json;
 expect("found by name", r?.others.some((g) => g.id === Ch), r);
 

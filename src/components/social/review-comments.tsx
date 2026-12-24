@@ -9,6 +9,7 @@ import { guestMay } from "@/components/guest-gate";
 import { useEffect, useSyncExternalStore } from "react";
 import { meApi, newId } from "@/components/me-data";
 import { findLog } from "@/components/social/readers-store";
+import { UUID_RE } from "@/lib/reader-data";
 import { isServerItem, useTalk } from "@/components/social/talk-store";
 import { useToast } from "@/components/toast";
 import { shortAgo } from "@/lib/dates";
@@ -167,5 +168,7 @@ export function useReviewCommentCount(id: string) {
     const own = talk.own[id];
     return { count: l?.comments ?? own?.comments ?? 0, off: Boolean(l?.commentsOff ?? own?.off) };
   }
-  return { count: total(merge(id, s)), off: Boolean(s.off[id]) };
+  // A real review before my state is here, or signed out: its own numbers.
+  const real = UUID_RE.test(id) ? findLog(id) : undefined;
+  return { count: (real?.comments ?? 0) + total(merge(id, s)), off: Boolean(real?.commentsOff ?? s.off[id]) };
 }

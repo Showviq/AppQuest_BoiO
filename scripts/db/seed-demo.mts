@@ -114,8 +114,10 @@ try {
   for (const l of logs) {
     const at = ago(l.ago);
     const r = await q(
-      `INSERT INTO library.log (user_id, work_id, rating, review, has_spoiler, is_reread, finished_on, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      `INSERT INTO library.log (user_id, work_id, rating, review, has_spoiler, is_reread, finished_on, created_at, is_earlier)
+       -- One review per book (D-092): the sample data has a few second ones.
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $4::text IS NOT NULL AND EXISTS (
+         SELECT 1 FROM library.log WHERE user_id = $1 AND work_id = $2 AND review IS NOT NULL AND NOT is_earlier AND deleted_at IS NULL)) RETURNING id`,
       [uid(l.handle), l.bookId, l.rating ? Math.round(l.rating * 2) : null, l.review ?? null, !!l.spoiler && !!l.review, !!l.reread, l.date || null, at],
     );
     await q(`INSERT INTO social.activity (actor_id, verb, work_id, object_id, created_at) VALUES ($1, $2, $3, $4, $5)`, [

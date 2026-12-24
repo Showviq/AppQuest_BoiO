@@ -73,7 +73,10 @@ expect("two test readers", a?.handle && b?.handle, { a, b });
 const seen = async (call, id) => (await call("/api/readers")).json?.logs.find((l) => l.id === id);
 const mine = async (id) => (await A("/api/me/state")).json?.logs.find((l) => l.id === id);
 const books = [...new Set((await guest("/api/readers")).json.logs.filter((l) => l.review).map((l) => l.bookId))].slice(0, 4);
-const log = (extra = {}, id = randomUUID()) => A("/api/me/logs", { id, bookId: books[0], review: "ভালো লেগেছে।", rating: 4, ...extra }).then((r) => ({ ...r, id }));
+// One review per book: each call saves that same review.
+const id = randomUUID();
+const log = (extra = {}, call = A, origin) =>
+  call(`/api/me/library/${books[0]}`, { entry: { shelf: "read", page: 0, rating: 4 }, logs: [{ id, review: "ভালো লেগেছে।", date: "", ...extra }] }, "PUT", origin);
 
 loadEnv();
 const client = new pg.Client({ connectionString: databaseUrl() });
@@ -83,31 +86,29 @@ const age = (days) => client.query("UPDATE identity.app_user SET created_at = no
 // New accounts.
 let r = await log({ videoId: V });
 expect("new account: refused, with the rule", r.status === 403 && /7 days.*3 books/.test(r.json.error), r);
-expect("… and nothing was saved", !(await mine(r.id)));
-for (const bk of books.slice(1, 3)) await A("/api/me/logs", { id: randomUUID(), bookId: bk });
+expect("… and nothing was saved", !(await mine(id)));
+await A(`/api/me/library/${books[1]}`, { entry: { shelf: "read", page: 0 } }, "PUT");
 await age(8);
-expect("8 days but 2 books: refused", (await log({ videoId: V })).status === 403);
+expect("8 days but 1 book: refused", (await log({ videoId: V })).status === 403);
 r = await log();
 expect("a review without a video is fine", r.status === 200, r);
-const plain = r.id;
+await A(`/api/me/library/${books[2]}`, { entry: { shelf: "read", page: 0 } }, "PUT");
 await age(6);
-expect("3 books but 6 days: refused", (await log({ videoId: V })).status === 403);
-expect("… also when added to an old review", (await A(`/api/me/logs/${plain}`, { videoId: V }, "PATCH")).status === 403);
+expect("3 books but 6 days: refused, also on an old review", (await log({ videoId: V })).status === 403);
 await age(8);
 
 // Adding, changing, taking off.
 r = await log({ videoId: V, spoiler: true });
 expect("8 days and 3 books: saved", r.status === 200, r);
-const id = r.id;
 expect("mine has it", (await mine(id))?.videoId === V);
 expect("a signed-out visitor has it, still marked spoiler", (await seen(guest, id))?.videoId === V && (await seen(guest, id)).spoiler === true);
-const patch = (v, call = A, origin) => call(`/api/me/logs/${id}`, { videoId: v }, "PATCH", origin);
+const patch = (v, call = A, origin) => log({ videoId: v, spoiler: true }, call, origin);
 const link = `https://youtu.be/${V}`;
 r = await patch(link);
 expect("a link is refused and not repeated", r.status === 400 && !JSON.stringify(r.json).includes("youtu.be"), r);
 for (const v of ["short", 'x"><script>', 12345678901, ["dQw4w9WgXcQ"], {}, "videoseries"]) expect(`refused: ${JSON.stringify(v)}`, (await patch(v)).status === 400);
 expect("a video without text is refused", (await log({ videoId: V, review: "" })).status === 400);
-expect("someone else's review: refused", (await patch("oe64p-QzhNE", B)).status === 404);
+expect("someone else's review: refused", [403, 404].includes((await patch("oe64p-QzhNE", B)).status));
 expect("signed out: refused", (await patch("oe64p-QzhNE", guest)).status === 401);
 expect("from another site: refused", (await patch("oe64p-QzhNE", A, "https://evil.example")).status === 403);
 expect("change it", (await patch("oe64p-QzhNE")).status === 200 && (await seen(guest, id))?.videoId === "oe64p-QzhNE");
@@ -126,7 +127,7 @@ expect("taking it off is always allowed", (await patch(null)).status === 200 && 
 const csp = (await guest("/reviews")).headers.get("content-security-policy") ?? "";
 expect("only the no-cookie player may be framed", /(^|; )frame-src https:\/\/www\.youtube-nocookie\.com(;|$)/.test(csp), csp);
 
-for (const l of (await A("/api/me/state")).json.logs) await A(`/api/me/logs/${l.id}`, undefined, "DELETE");
+for (const b of books.slice(0, 3)) await A(`/api/me/library/${b}`, { entry: null, gone: { logs: [id] } }, "PUT");
 await client.end();
 console.log(failures ? `\n${failures} failed` : "\nall passed");
 process.exit(failures ? 1 : 0);

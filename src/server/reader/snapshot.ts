@@ -1,7 +1,8 @@
 import "server-only";
 import { shortAgo, dayOf } from "@/lib/dates";
-import { sql } from "kysely";
+import { type Selectable, sql } from "kysely";
 import { db } from "@/server/db";
+import type { DB } from "@/server/db-types";
 import type { Log, Person, PublicShelf, ReaderSnapshot } from "@/lib/reader-data";
 import { fromHalf } from "./library";
 import { photoUrl } from "./shelves";
@@ -38,6 +39,77 @@ const COVER_RE = /^linear-gradient\(135deg, #[0-9a-f]{6}, #[0-9a-f]{6}\)$/i;
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 20) : []);
 
 type Profile = { location?: string; cover?: string; genres?: string[]; languages?: string[]; authors?: string[]; badges?: string[]; streak?: number };
+
+// ── one row as the screens draw it (also used by feed.ts) ───────────────
+
+export function logOf(r: Selectable<DB["library.log"]>, handle: string, now: number): Log & { created: number } {
+  const created = new Date(r.created_at).getTime();
+  return {
+    id: r.id,
+    handle,
+    bookId: r.work_id,
+    rating: fromHalf(r.rating),
+    review: r.review ?? undefined,
+    spoiler: r.has_spoiler || undefined,
+    reread: r.is_reread || undefined,
+    editionId: r.edition_id ?? undefined,
+    editionRating: r.edition_rating ?? undefined,
+    date: r.finished_on ? dayOf(r.finished_on) : "",
+    state: r.state === "finished" ? undefined : (r.state as Log["state"]),
+    stoppedPage: r.stopped_page ?? undefined,
+    earlier: r.is_earlier || undefined,
+    videoId: r.video_id ?? undefined,
+    ago: shortAgo(created, now),
+    hearts: r.heart_count,
+    comments: r.comment_count,
+    commentsOff: r.comments_off || undefined,
+    created,
+  };
+}
+
+/** Shelves with their books in order; the caller says whose and which. */
+export const shelfRows = () =>
+  db
+    .selectFrom("social.shelf as s")
+    .select(["s.id", "s.owner_id", "s.name", "s.description", "s.save_count", "s.heart_count", "s.color", "s.cover_work_id", "s.cover_style", "s.photo_key", "s.photo_version", "s.created_at"])
+    .select((eb) =>
+      eb
+        .selectFrom("social.shelf_item as i")
+        .whereRef("i.shelf_id", "=", "s.id")
+        .select(sql<string[]>`coalesce(array_agg(i.work_id::text ORDER BY i.position), '{}')`.as("ids"))
+        .as("book_ids"),
+    );
+
+export const shelfOf = (s: Awaited<ReturnType<ReturnType<typeof shelfRows>["execute"]>>[number], owner: string): PublicShelf => ({
+  id: s.id,
+  name: s.name,
+  owner,
+  description: s.description ?? undefined,
+  bookIds: (s.book_ids as string[] | null) ?? [],
+  saves: s.save_count,
+  hearts: s.heart_count,
+  color: s.color,
+  coverBookId: s.cover_work_id ?? undefined,
+  coverStyle: s.cover_style as PublicShelf["coverStyle"],
+  photo: photoUrl(s),
+  created: new Date(s.created_at).getTime(),
+});
+
+export const HIGHLIGHT_COLUMNS = ["id", "user_id", "work_id", "page", "body", "note", "has_spoiler", "source", "heart_count", "created_at"] as const;
+
+export const highlightOf = (h: Pick<Selectable<DB["library.highlight"]>, (typeof HIGHLIGHT_COLUMNS)[number]>, handle: string): ReaderSnapshot["highlights"][number] => ({
+  id: h.id,
+  handle,
+  bookId: h.work_id,
+  page: h.page ?? undefined,
+  text: h.body,
+  note: h.note ?? undefined,
+  spoiler: h.has_spoiler,
+  source: h.source === "scan" ? "scan" : "typed",
+  visibility: "public",
+  created: new Date(h.created_at).getTime(),
+  hearts: h.heart_count,
+});
 
 export async function readerSnapshot(viewerId: string | null): Promise<ReaderSnapshot> {
   const viewer = viewerId ?? null;
@@ -77,7 +149,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
   const [entries, logs, follows, shelves, adds, highlights] = await Promise.all([
     db
       .selectFrom("library.entry")
-      .select(["user_id", "work_id", "status", "favourite_pos", "is_owned", "updated_at"])
+      .select(["user_id", "work_id", "status", "read_before", "favourite_pos", "is_owned", "updated_at"])
       .where("user_id", "in", open.length ? open : none)
       .orderBy("updated_at", "desc")
       .execute(),
@@ -87,6 +159,8 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       .where("user_id", "in", open.length ? open : none)
       .where("deleted_at", "is", null)
       .where("hidden_at", "is", null)
+      // A review, or a book finished on a day: the rest of a diary is the reader's own.
+      .where((eb) => eb.or([eb("review", "is not", null), eb.and([eb("state", "=", "finished"), eb("finished_on", "is not", null)])]))
       .orderBy("created_at", "desc")
       .limit(MAX_LOGS)
       .execute(),
@@ -96,16 +170,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       .where("status", "=", "accepted")
       .where((eb) => eb.or([eb("follower_id", "in", open.length ? open : none), eb("followee_id", "in", open.length ? open : none)]))
       .execute(),
-    db
-      .selectFrom("social.shelf as s")
-      .select(["s.id", "s.owner_id", "s.name", "s.description", "s.save_count", "s.heart_count", "s.color", "s.cover_work_id", "s.cover_style", "s.photo_key", "s.photo_version", "s.created_at"])
-      .select((eb) =>
-        eb
-          .selectFrom("social.shelf_item as i")
-          .whereRef("i.shelf_id", "=", "s.id")
-          .select(sql<string[]>`coalesce(array_agg(i.work_id::text ORDER BY i.position), '{}')`.as("ids"))
-          .as("book_ids"),
-      )
+    shelfRows()
       .where("s.owner_id", "in", open.length ? open : none)
       .where("s.is_public", "=", true)
       .where("s.deleted_at", "is", null)
@@ -125,7 +190,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       .execute(),
     db
       .selectFrom("library.highlight")
-      .select(["id", "user_id", "work_id", "page", "body", "note", "has_spoiler", "source", "heart_count", "created_at"])
+      .select(HIGHLIGHT_COLUMNS)
       .where("user_id", "in", open.length ? open : none)
       .where("visibility", "=", "public")
       .where("deleted_at", "is", null)
@@ -136,44 +201,8 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
   ]);
 
   const now = Date.now();
-  const outLogs: ReaderSnapshot["logs"] = logs.map((r) => {
-    const created = new Date(r.created_at).getTime();
-    const l: Log & { created: number } = {
-      id: r.id,
-      handle: handleOf(r.user_id)!,
-      bookId: r.work_id,
-      rating: fromHalf(r.rating),
-      review: r.review ?? undefined,
-      spoiler: r.has_spoiler || undefined,
-      reread: r.is_reread || undefined,
-      editionId: r.edition_id ?? undefined,
-      editionRating: r.edition_rating ?? undefined,
-      date: dayOf(r.finished_on ?? r.created_at),
-      videoId: r.video_id ?? undefined,
-      ago: shortAgo(created, now),
-      hearts: r.heart_count,
-      comments: r.comment_count,
-      commentsOff: r.comments_off || undefined,
-      created,
-    };
-    return l;
-  });
-
-  const shelvesOut: (PublicShelf & { ownerId: string })[] = shelves.map((s) => ({
-    id: s.id,
-    name: s.name,
-    owner: handleOf(s.owner_id)!,
-    ownerId: s.owner_id,
-    description: s.description ?? undefined,
-    bookIds: (s.book_ids as string[] | null) ?? [],
-    saves: s.save_count,
-    hearts: s.heart_count,
-    color: s.color,
-    coverBookId: s.cover_work_id ?? undefined,
-    coverStyle: s.cover_style as PublicShelf["coverStyle"],
-    photo: photoUrl(s),
-    created: new Date(s.created_at).getTime(),
-  }));
+  const outLogs = logs.map((r) => logOf(r, handleOf(r.user_id)!, now));
+  const shelvesOut = shelves.map((s) => ({ ...shelfOf(s, handleOf(s.owner_id)!), ownerId: s.owner_id }));
 
   const people: Person[] = users.map((u) => {
     const p = u.profile ?? {};
@@ -201,7 +230,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
     if (!u.visible) return { ...base, genres: [], languages: [], authors: [], badges: [], stats: { books: 0, pages: 0, streak: 0, reviews: 0 } };
     const mine = entries.filter((e) => e.user_id === u.id);
     base.featured = mine.filter((e) => e.favourite_pos != null).sort((a, b) => a.favourite_pos! - b.favourite_pos!).map((e) => e.work_id);
-    base.shelf = mine.filter((e) => e.status === "read").slice(0, 60).map((e) => e.work_id);
+    base.shelf = mine.filter((e) => e.status === "read" || e.read_before).slice(0, 60).map((e) => e.work_id);
     base.owned = mine.filter((e) => e.is_owned).slice(0, 60).map((e) => e.work_id);
     base.reviews = outLogs
       .filter((l) => l.handle === u.handle && l.review)
@@ -221,18 +250,6 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       return { handle: handleOf(a.actor_id)!, bookId: a.work_id!, ago: shortAgo(created, now), created };
     }),
     shelves: shelvesOut.map((s) => ({ ...s, ownerId: undefined })),
-    highlights: highlights.map((h) => ({
-      id: h.id,
-      handle: handleOf(h.user_id)!,
-      bookId: h.work_id,
-      page: h.page ?? undefined,
-      text: h.body,
-      note: h.note ?? undefined,
-      spoiler: h.has_spoiler,
-      source: h.source === "scan" ? ("scan" as const) : ("typed" as const),
-      visibility: "public" as const,
-      created: new Date(h.created_at).getTime(),
-      hearts: h.heart_count,
-    })),
+    highlights: highlights.map((h) => highlightOf(h, handleOf(h.user_id)!)),
   };
 }

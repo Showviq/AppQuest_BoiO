@@ -6,12 +6,11 @@
 // phone (D-015: phone only, no chat); after handover both mark it done and rate.
 
 import { useCallback, useSyncExternalStore } from "react";
-import { useNum, useT } from "@/components/i18n";
+import { useNum } from "@/components/i18n";
 import { type Listing, getListing, sellers } from "@/lib/mock/market";
 import { W } from "@/lib/mock/catalog-map";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 import { groupNum } from "@/lib/dates";
-import { useNow } from "@/components/clock";
 
 export const ME = "me";
 
@@ -239,31 +238,7 @@ export function useTaka() {
   return useCallback((n: number) => `৳${num(groupNum(n, "en", "indian"))}`, [num]);
 }
 
-/** "2h" / "২ ঘণ্টা" from a timestamp or a seed string like "2h", "3d", "now". */
-export function useAgo() {
-  const t = useT();
-  const num = useNum();
-  const clock = useNow(60_000);
-  return useCallback(
-    (v: number | string) => {
-      let mins: number;
-      if (typeof v === "number") {
-        if (clock === null) return "";
-        mins = Math.max(0, (clock - v) / 60000);
-      }
-      else {
-        const m = /^(\d+)([mhd])$/.exec(v);
-        if (!m) return t("now", "এইমাত্র");
-        mins = Number(m[1]) * (m[2] === "d" ? 1440 : m[2] === "h" ? 60 : 1);
-      }
-      if (mins < 1) return t("now", "এইমাত্র");
-      if (mins < 60) return `${num(Math.floor(mins))}${t("m", " মিনিট")}`;
-      if (mins < 1440) return `${num(Math.floor(mins / 60))}${t("h", " ঘণ্টা")}`;
-      return `${num(Math.floor(mins / 1440))}${t("d", " দিন")}`;
-    },
-    [t, num, clock]
-  );
-}
+export { useAgo } from "@/components/social/community-format";
 
 /* ── Demo contacts (phone only, D-015) ───────────────────────────────── */
 

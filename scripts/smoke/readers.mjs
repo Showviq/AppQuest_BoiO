@@ -42,7 +42,7 @@ const snap = (await guest("/api/readers")).json;
 const model = snap?.people.find((p) => p.demo && !p.private && p.shelf.length > 12);
 expect("demo readers are there (npm run db:seed-demo -- --readers)", model && snap.people.filter((p) => p.demo).length > 40);
 const books = model.shelf.slice(0, 8);
-const put = (call, work, patch) => call(`/api/me/library/${work}`, { page: 0, ...patch }, { method: "PUT" });
+const put = (call, work, patch) => call(`/api/me/library/${work}`, { entry: { page: 0, ...patch } }, { method: "PUT" });
 const handles = (list) => (list ?? []).map((r) => r.handle);
 const act = (call, action, handle) => call("/api/me/follows", { action, handle });
 const matches = async (call) => (await call("/api/readers/match")).json;
@@ -145,8 +145,8 @@ expect("blocked: A is gone for B too", !handles(r.similar).includes(a.handle) &&
 
 // Leave the shared lists as they were.
 for (const w of [...books, shared]) {
-  await A(`/api/me/library/${w}`, undefined, { method: "DELETE" });
-  await B(`/api/me/library/${w}`, undefined, { method: "DELETE" });
+  await A(`/api/me/library/${w}`, { entry: null }, { method: "PUT" });
+  await B(`/api/me/library/${w}`, { entry: null }, { method: "PUT" });
 }
 expect("cleaned up", !handles(await all(guest, work, "read")).includes(a.handle));
 

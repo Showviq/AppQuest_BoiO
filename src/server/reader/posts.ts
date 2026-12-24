@@ -135,6 +135,18 @@ export type PostFilter = {
   limit?: number | null;
 };
 
+/** Someone else's post, by an author, publisher or reader I follow, or a part of a story I follow. */
+const fromFollowed = (viewer: string) => sql`p.user_id <> ${viewer}::uuid AND (
+  EXISTS (SELECT 1 FROM social.entity_follow e WHERE e.user_id = ${viewer}::uuid AND e.entity_type = 'person' AND e.entity_id = p.person_id)
+  OR EXISTS (SELECT 1 FROM social.entity_follow e WHERE e.user_id = ${viewer}::uuid AND e.entity_type = 'publisher' AND e.entity_id = p.publisher_id)
+  OR EXISTS (SELECT 1 FROM community.story_follow y WHERE y.user_id = ${viewer}::uuid AND y.story_id = p.story_id)
+  OR EXISTS (SELECT 1 FROM social.follow s WHERE s.follower_id = ${viewer}::uuid AND s.followee_id = p.user_id AND s.status = 'accepted' AND p.publisher_id IS NULL))`;
+
+/** For Activity (feed.ts): id and time of every post I would see there, and the posts themselves. */
+export const followedPostTimes = (viewer: string) => sql`
+  SELECT p.id, p.created_at AS at FROM community.author_post p JOIN identity.app_user u ON u.id = p.user_id WHERE ${visible(viewer)} AND ${fromFollowed(viewer)}`;
+export const postsById = (viewer: string, ids: string[]) => rows(viewer, sql`p.id = ANY(${ids}::uuid[])`, ids.length, false);
+
 /** Newest first, a page at a time. */
 export async function listPosts(viewer: string | null, f: PostFilter): Promise<PostList> {
   const and: RawBuilder<unknown>[] = [];
@@ -152,11 +164,7 @@ export async function listPosts(viewer: string | null, f: PostFilter): Promise<P
   if (f.mine) and.push(sql`p.user_id = ${viewer}::uuid AND p.publisher_id IS NULL`);
   if (f.who === "following") {
     if (!viewer) return { posts: [], more: false };
-    and.push(sql`p.user_id <> ${viewer}::uuid AND (
-      EXISTS (SELECT 1 FROM social.entity_follow e WHERE e.user_id = ${viewer}::uuid AND e.entity_type = 'person' AND e.entity_id = p.person_id)
-      OR EXISTS (SELECT 1 FROM social.entity_follow e WHERE e.user_id = ${viewer}::uuid AND e.entity_type = 'publisher' AND e.entity_id = p.publisher_id)
-      OR EXISTS (SELECT 1 FROM community.story_follow y WHERE y.user_id = ${viewer}::uuid AND y.story_id = p.story_id)
-      OR EXISTS (SELECT 1 FROM social.follow s WHERE s.follower_id = ${viewer}::uuid AND s.followee_id = p.user_id AND s.status = 'accepted' AND p.publisher_id IS NULL))`);
+    and.push(fromFollowed(viewer));
   }
   if (f.before && Number.isFinite(f.before) && f.before > 0 && f.before < 4e12) and.push(sql`p.created_at < ${new Date(f.before)}`);
   const n = Math.min(50, Math.max(1, Math.trunc(f.limit || PAGE)));

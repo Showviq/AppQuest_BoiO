@@ -44,3 +44,8 @@ export type TasteCompare = {
   both: { bookId: string; mine?: number; theirs?: number }[];
   loved: { bookId: string; rating?: number }[];
 };
+
+/** GET /api/readers/[handle]/undated: books read on a day nobody knows, a page at a time. */
+export const UNDATED_PAGE = 24;
+export type UndatedBook = { bookId: string; rating?: number };
+export type UndatedPage = { books: UndatedBook[]; total: number; more: boolean };

@@ -10,8 +10,10 @@ import { Tara } from "@/components/kantha/motifs";
 import { useAgo } from "@/components/log/review-card";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { OwnedSection, ShelfGrid } from "@/components/profile/bookshelf";
+import { isFinish } from "@/lib/reading";
 import { DiaryList } from "@/components/profile/diary-list";
 import { TasteCompare } from "@/components/profile/taste-compare";
+import { TheirUndatedBooks } from "@/components/profile/undated-books";
 import { Sheet } from "@/components/sheet";
 import { ProfileMenu } from "@/components/social/block-button";
 import { FollowButton } from "@/components/social/follow-button";
@@ -71,7 +73,7 @@ export default function PublicProfile() {
 
   // Read = their logs first (with ratings), then the rest of their public shelf.
   const logs = logsBy(p.handle);
-  const diary = logs.map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
+  const diary = logs.filter((l) => isFinish(l) && l.date).map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
   // Public only; a private account shows nothing until I am an approved follower (locked).
   const theirHighlights = othersHighlights.filter((h) => h.handle === p.handle && h.visibility === "public");
   const reviews = logs.filter((r) => r.review);
@@ -181,7 +183,7 @@ export default function PublicProfile() {
               value={tab}
               onChange={setTab}
               tabs={[
-                { id: "diary", label: `${t("Diary", "ডায়েরি")} ${num(diary.length)}` },
+                { id: "diary", label: `${t("Books read", "পড়া বই")} ${num(p.stats.books || diary.length)}` },
                 { id: "reviews", label: `${t("Reviews", "রিভিউ")} ${num(reviewCount)}` },
                 { id: "highlights", label: `${t("Highlights", "হাইলাইট")} ${num(theirHighlights.length)}` },
                 ...(writes ? [{ id: "writing" as const, label: t("Pieces", "রচনা") }] : []),
@@ -191,11 +193,16 @@ export default function PublicProfile() {
           </div>
 
           {tab === "diary" &&
-            (diary.length === 0 ? (
-              <EmptyState compact icon={BookOpen} title={t("No dated logs yet", "এখনো তারিখসহ কোনো লগ নেই")} />
-            ) : (
-              <DiaryList items={diary} />
-            ))}
+            (
+              <>
+                {diary.length > 0 && <DiaryList items={diary} />}
+                <TheirUndatedBooks
+                  key={p.handle}
+                  handle={p.handle}
+                  none={diary.length === 0 && <EmptyState compact icon={BookOpen} title={t("No books read yet", "এখনো কোনো বই পড়া হয়নি")} />}
+                />
+              </>
+            )}
 
           {tab === "writing" && <WriterPieces by={p.handle} />}
 

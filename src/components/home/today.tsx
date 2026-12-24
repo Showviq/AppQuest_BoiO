@@ -134,7 +134,7 @@ export function ContinueRow() {
             <li key={book.id} className="w-60 shrink-0">
               <button
                 type="button"
-                onClick={() => openAdd("progress", book.id)}
+                onClick={() => openAdd("update", book.id)}
                 className="flex w-full items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 text-left shadow-xs transition-colors hover:border-line-strong"
                 aria-label={t(`Update progress: ${book.title}, page ${page}`, `অগ্রগতি: ${book.title}, পৃষ্ঠা ${n(page)}`)}
               >

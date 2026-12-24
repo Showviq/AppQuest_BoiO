@@ -7,7 +7,8 @@
 
 import { meApi, newId } from "@/components/me-data";
 import type { Highlight } from "@/lib/mock/highlights";
-import type { CustomShelf, Entry, MyLog } from "@/lib/reader-data";
+import { type CustomShelf, type Entry, type EntryStatus, type MyLog, UUID_RE } from "@/lib/reader-data";
+import { difference } from "@/lib/reading";
 
 export const DEVICE = {
   library: "boio-device-library",
@@ -33,6 +34,33 @@ const keep = (key: string, value: unknown, empty: boolean) => {
   } catch {}
 };
 
+/** What this device holds, in today's shape: older copies had other statuses, lines without ids and a review per log. */
+export function deviceBooks(): { library: Record<string, Entry>; logs: MyLog[] } {
+  const id = <T extends object>(x: T) => {
+    const has = (x as { id?: string }).id;
+    return { ...x, id: has && UUID_RE.test(has) ? has : newId() };
+  };
+  const status = (s: string): EntryStatus =>
+    s === "rereading" || s === "onhold" ? "reading" : s === "wishlist" ? "want" : s === "abandoned" ? "dnf" : s === "reading" || s === "want" || s === "read" || s === "dnf" ? s : "none";
+  const library = Object.fromEntries(
+    Object.entries(read<Record<string, Entry>>(DEVICE.library, {})).map(([k, e]) => [k, { ...e, shelf: status(e.shelf), sessions: e.sessions?.map(id), notes: e.notes?.map(id) }]),
+  );
+  const reviewed = new Set<string>();
+  const logs = [...(read<{ logs?: MyLog[] }>(DEVICE.social, {}).logs ?? [])]
+    .sort((a, b) => b.created - a.created)
+    .map((l) => {
+      const again = !!l.review && !l.earlier && reviewed.has(l.bookId);
+      if (l.review) reviewed.add(l.bookId);
+      return { ...id(l), ...(again ? { earlier: true } : {}) };
+    });
+  return { library, logs };
+}
+
+export function saveDeviceBooks({ library, logs }: { library: Record<string, Entry>; logs: MyLog[] }) {
+  keep(DEVICE.library, library, !Object.keys(library).length);
+  keep(DEVICE.social, { logs }, !logs.length);
+}
+
 /** Books, logs, highlights and shelves moved, and how many stayed on the device. */
 export type Moved = { moved: number; left: number };
 
@@ -40,46 +68,22 @@ export async function moveDeviceCopyToAccount(): Promise<Moved> {
   let moved = 0;
   let left = 0;
 
-  const library = read<Record<string, Entry>>(DEVICE.library, {});
-  const libLeft: Record<string, Entry> = {};
-  for (const [bookId, e] of Object.entries(library)) {
-    const path = `/api/me/library/${encodeURIComponent(bookId)}`;
-    const r = await meApi("PUT", path, {
-      shelf: e.shelf,
-      page: e.page,
-      rating: e.rating ?? null,
-      favourite: !!e.favourite,
-      owned: !!e.owned,
-      forSale: !!e.forSale,
-      progressAt: e.progressAt ?? null,
-      autoNotFinishedAt: e.autoNotFinishedAt ?? null,
-      editionId: e.editionId ?? null,
-      pages: e.pages ?? null,
-    });
-    if (!r.ok) {
-      libLeft[bookId] = e;
-      left++;
-      continue;
-    }
-    for (const s of e.sessions ?? []) await meApi("POST", `${path}/sessions`, s);
-    for (const n of e.notes ?? []) await meApi("POST", `${path}/notes`, n);
-    moved++;
-  }
-  keep(DEVICE.library, libLeft, !Object.keys(libLeft).length);
-
-  const social = read<{ logs?: MyLog[] }>(DEVICE.social, {});
-  const logsLeft: MyLog[] = [];
-  for (const l of [...(social.logs ?? [])].reverse()) {
-    const rest: Partial<MyLog> = { ...l };
-    delete rest.created;
-    const r = await meApi("POST", "/api/me/logs", { ...rest, id: newId() });
+  const mine = deviceBooks();
+  const stay = { library: {} as Record<string, Entry>, logs: [] as MyLog[] };
+  for (const bookId of new Set([...Object.keys(mine.library), ...mine.logs.map((l) => l.bookId)])) {
+    const entry = mine.library[bookId];
+    const logs = mine.logs.filter((l) => l.bookId === bookId);
+    const fresh = <T extends { id: string }>(list: T[] = []) => list.map((x) => ({ ...x, id: newId() }));
+    const change = difference({ logs: [] }, { entry: entry && { ...entry, sessions: fresh(entry.sessions), notes: fresh(entry.notes) }, logs: fresh(logs) });
+    const r = change ? await meApi("PUT", `/api/me/library/${encodeURIComponent(bookId)}`, change) : { ok: true };
     if (r.ok) moved++;
     else {
-      logsLeft.unshift(l);
+      if (entry) stay.library[bookId] = entry;
+      stay.logs.push(...logs);
       left++;
     }
   }
-  keep(DEVICE.social, { ...social, logs: logsLeft }, !logsLeft.length);
+  saveDeviceBooks(stay);
 
   const highlights = read<Highlight[]>(DEVICE.highlights, []);
   const hlLeft: Highlight[] = [];

@@ -334,6 +334,7 @@ export interface LibraryEntry {
   is_owned: Generated<boolean>;
   last_progress_at: Timestamp | null;
   rating: number | null;
+  read_before: Generated<boolean>;
   status: string | null;
   updated_at: Generated<Timestamp>;
   user_id: string;
@@ -375,9 +376,13 @@ export interface LibraryLog {
   heart_count: Generated<number>;
   hidden_at: Timestamp | null;
   id: Generated<string>;
+  is_earlier: Generated<boolean>;
   is_reread: Generated<boolean>;
   rating: number | null;
   review: string | null;
+  started_on: Timestamp | null;
+  state: Generated<string>;
+  stopped_page: number | null;
   updated_at: Generated<Timestamp>;
   user_id: string;
   video_id: string | null;

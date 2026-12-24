@@ -9,7 +9,6 @@ import { BadgeCheck, BookOpen, BookOpenText, CalendarDays, Check, ChevronLeft, C
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useRef } from "react";
-import { useNow } from "@/components/clock";
 import { guestMay } from "@/components/guest-gate";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { meApi, newId } from "@/components/me-data";
@@ -17,6 +16,7 @@ import { useMe } from "@/components/me-store";
 import { StitchLine } from "@/components/kantha/motifs";
 import { Sheet } from "@/components/sheet";
 import { ReportSheet } from "@/components/shelf/shelf-talk";
+import { useAgo } from "@/components/social/community-format";
 import { Comments } from "@/components/social/comments";
 import { StoryFollow } from "@/components/social/story-parts";
 import { postsChanged, setAuthorFollow, useAuthorFollows, usePosts } from "@/components/social/posts-store";
@@ -60,14 +60,6 @@ export const postHref = (p: AuthorPost) => (p.kind === "piece" ? postedPieceHref
 export const studioEditHref = (p: AuthorPost) => `/studio?tab=posts&page=${p.author.personId ?? "me"}&edit=${p.id}`;
 /** The author page, or the writer's own profile. */
 export const writerHref = (p: Pick<AuthorPost, "author">) => (p.author.publisherId ? publisherHref(p.author.slug ?? p.author.publisherId) : p.author.personId ? authorHref(p.author.slug ?? p.author.personId) : `/u/${p.author.handle}`);
-
-function since(ts: number, now: number | null, t: (en: string, bn: string) => string, n: (x: number) => string) {
-  if (now === null) return "";
-  const h = Math.floor((now - ts) / 3_600_000);
-  if (h < 1) return t("now", "এখন");
-  if (h < 24) return t(`${h}h`, `${n(h)} ঘণ্টা`);
-  return t(`${Math.floor(h / 24)}d`, `${n(Math.floor(h / 24))} দিন`);
-}
 
 /** The writer's name: verified mark for an author page, Demo label for an invented writer, neither for a reader who writes. */
 export function Writer({ author, link = true, className = "" }: { author: AuthorPost["author"]; link?: boolean; className?: string }) {
@@ -118,8 +110,7 @@ export function AuthorFollowButton({ personId, name, nameEn, size = "sm", classN
 /** One post in a list. A piece shows its opening and links to its page; other posts expand in place. */
 export function AuthorPostCard({ post, showAuthor = true }: { post: AuthorPost; showAuthor?: boolean }) {
   const t = useT();
-  const n = useNum();
-  const clock = useNow(60_000);
+  const ago = useAgo();
   const [more, setMore] = useState(false);
   const long = post.body.length > 280 || post.body.split("\n").length > 6;
   const piece = post.kind === "piece";
@@ -143,7 +134,7 @@ export function AuthorPostCard({ post, showAuthor = true }: { post: AuthorPost; 
           </span>
           {post.pinned && !showAuthor && <Pin size={13} className="text-ink-soft" role="img" aria-label={t("Pinned", "পিন করা")} />}
           <Link href={href} className="text-ink-soft hover:underline">
-            {since(post.created, clock, t, (x) => n(x))}
+            {ago(post.created)}
           </Link>
         </span>
         <PostMenu post={post} className="-my-2 -mr-2" />

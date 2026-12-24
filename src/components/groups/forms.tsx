@@ -9,7 +9,7 @@ import { useT } from "@/components/i18n";
 import { useShelves } from "@/components/library/shelves-store";
 import { meApi, newId } from "@/components/me-data";
 import { Sheet } from "@/components/sheet";
-import { useSocial } from "@/components/social/social-store";
+import { useLibrary } from "@/components/library-store";
 import { useToast } from "@/components/toast";
 import { Accordion, Button, Counter, Field, Switch, cn, field, textareaField } from "@/components/ui";
 import { VideoField, useVideoLink } from "@/components/video/video-field";
@@ -91,7 +91,7 @@ function ThreadForm({ group, edit, onDone }: { group: { id: string; channel: boo
 function SharePicker({ value, onChange }: { value: { shelfId?: string; logId?: string }; onChange: (v: { shelfId?: string; logId?: string }) => void }) {
   const t = useT();
   const { shelves } = useShelves();
-  const { logs } = useSocial();
+  const { logs } = useLibrary();
   const mine = shelves.filter((s) => s.isPublic && s.bookIds.length);
   const reviews = logs.filter((l) => l.review).sort((a, b) => b.created - a.created).slice(0, 20);
   if (!mine.length && !reviews.length) return null;

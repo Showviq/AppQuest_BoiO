@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { BundleNotice } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
+import { finish, start, stop, wantIt } from "@/lib/reading";
 import { type Shelf, shelfLabels, shelfLabelsBn, useLibrary } from "@/components/library-store";
 import { useReducedMotion } from "@/components/play/motion";
 import { useToast } from "@/components/toast";
@@ -21,7 +22,7 @@ const css = `@keyframes scan-line { 0%,100% { top: 8% } 50% { top: 88% } }
 const isbnOf = (i: number) => `978984${String(100000 + i * 7919).slice(-6)}${i % 10}`;
 
 export default function Scan() {
-  const { set } = useLibrary();
+  const { act } = useLibrary();
   const toast = useToast();
   const t = useT();
   const n = useNum();
@@ -196,7 +197,7 @@ export default function Scan() {
             <Button
               className="mt-3 w-full"
               onClick={() => {
-                tray.forEach((b) => set(b.id, { shelf, page: shelf === "read" ? b.pages : 0 }));
+                tray.forEach((b) => act(b.id, (s, c) => (shelf === "read" ? finish(s, c, "") : shelf === "want" ? wantIt(s, c) : shelf === "reading" ? start(s, c) : stop(start(s, c), c)), b.pages));
                 toast(t(`Added ${tray.length} to ${shelfLabels[shelf]}`, `${n(tray.length)}টি বই "${shelfLabelsBn[shelf]}"-এ যোগ হলো`), "success");
                 setTray([]);
               }}

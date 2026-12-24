@@ -8,26 +8,32 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { NOT_FINISHED_AFTER_DAYS, askStillReading, useLibrary } from "@/components/library-store";
-import { useToast } from "@/components/toast";
+import { useReading } from "@/components/library/use-reading";
 import { getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
 export function NotFinishedNotice() {
   const t = useT();
-  const toast = useToast();
-  const { notices, dismissNotices, resumeReading } = useLibrary();
+  const num = useNum();
+  const { library, notices, dismissNotices } = useLibrary();
+  const { undoable } = useReading();
 
   useEffect(() => {
     if (!notices.length) return;
-    for (const id of notices) {
-      const title = getBook(id)?.title ?? t("A book", "একটি বই");
-      toast(t(`${title} moved to Not finished`, `${title} অসমাপ্ত-তে গেছে`), "info", {
-        label: t("Undo", "ফেরান"),
-        onClick: () => resumeReading(id),
-      });
-    }
+    const [{ bookId, undo }] = notices;
+    const days = num(NOT_FINISHED_AFTER_DAYS);
+    const title = getBook(bookId)?.title ?? t("A book", "একটি বই");
+    if (notices.length > 1)
+      // One message for all of them: each is in Activity → You too, with its own Undo.
+      undoable(
+        "idle",
+        t(`${notices.length} books moved to Not finished: ${days} days without a page`, `${num(notices.length)}টি বই অসমাপ্ত-তে গেছে: ${days} দিন পড়া হয়নি`),
+        () => notices.map((n) => n.undo()).some(Boolean),
+      );
+    else if (library[bookId]?.shelf === "read") undoable(bookId, t(`${title}: re-reading stopped after ${days} days without a page`, `${title}: ${days} দিন পড়া হয়নি, তাই আবার পড়া থামল`), undo);
+    else undoable(bookId, t(`${title} moved to Not finished: ${days} days without a page`, `${title} অসমাপ্ত-তে গেছে: ${days} দিন পড়া হয়নি`), undo);
     dismissNotices();
-  }, [notices, dismissNotices, resumeReading, toast, t]);
+  }, [library, notices, dismissNotices, undoable, t, num]);
 
   return null;
 }
@@ -38,8 +44,8 @@ export function NotFinishedNotice() {
  */
 export function StillReadingPrompt({ className = "" }: { className?: string }) {
   const t = useT();
-  const toast = useToast();
-  const { library, resumeReading, markNotFinished } = useLibrary();
+  const go = useReading();
+  const { library } = useLibrary();
   const idle = Object.entries(library).filter(([, e]) => askStillReading(e));
   if (!idle.length) return null;
   return (
@@ -58,23 +64,14 @@ export function StillReadingPrompt({ className = "" }: { className?: string }) {
             <span className="flex gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  resumeReading(id);
-                  toast(t("Keep going!", "চালিয়ে যান!"), "success");
-                }}
+                onClick={() => go.keep(id)}
                 className="h-9 rounded-full bg-forest-soft px-3 font-semibold text-forest hover:brightness-95"
               >
                 {t("Keep reading", "পড়ছি")}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  markNotFinished(id);
-                  toast(t(`${title} moved to Not finished`, `${title} অসমাপ্ত-তে গেছে`), "info", {
-                    label: t("Undo", "ফেরান"),
-                    onClick: () => resumeReading(id),
-                  });
-                }}
+                onClick={() => go.stop(id)}
                 className="h-9 rounded-full border border-line-strong px-3 font-medium hover:bg-surface-2"
               >
                 {t("Not finished", "অসমাপ্ত")}
@@ -91,7 +88,8 @@ export function StillReadingPrompt({ className = "" }: { className?: string }) {
 export function NotFinishedList() {
   const t = useT();
   const num = useNum();
-  const { library, resumeReading } = useLibrary();
+  const go = useReading();
+  const { library } = useLibrary();
   const since = Date.now() - 14 * 86_400_000;
   const moved = Object.entries(library)
     .filter(([, e]) => e.shelf === "dnf" && (e.autoNotFinishedAt ?? 0) > since)
@@ -116,7 +114,7 @@ export function NotFinishedList() {
             </p>
             <button
               type="button"
-              onClick={() => resumeReading(id)}
+              onClick={() => go.start(id)}
               className="h-9 shrink-0 rounded-full border border-line-strong px-3 text-sm font-semibold hover:bg-surface-2"
             >
               {t("Undo", "ফেরান")}

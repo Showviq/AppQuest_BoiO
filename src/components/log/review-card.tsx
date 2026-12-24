@@ -7,6 +7,9 @@ import { EyeOff, MessageCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useLang, useNum, useT } from "@/components/i18n";
+import { useLibrary } from "@/components/library-store";
+import { ReadingMark } from "./reading-mark";
+import { useAgo } from "@/components/social/community-format";
 import { useSocial } from "@/components/social/social-store";
 import { FollowButton } from "@/components/social/follow-button";
 import { useReviewCommentCount } from "@/components/social/review-comments";
@@ -17,7 +20,7 @@ import { Avatar, Badge } from "@/components/ui";
 import { ReviewVideo, VideoMark } from "@/components/video/review-video";
 import { getBook } from "@/lib/mock-data";
 import { findLog, getPerson, logsBy, useReaders } from "@/components/social/readers-store";
-import { fmtDate, groupNum } from "@/lib/dates";
+import { dayKey, fmtDate, groupNum } from "@/lib/dates";
 
 /** A log or review from anyone. My own logs use handle "me". */
 export type AnyLog = {
@@ -29,6 +32,10 @@ export type AnyLog = {
   spoiler?: boolean;
   videoId?: string;
   reread?: boolean;
+  state?: "reading" | "stopped";
+  stoppedPage?: number;
+  earlier?: boolean;
+  created?: number;
   date: string; // ISO date, "" when no finish date
   ago?: string;
 };
@@ -37,7 +44,8 @@ export const nameOf = (handle: string) => getPerson(handle)?.name ?? handle;
 
 /** Find any log/review by id: mine, then other readers' (as I may see them). */
 export function useFindLog(id: string): { log?: AnyLog; ready: boolean } {
-  const { logs, ready } = useSocial();
+  const { ready } = useSocial();
+  const { logs } = useLibrary();
   const readers = useReaders();
   const mine = logs.find((l) => l.id === id);
   if (mine) return { log: { ...mine, handle: "me" }, ready: true };
@@ -51,19 +59,7 @@ export function useFormatDate() {
   return (iso: string) => (iso ? fmtDate(iso, lang) : "");
 }
 
-const agoUnits: Record<string, [string, string]> = { m: ["m", "মিনিট"], h: ["h", "ঘণ্টা"], d: ["d", "দিন"], w: ["w", "সপ্তাহ"], mo: ["mo", "মাস"], y: ["y", "বছর"] };
-
-/** Mock relative times ("2h", "3mo") → "২ ঘণ্টা", "৩ মাস" in Bangla. */
-export function useAgo() {
-  const t = useT();
-  const num = useNum();
-  return (ago?: string) => {
-    const m = ago?.match(/^(\d+)(mo|m|h|d|w|y)$/);
-    if (!m) return ago ?? "";
-    const [en, bn] = agoUnits[m[2]];
-    return t(`${m[1]}${en}`, `${num(m[1])} ${bn}`);
-  };
-}
+export { useAgo };
 
 /** Review text, blurred behind a tap when it has spoilers. `children` (its video) appear with the text. */
 export function SpoilerText({ text, spoiler, className = "", children }: { text: string; spoiler?: boolean; className?: string; children?: React.ReactNode }) {
@@ -96,7 +92,8 @@ export function SpoilerText({ text, spoiler, className = "", children }: { text:
 
 /** A reader's review and follower counts (stored counters for readers I may see). */
 function useReaderCounts(handle: string) {
-  const { logs, followers } = useSocial();
+  const { followers } = useSocial();
+  const { logs } = useLibrary();
   useReaders();
   if (handle === "me") return { reviews: logs.filter((l) => l.review).length, followers: followers.length };
   const p = getPerson(handle);
@@ -120,7 +117,7 @@ export function ReviewerLine({ log, size = "sm" }: { log: AnyLog; size?: "sm" | 
   const name = mine ? t("You", "আপনি") : nameOf(log.handle);
   const c = useReaderCounts(log.handle);
   const href = mine ? "/profile" : `/u/${log.handle}`;
-  const when = log.date ? fmt(log.date) : ago(log.ago);
+  const when = log.date ? fmt(log.date) : log.ago ? ago(log.ago) : log.created ? fmt(dayKey(log.created)) : "";
   return (
     <div className="flex items-center gap-3">
       <Link href={href} aria-label={name} className="shrink-0 rounded-full">
@@ -172,9 +169,10 @@ export function ReviewCard({ log }: { log: AnyLog }) {
     <article className="py-3">
       <ReviewerLine log={log} />
       <div className="mt-2 pl-12">
-        {(log.rating || log.reread || log.spoiler || log.videoId) && (
+        {(log.rating || log.reread || log.spoiler || log.videoId || log.state || log.earlier) && (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             {log.rating ? <Stars value={log.rating} size={12} /> : null}
+            <ReadingMark log={log} />
             {log.reread && <RotateCcw size={13} className="text-ink-soft" aria-label={t("Read before", "আগেও পড়েছেন")} />}
             {log.spoiler && <Badge tone="gold">{t("Spoiler", "স্পয়লার")}</Badge>}
             {log.videoId && <VideoMark />}

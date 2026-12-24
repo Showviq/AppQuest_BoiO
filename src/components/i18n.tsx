@@ -71,7 +71,6 @@ export function useFmt() {
       weekday: (d: D.DateInput, width?: "short" | "long" | "narrow") => D.weekdayName(d, lang, width),
       time: (d: D.DateInput) => D.fmtTime(d, lang),
       dateTime: (d: D.DateInput) => D.fmtDateTime(d, lang),
-      ago: (d: D.DateInput, now: number) => D.fmtAgo(d, now, lang),
     }),
     [lang],
   );

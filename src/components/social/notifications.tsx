@@ -11,7 +11,6 @@ import { useAgo } from "@/components/log/review-card";
 import { meApi } from "@/components/me-data";
 import { clearUnread } from "@/components/social/talk-store";
 import { Avatar, EmptyState, SkeletonList } from "@/components/ui";
-import { shortAgo } from "@/lib/dates";
 import { getBook } from "@/lib/mock-data";
 import type { Notification, NotificationKind } from "@/lib/reader-data";
 
@@ -170,7 +169,7 @@ export function NotificationList() {
               <span className="min-w-0 flex-1 text-body">
                 <b>{name}</b> <span className="text-ink-soft">{what(n)}</span>
               </span>
-              <span className="shrink-0 text-xs tabular-nums text-ink-soft">{shortAgo(n.created) === "now" ? t("now", "এখন") : ago(shortAgo(n.created))}</span>
+              <span className="shrink-0 text-xs tabular-nums text-ink-soft">{ago(n.created)}</span>
               {!n.read && <span className="size-2 shrink-0 rounded-full bg-lime" aria-label={t("New", "নতুন")} />}
             </Link>
           </li>

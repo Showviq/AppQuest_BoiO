@@ -17,6 +17,8 @@ import {
   type SameBookReader,
   type SimilarReader,
   type TasteCompare,
+  UNDATED_PAGE,
+  type UndatedPage,
 } from "@/lib/reader-match";
 import { ReaderError, fromHalf } from "./library";
 
@@ -205,7 +207,7 @@ async function bookReaderPage(viewer: Viewer, workId: string, status: BookReader
       ORDER BY p.friend DESC, p.updated_at DESC, u.handle OFFSET ${offset} LIMIT ${limit + 1}
     )
     SELECT page.*, (SELECT l.id FROM library.log l WHERE l.user_id = page.id AND l.work_id = ${workId} AND l.review IS NOT NULL
-                      AND l.deleted_at IS NULL AND l.hidden_at IS NULL ORDER BY l.created_at DESC LIMIT 1) AS review_id
+                      AND l.deleted_at IS NULL AND l.hidden_at IS NULL ORDER BY l.is_earlier, l.created_at DESC LIMIT 1) AS review_id
     FROM page ORDER BY friend DESC, updated_at DESC, handle`.execute(db);
   const readers = rows.slice(0, limit).map((r): BookReader => ({ ...card(r), rating: fromHalf(r.rating), reviewId: r.review_id ?? undefined }));
   return { readers, more: rows.length > limit };
@@ -256,4 +258,26 @@ export async function tasteCompare(viewer: Viewer, handle: string): Promise<Tast
     both: both.rows.map((r) => ({ bookId: r.work_id, mine: fromHalf(r.mine), theirs: fromHalf(r.theirs) })),
     loved: loved.rows.map((r) => ({ bookId: r.work_id, rating: fromHalf(r.rating) })),
   };
+}
+
+/**
+ * Read, with no finish date the viewer could be shown: what the dated list on a profile leaves out.
+ * Whoever may open the profile may see it (can_view); "show me in readers" is about being suggested.
+ */
+export async function undatedBooks(viewer: Viewer, handle: string, page: number): Promise<UndatedPage> {
+  const h = handle.trim().toLowerCase();
+  const nothing = { books: [], total: 0, more: false };
+  if (!/^[a-z0-9_.]{3,30}$/.test(h)) return nothing;
+  const them = (await sql<{ id: string }>`SELECT u.id FROM identity.app_user u WHERE u.handle = ${h} AND u.deleted_at IS NULL AND social.can_view(${viewer}::uuid, u.id)`.execute(db)).rows[0]?.id;
+  if (!them) return nothing;
+  const at = Number.isInteger(page) && page > 0 && page < 1000 ? page * UNDATED_PAGE : 0;
+  const undated = sql`FROM library.entry e WHERE e.user_id = ${them} AND (e.status = 'read' OR e.read_before)
+    AND NOT EXISTS (SELECT 1 FROM library.log l WHERE l.user_id = e.user_id AND l.work_id = e.work_id AND l.state = 'finished'
+                    AND l.finished_on IS NOT NULL AND l.deleted_at IS NULL AND l.hidden_at IS NULL)`;
+  const [books, count] = await Promise.all([
+    sql<{ work_id: string; rating: number | null }>`SELECT e.work_id, e.rating ${undated} ORDER BY e.updated_at DESC, e.work_id OFFSET ${at} LIMIT ${UNDATED_PAGE}`.execute(db),
+    sql<{ n: number }>`SELECT count(*)::int AS n ${undated}`.execute(db),
+  ]);
+  const total = count.rows[0].n;
+  return { books: books.rows.map((r) => ({ bookId: r.work_id, rating: fromHalf(r.rating) })), total, more: at + books.rows.length < total && books.rows.length > 0 };
 }

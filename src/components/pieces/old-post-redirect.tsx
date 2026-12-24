@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useT } from "@/components/i18n";
+import { useLibrary } from "@/components/library-store";
 import { useSocial } from "@/components/social/social-store";
 import { SkeletonList } from "@/components/ui";
 import { findLog, useReaders } from "@/components/social/readers-store";
@@ -13,7 +14,8 @@ import { findLog, useReaders } from "@/components/social/readers-store";
 export function OldPostRedirect({ id }: { id: string }) {
   const router = useRouter();
   const t = useT();
-  const { logs, ready } = useSocial();
+  const { ready } = useSocial();
+  const { logs } = useLibrary();
   const readers = useReaders();
 
   useEffect(() => {

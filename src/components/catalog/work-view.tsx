@@ -14,10 +14,9 @@ import { KindBadge, SeriesLines, WorkStructure } from "@/components/catalog/work
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
-import { LogSheet } from "@/components/log/log-sheet";
+import { ReviewSheet } from "@/components/log/review-form";
 import { capsOf } from "@/lib/book-types";
 import { type AnyLog } from "@/components/log/review-card";
-import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { Sheet } from "@/components/sheet";
 import { Accordion, BackButton, Badge, Card, motionOK, searchField } from "@/components/ui";
@@ -163,14 +162,13 @@ export function WorkView({
   }, [work, stats]);
   // Lists elsewhere (library, diary, profile) can show this work once the reader has used it.
   useEffect(() => rememberBook(book), [book]);
-  // A collection: the log sheet offers to mark the linked books inside as read too.
+  // A collection: the review form offers to mark the linked books inside as read too.
   useEffect(
     () => rememberContents(work.id, work.contents.flatMap((c) => (c.work ? [bookFromRelated(c.work)] : []))),
     [work.id, work.contents],
   );
-  const { logs } = useSocial();
   useReaders();
-  const { library } = useLibrary();
+  const { library, logs } = useLibrary();
   const [logOpen, setLogOpen] = useState(false);
   const caps = capsOf(work.type);
   // D-034: an edition picked on this page (?edition=), else the reader's own (the one they logged
@@ -242,7 +240,7 @@ export function WorkView({
   const genres = useMemo(() => bookGenres(work.subjects, book.genres), [work.subjects, book.genres]);
   const recordings = audiobooksFor(work.id);
   const taka = (p: string) => `৳${num(Number(p).toFixed(0))}`;
-  // For "Your copy" (D-072) and the log sheet's "Edition you read" (D-034).
+  // For "Your copy" (D-072) and the review's "Edition you read" (D-034).
   const choices = useMemo(() => editionChoices(work), [work]);
   const asOf = (d: string | null) => {
     const m = d && /^(\d{4})-(\d{2})/.exec(d);
@@ -519,7 +517,7 @@ export function WorkView({
         />
       )}
 
-      <LogSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={choices} edition={ed.id} />
+      <ReviewSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={choices} edition={ed.id} />
     </>
   );
 }

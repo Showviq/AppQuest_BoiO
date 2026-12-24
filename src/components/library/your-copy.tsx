@@ -132,7 +132,7 @@ export function CopyForm({ book, editions, onDone }: { book: Book; editions?: Ed
       onSubmit={(e) => {
         e.preventDefault();
         if (bad || missing) return;
-        set(book.id, { editionId: picked, pages: n || undefined, ...(entry ? {} : { shelf: "reading" as const }) });
+        set(book.id, { editionId: picked, pages: n || undefined });
         toast(t("Copy saved", "কপি সংরক্ষিত"), "success");
         onDone();
       }}

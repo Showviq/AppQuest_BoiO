@@ -8,7 +8,8 @@ import { useEffect, useState } from "react";
 import { guestMay } from "@/components/guest-gate";
 import { useLibrary } from "@/components/library-store";
 
-export type AddTab = "progress" | "diary" | "review" | "highlight";
+export type AddTab = "update" | "review" | "highlight";
+const isTab = (v: string | null): v is AddTab => v === "update" || v === "review" || v === "highlight";
 export const ADD_TAB_KEY = "boio-add-tab";
 const EVENT = "boio:add";
 const load = () => import("@/components/add-sheet-body");
@@ -38,10 +39,11 @@ export function AddSheet() {
       let next = d.tab;
       if (!next) {
         try {
-          next = (localStorage.getItem(ADD_TAB_KEY) as AddTab | null) ?? undefined;
+          const last = localStorage.getItem(ADD_TAB_KEY);
+          if (isTab(last)) next = last;
         } catch {}
       }
-      next ??= Object.values(library).some((x) => x.shelf === "reading") ? "progress" : "review";
+      next ??= Object.values(library).some((x) => x.shelf === "reading") ? "update" : "review";
       setAsked((a) => ({ tab: next, bookId: d.bookId, session: (a?.session ?? 0) + 1 }));
       setOpen(true);
     };

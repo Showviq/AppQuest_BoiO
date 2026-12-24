@@ -9,14 +9,12 @@ import { BookCover } from "@/components/book-cover";
 import { ensureBooks } from "@/components/book-loader";
 import { guestMay } from "@/components/guest-gate";
 import { useNum, useT } from "@/components/i18n";
-import { useAgo } from "@/components/log/review-card";
+import { useAgo, useCount } from "@/components/social/community-format";
 import { meApi } from "@/components/me-data";
-import { useCount } from "@/components/social/community-format";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Avatar, Badge, Button, cn } from "@/components/ui";
 import { ReviewVideo } from "@/components/video/review-video";
-import { shortAgo } from "@/lib/dates";
 import { type GroupCard, type MyPlace, type Thread, isIn } from "@/lib/groups";
 import { bookHref } from "@/lib/links";
 import { type Book, getBook } from "@/lib/mock-data";
@@ -38,14 +36,7 @@ export function useBooks(ids: (string | undefined)[]): (id?: string) => Book | u
   return (id) => (id ? getBook(id) : undefined);
 }
 
-export function useWhen() {
-  const t = useT();
-  const ago = useAgo();
-  return (at: number) => {
-    const s = shortAgo(at);
-    return s === "now" ? t("now", "এখন") : ago(s);
-  };
-}
+export const useWhen = useAgo;
 
 /** "Part 2 · pages 81–160". Page ranges are stored bare ("81–160"); an owner's own words ("Chapters 1–5") as written. */
 export function usePartName() {

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { dateParts } from "@/lib/dates";
-import { useLibrary } from "@/components/library-store";
+import { isRead, useLibrary } from "@/components/library-store";
 import { useTerm } from "@/lib/i18n-terms";
 import { Accordion, BackButton, Card, Chip, PageTitle, Stat } from "@/components/ui";
 import { books, getBook } from "@/lib/mock-data";
@@ -24,7 +24,7 @@ export default function Stats() {
   const term = useTerm();
   const fmt = useFmt();
 
-  const readIds = Object.entries(library).filter(([, e]) => e.shelf === "read").map(([id]) => id);
+  const readIds = Object.entries(library).filter(([, e]) => isRead(e)).map(([id]) => id);
   const readBooks = readIds.map(getBook).filter((b) => b !== undefined);
 
   // Months (labels) ending with the current one; current month gets this library's finished books.

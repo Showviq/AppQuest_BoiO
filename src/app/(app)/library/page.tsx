@@ -8,21 +8,21 @@ import { BookOpen, BookX, Bookmark, PackageOpen, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { ProgressSheet } from "@/components/book-actions";
 import { MyCover } from "@/components/library/my-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
 import { LibraryNav } from "@/components/library/library-nav";
 import { StillReadingPrompt } from "@/components/library/not-finished-notice";
-import { type Entry, statusLabel, useLibrary } from "@/components/library-store";
-import { LogSheet } from "@/components/log/log-sheet";
+import { type Entry, isRead, statusLabel, useLibrary } from "@/components/library-store";
+import { ReviewSheet } from "@/components/log/review-form";
+import { UpdateSheet } from "@/components/log/update-form";
+import { useReading } from "@/components/library/use-reading";
 import { ShelfGrid } from "@/components/profile/bookshelf";
 import { readAt } from "@/components/profile/profile-tabs";
-import { useSocial } from "@/components/social/social-store";
-import { useToast } from "@/components/toast";
 import { EmptyState, PageTitle, Rail, Tabs, buttonClass, cn } from "@/components/ui";
 import { type Book, getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
+import { isFinish } from "@/lib/reading";
 import { copyPages } from "@/lib/editions";
 
 type Tab = "read" | "list" | "dnf" | "owned";
@@ -42,11 +42,10 @@ export default function LibraryPage() {
 function Library() {
   const t = useT();
   const num = useNum();
-  const toast = useToast();
   const router = useRouter();
   const params = useSearchParams();
-  const { library, addPages, toggleReading, resumeReading } = useLibrary();
-  const { logs } = useSocial();
+  const { library, logs } = useLibrary();
+  const go = useReading();
   const fromUrl = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(fromUrl && TABS.includes(fromUrl) ? fromUrl : "read");
   const [progressFor, setProgressFor] = useState<Book | null>(null);
@@ -66,21 +65,15 @@ function Library() {
   const list = all.filter((x) => x.e.shelf === "want").sort(newest);
   const owned = all.filter((x) => x.e.owned).sort(newest);
   const dnf = all.filter((x) => x.e.shelf === "dnf").sort(newest);
-  const lastLog = (id: string) => logs.find((l) => l.bookId === id);
+  const lastLog = (id: string) => logs.find((l) => l.bookId === id && isFinish(l));
   const read = all
-    .filter((x) => x.e.shelf === "read")
-    .map((x) => ({ ...x, at: readAt(x.e, lastLog(x.id)), rating: x.e.rating ?? lastLog(x.id)?.rating }))
+    .filter((x) => isRead(x.e))
+    .map((x) => ({ ...x, at: readAt(x.e, lastLog(x.id)), rating: x.e.rating }))
     .sort((a, b) => b.at - a.at);
 
 
   const quick = (b: Book, e: Entry, n: number) => {
-    const total = copyPages(e, b);
-    addPages(b.id, n, total);
-    // An unknown total (0, also while the catalog book loads) never finishes the book.
-    if (total > 0 && e.page + n >= total) {
-      toast(t("Finished! Marked as read", "শেষ! পড়া হয়েছে"), "success");
-      setLogFor(b.id);
-    } else toast(`+${num(n)} ${n === 1 ? t("page", "পৃষ্ঠা") : t("pages", "পৃষ্ঠা")}`, "success");
+    if (go.update(b.id, { page: e.page + n })) setLogFor(b.id);
   };
 
 
@@ -232,10 +225,7 @@ function Library() {
                   <p className="mt-1.5 truncate text-sm font-medium">{b.title}</p>
                   <button
                     type="button"
-                    onClick={() => {
-                      toggleReading(id);
-                      toast(t("Reading now", "এখন পড়ছেন"), "success");
-                    }}
+                    onClick={() => go.start(id)}
                     className="mt-1.5 inline-flex h-9 items-center justify-center gap-1 rounded-full bg-forest-soft px-2 text-xs font-semibold text-forest transition hover:brightness-95"
                   >
                     <Play size={12} fill="currentColor" aria-hidden /> {t("Start reading", "পড়া শুরু")}
@@ -264,10 +254,7 @@ function Library() {
                   )}
                   <button
                     type="button"
-                    onClick={() => {
-                      resumeReading(id);
-                      toast(t("Reading now", "এখন পড়ছেন"), "success");
-                    }}
+                    onClick={() => go.start(id)}
                     className="mt-1.5 inline-flex h-9 items-center justify-center gap-1 rounded-full bg-forest-soft px-2 text-xs font-semibold text-forest transition hover:brightness-95"
                   >
                     <Play size={12} fill="currentColor" aria-hidden /> {t("Resume", "আবার পড়ুন")}
@@ -301,9 +288,9 @@ function Library() {
           ))}
       </div>
 
-      {copyFor && <ProgressSheet book={copyFor} atCopy open onClose={() => setCopyFor(null)} />}
+      {copyFor && <UpdateSheet book={copyFor} atCopy open onClose={() => setCopyFor(null)} />}
       {progressFor && (
-        <ProgressSheet
+        <UpdateSheet
           book={progressFor}
           open
           onClose={() => setProgressFor(null)}
@@ -313,7 +300,7 @@ function Library() {
           }}
         />
       )}
-      <LogSheet open={logFor !== null} onClose={() => setLogFor(null)} bookId={logFor ?? undefined} />
+      <ReviewSheet open={logFor !== null} onClose={() => setLogFor(null)} bookId={logFor ?? undefined} />
     </>
   );
 }

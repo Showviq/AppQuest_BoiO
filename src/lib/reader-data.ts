@@ -12,8 +12,9 @@ export type { Highlight, Log, Person, PublicShelf };
 
 export type FollowState = "none" | "requested" | "following";
 
-export type Session = { date: number; pages: number; minutes: number };
-export type Note = { date: number; text: string; page?: number };
+/** What I read of a book on one day. minutes 0 = not told. */
+export type Session = { id: string; date: number; pages: number; minutes: number };
+export type Note = { id: string; date: number; text: string; page?: number };
 /** Reading status; "dnf" = Not finished, "none" = owned/notes only. */
 export type EntryStatus = "want" | "reading" | "read" | "dnf" | "none";
 
@@ -22,7 +23,8 @@ export type Entry = {
   shelf: EntryStatus;
   page: number;
   rating?: number;
-  review?: string;
+  /** Read at least once before what `shelf` says now: re-reading, or on the Reading list again (D-092). */
+  readBefore?: boolean;
   favourite?: boolean;
   owned?: boolean;
   forSale?: boolean;
@@ -36,7 +38,9 @@ export type Entry = {
   updated: number;
 };
 
-export type MyLog = Omit<Log, "handle" | "ago"> & { created: number };
+/** One reading of a book (docs/14-reading-model.md): under way, finished or stopped; it may carry my review.
+ *  `date` is the day it ended, "" when not known or still open. */
+export type MyLog = Omit<Log, "handle" | "ago"> & { created: number; startedOn?: string };
 
 export type CustomShelf = {
   id: string;

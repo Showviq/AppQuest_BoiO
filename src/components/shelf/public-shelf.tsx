@@ -10,6 +10,7 @@ import { ensureBooks } from "@/components/book-loader";
 import { guestMay } from "@/components/guest-gate";
 import { ShelfTile } from "@/components/home/parts";
 import { useNum, useT } from "@/components/i18n";
+import { hasRead } from "@/lib/reading";
 import { useLibrary } from "@/components/library-store";
 import { useMe } from "@/components/me-store";
 import { publicShelves, useReaders } from "@/components/social/readers-store";
@@ -82,7 +83,7 @@ export function PublicShelfView({ id }: { id: string }) {
   const { shelf, owner } = page;
   const base = shelf.saves ?? 0;
   const isSaved = saves.isSaved(id);
-  const isRead = (b: string) => library[b]?.shelf === "read";
+  const isRead = (b: string) => hasRead(library[b]);
   const readCount = shelf.bookIds.filter(isRead).length;
   const total = shelf.bookIds.length;
   const all = publicShelves().filter((s) => s.id !== id && s.bookIds.length > 0);

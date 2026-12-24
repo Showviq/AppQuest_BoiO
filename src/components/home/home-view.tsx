@@ -18,6 +18,7 @@ import { CoverLink, RailHead, ShelfTile } from "@/components/home/parts";
 import { LangToggle, useNum, useT } from "@/components/i18n";
 import { Lotus, Tara } from "@/components/kantha/motifs";
 import { inReadingList, useLibrary } from "@/components/library-store";
+import { useReading } from "@/components/library/use-reading";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -258,8 +259,8 @@ function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBook
 
 function ReadingListToggle({ book }: { book: Book }) {
   const t = useT();
-  const toast = useToast();
-  const { library, toggleReadingList } = useLibrary();
+  const go = useReading();
+  const { library } = useLibrary();
   const on = inReadingList(library[book.id]);
   const label = on ? t("On your reading list", "পড়ার তালিকায় আছে") : t("Add to reading list", "পড়ার তালিকায় যোগ করুন");
   return (
@@ -268,10 +269,7 @@ function ReadingListToggle({ book }: { book: Book }) {
       aria-pressed={on}
       aria-label={label}
       title={label}
-      onClick={() => {
-        toggleReadingList(book.id);
-        toast(on ? t("Removed from reading list", "পড়ার তালিকা থেকে সরানো হলো") : t("Added to reading list", "পড়ার তালিকায় যোগ হলো"), on ? "info" : "success");
-      }}
+      onClick={() => (on ? go.clear(book.id) : go.want(book.id))}
       className={`grid size-10 place-items-center rounded-full border transition-colors ${
         on ? "border-forest bg-forest-soft text-forest" : "border-line-strong text-ink hover:bg-surface-2"
       }`}

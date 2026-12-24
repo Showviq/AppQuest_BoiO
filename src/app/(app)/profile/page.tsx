@@ -11,7 +11,8 @@ import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { useMe } from "@/components/me-store";
-import { readingStreak, useLibrary } from "@/components/library-store";
+import { isFinish } from "@/lib/reading";
+import { readingStreak, isRead, useLibrary } from "@/components/library-store";
 import { BadgeRow } from "@/components/profile/badge-row";
 import { OwnedSection } from "@/components/profile/bookshelf";
 import { FavouriteTen } from "@/components/profile/favourite-ten";
@@ -31,15 +32,15 @@ export default function Profile() {
   const [tab, setTab] = useState<ProfileTab>("diary");
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [proOpen, setProOpen] = useState(false);
-  const { library } = useLibrary();
+  const { library, logs } = useLibrary();
   const publishers = useMyPublishers();
   const social = useSocial();
 
   useReaders(); // names in the followers / following lists
   const year = new Date().getFullYear();
-  const read = Object.entries(library).filter(([, e]) => e.shelf === "read");
+  const read = Object.entries(library).filter(([, e]) => isRead(e));
   const thisYear = read.filter(([id, e]) => {
-    const log = social.logs.find((l) => l.bookId === id);
+    const log = logs.find((l) => l.bookId === id && isFinish(l));
     return new Date(readAt(e, log)).getFullYear() === year;
   }).length;
   const following = Object.entries(social.follows)

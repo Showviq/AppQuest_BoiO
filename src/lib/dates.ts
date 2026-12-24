@@ -123,19 +123,6 @@ export const fmtTime = (input: DateInput, lang: DateLang = "en") => {
 /** "Sat 7 Dec, 8:00 pm". */
 export const fmtDateTime = (input: DateInput, lang: DateLang = "en") => `${fmtWeekdayDay(input, lang)}, ${fmtTime(input, lang)}`;
 
-/** Short relative time: "now", "5m", "3h", "2d", "4w", then the date. Pass `now` from useNow(). */
-export function fmtAgo(input: DateInput, now: number, lang: DateLang = "en") {
-  const ms = typeof input === "number" ? input : typeof input === "string" ? Date.parse(input) : input.getTime();
-  const s = Math.max(0, (now - ms) / 1000);
-  const unit = (v: number, en: string, bn: string) => (lang === "bn" ? `${bnDigits(v)} ${bn} আগে` : `${v}${en} ago`);
-  if (s < 60) return lang === "bn" ? "এইমাত্র" : "now";
-  if (s < 3600) return unit(Math.floor(s / 60), "m", "মিনিট");
-  if (s < 86400) return unit(Math.floor(s / 3600), "h", "ঘণ্টা");
-  if (s < 7 * 86400) return unit(Math.floor(s / 86400), "d", "দিন");
-  if (s < 30 * 86400) return unit(Math.floor(s / (7 * 86400)), "w", "সপ্তাহ");
-  return fmtDate(ms, lang);
-}
-
 /** "now", "5m", "3h", "2d", "1w", "4mo", "2y": the short relative time screens show (useAgo translates it). */
 export function shortAgo(t: number, now = Date.now()) {
   const s = Math.max(0, (now - t) / 1000);

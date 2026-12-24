@@ -80,7 +80,7 @@ export default function Settings() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
   const social = useSocial();
-  const { library } = useLibrary();
+  const { library, logs } = useLibrary();
   const [a11y, setA11y] = useState<A11y>(a11yDefaults);
   const [theme, setTheme] = useState<Theme>("system");
   const [blocked, setBlocked] = useState<{ handle: string; name: string }[]>([]);
@@ -190,7 +190,7 @@ export default function Settings() {
   };
 
   const exportData = () => {
-    const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), library, privateAccount: social.isPrivate, logs: social.logs }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), library, privateAccount: social.isPrivate, logs }, null, 2)], {
       type: "application/json",
     });
     const a = document.createElement("a");

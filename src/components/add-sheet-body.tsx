@@ -1,18 +1,16 @@
 "use client";
 
-// The + button (D-027, owner revision): one sheet with Progress | Diary | Review | Highlight,
-// and below them the way to writing: Studio and my publisher pages (D-088). Each searches
-// the catalog for its book (D-059); Progress can also put a found book in Reading.
-// It remembers the last tab on this device; the first time it opens on Progress if a
-// book is in Reading, else Review (add-sheet.tsx).
+// The + button (D-092): one sheet with Update | Review | Highlight, and beside its title the way to
+// writing (Studio); my publisher pages are at the end (D-088). Each searches the catalog for its book (D-059); Update can
+// also put a found book in Reading. It remembers the last tab on this device; the first time it opens
+// on Update if a book is in Reading, else Review (add-sheet.tsx).
 
-import { BookOpen, Building2, ChevronRight, Feather, Highlighter, NotebookPen, PenLine, Plus, Search, TrendingUp } from "lucide-react";
+import { BookOpen, Building2, ChevronRight, Feather, Highlighter, PenLine, Plus, Search, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ADD_TAB_KEY, type AddTab, openAdd } from "@/components/add-sheet";
 import { useBookSearch } from "@/components/book-search";
-import { ProgressForm } from "@/components/book-actions";
 import { copyPages } from "@/lib/editions";
 import { BookCover } from "@/components/book-cover";
 import { MyCover } from "@/components/library/my-cover";
@@ -20,12 +18,12 @@ import { HighlightForm } from "@/components/highlights/highlight-ui";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { RequestBookLink } from "@/components/catalog/book-request";
-import { DiaryForm, type DiaryKind } from "@/components/log/diary-form";
-import { LogForm } from "@/components/log/log-sheet";
+import { useReading } from "@/components/library/use-reading";
+import { ReviewForm, dropReviewDraft } from "@/components/log/review-form";
+import { UpdateForm } from "@/components/log/update-form";
 import { Sheet } from "@/components/sheet";
 import { useMyPublishers } from "@/components/studio/my-publishers";
-import { useToast } from "@/components/toast";
-import { Button, Chip, IconButton, searchField } from "@/components/ui";
+import { Button, IconButton, buttonClass, searchField } from "@/components/ui";
 import { bookHref, publisherHref } from "@/lib/links";
 import { type Book, getBook, rememberBook } from "@/lib/mock-data";
 
@@ -71,16 +69,33 @@ export function AddSheetBody({ open, start, onClose }: { open: boolean; start: {
   };
 
   const tabs: { id: AddTab; en: string; bn: string; icon: typeof PenLine }[] = [
-    { id: "progress", en: "Progress", bn: "অগ্রগতি", icon: TrendingUp },
-    { id: "diary", en: "Diary", bn: "ডায়েরি", icon: NotebookPen },
+    { id: "update", en: "Update", bn: "আপডেট", icon: TrendingUp },
     { id: "review", en: "Review", bn: "রিভিউ", icon: PenLine },
     { id: "highlight", en: "Highlight", bn: "হাইলাইট", icon: Highlighter },
   ];
   const close = onClose;
+  const leaveTo = (e: React.MouseEvent, href: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab leaves this one as it is
+    e.preventDefault();
+    ask(typed || !!book, () => {
+      close();
+      router.push(href);
+    });
+  };
 
   return (
-    <Sheet open={open} onClose={() => ask(typed, close)} title={t("Add", "যোগ করুন")}>
-      <div role="tablist" aria-label={t("What to add", "কী যোগ করবেন")} className="mb-4 grid grid-cols-4 gap-1 rounded-2xl bg-surface-2 p-1 text-xs">
+    <Sheet
+      open={open}
+      onClose={() => ask(typed, close)}
+      title={t("Add", "যোগ করুন")}
+      action={
+        // Rose: the colour of pieces in the feed (author-posts.tsx).
+        <Link href="/studio" onClick={(e) => leaveTo(e, "/studio")} className={buttonClass("primary", "sm", "bg-(--rose) text-surface")}>
+          <Feather size={15} className="shrink-0" aria-hidden /> {t("Write a piece", "রচনা লিখুন")}
+        </Link>
+      }
+    >
+      <div role="tablist" aria-label={t("What to add", "কী যোগ করবেন")} className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1 text-xs">
         {tabs.map(({ id, en, bn, icon: Icon }) => (
           <button
             key={id}
@@ -106,24 +121,15 @@ export function AddSheetBody({ open, start, onClose }: { open: boolean; start: {
           if ((e.target as HTMLElement).closest("[data-stars]")) setTyped(true);
         }}
       >
-        {tab === "progress" ? (
-          <ProgressTab bookId={bookId} onBook={onBook} onDone={close} onFinish={(id) => openAdd("review", id)} />
-        ) : tab === "diary" ? (
-          <DiaryTab bookId={bookId} onBook={onBook} onDone={close} />
+        {tab === "update" ? (
+          <UpdateTab bookId={bookId} onBook={onBook} onDone={close} onFinish={(id) => openAdd("review", id)} />
         ) : tab === "review" ? (
-          <LogForm initialBookId={bookId} onBook={onBook} onDone={close} />
+          <ReviewForm initialBookId={bookId} onBook={onBook} onDone={close} />
         ) : (
           <HighlightForm initialBookId={bookId} onBook={onBook} onDone={close} />
         )}
       </div>
-      <WriteLinks
-        onGo={(href) =>
-          ask(typed || !!book, () => {
-            close();
-            router.push(href);
-          })
-        }
-      />
+      <PublisherLinks onGo={leaveTo} />
       <Sheet open={leave !== null} onClose={() => setLeave(null)} title={t("Discard this?", "এটি বাদ দেবেন?")}>
         <p className="text-ink-soft">{t("What you started here is not saved.", "এখানে যা শুরু করেছেন তা সংরক্ষিত হয়নি।")}</p>
         <div className="mt-5 grid grid-cols-2 gap-3">
@@ -133,6 +139,7 @@ export function AddSheetBody({ open, start, onClose }: { open: boolean; start: {
           <Button
             variant="danger"
             onClick={() => {
+              if (tab === "review" && book) dropReviewDraft(book);
               leave?.();
               setLeave(null);
             }}
@@ -145,45 +152,22 @@ export function AddSheetBody({ open, start, onClose }: { open: boolean; start: {
   );
 }
 
+/** Reading shows the books last touched; the rest are one tap away. */
+const READING_SHOWN = 3;
+
 /** Tells the sheet which book is on screen, so nothing is thrown away unasked. */
 type OnBook = (id?: string) => void;
 
-function DiaryTab({ bookId, onBook, onDone }: { bookId?: string; onBook: OnBook; onDone: () => void }) {
-  const t = useT();
-  const [kind, setKind] = useState<DiaryKind>("session");
-  return (
-    <>
-      <div className="mb-4 flex gap-2" role="group" aria-label={t("Diary", "ডায়েরি")}>
-        <Chip active={kind === "session"} onClick={() => setKind("session")}>
-          {t("Reading session", "পড়ার সেশন")}
-        </Chip>
-        <Chip active={kind === "note"} onClick={() => setKind("note")}>
-          {t("Note", "নোট")}
-        </Chip>
-      </div>
-      <DiaryForm kind={kind} bookId={bookId} onBook={onBook} onDone={onDone} />
-    </>
-  );
-}
-
-/** Not about a book I read: writing goes to Studio, a publisher's work to its page. */
-function WriteLinks({ onGo }: { onGo: (href: string) => void }) {
-  const t = useT();
+/** A publisher's work is on its page. */
+function PublisherLinks({ onGo }: { onGo: (e: React.MouseEvent, href: string) => void }) {
   const publishers = useMyPublishers();
   const manageHref = (p: { id: string; slug: string | null }) => `${publisherHref(p.slug ?? p.id)}?tab=manage`;
-  const go = (e: React.MouseEvent, href: string) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab leaves this one as it is
-    e.preventDefault();
-    onGo(href);
-  };
+  if (!publishers.length) return null;
   const link = "inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink";
   return (
     <div className="mt-5 flex flex-wrap justify-center gap-1 border-t border-line pt-3">
-      <Link href="/studio" onClick={(e) => go(e, "/studio")} className={link}>
-        <Feather size={15} className="shrink-0" aria-hidden /> {t("Write a piece", "রচনা লিখুন")}
-      </Link>
       {publishers.map((p) => (
-        <Link key={p.id} href={manageHref(p)} onClick={(e) => go(e, manageHref(p))} className={link}>
+        <Link key={p.id} href={manageHref(p)} onClick={(e) => onGo(e, manageHref(p))} className={link}>
           <Building2 size={15} className="shrink-0" aria-hidden /> <span className="truncate">{p.name}</span>
         </Link>
       ))}
@@ -192,15 +176,17 @@ function WriteLinks({ onGo }: { onGo: (href: string) => void }) {
 }
 
 /**
- * Progress: my books in Reading, plus a search of the catalog. In a result the book itself opens its
- * page; the + beside it puts the book in Reading and opens its progress form (D-059).
+ * Update: my books in Reading, plus a search of the catalog. In a result the book itself opens its
+ * page; the + beside it puts the book in Reading and opens its form (D-059). A book already read
+ * takes a note instead: a tap here must not start a re-read.
  */
-function ProgressTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; onBook: OnBook; onDone: () => void; onFinish: (id: string) => void }) {
+function UpdateTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; onBook: OnBook; onDone: () => void; onFinish: (id: string) => void }) {
   const t = useT();
   const num = useNum();
-  const toast = useToast();
-  const { library, set } = useLibrary();
+  const go = useReading();
+  const { library } = useLibrary();
   const [q, setQ] = useState("");
+  const [all, setAll] = useState(false);
   const search = useBookSearch(q);
   const reading = Object.entries(library)
     .filter(([, e]) => e.shelf === "reading")
@@ -220,14 +206,13 @@ function ProgressTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; on
           <span className="min-w-0 flex-1 truncate font-serif text-lg">{book.title}</span>
           <span className="text-sm text-forest">{t("Change", "বদলান")}</span>
         </button>
-        <ProgressForm book={book} onDone={onDone} onFinish={() => onFinish(book.id)} />
+        <UpdateForm key={book.id} book={book} onDone={onDone} onFinish={() => onFinish(book.id)} />
       </>
     );
 
   const start = (b: Book) => {
     rememberBook(b);
-    set(b.id, { shelf: "reading" });
-    toast(t("Added to Reading", "পড়ছি-তে যোগ হলো"), "success");
+    go.start(b.id);
     setBook(b);
   };
   const searching = Boolean(q.trim());
@@ -270,9 +255,9 @@ function ProgressTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; on
                     </span>
                   </span>
                 </Link>
-                {shelf === "reading" ? (
+                {shelf === "reading" || shelf === "read" || shelf === "dnf" ? (
                   <Button size="sm" variant="secondary" onClick={() => setBook(b)}>
-                    {t("Update", "হালনাগাদ")}
+                    {shelf === "read" ? t("Note", "নোট") : t("Update", "আপডেট")}
                   </Button>
                 ) : (
                   <IconButton
@@ -302,7 +287,7 @@ function ProgressTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; on
         <>
           <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t("Reading", "পড়ছি")}</p>
           <ul className="mt-1 flex flex-col">
-            {reading.map((b) => {
+            {(all ? reading : reading.slice(0, READING_SHOWN)).map((b) => {
               const page = library[b.id]?.page ?? 0;
               const total = copyPages(library[b.id], b);
               return (
@@ -322,6 +307,11 @@ function ProgressTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; on
               );
             })}
           </ul>
+          {!all && reading.length > READING_SHOWN && (
+            <Button variant="ghost" size="sm" className="mt-1 w-full text-forest" onClick={() => setAll(true)}>
+              {t(`Show all ${reading.length}`, `সব ${num(reading.length)}টি দেখুন`)}
+            </Button>
+          )}
         </>
       )}
     </div>

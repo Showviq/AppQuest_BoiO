@@ -13,7 +13,7 @@ import { useNum, useT } from "@/components/i18n";
 import { useAgo } from "@/components/social/community-format";
 import { AuthorFollowButton, AuthorPostList } from "@/components/social/author-posts";
 import { WriterPieces } from "@/components/social/writing";
-import { useSocial } from "@/components/social/social-store";
+import { useLibrary } from "@/components/library-store";
 import { Stars } from "@/components/stars";
 import { Accordion, Button, Card, EmptyState } from "@/components/ui";
 import type { CatalogFilters } from "@/lib/catalog-params";
@@ -63,7 +63,7 @@ export function AuthorView({
   const t = useT();
   const n = useNum();
   const ago = useAgo();
-  const { logs } = useSocial();
+  const { logs } = useLibrary();
   useReaders();
   const [tip, setTip] = useState(false);
   const awards = useAwardLine(person, 3);

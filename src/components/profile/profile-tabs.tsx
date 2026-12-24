@@ -1,6 +1,6 @@
 "use client";
 
-// My profile tabs (D-027): Diary · Reviews · Highlights · Shelves · Pieces. Reading status
+// My profile tabs (D-027): Books read · Reviews · Highlights · Shelves · Pieces. Reading status
 // (Read, Reading list, Not finished, Owned) lives in the Library, one link away.
 
 import { BookOpen, Highlighter, ChevronRight, Feather, NotebookPen, PenLine, Plus, Settings2 } from "lucide-react";
@@ -15,20 +15,22 @@ import { ShelfForm } from "@/components/library/shelf-form";
 import { ShelfRow } from "@/components/library/shelf-tile";
 import { useMe } from "@/components/me-store";
 import { useShelves } from "@/components/library/shelves-store";
-import type { Entry } from "@/components/library-store";
+import { type Entry, type MyLog, isRead, useLibrary } from "@/components/library-store";
+import { ReadingMark } from "@/components/log/reading-mark";
 import { DiaryList } from "@/components/profile/diary-list";
+import { MyUndatedBooks } from "@/components/profile/undated-books";
 import { Sheet } from "@/components/sheet";
 import { useFormatDate } from "@/components/log/review-card";
 import { studioEditHref } from "@/components/social/author-posts";
 import { WriterPieces } from "@/components/social/writing";
 import { useMyPosts } from "@/components/studio/my-posts";
 import { VideoMark } from "@/components/video/review-video";
-import { type MyLog, useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
 import { Badge, EmptyState, Tabs, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
+import { isFinish } from "@/lib/reading";
 
 export type ProfileTab = "diary" | "reviews" | "highlights" | "shelves" | "pieces";
 
@@ -47,7 +49,7 @@ export function readAt(e: Entry, log?: MyLog) {
 export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: ProfileTab) => void }) {
   const t = useT();
   const num = useNum();
-  const { logs } = useSocial();
+  const { library, logs } = useLibrary();
   const { highlights } = useHighlights();
   const { shelves, create } = useShelves();
   const router = useRouter();
@@ -59,15 +61,19 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
 
   const reviews = logs.filter((l) => l.review);
   const diary = logs
-    .filter((l) => l.date)
+    .filter((l) => isFinish(l) && l.date)
     .map((l) => ({ id: l.id, bookId: l.bookId, date: l.date, rating: l.rating, review: Boolean(l.review), reread: l.reread, href: l.review ? `/review/${l.id}` : bookHref(l.bookId) }));
   const mine = [...highlights].sort((x, y) => y.created - x.created);
 
   const fmt = useFormatDate();
-  const date = (l: MyLog) => fmt(l.date || new Date(l.created).toISOString().slice(0, 10));
+  const dated = new Set(diary.map((d) => d.bookId));
+  const undated = Object.entries(library)
+    .filter(([id, e]) => isRead(e) && !dated.has(id))
+    .sort(([, a], [, b]) => b.updated - a.updated)
+    .map(([bookId, e]) => ({ bookId, rating: e.rating }));
 
   const tabs: { id: ProfileTab; label: string; n: number }[] = [
-    { id: "diary", label: t("Diary", "ডায়েরি"), n: diary.length },
+    { id: "diary", label: t("Books read", "পড়া বই"), n: dated.size + undated.length },
     { id: "reviews", label: t("Reviews", "রিভিউ"), n: reviews.length },
     { id: "highlights", label: t("Highlights", "হাইলাইট"), n: mine.length },
     { id: "shelves", label: t("Shelves", "শেলফ"), n: shelves.length },
@@ -92,11 +98,11 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
 
       <div role="tabpanel" aria-label={tabs.find((x) => x.id === tab)?.label}>
         {tab === "diary" &&
-          (diary.length === 0 ? (
+          (diary.length + undated.length === 0 ? (
             <EmptyState
               compact
               icon={BookOpen}
-              title={t("No dated logs yet", "এখনো তারিখসহ কোনো লগ নেই")}
+              title={t("No books read yet", "এখনো কোনো বই পড়া হয়নি")}
               action={
                 <Link href="/library" className={buttonClass("secondary", "sm")}>
                   {t("Open Library", "লাইব্রেরি খুলুন")}
@@ -104,7 +110,10 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
               }
             />
           ) : (
-            <DiaryList items={diary} />
+            <>
+              {diary.length > 0 && <DiaryList items={diary} />}
+              <MyUndatedBooks items={undated} />
+            </>
           ))}
 
         {tab === "highlights" &&
@@ -152,8 +161,7 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
                           {r.videoId && <VideoMark />}
                         </p>
                         <p className="text-xs text-ink-soft">
-                          {t("Read", "পড়েছি")} {date(r)}
-                          {r.reread && ` · ${t("Reread", "আবার পড়া")}`}
+                          {r.state || r.earlier ? <ReadingMark log={r} /> : r.date ? `${t("Read", "পড়েছি")} ${fmt(r.date)}` : null}
                         </p>
                         {r.spoiler && (
                           <Badge tone="danger" className="mt-1.5 h-5 px-2 text-2xs">

@@ -128,7 +128,7 @@ export function BottomNav() {
             <button
               type="button"
               onClick={() => openAdd()}
-              aria-label={t("Add progress, review or highlight", "অগ্রগতি, রিভিউ বা হাইলাইট যোগ")}
+              aria-label={t("Add update, review or highlight", "আপডেট, রিভিউ বা হাইলাইট যোগ")}
               title={t("Add", "যোগ করুন")}
               className="-mt-6 grid size-14 place-items-center rounded-full bg-lime text-on-lime shadow-lg ring-[5px] ring-bg transition hover:brightness-105 active:scale-95"
             >

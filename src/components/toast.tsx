@@ -6,8 +6,8 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 import { useT } from "@/components/i18n";
 
 export type ToastKind = "info" | "success" | "error";
-/** Optional one-tap action, e.g. Undo. Keeps the toast up longer. */
-export type ToastAction = { label: string; onClick: () => void };
+/** Optional one-tap action, e.g. Undo. Keeps the toast up longer. `about`: a newer toast about the same thing takes this one's place. */
+export type ToastAction = { label: string; onClick: () => void; about?: string };
 type Toast = { id: number; text: string; kind: ToastKind; action?: ToastAction; leaving?: boolean };
 type Show = (text: string, kind?: ToastKind, action?: ToastAction) => void;
 
@@ -36,7 +36,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       if (kind !== "error" && justBlocked()) return;
       const id = ++next.current;
       // Keep at most 3 on screen; drop the oldest.
-      setToasts((t) => [...t.slice(-2), { id, text, kind, action }]);
+      setToasts((t) => [...t.filter((x) => !action?.about || x.action?.about !== action.about).slice(-2), { id, text, kind, action }]);
       setTimeout(() => dismiss(id), action ? 8000 : kind === "error" ? 5000 : 2800);
     },
     [dismiss]
@@ -45,7 +45,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={show}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-8">
+      {/* At the top while a sheet is open: over its buttons, a toast invites a wrong tap. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-8 [body:has([role=dialog])_&]:bottom-auto [body:has([role=dialog])_&]:top-[calc(0.75rem+env(safe-area-inset-top))]">
         {toasts.map((t) => {
           const Icon = icons[t.kind];
           return (

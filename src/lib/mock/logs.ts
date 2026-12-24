@@ -14,11 +14,16 @@ export type Log = {
   /** YouTube video id on the review (D-079). */
   videoId?: string;
   reread?: boolean;
+  /** Absent = finished. A review can be written while reading, or on a book left unfinished (D-092). */
+  state?: "reading" | "stopped";
+  stoppedPage?: number;
+  /** A review from before "one review per book" (D-092), kept with its hearts and comments. */
+  earlier?: boolean;
   /** Edition read (optional, D-034). Ratings and reviews stay with the book. */
   editionId?: string;
   /** How well the edition is made, 1–5, optional (D-034); publishers see only totals of 5+ ratings, no names. */
   editionRating?: number;
-  date: string; // finished on, ISO date
+  date: string; // finished on, ISO date; "" = not known
   ago: string; // display, mock
   /** From the database (signed-in data): hearts and live comments, and whether the reviewer turned comments off. */
   hearts?: number;

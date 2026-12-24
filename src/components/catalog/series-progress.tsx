@@ -4,6 +4,7 @@ import { BookmarkPlus, Check, House } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { workHref } from "@/components/catalog/parts";
+import { wantIt } from "@/lib/reading";
 import { guestMay } from "@/components/guest-gate";
 import { useNum, useT } from "@/components/i18n";
 import { isOwned, isRead, useLibrary } from "@/components/library-store";
@@ -23,7 +24,7 @@ export function SeriesProgress({ items, series, set }: { items: SeriesItem[]; se
   const t = useT();
   const num = useNum();
   const toast = useToast();
-  const { library, toggleReadingList } = useLibrary();
+  const { library, act } = useLibrary();
   const units = useMemo(() => {
     const by = new Map<string, SeriesItem[]>();
     for (const h of items) {
@@ -40,7 +41,7 @@ export function SeriesProgress({ items, series, set }: { items: SeriesItem[]; se
   if (units.length < 2) return null;
   const wantAll = () => {
     if (!guestMay("mine", wantAll)) return;
-    fresh.forEach((u) => toggleReadingList(u[0].work_id));
+    fresh.forEach((u) => act(u[0].work_id, wantIt));
     toast(t(`${num(fresh.length)} added to your Reading list`, `${num(fresh.length)}টি বই পড়ার তালিকায় যোগ হয়েছে`), "success");
   };
   const showWant = fresh.length > 1 && fresh.length <= WANT_MAX;
@@ -83,9 +84,9 @@ export function ReadTick({ id }: { id: string }) {
 /** "I own this volume", one tap. */
 export function OwnTick({ id, name }: { id: string; name: string }) {
   const t = useT();
-  const { library, setOwned } = useLibrary();
+  const { library, set } = useLibrary();
   const on = isOwned(library[id]);
-  const flip = () => guestMay("mine", flip) && setOwned(id, !on);
+  const flip = () => guestMay("mine", flip) && set(id, { owned: !on });
   return (
     <IconButton
       label={on ? t(`Owned: ${name}`, `আমার আছে: ${name}`) : t(`I own ${name}`, `${name} আমার আছে`)}

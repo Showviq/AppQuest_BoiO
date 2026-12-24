@@ -3,7 +3,7 @@
 import { Pencil, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNum, useT } from "@/components/i18n";
-import { allSessions, useLibrary } from "@/components/library-store";
+import { allSessions, isRead, useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { BackButton, Badge, Button, Card, Field, IconButton, PageTitle, Progress, field } from "@/components/ui";
@@ -55,7 +55,7 @@ export default function GoalsPage() {
     } catch {}
   }, []);
 
-  const read = Object.values(library).filter((e) => e.shelf === "read").length;
+  const read = Object.values(library).filter(isRead).length;
   const booksYear = DEMO_BOOKS_THIS_YEAR + read;
   const booksMonth = DEMO_BOOKS_THIS_MONTH + read;
   const pagesYear = DEMO_PAGES_THIS_YEAR + Object.values(library).reduce((sum, e) => sum + e.page, 0);

@@ -1,22 +1,25 @@
 "use client";
 
-// The reader's library. Signed in: PostgreSQL (library.entry, sessions, notes) through /api/me/*;
-// this store keeps the rules (statuses, Not finished, progress) and sends each book's new state.
-// Signed out: saved on this device only, after the reader chose it (D-060).
+// My books on this screen: signed in from PostgreSQL (GET /api/me/state, PUT /api/me/library/<id>), signed
+// out from this browser (D-060). What a tap does is decided in lib/reading.ts (docs/14-reading-model.md);
+// screens use useReading() (components/library/use-reading.ts), which adds the message and Undo.
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { guestMay } from "@/components/guest-gate";
-import { useMe } from "@/components/me-store";
-import { loadMyState, meApi, onMyState } from "@/components/me-data";
 import { ensureBooks } from "@/components/book-loader";
-import { DEVICE } from "@/components/device-copy";
+import { deviceBooks, saveDeviceBooks } from "@/components/device-copy";
+import { guestMay } from "@/components/guest-gate";
 import { useT } from "@/components/i18n";
+import { loadMyState, meApi, newId, onMyState, reloadMyState } from "@/components/me-data";
+import { useMe } from "@/components/me-store";
 import { useToast } from "@/components/toast";
+import { dayNumber } from "@/lib/dates";
+import { copyPages } from "@/lib/editions";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
-import { books } from "@/lib/mock-data";
-import type { Entry, EntryStatus, Note, Session } from "@/lib/reader-data";
+import { books, getBook } from "@/lib/mock-data";
+import type { Entry, EntryStatus, MyLog, Note, Session } from "@/lib/reader-data";
+import { keep, type BookState, type Step, difference, hasRead, lastProgress, stop } from "@/lib/reading";
 
-export type { Entry, EntryStatus, Note, Session };
+export type { Entry, EntryStatus, MyLog, Note, Session };
 
 // `shelf` is the reading STATUS (Letterboxd model, D-018; D-027): exactly one of
 // Reading, Reading list ("want"), Read or Not finished ("dnf"). "none" keeps a book that
@@ -53,375 +56,176 @@ export const ownershipLabels: Record<Ownership, string> = {
 
 type Library = Record<string, Entry>;
 
-export const isRead = (e?: Entry) => e?.shelf === "read";
+/** Read at least once, whatever its status says now (re-reading, on the list again). */
+export const isRead = (e?: Entry) => hasRead(e);
 export const inReadingList = (e?: Entry) => e?.shelf === "want";
 export const isReading = (e?: Entry) => e?.shelf === "reading";
 export const isNotFinished = (e?: Entry) => e?.shelf === "dnf";
 export const isOwned = (e?: Entry) => Boolean(e?.owned);
 
-const hasData = (e: Entry) =>
-  Boolean(e.owned || e.forSale || e.favourite || e.rating || e.review || e.notes?.length || e.sessions?.length);
-
-/** Leave a status: drop the entry unless it holds other data, else keep it with no status. */
-function clearStatus(lib: Library, bookId: string, dropRating = true): Library {
-  const prev = lib[bookId];
-  const next = { ...lib };
-  if (!prev) return next;
-  const kept: Entry = { ...prev, shelf: "none", rating: dropRating ? undefined : prev.rating, updated: Date.now() };
-  if (hasData(kept)) next[bookId] = kept;
-  else delete next[bookId];
-  return next;
-}
-
-/** Old statuses (v1/v2 before D-018 simplification) mapped onto the three that remain. */
-function migrate(raw: Record<string, Omit<Entry, "shelf"> & { shelf: string }>): Library {
-  const out: Library = {};
-  for (const [id, e] of Object.entries(raw)) {
-    const s = e.shelf;
-    const shelf: EntryStatus =
-      s === "rereading" || s === "onhold"
-        ? "reading"
-        : s === "wishlist"
-          ? "want"
-          : s === "abandoned"
-            ? "dnf"
-            : s === "reading" || s === "want" || s === "read" || s === "dnf"
-              ? s
-              : "none";
-    const next = { ...e, shelf };
-    if (shelf !== "none" || hasData(next)) out[id] = next;
-  }
-  return out;
-}
-
-// Saved on this device (signed out, D-060); starts empty. Earlier boio-library-v1/v2 held sample books.
-const KEY = DEVICE.library;
 const DAY = 86_400_000;
-const isTime = (n?: number) => typeof n === "number" && n > 1e12;
-
-/** When progress last moved: progressAt, else the newest session, else the last update. */
-export function lastProgress(e: Entry): number {
-  if (isTime(e.progressAt)) return e.progressAt!;
-  const s = Math.max(0, ...(e.sessions ?? []).map((x) => x.date));
-  if (s > 0) return s;
-  return isTime(e.updated) ? e.updated : Date.now();
-}
 
 /** A Reading book idle long enough to ask "Still reading?" (but not yet moved). */
 export const askStillReading = (e: Entry, now = Date.now()) =>
-  e.shelf === "reading" && now - lastProgress(e) >= STILL_READING_AFTER_DAYS * DAY;
+  e.shelf === "reading" && now - lastProgress(e, now) >= STILL_READING_AFTER_DAYS * DAY;
+const idleTooLong = (e: Entry, now: number) => e.shelf === "reading" && now - lastProgress(e, now) >= NOT_FINISHED_AFTER_DAYS * DAY;
 
-/** Reading books idle for NOT_FINISHED_AFTER_DAYS → Not finished. Returns the moved ids. */
-function autoNotFinished(lib: Library, now = Date.now()): { lib: Library; moved: string[] } {
-  const moved: string[] = [];
-  const next = { ...lib };
-  for (const [id, e] of Object.entries(lib)) {
-    if (e.shelf !== "reading") continue;
-    if (now - lastProgress(e) < NOT_FINISHED_AFTER_DAYS * DAY) continue;
-    next[id] = { ...e, shelf: "dnf", autoNotFinishedAt: now, updated: now };
-    moved.push(id);
-  }
-  return { lib: moved.length ? next : lib, moved };
-}
+const stateOf = (d: Mine, bookId: string): BookState => ({ entry: d.library[bookId], logs: d.logs.filter((l) => l.bookId === bookId) });
+
+type Mine = { library: Library; logs: MyLog[] };
+/** One change to one book: a rule of lib/reading.ts, given its state and the moment. */
+export type Act = (s: BookState, step: Step) => BookState;
 
 type Ctx = {
   library: Library;
-  set: (bookId: string, patch: Partial<Entry>) => void;
-  remove: (bookId: string) => void;
-  logSession: (bookId: string, s: Session) => void;
-  addNote: (bookId: string, n: Note) => void;
-  /** One-tap Read. Marking read leaves the Reading list; `pages` sets progress to the end. */
-  toggleRead: (bookId: string, pages?: number) => void;
-  /** One-tap Reading list (status "want"). */
-  toggleReadingList: (bookId: string) => void;
-  /** One-tap Reading (currently reading). Starting a book already Read begins again at page 0.
-   *  `copy`: the edition on screen, kept as the reader's copy unless they have one (D-072). */
-  toggleReading: (bookId: string, copy?: Pick<Entry, "editionId" | "pages">) => void;
-  /** Quick progress: add pages (logged as a session). Reaching `total` marks it Read. */
-  addPages: (bookId: string, pages: number, total: number) => void;
-  /** "I own a copy". Works without a status. */
-  setOwned: (bookId: string, owned: boolean) => void;
-  /** Rate 0.5–5 (0 clears). A rating marks the book Read (and so off the Reading list). */
-  rate: (bookId: string, rating: number, pages?: number) => void;
-  /** Mark Not finished by hand. */
-  markNotFinished: (bookId: string) => void;
-  /** Back to Reading (the one-tap undo for an automatic move); progress clock restarts. */
-  resumeReading: (bookId: string) => void;
+  /** My readings of every book, newest first; some carry my review (docs/14-reading-model.md). */
+  logs: MyLog[];
+  /**
+   * Run a rule on one book, show and save the result. Returns Undo, which puts the book back as it was
+   * (false when it changed again since). `total`: pages in the copy on screen, when the caller knows better.
+   * `then` runs once it has taken effect, with the book as it was: a tap can wait for my books to load or
+   * for "Save on this device", and must not say "Saved" before that.
+   */
+  act: (bookId: string, rule: Act, total?: number, then?: (before: BookState) => void) => () => boolean;
+  /** Facts beside the reading: owned, for sale, favourite, which copy. */
+  set: (bookId: string, patch: Pick<Partial<Entry>, "owned" | "forSale" | "favourite" | "editionId" | "pages">) => void;
   /** Books the app just moved to Not finished (this load); cleared by dismissNotices. */
-  notices: string[];
+  notices: { bookId: string; undo: () => boolean }[];
   dismissNotices: () => void;
 };
 const LibraryCtx = createContext<Ctx | null>(null);
-
-/** The fields the server stores for one entry (notes and sessions are sent on their own). */
-const entryBody = (e: Entry) => ({
-  shelf: e.shelf,
-  page: e.page,
-  rating: e.rating ?? null,
-  favourite: !!e.favourite,
-  owned: !!e.owned,
-  forSale: !!e.forSale,
-  progressAt: e.progressAt ?? null,
-  autoNotFinishedAt: e.autoNotFinishedAt ?? null,
-  editionId: e.editionId ?? null,
-  pages: e.pages ?? null,
-});
 
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const me = useMe();
   const t = useT();
   const toast = useToast();
-  const [library, setLibrary] = useState<Library>({});
-  const [notices, setNotices] = useState<string[]>([]);
+  const [mine, setMine] = useState<Mine>({ library: {}, logs: [] });
+  const [notices, setNotices] = useState<Ctx["notices"]>([]);
   // Latest value, so each change is computed once (not inside a React updater, which may run twice).
-  const latest = useRef<Library>({});
+  const latest = useRef<Mine>({ library: {}, logs: [] });
   const signedIn = useRef(false);
+  // Saves go out one at a time: two quick taps must not reach the server in the wrong order.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Taps made before my books arrived wait for them: run on an empty library, they would be overwritten.
+  const loaded = useRef(false);
+  const early = useRef<(() => void)[]>([]);
 
-  /** Push one book's new state to the server (signed in) or this browser (guest). */
-  const sync = useCallback(
-    (bookId: string, extra?: { session?: Session; note?: Note }) => {
-      if (!signedIn.current) {
-        try {
-          localStorage.setItem(KEY, JSON.stringify(latest.current));
-        } catch {}
-        return;
-      }
-      const e = latest.current[bookId];
-      const path = `/api/me/library/${encodeURIComponent(bookId)}`;
-      void (async () => {
-        const r = e ? await meApi("PUT", path, entryBody(e)) : await meApi("DELETE", path);
-        if (r.ok && extra?.session) await meApi("POST", `${path}/sessions`, extra.session);
-        if (r.ok && extra?.note) await meApi("POST", `${path}/notes`, extra.note);
+  const show = useCallback((next: Mine) => {
+    latest.current = next;
+    setMine(next);
+  }, []);
+
+  const put = useCallback(
+    (bookId: string, to: BookState) => {
+      const change = difference(stateOf(latest.current, bookId), to);
+      if (!change) return;
+      const library = { ...latest.current.library };
+      if (to.entry) library[bookId] = to.entry;
+      else delete library[bookId];
+      show({ library, logs: [...to.logs, ...latest.current.logs.filter((l) => l.bookId !== bookId)].sort((a, b) => b.created - a.created) });
+      if (!signedIn.current) return saveDeviceBooks(latest.current);
+      queue.current = queue.current.then(async () => {
+        const r = await meApi("PUT", `/api/me/library/${encodeURIComponent(bookId)}`, change);
         if (!r.ok) toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
-      })();
+      });
     },
-    [toast, t],
+    [show, toast, t],
   );
 
-  const commit = useCallback(
-    (bookId: string, next: Library, extra?: { session?: Session; note?: Note }) => {
-      if (next === latest.current) return;
-      const apply = () => {
-        latest.current = next;
-        setLibrary(next);
-        sync(bookId, extra);
+  const act = useCallback<Ctx["act"]>(
+    (bookId, rule, total, then) => {
+      let before: BookState | null = null;
+      let after: BookState | null = null;
+      const run = () => {
+        const s = stateOf(latest.current, bookId);
+        const pages = total ?? copyPages(s.entry, { pages: getBook(bookId)?.pages ?? 0 });
+        const next = rule(s, { bookId, now: Date.now(), newId, total: pages });
+        put(bookId, next);
+        before = s;
+        after = next;
+        then?.(s);
       };
-      if (guestMay("mine", apply)) apply();
+      if (!loaded.current) {
+        early.current.push(run);
+        // The load failed (offline): try again for this tap, and say so if it fails again.
+        if (signedIn.current)
+          void loadMyState()
+            .then((s) => s ?? reloadMyState())
+            .then((s) => {
+              if (s || loaded.current || !early.current.length) return;
+              early.current = [];
+              toast(t("Not saved. Check your connection.", "সংরক্ষিত হয়নি। ইন্টারনেট সংযোগ দেখুন।"), "error");
+            });
+      } else if (guestMay("mine", run)) run();
+      return () => {
+        if (!before || !after || difference(after, stateOf(latest.current, bookId))) return false;
+        put(bookId, before);
+        return true;
+      };
     },
-    [sync],
+    [put, toast, t],
   );
 
   /** First load: the server's library (signed in) or this browser's (guest); then the Not finished rule. */
-  const start = useCallback(
-    (loaded: Library) => {
-      const { lib, moved } = autoNotFinished(loaded);
-      latest.current = lib;
-      setLibrary(lib);
-      if (moved.length) {
-        setNotices(moved);
-        for (const id of moved) sync(id);
-      }
+  const begin = useCallback(
+    (mine: Mine) => {
+      show(mine);
+      loaded.current = true;
+      const waiting = early.current.splice(0);
+      if (waiting.length && guestMay("mine", () => waiting.forEach((f) => f()))) waiting.forEach((f) => f());
+      const now = Date.now();
+      const idle = Object.entries(latest.current.library).filter(([, e]) => idleTooLong(e, now));
+      const moved = idle.map(([bookId]) => {
+        const undo = act(bookId, (s, c) => stop(s, c, true));
+        // Undo also starts the 60 days again, or the next visit would move it once more.
+        return { bookId, undo: () => undo() && (act(bookId, keep), true) };
+      });
+      // Told once their titles are here.
+      if (moved.length) void ensureBooks(moved.map((m) => m.bookId)).finally(() => setNotices(moved));
       // Books first seen on this device: fetch their cards, then show them. The demo books too, for
       // their catalog covers (Home's rails).
-      void ensureBooks([...Object.keys(lib), ...books.map((b) => b.id)]).then((added) => added && setLibrary({ ...latest.current }));
+      void ensureBooks([...Object.keys(mine.library), ...mine.logs.map((l) => l.bookId), ...books.map((b) => b.id)]).then((added) => added && setMine({ ...latest.current }));
     },
-    [sync],
+    [act, show],
   );
+
+  // By reference: another language makes a new `begin`, and starting again would show the books as they first arrived.
+  const first = useRef(begin);
+  first.current = begin;
 
   useEffect(() => {
     if (me === undefined) return;
     signedIn.current = !!me;
+    loaded.current = false;
     if (me) {
       void loadMyState();
-      let first = true;
+      let fresh = true;
       return onMyState((s) => {
-        if (first) {
-          first = false;
-          start(s.library);
-        } else {
-          latest.current = s.library; // after a refused write: back to what the server holds
-          setLibrary(s.library);
-        }
+        if (fresh) {
+          fresh = false;
+          first.current({ library: s.library, logs: s.logs });
+        } else show({ library: s.library, logs: s.logs }); // after a refused write: back to what the server holds
       });
     }
-    try {
-      migrateBookIds();
-      const raw = localStorage.getItem(KEY);
-      start(raw ? migrate(JSON.parse(raw)) : {});
-    } catch {
-      start({});
-    }
-  }, [me, start]);
-
-  const change = useCallback(
-    (bookId: string, fn: (lib: Library) => Library, extra?: { session?: Session; note?: Note }) => commit(bookId, fn(latest.current), extra),
-    [commit],
-  );
-
-  const markNotFinished = useCallback(
-    (bookId: string) =>
-      change(bookId, (lib) => {
-        const prev = lib[bookId] ?? { shelf: "dnf" as Shelf, page: 0, updated: 0 };
-        return { ...lib, [bookId]: { ...prev, shelf: "dnf", autoNotFinishedAt: undefined, updated: Date.now() } };
-      }),
-    [change],
-  );
-
-  const resumeReading = useCallback(
-    (bookId: string) =>
-      change(bookId, (lib) => {
-        const prev = lib[bookId];
-        if (!prev) return lib;
-        const now = Date.now();
-        return { ...lib, [bookId]: { ...prev, shelf: "reading", progressAt: now, autoNotFinishedAt: undefined, updated: now } };
-      }),
-    [change],
-  );
+    migrateBookIds();
+    first.current(deviceBooks());
+  }, [me, show]);
 
   const dismissNotices = useCallback(() => setNotices([]), []);
 
-  const set = useCallback(
-    (bookId: string, patch: Partial<Entry>) =>
-      change(bookId, (lib) => {
-        const prev = lib[bookId] ?? { shelf: "want" as Shelf, page: 0, updated: 0 };
-        const moved = (patch.page !== undefined && patch.page !== prev.page) || (patch.shelf === "reading" && prev.shelf !== "reading");
-        const clock = moved ? { progressAt: Date.now(), autoNotFinishedAt: undefined } : {};
-        return { ...lib, [bookId]: { ...prev, ...patch, ...clock, updated: Date.now() } };
-      }),
-    [change],
-  );
-
-  const remove = useCallback(
-    (bookId: string) =>
-      change(bookId, (lib) => {
-        if (!lib[bookId]) return lib;
-        const next = { ...lib };
-        delete next[bookId];
-        return next;
-      }),
-    [change],
-  );
-
-  const logSession = useCallback(
-    (bookId: string, s: Session) =>
-      change(
-        bookId,
-        (lib) => {
-          const prev = lib[bookId] ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
-          return { ...lib, [bookId]: { ...prev, sessions: [...(prev.sessions ?? []), s], progressAt: Date.now(), updated: Date.now() } };
-        },
-        { session: s },
-      ),
-    [change],
-  );
-
-  const addNote = useCallback(
-    (bookId: string, n: Note) =>
-      change(
-        bookId,
-        (lib) => {
-          const prev = lib[bookId] ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
-          return { ...lib, [bookId]: { ...prev, notes: [...(prev.notes ?? []), n], updated: Date.now() } };
-        },
-        { note: n },
-      ),
-    [change],
-  );
-
-  const toggleRead = useCallback(
-    (bookId: string, pages?: number) =>
-      change(bookId, (lib) => {
-        const prev = lib[bookId];
-        if (prev?.shelf === "read") return clearStatus(lib, bookId);
-        const base = prev ?? { shelf: "read" as Shelf, page: 0, updated: 0 };
-        return { ...lib, [bookId]: { ...base, shelf: "read", page: pages ?? base.page, updated: Date.now() } };
-      }),
-    [change],
-  );
-
-  const toggleReadingList = useCallback(
-    (bookId: string) =>
-      change(bookId, (lib) => {
-        const prev = lib[bookId];
-        if (prev?.shelf === "want") return clearStatus(lib, bookId);
-        const base = prev ?? { shelf: "want" as Shelf, page: 0, updated: 0 };
-        return { ...lib, [bookId]: { ...base, shelf: "want", updated: Date.now() } };
-      }),
-    [change],
-  );
-
-  const toggleReading = useCallback(
-    (bookId: string, copy?: Pick<Entry, "editionId" | "pages">) =>
-      change(bookId, (lib) => {
-        const prev = lib[bookId];
-        if (prev?.shelf === "reading") return clearStatus(lib, bookId, false);
-        const base = prev ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
-        const page = base.shelf === "read" ? 0 : base.page;
-        const now = Date.now();
-        return { ...lib, [bookId]: { ...base, ...(base.editionId || base.pages ? {} : copy), shelf: "reading", page, progressAt: now, autoNotFinishedAt: undefined, updated: now } };
-      }),
-    [change],
-  );
-
-  const addPages = useCallback(
-    (bookId: string, pages: number, total: number) => {
-      const prev = latest.current[bookId] ?? { shelf: "reading" as Shelf, page: 0, updated: 0 };
-      // total 0 = unknown (or the catalog book still loading): count the pages, don't cap them at 0
-      const page = total > 0 ? Math.min(total, prev.page + pages) : prev.page + pages;
-      const added = page - prev.page;
-      if (added <= 0) return;
-      const now = Date.now();
-      const session = { date: now, pages: added, minutes: Math.max(1, Math.round(added * 1.5)) };
-      change(
-        bookId,
-        (lib) => ({
-          ...lib,
-          [bookId]: {
-            ...prev,
-            page,
-            shelf: total > 0 && page >= total ? "read" : "reading",
-            sessions: [...(prev.sessions ?? []), session],
-            progressAt: now,
-            autoNotFinishedAt: undefined,
-            updated: now,
-          },
-        }),
-        { session },
-      );
+  const set = useCallback<Ctx["set"]>(
+    (bookId, patch) => {
+      act(bookId, (s, c) => {
+        const e: Entry = { ...(s.entry ?? { shelf: "none", page: 0 }), ...patch, updated: c.now };
+        // Setting a flag off on a book that holds nothing else takes it out of the library.
+        const holds = e.shelf !== "none" || e.readBefore || e.owned || e.forSale || e.favourite || e.rating || e.editionId || e.pages || e.notes?.length || e.sessions?.length;
+        return { ...s, entry: holds ? e : undefined };
+      });
     },
-    [change],
+    [act],
   );
 
-  const setOwned = useCallback(
-    (bookId: string, owned: boolean) =>
-      change(bookId, (lib) => {
-        const prev = lib[bookId];
-        if (!prev && !owned) return lib;
-        const next: Entry = { ...(prev ?? { shelf: "none" as EntryStatus, page: 0, updated: 0 }), owned, updated: Date.now() };
-        const copy = { ...lib };
-        if (next.shelf === "none" && !hasData(next)) delete copy[bookId];
-        else copy[bookId] = next;
-        return copy;
-      }),
-    [change],
-  );
-
-  const rate = useCallback(
-    (bookId: string, rating: number, pages?: number) =>
-      change(bookId, (lib) => {
-        if (!rating && !lib[bookId]) return lib;
-        const prev = lib[bookId] ?? { shelf: "read" as Shelf, page: 0, updated: 0 };
-        if (!rating) return { ...lib, [bookId]: { ...prev, rating: undefined, updated: Date.now() } };
-        return { ...lib, [bookId]: { ...prev, rating, shelf: "read", page: pages ?? prev.page, updated: Date.now() } };
-      }),
-    [change],
-  );
-
-  return (
-    <LibraryCtx.Provider value={{ library, set, remove, logSession, addNote, toggleRead, toggleReadingList, toggleReading, addPages, setOwned, rate, markNotFinished, resumeReading, notices, dismissNotices }}>
-      {children}
-    </LibraryCtx.Provider>
-  );
+  return <LibraryCtx.Provider value={{ ...mine, act, set, notices, dismissNotices }}>{children}</LibraryCtx.Provider>;
 }
 
 export function useLibrary() {
@@ -430,17 +234,17 @@ export function useLibrary() {
   return ctx;
 }
 
-/** All sessions across the library, newest first. */
+/** All days read across the library, newest first. */
 export function allSessions(library: Library) {
   return Object.entries(library)
     .flatMap(([bookId, e]) => (e.sessions ?? []).map((s) => ({ bookId, ...s })))
     .sort((a, b) => b.date - a.date);
 }
 
-/** Consecutive days (ending today or yesterday) with at least one session. */
+/** Consecutive days (ending today or yesterday) with something read. */
 export function readingStreak(library: Library) {
-  const days = new Set(allSessions(library).map((s) => Math.floor(s.date / DAY)));
-  let d = Math.floor(Date.now() / DAY);
+  const days = new Set(allSessions(library).map((s) => dayNumber(s.date)));
+  let d = dayNumber();
   if (!days.has(d)) d -= 1;
   let n = 0;
   while (days.has(d)) {

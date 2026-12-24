@@ -1,16 +1,19 @@
 "use client";
 
-// Book-page actions (Letterboxd model, D-018): one-tap Reading, Read and
-// Reading list (mutually exclusive statuses), Shelf (user collections),
-// "I own a copy", rating (marks Read) and "Review or log".
+// Book-page actions (docs/14-reading-model.md): one status (Reading, Read, Reading list), Shelves, "I own a
+// copy", stars, the review and this book's own diary.
 
-import { BookCheck, BookOpen, BookX, BookmarkCheck, BookmarkPlus, Check, Library, Lock, PackageCheck, PenLine, Plus } from "lucide-react";
+import { BookCheck, BookOpen, BookX, BookmarkCheck, BookmarkPlus, CalendarCheck, Check, Library, Lock, PackageCheck, PenLine, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { inReadingList, isNotFinished, isOwned, isRead, isReading, useLibrary } from "@/components/library-store";
 import { shelfColors, useShelves } from "@/components/library/shelves-store";
-import { CopyForm, CopyRow, useEditions } from "@/components/library/your-copy";
-import { LogSheet } from "@/components/log/log-sheet";
+import { useReading } from "@/components/library/use-reading";
+import { CopyRow } from "@/components/library/your-copy";
+import { BookDiary, DatesSheet } from "@/components/log/diary";
+import { useFormatDate } from "@/components/log/review-card";
+import { ReviewSheet } from "@/components/log/review-form";
+import { UpdateSheet } from "@/components/log/update-form";
 import { Sheet } from "@/components/sheet";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -19,6 +22,7 @@ import type { Book } from "@/lib/mock-data";
 import { BOOK_CAPS, type BookCaps } from "@/lib/book-types";
 import { type EditionChoice, copyPages } from "@/lib/editions";
 import { SHELF_NAME_MAX } from "@/lib/limits";
+import { hasProgress, isFinish, isRereading, myReview, readLoses } from "@/lib/reading";
 
 type ShelvesApi = ReturnType<typeof useShelves>;
 
@@ -34,29 +38,37 @@ export function BookActions({
 }: {
   book: Book;
   caps?: BookCaps;
-  /** Catalog editions, for "Your copy" (D-072) and the log sheet's "Edition you read" (D-034). */
+  /** Catalog editions, for "Your copy" (D-072) and the review's "Edition you read" (D-034). */
   editions?: EditionChoice[];
   /** The edition on screen: the reader's copy once they start reading, unless they have one. */
   edition?: string;
 }) {
   const t = useT();
   const num = useNum();
+  const fmt = useFormatDate();
   const toast = useToast();
-  const { library, toggleRead, toggleReadingList, toggleReading, setOwned, rate, markNotFinished, resumeReading } = useLibrary();
+  const { library, logs, set } = useLibrary();
+  const go = useReading();
   const shelvesApi = useShelves();
-  const [sheet, setSheet] = useState<"shelves" | "log" | "progress" | "copy" | null>(null);
+  const [sheet, setSheet] = useState<"shelves" | "review" | "update" | "copy" | "status" | "dates" | null>(null);
+  const close = () => setSheet(null);
 
   const entry = library[book.id];
-  const read = isRead(entry);
+  const mine = logs.filter((l) => l.bookId === book.id);
+  const state = { entry, logs: mine };
+  const read = entry?.shelf === "read";
   const listed = inReadingList(entry);
   const reading = isReading(entry);
   const dnf = isNotFinished(entry);
   const owned = isOwned(entry);
+  const old = myReview(mine);
+  const last = mine.find((l) => isFinish(l) && l.date);
   const inShelves = shelvesApi.shelves.filter((s) => s.bookIds.includes(book.id)).length;
   const page = entry?.page ?? 0;
   const onScreen = editions?.find((e) => e.id === (entry?.editionId ?? edition));
-  // Until the reader has a copy, the edition on screen stands in (demo books have no editions).
-  const total = entry?.editionId || entry?.pages ? copyPages(entry, book) : onScreen ? (onScreen.pages ?? 0) : book.pages;
+  // Until the reader has a copy or a page, the edition on screen stands in (demo books have no editions).
+  const total = entry?.editionId || entry?.pages || reading || dnf ? copyPages(entry, book) : onScreen ? (onScreen.pages ?? 0) : book.pages;
+  const start = () => go.start(book.id, onScreen && { editionId: onScreen.id, pages: onScreen.pages ?? undefined });
 
   const toggle = (on: boolean) =>
     cn(
@@ -69,45 +81,19 @@ export function BookActions({
       <div className={caps.log ? "grid grid-cols-4 gap-1" : "grid grid-cols-1 gap-1"}>
         {caps.log && (
           <>
-        <button
-          type="button"
-          aria-pressed={reading}
-          className={toggle(reading)}
-          onClick={() => {
-            toggleReading(book.id, onScreen && { editionId: onScreen.id, pages: onScreen.pages ?? undefined });
-            toast(reading ? t("Stopped reading", "পড়া থামানো হয়েছে") : t("Reading now", "এখন পড়ছেন"), reading ? "info" : "success");
-          }}
-        >
-          <BookOpen size={24} aria-hidden />
-          {t("Reading", "পড়ছি")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={read}
-          className={toggle(read)}
-          onClick={() => {
-            toggleRead(book.id, total || undefined);
-            toast(read ? t("Unmarked", "সরানো হয়েছে") : t("Marked read", "পড়া হয়েছে"), read ? "info" : "success");
-          }}
-        >
-          <BookCheck size={24} aria-hidden />
-          {t("Read", "পড়েছি")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={listed}
-          className={toggle(listed)}
-          onClick={() => {
-            toggleReadingList(book.id);
-            toast(
-              listed ? t("Removed from list", "তালিকা থেকে সরানো হয়েছে") : t("Added to list", "তালিকায় যোগ হয়েছে"),
-              listed ? "info" : "success"
-            );
-          }}
-        >
-          {listed ? <BookmarkCheck size={24} aria-hidden /> : <BookmarkPlus size={24} aria-hidden />}
-          {t("Reading list", "পড়ার তালিকা")}
-        </button>
+            {/* A second tap takes a stray status off; with something to lose, it asks first. */}
+            <button type="button" aria-pressed={reading} className={toggle(reading)} onClick={() => (!reading ? start() : hasProgress(state) ? setSheet("status") : go.clear(book.id))}>
+              <BookOpen size={24} aria-hidden />
+              {isRereading(entry) ? t("Re-reading", "আবার পড়ছি") : t("Reading", "পড়ছি")}
+            </button>
+            <button type="button" aria-pressed={read} className={toggle(read)} onClick={() => (!read ? go.finish(book.id, total) : readLoses(state) ? setSheet("status") : go.clear(book.id))}>
+              <BookCheck size={24} aria-hidden />
+              {t("Read", "পড়েছি")}
+            </button>
+            <button type="button" aria-pressed={listed} className={toggle(listed)} onClick={() => (listed ? go.clear(book.id) : go.want(book.id))}>
+              {listed ? <BookmarkCheck size={24} aria-hidden /> : <BookmarkPlus size={24} aria-hidden />}
+              {t("Reading list", "পড়ার তালিকা")}
+            </button>
           </>
         )}
         <button type="button" aria-haspopup="dialog" className={toggle(inShelves > 0)} onClick={() => setSheet("shelves")}>
@@ -129,24 +115,14 @@ export function BookActions({
               </p>
               {total > 0 && <Progress value={(page / total) * 100} className="mt-1.5" />}
             </div>
-            <Button size="sm" onClick={() => setSheet("progress")} aria-haspopup="dialog">
+            <Button size="sm" onClick={() => setSheet("update")} aria-haspopup="dialog">
               {t("Update", "আপডেট")}
             </Button>
           </div>
           <div className="-mx-1 mt-1">
             <CopyRow book={book} editions={editions} onChange={() => setSheet("copy")} />
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              markNotFinished(book.id);
-              toast(t("Moved to Not finished", "অসমাপ্ত-তে রাখা হলো"), "info", {
-                label: t("Undo", "ফেরান"),
-                onClick: () => resumeReading(book.id),
-              });
-            }}
-            className="mt-2 inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft hover:bg-surface hover:text-ink"
-          >
+          <button type="button" onClick={() => go.stop(book.id)} className="mt-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft hover:bg-surface hover:text-ink">
             <BookX size={14} aria-hidden /> {t("Not finished", "অসমাপ্ত")}
           </button>
         </div>
@@ -164,51 +140,110 @@ export function BookActions({
               </span>
             )}
           </span>
-          <Button size="sm" variant="secondary" onClick={() => resumeReading(book.id)}>
+          <Button size="sm" variant="secondary" onClick={start}>
             {t("Resume", "আবার পড়ুন")}
           </Button>
         </div>
       )}
 
+      {caps.log && isRead(entry) && (
+        <button type="button" aria-haspopup="dialog" onClick={() => setSheet("dates")} className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl bg-surface-2 px-3 text-left text-sm hover:brightness-97">
+          <CalendarCheck size={16} className="shrink-0 text-ink-soft" aria-hidden />
+          <span className="min-w-0 flex-1">{last ? t(`Read ${fmt(last.date)}`, `পড়েছি ${fmt(last.date)}`) : t("Read before", "আগে পড়েছি")}</span>
+          <span className="shrink-0 font-medium text-forest">{last ? t("Dates", "তারিখ") : t("Add date", "তারিখ দিন")}</span>
+        </button>
+      )}
+
       {caps.rate && (
-      <div className="mt-2 flex flex-col items-center gap-1 border-t border-line pt-3">
-        <span className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
-          {entry?.rating ? t("Rated", "রেটিং দিয়েছেন") : t("Rate", "রেটিং দিন")}
-        </span>
-        <StarInput value={entry?.rating ?? 0} onChange={(v) => rate(book.id, v === entry?.rating ? 0 : v, total || undefined)} />
-      </div>
+        <div className="mt-2 flex flex-col items-center gap-1 border-t border-line pt-3">
+          <span className="text-xs font-semibold uppercase tracking-wide text-ink-soft">
+            {entry?.rating ? t("Your stars", "আপনার রেটিং") : t("Rate", "রেটিং দিন")}
+          </span>
+          <StarInput value={entry?.rating ?? 0} onChange={(v) => go.rate(book.id, v === entry?.rating ? 0 : v)} />
+        </div>
       )}
 
       {(caps.log || caps.rate || caps.review) && (
-      <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={owned}
-          onClick={() => {
-            setOwned(book.id, !owned);
-            toast(owned ? t("Removed from Owned", "নিজের কপি থেকে সরানো হয়েছে") : t("Added to Owned", "নিজের কপিতে যোগ হয়েছে"), owned ? "info" : "success");
-          }}
-          className={cn(
-            "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors",
-            owned ? "border-transparent bg-forest-soft text-forest" : "border-line text-ink-soft hover:bg-surface-2 hover:text-ink"
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={owned}
+            onClick={() => {
+              set(book.id, { owned: !owned });
+              toast(owned ? t("Removed from Owned", "নিজের কপি থেকে সরানো হয়েছে") : t("Added to Owned", "নিজের কপিতে যোগ হয়েছে"), owned ? "info" : "success");
+            }}
+            className={cn(
+              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors",
+              owned ? "border-transparent bg-forest-soft text-forest" : "border-line text-ink-soft hover:bg-surface-2 hover:text-ink"
+            )}
+          >
+            {owned ? <Check size={16} strokeWidth={2.6} aria-hidden /> : <PackageCheck size={16} aria-hidden />}
+            {t("I own a copy", "আমার কপি আছে")}
+          </button>
+          {caps.review && (
+            <Button className="min-w-0 flex-1" onClick={() => setSheet("review")}>
+              <PenLine size={18} aria-hidden /> {old ? t("Edit review", "রিভিউ বদলান") : t("Write a review", "রিভিউ লিখুন")}
+            </Button>
           )}
-        >
-          {owned ? <Check size={16} strokeWidth={2.6} aria-hidden /> : <PackageCheck size={16} aria-hidden />}
-          {t("I own a copy", "আমার কপি আছে")}
-        </button>
-        {(caps.log || caps.review) && (
-          <Button className="flex-1" onClick={() => setSheet("log")}>
-            <PenLine size={18} aria-hidden /> {caps.log ? t("Review or log", "রিভিউ বা লগ") : t("Write a review", "রিভিউ লিখুন")}
-          </Button>
-        )}
-      </div>
+        </div>
       )}
 
-      <ShelvesSheet book={book} api={shelvesApi} open={sheet === "shelves"} onClose={() => setSheet(null)} />
-      <LogSheet open={sheet === "log"} onClose={() => setSheet(null)} bookId={book.id} editions={editions} edition={edition} />
-      {(sheet === "progress" || sheet === "copy") && <ProgressSheet key={sheet} book={book} editions={editions} atCopy={sheet === "copy"} open onClose={() => setSheet(null)} onFinish={() => setSheet("log")} />}
+      {caps.log && <BookDiary book={book} onAdd={() => setSheet("update")} />}
+
+      <ShelvesSheet book={book} api={shelvesApi} open={sheet === "shelves"} onClose={close} />
+      <ReviewSheet open={sheet === "review"} onClose={close} bookId={book.id} editions={editions} edition={edition} />
+      {(sheet === "update" || sheet === "copy") && <UpdateSheet key={sheet} book={book} editions={editions} atCopy={sheet === "copy"} open onClose={close} onFinish={() => setSheet("review")} />}
+      <DatesSheet book={book} open={sheet === "dates"} onClose={close} />
+      <StatusSheet book={book} open={sheet === "status"} onClose={close} total={total} />
     </section>
+  );
+}
+
+/** The status that is on was tapped again, and there is something to lose: say what the reader can do. */
+function StatusSheet({ book, open, onClose, total }: { book: Book; open: boolean; onClose: () => void; total: number }) {
+  const t = useT();
+  const num = useNum();
+  const { library, logs } = useLibrary();
+  const go = useReading();
+  const e = library[book.id];
+  const mine = logs.filter((l) => l.bookId === book.id);
+  const dates = mine.filter((l) => isFinish(l) && l.date).length;
+  const read = e?.shelf === "read";
+  const row = (icon: React.ReactNode, label: string, act: () => void, danger = false) => (
+    <button
+      type="button"
+      onClick={() => {
+        onClose();
+        act();
+      }}
+      className={cn("flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left hover:bg-surface-2", danger && "text-danger")}
+    >
+      {icon} {label}
+    </button>
+  );
+  const goes = [
+    e?.rating ? t("your stars", "রেটিং") : null,
+    mine.some((l) => l.review) ? t("your review", "রিভিউ") : null,
+    dates ? t(`${dates === 1 ? "the date" : `${dates} dates`}`, `${num(dates)}টি তারিখ`) : null,
+  ].filter(Boolean);
+  return (
+    <Sheet open={open} onClose={onClose} title={read ? t("Read", "পড়েছি") : t("Reading", "পড়ছি")}>
+      {read ? (
+        <>
+          {row(<BookOpen size={18} aria-hidden />, t("Read it again", "আবার পড়ব"), () => go.start(book.id))}
+          {row(<Trash2 size={18} aria-hidden />, t("Take it out of Read", "পড়া বই থেকে সরান"), () => go.clear(book.id), true)}
+          {goes.length > 0 && <p className="px-3 pt-1 text-sm text-ink-soft">{t(`Also removes ${goes.join(", ")}.`, `সঙ্গে মুছে যাবে: ${goes.join(", ")}।`)}</p>}
+        </>
+      ) : (
+        <>
+          {row(<BookCheck size={18} aria-hidden />, t("Finished", "শেষ করেছি"), () => go.finish(book.id, total))}
+          {row(<BookX size={18} aria-hidden />, isRereading(e) ? t("Stop re-reading", "আবার পড়া থামান") : t("Not finished", "অসমাপ্ত"), () => go.stop(book.id))}
+          {row(<BookmarkPlus size={18} aria-hidden />, t("Later: back to the Reading list", "পরে পড়ব: পড়ার তালিকায়"), () => go.want(book.id))}
+          {row(<Trash2 size={18} aria-hidden />, t("I'm not reading this", "এটি পড়ছি না"), () => go.clear(book.id), true)}
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -227,7 +262,7 @@ export function ShelvesSheet({
   const t = useT();
   const num = useNum();
   const toast = useToast();
-  const { library, set, setOwned } = useLibrary();
+  const { library, set } = useLibrary();
   const { shelves, update, create } = api;
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -305,153 +340,11 @@ export function ShelvesSheet({
       )}
 
       <div className="mt-3 border-t border-line pt-1">
-        <Switch label={t("I own a copy", "আমার কপি আছে")} checked={isOwned(entry)} onChange={(v) => setOwned(book.id, v)} />
+        <Switch label={t("I own a copy", "আমার কপি আছে")} checked={isOwned(entry)} onChange={(v) => set(book.id, { owned: v })} />
         {entry?.owned && (
           <Switch label={t("For sale", "বিক্রির জন্য")} checked={Boolean(entry.forSale)} onChange={(v) => set(book.id, { forSale: v })} />
         )}
       </div>
     </Sheet>
-  );
-}
-
-/** Update reading progress. Reaching the last page marks it Read and calls `onFinish` (offer to log). */
-export function ProgressSheet({
-  book,
-  open,
-  onClose,
-  onFinish,
-  editions,
-  atCopy,
-}: {
-  book: Book;
-  editions?: EditionChoice[];
-  /** Open on "Your copy". */
-  atCopy?: boolean;
-  open: boolean;
-  onClose: () => void;
-  onFinish?: () => void;
-}) {
-  return (
-    <Sheet open={open} onClose={onClose} title={book.title}>
-      <ProgressForm book={book} onDone={onClose} onFinish={onFinish} editions={editions} atCopy={atCopy} />
-    </Sheet>
-  );
-}
-
-/** The progress form on its own (the + sheet uses it too). */
-export function ProgressForm({
-  book,
-  onDone,
-  onFinish,
-  editions: given,
-  atCopy = false,
-}: {
-  book: Book;
-  onDone: () => void;
-  onFinish?: () => void;
-  /** The book's editions when the page has them; fetched otherwise. */
-  editions?: EditionChoice[];
-  atCopy?: boolean;
-}) {
-  const t = useT();
-  const num = useNum();
-  const { library, set, logSession } = useLibrary();
-  const toast = useToast();
-  const editions = useEditions(book.id, given);
-  const [copyOpen, setCopyOpen] = useState(atCopy);
-  const total = copyPages(library[book.id], book);
-  const start = library[book.id]?.page ?? 0;
-  const [page, setPage] = useState(start);
-  const [minutes, setMinutes] = useState(20);
-  // Page count not known: no bar, and "Finished" is its own button.
-  const known = total > 0;
-  const last = known ? total : 100_000;
-  // The reader moved to a shorter copy: their page number is from the old one.
-  const past = page > last;
-  const save = (finished: boolean) => {
-    const done = finished || (known && page >= total);
-    set(book.id, { page: done && known ? total : page, shelf: done ? "read" : "reading" });
-    if (page > start) logSession(book.id, { date: Date.now(), pages: page - start, minutes });
-    toast(done ? t("Finished! Marked as read", "শেষ! পড়া হয়েছে") : t("Progress saved", "অগ্রগতি সংরক্ষিত"), "success");
-    if (done && onFinish) onFinish();
-    else onDone();
-  };
-
-  if (copyOpen) return <CopyForm book={book} editions={editions} onDone={() => (atCopy ? onDone() : setCopyOpen(false))} />;
-
-  return (
-    <>
-      <div className="mb-4">
-        <CopyRow book={book} editions={editions} onChange={() => setCopyOpen(true)} />
-      </div>
-      <div className="flex items-baseline gap-2">
-        <input
-          id="page"
-          type="number"
-          inputMode="numeric"
-          aria-label={t("Page", "পৃষ্ঠা")}
-          min={0}
-          max={known ? total : undefined}
-          value={page}
-          aria-invalid={past || undefined}
-          onChange={(e) => setPage(Math.max(0, Math.min(last, Math.floor(Number(e.target.value) || 0))))}
-          className={`${field.replace("w-full", "w-28")} text-2xl font-semibold`}
-        />
-        <span className="text-ink-soft">
-          {known ? `/ ${num(total)}` : t("page", "পৃষ্ঠা")}
-        </span>
-        <span className="ml-auto flex gap-1.5 self-center">
-          {[1, 10].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setPage((p) => Math.min(last, p + n))}
-              disabled={page >= last}
-              aria-label={t(`Add ${n} ${n === 1 ? "page" : "pages"}`, `আরও ${num(n)} পৃষ্ঠা`)}
-              className="inline-flex h-10 min-w-11 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-semibold tabular-nums text-forest transition hover:bg-surface-2 active:scale-95 disabled:opacity-40 motion-reduce:active:scale-100"
-            >
-              +{num(n)}
-            </button>
-          ))}
-        </span>
-      </div>
-      {past && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {t(`Your copy has ${total} pages. Which page are you on?`, `আপনার কপিতে ${num(total)} পৃষ্ঠা। এখন কোন পৃষ্ঠায়?`)}
-        </p>
-      )}
-      {known && (
-        <input
-          type="range"
-          min={0}
-          max={total}
-          value={page}
-          onChange={(e) => setPage(Number(e.target.value))}
-          className="mt-4 w-full accent-[var(--forest)]"
-          aria-label={t("Progress", "অগ্রগতি")}
-        />
-      )}
-      <label className="mt-4 flex items-center justify-between text-sm">
-        <span className="text-ink-soft">{t("Minutes read", "কত মিনিট পড়লেন")}</span>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          value={minutes}
-          onChange={(e) => setMinutes(Math.max(0, Number(e.target.value) || 0))}
-          className={`${field.replace("w-full", "w-24")} text-right`}
-        />
-      </label>
-      <div className="mt-5 flex gap-2">
-        <Button className="flex-1" onClick={() => save(false)} disabled={past}>
-          {known && page >= total ? t("Finish book", "বই শেষ") : t("Save", "সংরক্ষণ")}
-        </Button>
-        {!known && (
-          <Button variant="secondary" onClick={() => save(true)}>
-            {t("Finished", "শেষ করেছি")}
-          </Button>
-        )}
-      </div>
-    </>
   );
 }

@@ -14,13 +14,14 @@ import { Sheet } from "@/components/sheet";
 import { EmptyState, searchField } from "@/components/ui";
 import { books, getBook, searchBooks } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
+import { finish } from "@/lib/reading";
 
 export const FAVOURITE_MAX = 10;
 
 export function FavouriteTen() {
   const t = useT();
   const num = useNum();
-  const { library, set } = useLibrary();
+  const { library, act } = useLibrary();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
 
@@ -34,7 +35,10 @@ export function FavouriteTen() {
 
   const mark = (id: string, favourite: boolean) =>
     // A book I favourite but never added counts as read.
-    set(id, library[id] ? { favourite } : { favourite, shelf: "read" });
+    act(id, (s, c) => {
+      const next = s.entry ? s : finish(s, c, "");
+      return { ...next, entry: { ...next.entry!, favourite, updated: c.now } };
+    });
 
   const toggle = (id: string) => {
     const on = ids.includes(id);

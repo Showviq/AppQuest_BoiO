@@ -38,7 +38,7 @@ const sections: Record<string, Section> = {
   "/highlights/card": { bn: "কার্ড", label: "Card", parent: "/highlights" },
 
   "/thread": { bn: "আলোচনা", label: "Thread", parent: "/community" },
-  "/compose": { bn: "বই লগ করুন", label: "Log a book", parent: "/" },
+  "/compose": { bn: "রিভিউ লিখুন", label: "Write a review", parent: "/" },
   "/post": { bn: "পোস্ট", label: "Post", parent: "/pieces" },
   "/review": { bn: "রিভিউ", label: "Review", parent: "/" },
   "/u": { bn: "পাঠক", label: "Readers", parent: "/community" },

@@ -7,6 +7,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { ensureBooks } from "@/components/book-loader";
+import type { ActivityPage, Who } from "@/lib/activity";
 import type { Log, Person, PublicShelf, ReaderSnapshot } from "@/lib/reader-data";
 
 const EMPTY: ReaderSnapshot = { people: [], logs: [], listAdds: [], shelves: [], highlights: [] };
@@ -64,7 +65,26 @@ export function useReaders(): ReaderSnapshot & { ready: boolean } {
 }
 
 export const getPerson = (handle: string): Person | undefined => byHandle.get(decodeURIComponent(handle));
-export const nameOf = (handle: string) => getPerson(handle)?.name ?? handle;
+
+// Names, reviews and highlights that came with a page of Activity: its cards need them before (and beyond) the snapshot.
+const shownPeople = new Map<string, Who>();
+const shownLogs = new Map<string, ReaderSnapshot["logs"][number]>();
+const shownHighlights = new Map<string, ReaderSnapshot["highlights"][number]>();
+/** Someone else signed in: what the last reader could see is not theirs. */
+export function forgetShown() {
+  [shownPeople, shownLogs, shownHighlights].forEach((m) => m.clear());
+}
+export function rememberShown(page: ActivityPage) {
+  for (const p of page.people) shownPeople.set(p.handle, p);
+  for (const i of page.items) {
+    if (i.kind === "log") shownLogs.set(i.id, i.log);
+    if (i.kind === "highlight") shownHighlights.set(i.id, i.highlight);
+  }
+}
+
+/** Name and Demo mark of a reader on a card. */
+export const whoIs = (handle: string): Pick<Who, "name" | "demo"> | undefined => getPerson(handle) ?? shownPeople.get(handle);
+export const nameOf = (handle: string) => whoIs(handle)?.name ?? handle;
 export const allReaders = () => snap.people;
 /** Everyone's visible logs, newest first. */
 export const allLogs = (): (Log & { created: number })[] => snap.logs;
@@ -76,5 +96,5 @@ export const getPublicShelf = (id: string) => snap.shelves.find((s) => s.id === 
 export const shelvesBy = (handle: string) => snap.shelves.filter((s) => s.owner === handle);
 /** Other readers' public highlights I may see (signed in: from the database). */
 export const allHighlights = () => snap.highlights;
-export const findHighlight = (id: string) => snap.highlights.find((h) => h.id === id);
-export const findLog = (id: string) => snap.logs.find((l) => l.id === id);
+export const findHighlight = (id: string) => snap.highlights.find((h) => h.id === id) ?? shownHighlights.get(id);
+export const findLog = (id: string) => snap.logs.find((l) => l.id === id) ?? shownLogs.get(id);

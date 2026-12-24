@@ -10,8 +10,9 @@ import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { useT } from "@/components/i18n";
 import { CommentCount, SpoilerText, useAgo } from "@/components/log/review-card";
+import { ReadingMark } from "@/components/log/reading-mark";
 import { HeartButton } from "@/components/social/hearts";
-import { getPerson } from "@/components/social/readers-store";
+import { whoIs } from "@/components/social/readers-store";
 import { Stars } from "@/components/stars";
 import { Avatar } from "@/components/ui";
 import { ReviewVideo, VideoMark } from "@/components/video/review-video";
@@ -26,6 +27,9 @@ export type LogLike = {
   spoiler?: boolean;
   videoId?: string;
   reread?: boolean;
+  state?: "reading" | "stopped";
+  stoppedPage?: number;
+  earlier?: boolean;
 };
 
 type Who = { handle: string; name: string } | null; // null = me
@@ -38,7 +42,7 @@ function WhoLink({ who, you }: { who: Who; you: string }) {
       <Link href={`/u/${who.handle}`} className="font-semibold underline-offset-4 hover:underline">
         {who.name}
       </Link>
-      {getPerson(who.handle)?.demo && <span className="text-xs"> ({t("Demo", "ডেমো")})</span>}
+      {whoIs(who.handle)?.demo && <span className="text-xs"> ({t("Demo", "ডেমো")})</span>}
     </>
   );
 }
@@ -76,9 +80,10 @@ export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ag
         <Link href={to} className="mt-0.5 block underline-offset-4 hover:underline">
           <span className="font-serif text-lg leading-snug">{book.title}</span>
         </Link>
-        {(log.rating || log.videoId) && (
-          <span className="flex items-center gap-2">
+        {(log.rating || log.videoId || log.state || log.earlier) && (
+          <span className="flex flex-wrap items-center gap-x-2">
             {log.rating ? <Stars value={log.rating} /> : null}
+            <ReadingMark log={log} />
             {log.videoId && <VideoMark />}
           </span>
         )}

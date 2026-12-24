@@ -14,11 +14,11 @@ import {
   useHighlights,
 } from "@/components/highlights/highlights-store";
 import { ScanPage } from "@/components/highlights/scan-page";
-import { useFmt, useNum, useT } from "@/components/i18n";
-import { useNow } from "@/components/clock";
+import { useNum, useT } from "@/components/i18n";
 import { useMyAvatar } from "@/components/me-store";
-import { BookPicker } from "@/components/log/log-sheet";
+import { BookPicker } from "@/components/log/review-form";
 import { Sheet } from "@/components/sheet";
+import { useAgo } from "@/components/social/community-format";
 import { HeartButton } from "@/components/social/hearts";
 import { useToast } from "@/components/toast";
 import { Avatar, Badge, Button, Counter, Field, Switch, cn, field, searchField, textareaField } from "@/components/ui";
@@ -26,7 +26,7 @@ import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_WORDS, HIGHLIGHT_NOTE_MAX, fits, hig
 import { bookHref, mockAuthorHref } from "@/lib/links";
 import { authorSlugFor } from "@/lib/search";
 import { type Book, getBook } from "@/lib/mock-data";
-import { getPerson } from "@/components/social/readers-store";
+import { nameOf } from "@/components/social/readers-store";
 
 /** A highlight's own page. */
 export const highlightHref = (h: Pick<Highlight, "id">) => `/highlights/${encodeURIComponent(h.id)}`;
@@ -61,13 +61,12 @@ export function HighlightSource({
 }) {
   const t = useT();
   const num = useNum();
-  const f = useFmt();
-  const now = useNow(60_000);
+  const ago = useAgo();
   const myAvatar = useMyAvatar();
   const book = getBook(h.bookId);
   const mine = h.handle === "me";
-  const who = mine ? t("You", "আপনি") : getPerson(h.handle)?.name ?? h.handle;
-  const bits = [now !== null ? f.ago(h.created, now) : null, h.page ? `${t("p.", "পৃ.")} ${num(h.page)}` : null].filter(Boolean);
+  const who = mine ? t("You", "আপনি") : nameOf(h.handle);
+  const bits = [ago(h.created), h.page ? `${t("p.", "পৃ.")} ${num(h.page)}` : null].filter(Boolean);
   return (
     <figcaption className={className}>
       {showBook && book && (

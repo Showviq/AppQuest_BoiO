@@ -9,7 +9,7 @@ import { type SaySort, SortToggle, reviewTime, useSorted } from "@/components/ca
 import { useQueryState } from "@/components/highlights/highlight-lists";
 import { useNum, useT } from "@/components/i18n";
 import { type AnyLog, ReviewCard } from "@/components/log/review-card";
-import { useSocial } from "@/components/social/social-store";
+import { useLibrary } from "@/components/library-store";
 import { BackButton, Button, EmptyState, PageTitle } from "@/components/ui";
 import { reviewsFor, useReaders } from "@/components/social/readers-store";
 
@@ -20,7 +20,7 @@ export function WorkReviews({ workId, title, href }: { workId: string; title: st
   const num = useNum();
   const q = useQueryState();
   const sorted = useSorted();
-  const { logs } = useSocial();
+  const { logs } = useLibrary();
   useReaders();
   const [shown, setShown] = useState(PAGE);
   const sort: SaySort = q.get("sort") === "recent" ? "recent" : "popular";

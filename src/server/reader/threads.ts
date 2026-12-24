@@ -90,13 +90,15 @@ export async function groupThreads(viewer: string | null, groupId: string, page:
 /** Threads anyone may read, outside their group's page. */
 const PUBLIC = sql`NOT g.is_private AND g.closed_at IS NULL AND g.hidden_at IS NULL AND t.hidden_at IS NULL AND t.part_id IS NULL`;
 
-/** Lively now across discussion groups, or the newest posts of the channels I follow (Activity). */
-export async function threadsAcross(viewer: string | null, scope: string | null): Promise<ThreadList> {
-  if (scope === "channels") {
-    if (!viewer) return { threads: [], more: false };
-    const mine = sql`g.who_posts = 'mods' AND EXISTS (SELECT 1 FROM community.group_member m WHERE m.group_id = g.id AND m.user_id = ${viewer} AND m.status = 'active')`;
-    return paged(await select(viewer, sql`${PUBLIC} AND ${mine} AND t.author_id IS DISTINCT FROM ${viewer}::uuid`, sql`t.created_at DESC`, 30), viewer, 30);
-  }
+/** For Activity (feed.ts): id and time of others' posts in the channels I follow, and the posts themselves. */
+export const channelPostTimes = (viewer: string) => sql`
+  SELECT t.id, t.created_at AS at FROM community.thread t JOIN community.reading_group g ON g.id = t.group_id
+  JOIN community.group_member m ON m.group_id = g.id AND m.user_id = ${viewer}::uuid AND m.status = 'active'
+  WHERE t.deleted_at IS NULL AND ${PUBLIC} AND g.who_posts = 'mods' AND t.author_id IS DISTINCT FROM ${viewer}::uuid AND (t.author_id IS NULL OR ${notBlocked(viewer, sql`t.author_id`)})`;
+export const threadsById = async (viewer: string, ids: string[]) => (await select(viewer, sql`t.id = ANY(${ids}::uuid[])`, sql`t.id`, ids.length)).map((r) => shape(r, viewer));
+
+/** Lively now across discussion groups. */
+export async function threadsAcross(viewer: string | null): Promise<ThreadList> {
   return paged(await select(viewer, sql`${PUBLIC} AND g.who_posts = 'members' AND t.comment_count > 0 AND t.last_active_at > now() - interval '30 days'`, sql`t.last_active_at DESC`, 6), viewer, 6);
 }
 

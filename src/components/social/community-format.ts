@@ -6,7 +6,7 @@
 import { useCallback } from "react";
 import { useNow } from "@/components/clock";
 import { useLang, useNum } from "@/components/i18n";
-import { fmtDateTime, fmtDay } from "@/lib/dates";
+import { fmtDateTime, fmtDay, shortAgo } from "@/lib/dates";
 
 /** 18200 → "18.2k" / "১৮.২ হাজার". */
 export function useCount() {
@@ -22,41 +22,29 @@ export function useCount() {
   );
 }
 
-const units = {
-  m: ["m", "মিনিট"],
-  h: ["h", "ঘণ্টা"],
-  d: ["d", "দিন"],
-  w: ["w", "সপ্তাহ"],
-} as const;
+const units: Record<string, [string, string]> = { m: ["m", "মিনিট"], h: ["h", "ঘণ্টা"], d: ["d", "দিন"], w: ["w", "সপ্তাহ"], mo: ["mo", "মাস"], y: ["y", "বছর"] };
 
-/** "2h" → "2h" / "২ ঘণ্টা"; also accepts a timestamp in ms. */
+/**
+ * How long ago, everywhere on screen: now, 5m, 2h, 3d, 2w, 4mo, 2y ("২ ঘণ্টা"). Takes a time in ms, or the
+ * same short code from shortAgo().
+ */
 export function useAgo() {
   const { lang } = useLang();
   const num = useNum();
   // Timestamps need the clock: show the date until mounted, so server and browser agree.
   const now = useNow(60_000);
   return useCallback(
-    (ago: string | number) => {
+    (ago: string | number = "") => {
       if (typeof ago === "number" && now === null) return fmtDay(ago, lang);
-      let code = typeof ago === "number" ? fromMs(ago, now ?? ago) : ago;
+      const code = typeof ago === "number" ? shortAgo(ago, now ?? ago) : ago;
       if (code === "now") return lang === "bn" ? "এইমাত্র" : "now";
-      const m = /^(\d+)([mhdw])$/.exec(code);
+      const m = /^(\d+)(mo|[mhdwy])$/.exec(code);
       if (!m) return code;
-      code = m[2];
-      const [en, bn] = units[code as keyof typeof units];
+      const [en, bn] = units[m[2]];
       return lang === "bn" ? `${num(m[1])} ${bn}` : `${m[1]}${en}`;
     },
     [lang, num, now]
   );
-}
-
-function fromMs(at: number, now: number) {
-  const s = Math.max(0, (now - at) / 1000);
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
-  return `${Math.floor(s / (7 * 86400))}w`;
 }
 
 /** ISO date/time → "1 Dec" / "১ ডিসে"; with time → "Sat 7 Dec, 8:00 pm". */

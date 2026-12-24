@@ -49,6 +49,8 @@ export async function seedVideos(q: Query, uid: Map<string, string>) {
     }
     const at = new Date(Date.now() - v.hoursAgo * 3_600_000);
     const half = Math.round(v.rating * 2);
+    // One review per book (D-092): this one replaces what they wrote before.
+    await q(`UPDATE library.log SET is_earlier = true WHERE user_id = $1 AND work_id = $2 AND review IS NOT NULL AND deleted_at IS NULL`, [user, work]);
     const log = (
       await q(
         `INSERT INTO library.log (user_id, work_id, rating, review, has_spoiler, video_id, finished_on, created_at) VALUES ($1, $2, $3, $4, $5, $6, ($7::timestamptz)::date, $7::timestamptz) RETURNING id`,

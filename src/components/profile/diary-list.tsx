@@ -1,6 +1,6 @@
 "use client";
 
-// Diary on a profile (D-027): dated public logs, newest first, grouped by month (Letterboxd).
+// Books read, on a profile: dated finishes, newest first, grouped by month (Letterboxd).
 
 import { RotateCcw } from "lucide-react";
 import Link from "next/link";

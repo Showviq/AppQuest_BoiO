@@ -1,12 +1,11 @@
 "use client";
 
-// Free-form posting is gone (D-018): readers publish logs and reviews only.
-// /compose (linked from nav and old bookmarks) now just opens the log flow.
+// Free-form posting is gone (D-018). /compose (old bookmarks, Activity) opens the review form.
 
 import { useRouter } from "next/navigation";
-import { LogSheet } from "@/components/log/log-sheet";
+import { ReviewSheet } from "@/components/log/review-form";
 
 export default function Compose() {
   const router = useRouter();
-  return <LogSheet open onClose={() => router.replace("/")} />;
+  return <ReviewSheet open onClose={() => router.replace("/")} />;
 }
