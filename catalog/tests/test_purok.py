@@ -1,7 +1,7 @@
 import unittest
 
 from boio_catalog import purok
-from boio_catalog.build import Cand
+from boio_catalog.build import Cand, own_items
 from boio_catalog.series import parse_title
 
 
@@ -30,6 +30,14 @@ class Records(unittest.TestCase):
         d = {"title": "ক ২", "authors": ["খ"]}
         self.assertEqual(purok.cand("x", d).lang, "bn")
         self.assertIsNone(purok.cand("x", {**d, "retired": "wrong"}))
+
+    def test_wikidata_item_ties_its_edition(self):
+        cands = [purok.cand("wd:Q1", {"title": "Submission", "authors": ["A"], "wikidata": "Q1"}),
+                 purok.cand("wd:Q2", {"title": "Gone", "authors": ["B"], "wikidata": "Q2"}), c("nanl", "9", "ক")]
+        wd = {"works": {"Q1": {"langs": ["fr"]}}, "by_ed": {}}
+        self.assertEqual(own_items(wd, [[0], [1], [2]], cands, ["e1", "e2", "e3"]), 1)   # Q2 is not loaded
+        self.assertEqual(wd["by_ed"], {"e1": [("Q1", "high", "Submission")]})
+        self.assertEqual(wd["works"]["Q1"]["works"], [{"confidence": "high", "edition_ids": ["e1"]}])
 
     def test_titles_read_back(self):
         for base, pos, n, parts, want in (("সময়ের স্বর", "২য় খণ্ড", 1, True, "সময়ের স্বর - ১ম খণ্ড"),

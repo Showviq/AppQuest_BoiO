@@ -305,6 +305,7 @@ A magazine has one page, a series of kind `magazine`, and its issues are listed 
 - **Evidence on every record** (`basis`): `list` (a stored list names the book or the omnibus volume: Masud Rana, Tin Goyenda), `gap` (its number is missing between volumes we hold), `source` (read from a page, with its URL). Never a guessed name, year, page count or cover.
 - **A gap entry** takes its siblings' wording ("… - ৩য় খণ্ড"), the people credited on all of them and the publisher both neighbours share. Not made when: a story series has a book with a name of its own (the missing one has a name too, and may be listed under it); more than 10 numbers, or more than we hold, are missing; a story series lacks its first book, or a book with the plain title exists (that may be volume 1); a textbook or exam-guide house. Volumes after the last one we hold are never assumed.
 - **Lowest priority:** a record of the same title or volume that shares a person or publisher joins it in one edition (`purok.attach`), its fields win, and the page keeps its id, slug and readers' data.
+- **A record made from a Wikidata item** (`wikidata`: its QID; `build.own_items`) is tied to that item without matching, so the original title and language and the authors' items come from it: Houellebecq's Submission is a French book.
 - It backs its own work, but is no second source for a shop's edition and never makes a publisher "known".
 - A wrong record is retired with a reason (`purok retire`), never deleted; a retired id does not come back.
 

@@ -120,6 +120,8 @@ class Live(unittest.TestCase):
             run = C.run_start(conn, "queue")["run_id"]
             r = C.q1(conn, """SELECT id, dedupe_key, note FROM catalog.review_queue WHERE kind = 'isbn_conflict' AND status = 'open'
                               AND dedupe_key NOT LIKE 'isbn:?:%%' ORDER BY id LIMIT 1""")
+            if r is None:
+                self.skipTest("the queue has no open item of this kind")
             ref = f"review:{r['id']}"
             res = C.apply_line(conn, line(action="decide", ref=ref, verdict="reject", reason="same book", pattern="p"), run)
             assert res["ok"] and res["effects"] == ["isbn_same_edition"], res
@@ -236,6 +238,8 @@ class Live(unittest.TestCase):
         def t(conn):
             r = C.q1(conn, """SELECT q.id, e.work_id::text sw FROM catalog.review_queue q JOIN catalog.edition e ON e.id = (q.payload->>'edition')::uuid
                               WHERE q.kind = 'translator_author' AND q.status = 'open' ORDER BY q.id LIMIT 1""")
+            if r is None:
+                self.skipTest("the queue has no open item of this kind")
             target = C.q1(conn, "SELECT work_id::text id FROM serving.book_search WHERE work_id <> %s ORDER BY popularity DESC NULLS LAST LIMIT 1", (r["sw"],))["id"]
             ref = f"review:{r['id']}"
             with self.assertRaises(C.CurateError):

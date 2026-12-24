@@ -149,6 +149,7 @@ class Cand:
                                       # still keeps authorless editions apart in work grouping
     joins: str | None = None          # purok only: "source:source_id" of the record this book was matched with
     credits: str | None = None        # purok: 'publisher' = a person checked them on the publisher's page (purok.set_credits_right)
+    wikidata: str | None = None       # purok only: the Wikidata item of the work this record was made from
     country: str | None = None        # BD / IN / other: Rokomari "Country", Open Library's place
     city: str | None = None           # Open Library's place of publication (publishers.place)
     publisher_src: str | None = None  # the publisher field as given, when publishers.parse_name
@@ -1417,6 +1418,21 @@ def best_ol_author(keys: set[str], authors: dict, qid: str | None) -> str | None
     return min(keys, key=rank, default=None)
 
 
+def own_items(wd: dict, ed_groups: list, cands: list, eid_list: list) -> int:
+    """A record made from a Wikidata item (Cand.wikidata) needs no matching: its edition is that item's, with high
+    confidence. Without this a translated book known by its English title would pass for an English original."""
+    n = 0
+    for g, e in zip(ed_groups, eid_list):
+        for i in g:
+            c = cands[i]
+            if c.wikidata not in wd["works"]:
+                continue
+            wd["works"][c.wikidata].setdefault("works", []).append({"confidence": "high", "edition_ids": [str(e)]})
+            wd["by_ed"].setdefault(str(e), []).append((c.wikidata, "high", c.title))
+            n += 1
+    return n
+
+
 def _link_wikidata(pdsu: DSU, review: list, ed_groups: list, cands: list, eid_list: list, wd: dict,
                    norm, tkey, ol_wd: dict, fixed_q: dict | None = None,
                    name_q: dict | None = None) -> tuple[dict, list]:
@@ -1849,7 +1865,7 @@ def build(conn, refresh: bool = True) -> dict:
     cands, ol = extract(conn)
     dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
     wiki_work, wiki_ed = _wikipedia(conn)
-    wd = _wikidata(conn, set(dec.work_wikidata.values()))
+    wd = _wikidata(conn, set(dec.work_wikidata.values()) | {c.wikidata for c in cands if c.wikidata})
     print(f"extract: {len(cands)} candidates, excluded {dict(ol['excluded'])}, {dict(ol['moved'])}  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
     print(f"decisions: {dec.counts()}" + (f", unusable {dict(dec.skipped)}" if dec.skipped else ""))
     dstats: Counter = Counter()   # what the decisions did (build stats)
@@ -2073,6 +2089,7 @@ def build(conn, refresh: bool = True) -> dict:
         if q in wd["works"] and eds:
             wd["works"][q].setdefault("works", []).append({"work_id": w, "confidence": "high", "edition_ids": eds})
     del gi_cur
+    own_items(wd, ed_groups, cands, eid_list)
     fixed_q = {k: q for ks, q in dec.person_wikidata for k in ks}   # person_wikidata decisions
     name_q = dict(conn.execute("SELECT spelling, qid FROM clean.author_match WHERE status = 'match'").fetchall()) \
         if conn.execute("SELECT to_regclass('clean.author_match')").fetchone()[0] else {}
