@@ -1,4 +1,5 @@
 """Publishers' shop pages read into facts (sources/site_books.py). The pages here are made up."""
+import json
 import unittest
 
 from boio_catalog.sources import site_books as S
@@ -23,6 +24,53 @@ class Readers(unittest.TestCase):
         self.assertEqual((r["authors"], r["translators"], r["editors"]), (["আহমদ রফিক"], [], ["মুহম্মদ নূরুল হুদা", "মোবারক হোসেন"]))
         r = S.banglaacademy(cell("অনুবাদক", "সেলিম সারোয়ার"), {"title": "উইলিয়ম শেক্সপীয়র সনেট সমগ্র"})
         self.assertEqual(r["translators"], ["সেলিম সারোয়ার"])
+
+    def test_ittadi_list(self):
+        book = {"_id": "a1", "bookId": "b", "title": {"en": "", "bn": "মাটির ঘর", "subtitle": {"bn": "গল্প"}}, "authors": [{"name": "ক খান / K Khan"}],
+                "translators": [{"name": ""}], "publisher": "ভূমিকা", "language": "বাংলা / Bangla", "cover": {"url": "https://x/1.jpg"}}
+        data = json.dumps("[" + json.dumps(book, ensure_ascii=False, separators=(",", ":")) + "]", ensure_ascii=False)[1:-1]
+        r = list(S._ittadi_list(lambda u: f'<script>self.__next_f.push([1,"{data}"])</script>'))
+        self.assertEqual([(b["title"], b["authors"], b["translators"], b["publisher"], b["language"]) for b in r], [("মাটির ঘর : গল্প", ["ক খান"], [], "ভূমিকা", None)])
+
+    def test_annesha(self):
+        card = ('<div class="card book-card"><a href="https://annesha.com.bd/book-details/x"><img src="a.jpg"><b class="book_name"> মাটির ঘর</b><br>'
+                '<span class="text-success">ক খান</span><span class="text-secondary"><small>অন্বেষা প্রকাশন </small></span></a></div>')
+        r = list(S._annesha_list(lambda u: card))   # the same page again is the end
+        self.assertEqual([(b["title"], b["authors"], b["publisher"]) for b in r], [("মাটির ঘর", ["ক খান"], "অন্বেষা প্রকাশন")])
+        b = S.annesha('<img src="https://annesha.com.bd/assets/images/book/1.jpg" class="img-fluid p-1 book-detail" alt=""><h6>Pages : 280</h6>'
+                      '<h6>ISBN : 9789844350182</h6><h6>Published Year/Edition : 2019</h6><h6>Cover : Hardcover</h6>', {})
+        self.assertEqual((b["isbn"], b["year"], b["pages"], b["cover"][-6:]), ("9789844350182", 2019, 280, "/1.jpg"))
+
+    def test_jhingephul(self):
+        card = ('<div data-product-card="true"><a href="/products/i-1"><img alt="মাটির ঘর" src="/uploads/s/1.jpg"/></a>'
+                '<a href="/products/i-1">মাটির ঘর</a><a href="/authors/2">ক খান</a></div>')
+        r = list(S._jhingephul_list(lambda u: card))
+        self.assertEqual([(b["title"], b.get("cover")) for b in r], [("মাটির ঘর", None)])   # its pictures are Rokomari's
+        b = S.jhingephul("<a>লেখক</a><a>নতুন বই</a><p>লেখক:</p><p>ক খান</p><p>বিষয়:</p><p>গল্প</p><p>পৃষ্ঠা</p><p>১৩২</p><p>আইএসবিএন</p><p>9789849896944</p>"
+                         "<p>বইটি সম্পর্কে</p><p>সম্পাদক:</p><p>গ ঘোষ</p>", {})
+        self.assertEqual((b["authors"], b["editors"], b["pages"], b["isbn"]), (["ক খান"], [], 132, "9789849896944"))
+
+    def test_woo_attributes(self):
+        book = {"id": 1, "permalink": "https://x/1", "name": "মাটির ঘর", "images": [{"src": "https://x/woocommerce-placeholder.png"}, {"src": "https://x/1.jpg"}],
+                "attributes": [{"name": "Author", "terms": [{"name": "ক খান"}]}, {"name": "Translator Name", "terms": [{"name": "গ ঘোষ"}]},
+                               {"name": "ISBN", "terms": [{"name": "978-984-3981-41-7"}]}, {"name": "Release Date", "terms": [{"name": "April, 2026"}]}]}
+        b = next(S._afsar_list(lambda u: json.dumps([book])))
+        self.assertEqual((b["authors"], b["translators"], b["isbn"], b["year"], b["cover"]), (["ক খান"], ["গ ঘোষ"], "9789843981417", 2026, "https://x/1.jpg"))
+
+    def test_studentways_abosar_appl(self):
+        b = S.studentways("<h1>সে বসন্তে</h1><p>লেখক : ক খান</p><p>প্রকাশনী : স্টুডেন্ট ওয়েজ</p>", {})
+        self.assertEqual((b["authors"], b["publisher"]), (["ক খান"], "স্টুডেন্ট ওয়েজ"))
+        self.assertEqual(S.studentways("<b>লেখক :</b><i>ক খান</i><b>পৃষ্ঠা :</b><i>240, কভার</i>", {})["authors"], ["ক খান"])
+        b = S.abosar('<img src="https://abosar.com/uploads/book/small/A B.jpg"/><br/>Book Name : ক<br/> Author Name : ক খান<br/> Price : Tk.1<br/> '
+                     'ISBN Code : 978-984-8797-80-8 <br/>Book Details : <p>Author Name : গ ঘোষ</p>', {})
+        self.assertEqual((b["authors"], b["isbn"], b["cover"]), (["ক খান"], "9789848797808", "https://abosar.com/uploads/book/small/A%20B.jpg"))
+        b = S.appl("<li> <span>ISBN:</span> ৯৭৮-৯৮৪-৯৯২১০-৬-৬ </li><li> <span>Year of Publication:</span> ফেব্রুয়ারী ২০২৫ </li>", {})
+        self.assertEqual((b["isbn"], b["year"]), ("9789849921066", 2025))
+
+    def test_patrabharati(self):
+        page = '<script type="application/ld+json">{"@type":"Product","name":"Matir Ghar","isbn":"9789394913387","image":"https://x/1.jpg"}</script>'
+        b = S.patrabharati(page, {})
+        self.assertEqual((b["title"], b["isbn"], b["cover"]), ("Matir Ghar", "9789394913387", "https://x/1.jpg"))
 
     def test_annuals_of_two_years_are_two_books(self):
         self.assertEqual(S.near("একুশের প্রবন্ধ ২০২১", "একুশের প্রবন্ধ ২০২২"), 0)

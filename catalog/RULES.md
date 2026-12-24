@@ -677,6 +677,11 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
     kept in `.data/catalog/publisher-sites/fixes.jsonl`). `credits` in a settled book means its cover was read: those
     people replace ours. What cannot be settled waits in `catalog.review_queue` (kind `site_book`) and is not listed.
   - a picture a site uses for two books is not a cover.
+  - a shop may show a store's pictures as its own: look at a sample before taking covers. Jhingephul's carry Rokomari's watermark
+    (14 of 15, 2026-12-23), so only its facts are taken; Ittadi's and Annesha's are their own (80 of 80).
+  - pictures smaller than the copy we show (Abosar, APPL: under 180 px wide) are used only for an edition without a cover.
+  - Patra Bharati's shop has English-letter titles and names nobody: a book is matched only when its ISBN is ours and the
+    romanized titles agree (268 of 279 agreed; most of the rest were mixed-up ISBNs, e.g. "Chanakya" on আমি প্রেম করেছি).
   - a `purok` record is never evidence that two different names are one person or one publisher (`build.one_name_edges`):
     shops put the translator where the author goes, and two such books are enough to fuse the two. A shop's spelling joins the
     author of the same edition only when the two sound alike, the name is not a common one, and they are not two people
