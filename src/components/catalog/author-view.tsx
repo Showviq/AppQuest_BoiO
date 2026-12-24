@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, CalendarClock, Coins, Feather, MessageSquareText, Star } from "lucide-react";
+import { BadgeCheck, Coins, MessageSquareText, Star } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -8,32 +8,26 @@ import { AuthorBio, AuthorFacts, AuthorPhoto, useAwardLine } from "@/components/
 import { EntityView } from "@/components/catalog/entity-view";
 import { FamousPieces } from "@/components/catalog/piece-ui";
 import { TipSheet } from "@/components/catalog/tip-sheet";
-import { WorkTabList } from "@/components/catalog/work-list";
+import { Rows, WorkTabList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { useAgo } from "@/components/social/community-format";
-import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
+import { AuthorFollowButton, AuthorPostList } from "@/components/social/author-posts";
+import { WriterPieces } from "@/components/social/writing";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
-import { useToast } from "@/components/toast";
 import { Accordion, Button, Card, EmptyState } from "@/components/ui";
 import type { CatalogFilters } from "@/lib/catalog-params";
-import { useTerm } from "@/lib/i18n-terms";
 import { bookHref } from "@/lib/links";
 import { mockAuthorFor } from "@/lib/mock/catalog-map";
 import { allLogs, getPerson as getReader, useReaders } from "@/components/social/readers-store";
 import { getBook } from "@/lib/mock-data";
 import { authorRating, getAuthorEntry } from "@/lib/search";
-import type { PieceRef, Person, SeriesHit, WorkPage } from "@/server/catalog/db";
-
-const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : String(n));
-const monthsBn: Record<string, string> = {
-  Jan: "জানুয়ারি", Feb: "ফেব্রুয়ারি", Mar: "মার্চ", Apr: "এপ্রিল", May: "মে", Jun: "জুন",
-  Jul: "জুলাই", Aug: "আগস্ট", Sep: "সেপ্টেম্বর", Oct: "অক্টোবর", Nov: "নভেম্বর", Dec: "ডিসেম্বর",
-};
+import type { PostList } from "@/lib/reader-data";
+import type { PieceRef, Person, SeriesHit, WorkHit, WorkPage } from "@/server/catalog/db";
 
 /**
  * /author/<slug>: the catalog person (names, life, all works) plus the Boi-O layer: reviews of
- * their books and, for a verified (demo) profile, follow, tip, bio, upcoming books and updates.
+ * their books, follow, what they posted and, for a demo profile, tip.
  */
 export function AuthorView({
   person,
@@ -43,6 +37,10 @@ export function AuthorView({
   pieces = [],
   verified,
   sets,
+  posts,
+  ownPieces,
+  followers = 0,
+  about = [],
 }: {
   person: Person;
   filters: CatalogFilters;
@@ -55,15 +53,18 @@ export function AuthorView({
   verified?: boolean;
   /** Their sets, one card each; the volumes are out of `hits`. */
   sets?: SeriesHit[];
+  /** What the page's verified owner posted: notes, excerpts and updates; and their pieces (D-059). */
+  posts?: PostList;
+  ownPieces?: PostList;
+  followers?: number;
+  /** Books by others about them. */
+  about?: WorkHit[];
 }) {
   const t = useT();
   const n = useNum();
-  const term = useTerm();
   const ago = useAgo();
-  const toast = useToast();
   const { logs } = useSocial();
   useReaders();
-  const ap = useAuthorPosts();
   const [tip, setTip] = useState(false);
   const awards = useAwardLine(person, 3);
   const hasFacts = !!(person.profile?.born || person.profile?.died || person.profile?.awards?.length || person.profile?.notable?.length || person.genres?.length || person.profile?.genres?.length);
@@ -72,16 +73,9 @@ export function AuthorView({
   const mockId = mockAuthorFor(person.id);
   const entry = mockId ? getAuthorEntry(mockId) : undefined;
   const pro = entry?.profile;
-  const following = !!mockId && ap.following.includes(mockId);
-  // Pieces they post (D-059) get their own tab; Posts keeps notes, excerpts and updates.
-  const posts = mockId ? ap.all.filter((p) => p.author === mockId && p.kind !== "piece") : [];
-  const ownPieces = mockId ? ap.all.filter((p) => p.author === mockId && p.kind === "piece") : [];
   const name = person.name_bn ?? person.name_rom ?? "";
   const nameAlt = person.name_rom ?? name;
   const rating = entry ? authorRating(entry) : { avg: 0, count: 0 };
-  // "1948 · Netrokona" / "Feb 2027" are demo display strings; localise their parts.
-  const born = (s: string) => s.split(" · ").map((x) => (/^\d+$/.test(x) ? n(x) : term(x))).join(" · ");
-  const when = (s: string) => t(s, n(s.replace(/^[A-Z][a-z]{2}/, (m) => monthsBn[m] ?? m)));
 
   const workIds = new Set([...(entry?.bookIds ?? []), ...list.hits.map((h) => h.work_id)]);
   const reviews = [
@@ -125,6 +119,9 @@ export function AuthorView({
   );
 
   const tabs = [
+    ...(ownPieces?.posts.length ? [{ id: "pieces", label: t("Pieces", "রচনা"), content: <WriterPieces by={person.id} /> }] : []),
+    ...(posts?.posts.length ? [{ id: "posts", label: t("Posts", "পোস্ট"), content: <AuthorPostList personId={person.id} initial={posts} /> }] : []),
+    ...(about.length ? [{ id: "about", label: t("About them", "তাঁকে নিয়ে"), content: <Rows hits={about} /> }] : []),
     ...(appearsIn?.list.hits.length
       ? [
           {
@@ -135,68 +132,6 @@ export function AuthorView({
         ]
       : []),
     { id: "reviews", label: t("Reviews", "রিভিউ"), content: reviewsTab },
-    ...(pro
-      ? [
-          {
-            id: "upcoming",
-            label: t("Upcoming", "আসছে"),
-            content:
-              pro.upcoming.length === 0 ? (
-                <EmptyState compact icon={CalendarClock} title={t("Nothing announced", "কিছু ঘোষণা হয়নি")} />
-              ) : (
-                <ol className="relative ml-3 mt-2 border-l-2 border-line">
-                  {pro.upcoming.map((u) => (
-                    <li key={u.title} className="mb-6 ml-5">
-                      <span className="absolute -left-[9px] mt-1 size-4 rounded-full border-2 border-surface bg-gold" aria-hidden />
-                      <p className="flex items-center gap-1 text-sm font-semibold text-forest">
-                        <CalendarClock size={14} aria-hidden /> {when(u.date)}
-                      </p>
-                      <p className="font-medium">{u.title}</p>
-                      <p className="text-sm text-ink-soft">{term(u.note)}</p>
-                    </li>
-                  ))}
-                </ol>
-              ),
-          },
-          {
-            id: "pieces",
-            label: t("Pieces", "রচনা"),
-            content:
-              ownPieces.length === 0 ? (
-                <EmptyState compact icon={Feather} title={t("No pieces yet", "এখনো কোনো রচনা নেই")} />
-              ) : (
-                <>
-                  <ul className="flex flex-col gap-3">
-                    {ownPieces.map((p) => (
-                      <li key={p.id}>
-                        <AuthorPostCard post={p} showAuthor={false} />
-                      </li>
-                    ))}
-                  </ul>
-                  <Link href={`/pieces?by=${encodeURIComponent(mockId ?? "")}`} className="mt-3 inline-block text-sm font-medium text-forest hover:underline">
-                    {t("In Community", "কমিউনিটিতে")}
-                  </Link>
-                </>
-              ),
-          },
-          {
-            id: "posts",
-            label: t("Posts", "পোস্ট"),
-            content:
-              posts.length === 0 ? (
-                <EmptyState compact icon={MessageSquareText} title={t("No posts yet", "এখনো কোনো পোস্ট নেই")} />
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {posts.map((p) => (
-                    <li key={p.id}>
-                      <AuthorPostCard post={p} showAuthor={false} />
-                    </li>
-                  ))}
-                </ul>
-              ),
-          },
-        ]
-      : []),
   ];
 
   const extra = (
@@ -213,7 +148,7 @@ export function AuthorView({
         </Card>
       )}
       <FamousPieces pieces={pieces} author={person} />
-      {(rating.count > 0 || pro) && (
+      {(rating.count > 0 || followers > 0) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
           {rating.count > 0 && (
             <span className="inline-flex items-center gap-1">
@@ -221,39 +156,22 @@ export function AuthorView({
               {t("readers’ avg", "পাঠকদের গড়")}
             </span>
           )}
-          {pro && (
+          {followers > 0 && (
             <span>
-              {n(fmt(pro.followers))} {t("followers", "ফলোয়ার")}
+              {n(followers)} {t(followers === 1 ? "follower" : "followers", "ফলোয়ার")}
             </span>
           )}
-          {pro && <span>{born(pro.born)}</span>}
         </p>
       )}
-      {pro && (
-        <>
-          <div className="mt-4 grid grid-cols-[1fr_auto] gap-3">
-            <Button
-              variant={following ? "outline" : "primary"}
-              aria-pressed={following}
-              onClick={() => {
-                if (mockId) ap.toggleFollow(mockId);
-                toast(following ? t("Unfollowed", "আনফলো করা হলো") : t(`Following ${nameAlt}`, `${name}-কে ফলো করছেন`), following ? "info" : "success");
-              }}
-            >
-              {following ? t("Following", "ফলো করছেন") : t("Follow", "ফলো")}
-            </Button>
-            <Button variant="outline" onClick={() => setTip(true)}>
-              <Coins size={18} aria-hidden /> {t("Tip", "টিপ")}
-            </Button>
-          </div>
-          <Card className="mt-4 px-4">
-            <Accordion title={t("Official bio", "পরিচিতি")}>
-              <p>{pro.bio}</p>
-            </Accordion>
-          </Card>
-          <TipSheet open={tip} onClose={() => setTip(false)} personId={person.id} name={t(nameAlt, name)} />
-        </>
-      )}
+      <div className="mt-4 flex gap-3">
+        <AuthorFollowButton personId={person.id} name={name} nameEn={nameAlt} size="md" className="flex-1" />
+        {pro && (
+          <Button variant="outline" onClick={() => setTip(true)}>
+            <Coins size={18} aria-hidden /> {t("Tip", "টিপ")}
+          </Button>
+        )}
+      </div>
+      {pro && <TipSheet open={tip} onClose={() => setTip(false)} personId={person.id} name={t(nameAlt, name)} />}
     </>
   );
 
@@ -266,7 +184,7 @@ export function AuthorView({
       sets={sets}
       layer={{
         avatar: person.profile?.photo ? <AuthorPhoto person={person} size={80} /> : undefined,
-        badge: (pro || verified) && <BadgeCheck size={20} className="shrink-0 text-forest" role="img" aria-label={t("Verified author", "যাচাই করা লেখক")} />,
+        badge: verified && <BadgeCheck size={20} className="shrink-0 text-forest" role="img" aria-label={t("Verified author", "যাচাই করা লেখক")} />,
         extra,
         tabs,
       }}

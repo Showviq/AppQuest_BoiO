@@ -3,9 +3,9 @@
 // Community › Reviews (D-059): every reader's public reviews in one list, like Readers' highlights:
 // Everyone (Popular by default) or Following (Recent by default), optionally one book (?book=).
 // A private account's reviews show only to approved followers. Filters live in the URL
-// (?who=&sort=&book=) so a filtered list can be shared and Back returns to it.
+// (?who=&sort=&book=&video=1) so a filtered list can be shared and Back returns to it.
 
-import { PenLine } from "lucide-react";
+import { PenLine, Youtube } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { buttonClass } from "@/components/button-class";
@@ -21,7 +21,7 @@ import { ReviewCard } from "@/components/social/log-items";
 import { allLogs, getPerson, useReaders } from "@/components/social/readers-store";
 import { useSocial } from "@/components/social/social-store";
 import { WhoToggle } from "@/components/social/who-toggle";
-import { Button, EmptyState, SkeletonList } from "@/components/ui";
+import { Button, Chip, EmptyState, SkeletonList } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { popularScore } from "@/lib/mock/hearts";
 
@@ -51,13 +51,14 @@ function Reviews() {
   const sort: SaySort = asked === "popular" || asked === "recent" ? asked : who === "everyone" ? "popular" : "recent";
   const bookId = q.get("book");
   const book = bookId ? getBook(bookId) : undefined;
+  const video = q.get("video") === "1";
 
   const following = (h: string) => social.stateOf(h) === "following";
   const pool = allLogs().filter((l) => l.review && (!getPerson(l.handle)?.private || following(l.handle)) && (who === "everyone" || following(l.handle)));
   const counts = new Map<string, number>();
   for (const l of pool) counts.set(l.bookId, (counts.get(l.bookId) ?? 0) + 1);
   const list = pool
-    .filter((l) => !bookId || l.bookId === bookId)
+    .filter((l) => (!bookId || l.bookId === bookId) && (!video || l.videoId))
     .sort((a, b) => (sort === "popular" ? popularScore(count("log", b.id), b.created, now) - popularScore(count("log", a.id), a.created, now) : 0) || b.created - a.created);
   const page = list.slice(0, shown);
 
@@ -82,6 +83,9 @@ function Reviews() {
         />
         <SortToggle value={sort} onChange={(v) => { setShown(PAGE); q.set({ sort: v }); }} />
         <BookFilter book={book?.title} onOpen={() => setPicker(true)} onClear={() => q.set({ book: null })} />
+        <Chip active={video} onClick={() => { setShown(PAGE); q.set({ video: video ? null : "1" }); }}>
+          <Youtube size={15} aria-hidden /> {t("Video", "ভিডিও")}
+        </Chip>
       </div>
 
       {!readers.ready || !social.ready ? (

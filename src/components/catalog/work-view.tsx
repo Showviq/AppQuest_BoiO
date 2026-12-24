@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronsUpDown, Drama, ExternalLink, Search, Star, UsersRound,
+  Check, ChevronsUpDown, Drama, ExternalLink, Search, Star,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -16,11 +16,11 @@ import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
 import { LogSheet } from "@/components/log/log-sheet";
 import { capsOf } from "@/lib/book-types";
-import { type AnyLog, nameOf } from "@/components/log/review-card";
+import { type AnyLog } from "@/components/log/review-card";
 import { useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { Sheet } from "@/components/sheet";
-import { Accordion, Avatar, BackButton, Badge, Card, motionOK, searchField } from "@/components/ui";
+import { Accordion, BackButton, Badge, Card, motionOK, searchField } from "@/components/ui";
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { GenreChips } from "@/components/catalog/genre-ui";
@@ -28,10 +28,11 @@ import { bookGenres } from "@/lib/genres";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
 import { audiobooksFor } from "@/lib/mock/audio";
 import { AudioRow } from "@/components/audio/audio-row";
+import { BookReaders } from "@/components/catalog/book-readers";
+import { BookGroups } from "@/components/groups/book-groups";
 import { ReadersSay } from "@/components/catalog/readers-say";
-import { clubs } from "@/lib/mock/clubs";
 import { characters } from "@/lib/mock/fandom";
-import { allLogs, reviewsFor, useReaders } from "@/components/social/readers-store";
+import { reviewsFor, useReaders } from "@/components/social/readers-store";
 import type { WorkStats } from "@/server/reader/library";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, RelatedWork, Trivia, Work } from "@/server/catalog/db";
@@ -39,6 +40,7 @@ import { EditionCovers } from "@/components/catalog/edition-covers";
 import { WorkTrivia } from "@/components/catalog/trivia";
 import { WhereToBuy } from "@/components/catalog/where-to-buy";
 import { AboutAuthor } from "@/components/catalog/about-author";
+import { BookPosts } from "@/components/social/author-posts";
 import { BookPieces } from "@/components/catalog/piece-ui";
 import { groupNum } from "@/lib/dates";
 import { FORMAT, editionChoices } from "@/lib/editions";
@@ -140,7 +142,7 @@ const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.
  * The book page: one per work (/book/<slug>). Two layers:
  * - catalog (server-fetched): title, people, editions grouped by language, adaptations, prices, description;
  * - Boi-O (this browser + demo data), keyed by the work id: shelf/log actions, ratings, reviews,
- *   friends, clubs, characters, audiobook, quote card. Demo enrichment exists for a few works only;
+ *   readers (BookReaders), groups reading it (BookGroups), characters, audiobook, quote card. Demo enrichment exists for a few works only;
  *   every other work shows empty states.
  * Goodreads model: ratings, reviews and shelves belong to the work, so every edition shares them.
  * An edition only changes what the header shows (cover, publisher, pages, ISBN, price).
@@ -166,7 +168,7 @@ export function WorkView({
     () => rememberContents(work.id, work.contents.flatMap((c) => (c.work ? [bookFromRelated(c.work)] : []))),
     [work.id, work.contents],
   );
-  const { follows, logs } = useSocial();
+  const { logs } = useSocial();
   useReaders();
   const { library } = useLibrary();
   const [logOpen, setLogOpen] = useState(false);
@@ -206,14 +208,15 @@ export function WorkView({
         : [];
   // Anthologies (catalog/RULES.md): the header credits the editors, else two authors "and N others";
   // everyone is under Contributors.
-  const editors = work.anthology ? credits.filter((a) => a.role === "editor") : [];
+  // A book no one is credited as writing (a memorial volume) names its editors too.
+  const editors = work.anthology || !authors.length ? credits.filter((a) => a.role === "editor") : [];
   const openContributors = () => {
     const box = document.getElementById("w-contributors");
     const d = box?.querySelector("details");
     if (d) d.open = true;
     box?.scrollIntoView({ behavior: motionOK() ? "smooth" : "auto", block: "start" });
   };
-  const personLinks = (list: Person[]) =>
+  const personLinks = (list: Pick<Person, "id" | "slug" | "name">[]) =>
     list.map((a, i) => (
       <span key={a.id}>
         {i > 0 && ", "}
@@ -231,9 +234,6 @@ export function WorkView({
     work.title_rom && norm(work.title_rom) !== norm(work.title) && !(showOrig && norm(work.title_rom) === norm(work.orig_title!));
   const workHref = bookHref(work.slug ?? work.id);
   const authorLine = authors.map((a) => a.name).join(", ");
-  const friends = [
-    ...new Map(allLogs().filter((l) => l.bookId === work.id && follows[l.handle] === "following").map((l) => [l.handle, l])).values(),
-  ];
   const mine: AnyLog[] = logs.filter((l) => l.bookId === work.id && l.review).map((l) => ({ ...l, handle: "me" }));
   const reviews: AnyLog[] = [...mine, ...reviewsFor(work.id)];
   // The counter already includes me if I was reading when the page loaded.
@@ -288,9 +288,9 @@ export function WorkView({
             )
           )}
           <p className="mt-1 font-medium text-forest">
-            {!authors.length ? (
+            {!authors.length && !editors.length ? (
               t("Unknown author", "লেখক অজানা")
-            ) : !work.anthology ? (
+            ) : !work.anthology && authors.length ? (
               personLinks(authors)
             ) : editors.length ? (
               <>
@@ -312,6 +312,12 @@ export function WorkView({
               </>
             )}
           </p>
+          {work.about.length > 0 && (
+            <p className="text-sm text-ink-soft">
+              {t("About ", "যাঁকে নিয়ে: ")}
+              {personLinks(work.about)}
+            </p>
+          )}
           {edTranslators.length > 0 && (
             <p className="text-sm text-ink-soft">
               {(
@@ -371,6 +377,9 @@ export function WorkView({
       <div className="mt-4">
         <BookActions book={book} caps={caps} editions={choices} edition={ed.id} />
       </div>
+
+      {caps.log && <BookReaders workId={work.id} />}
+      <BookGroups workId={work.id} />
 
       <WhereToBuy key={ed.id} editions={work.editions} current={ed.id} editionHref={(e) => `${workHref}?edition=${e.id}`} />
 
@@ -441,27 +450,9 @@ export function WorkView({
 
       <Extras book={book} />
 
-      {caps.log && friends.length > 0 && (
-        <section aria-labelledby="w-fr" className="mt-8">
-          <Heading id="w-fr">{t("Friends who read it", "বন্ধুরা যারা পড়েছেন")}</Heading>
-          <ul className="flex flex-wrap gap-4">
-            {friends.map((f) => (
-              <li key={f.handle}>
-                <Link
-                  href={f.review ? `/review/${f.id}` : `/u/${f.handle}`}
-                  className="flex min-w-14 flex-col items-center gap-1 rounded-xl p-1 text-xs hover:bg-surface-2"
-                >
-                  <Avatar name={nameOf(f.handle)} size="md" />
-                  <span className="max-w-16 truncate text-ink">{nameOf(f.handle)}</span>
-                  {f.rating ? <Stars value={f.rating} size={10} /> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <AboutAuthor authors={about} editors={work.anthology} />
+
+      <BookPosts workId={work.id} className="mt-8" />
 
       {work.anthology && (
       <Card className="mt-6 px-4">
@@ -533,14 +524,12 @@ export function WorkView({
   );
 }
 
-/** Boi-O extras that exist for some works only: quote card, audiobook, characters, clubs reading it. */
+/** Boi-O extras that exist for some works only: quote card, audiobook, characters. */
 function Extras({ book }: { book: ReturnType<typeof bookFromWork> }) {
   const t = useT();
   const cast = characters.filter((c) => c.books.includes(book.id));
-  const reading = clubs.filter((c) => c.bookId === book.id);
   const links = [
     ...cast.map((c) => ({ href: `/characters/${c.id}`, label: t(c.nameAlt, c.name), icon: Drama })),
-    ...reading.map((c) => ({ href: `/clubs/${c.id}`, label: c.name, icon: UsersRound })),
   ];
   if (links.length === 0) return null;
   return (

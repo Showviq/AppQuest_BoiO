@@ -1,43 +1,24 @@
-"use client";
+import type { Metadata } from "next";
+import { cache } from "react";
+import { PostPage } from "@/components/pieces/post-page";
+import { getSessionUserId } from "@/server/auth/session";
+import { getPost, getStory } from "@/server/reader/posts";
 
-// A piece an author posted (D-059): its own page, like a famous piece's (/piece/<slug>). Sample data
-// until author posts reach the database (Demo label from routes.ts); my own pieces live on this device,
-// so "not found" waits until they are loaded.
+export const dynamic = "force-dynamic";
 
-import { Feather } from "lucide-react";
-import Link from "next/link";
-import { use } from "react";
-import { buttonClass } from "@/components/button-class";
-import { useT } from "@/components/i18n";
-import { PieceDetail, useAuthorPosts } from "@/components/social/author-posts";
-import { BackButton, EmptyState, SkeletonList } from "@/components/ui";
+type Props = { params: Promise<{ id: string }> };
+const load = cache(async (id: string) => getPost(await getSessionUserId(), id));
 
-export default function PostedPiecePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
-  const t = useT();
-  const { all, ready } = useAuthorPosts();
-  const post = all.find((p) => p.id === decodeURIComponent(id) && p.kind === "piece");
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const post = await load((await params).id);
+  if (!post) return {};
+  const title = `${post.title ?? post.body.slice(0, 60)} · ${post.author.name}`;
+  const description = post.body.slice(0, 160);
+  return { title, description, openGraph: { title, description, type: "article" } };
+}
 
-  return (
-    <>
-      <BackButton />
-      {post ? (
-        <PieceDetail post={post} />
-      ) : !ready ? (
-        <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
-          <SkeletonList rows={3} />
-        </div>
-      ) : (
-        <EmptyState
-          icon={Feather}
-          title={t("Piece not found", "রচনাটি পাওয়া যায়নি")}
-          action={
-            <Link href="/pieces" className={buttonClass("secondary", "sm")}>
-              {t("All pieces", "সব রচনা")}
-            </Link>
-          }
-        />
-      )}
-    </>
-  );
+/** A piece an author posted (D-059), like a famous piece's page (/piece/<slug>). */
+export default async function PostedPiecePage({ params }: Props) {
+  const post = await load((await params).id);
+  return <PostPage post={post} story={post?.story && (await getStory(await getSessionUserId(), post.story.id))} />;
 }

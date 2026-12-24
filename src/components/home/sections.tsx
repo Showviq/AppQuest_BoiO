@@ -1,10 +1,10 @@
 "use client";
 
 // Home sections that are not cover rails (D-027, docs/10 §5.2): friends' activity strip,
-// Illustrated Classics card, readers' highlights, reviews and authors' pieces (one-card rails), Magazine lead, clubs this week,
+// Illustrated Classics card, readers' highlights, reviews and authors' pieces (one-card rails), Magazine lead,
 // the fair / this-weekend card and the Season slot.
 
-import { BadgeCheck, BookOpenText, CalendarDays, Feather, Megaphone, NotebookPen, Clock, Highlighter, MapPin, MessageSquare, PenLine, Star, Store, UsersRound } from "lucide-react";
+import { BadgeCheck, BookOpenText, CalendarDays, Feather, Megaphone, NotebookPen, Clock, Highlighter, MapPin, PenLine, Star, Store } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -15,25 +15,21 @@ import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { baseHearts } from "@/lib/mock/hearts";
 import { useStableNow } from "@/components/clock";
-import { useFmt, useNum, useT } from "@/components/i18n";
-import { addDays, dateParts, dayKey, dayNumber } from "@/lib/dates";
+import { useNum, useT } from "@/components/i18n";
+import { addDays, dateParts, dayNumber } from "@/lib/dates";
 import { ClassicCard, classics } from "@/components/play/classics";
-import { useCommunity } from "@/components/social/community-store";
-import { pieceFormLabel, useAuthorPosts } from "@/components/social/author-posts";
-import { getAuthor } from "@/lib/mock/pro";
-import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
-import { postedPieceHref } from "@/lib/links";
+import { ClassicCard as FamousPieceCard, useClassics } from "@/components/pieces/classics";
+import { Writer, pieceFormLabel, postHref } from "@/components/social/author-posts";
+import { usePosts } from "@/components/social/posts-store";
 import { useSocial } from "@/components/social/social-store";
-import { Avatar, Rail } from "@/components/ui";
+import { Avatar, Rail, Skeleton } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
-import { type Club } from "@/lib/mock/clubs";
 import { daysUntil, events, fairIsOn, fairsNow, todayIso } from "@/lib/mock/events";
 import type { Highlight } from "@/lib/mock/highlights";
 import { seasonNow } from "@/lib/mock/home-editorial";
 import { articles } from "@/lib/mock/magazine";
 import { allLogs, getPerson, useReaders } from "@/components/social/readers-store";
-import { topics } from "@/lib/mock/social";
 
 const day = () => dayNumber();
 
@@ -68,7 +64,7 @@ export function FriendsStrip() {
   const t = useT();
   const n = useNum();
   const { stateOf } = useSocial();
-  const authors = useAuthorPosts();
+  const { posts } = usePosts("who=following&limit=12");
   const now = useStableNow(60_000);
   useReaders();
   const { others } = useVisibleHighlights();
@@ -97,20 +93,15 @@ export function FriendsStrip() {
         h: (now - h.created) / 3_600_000,
         href: `/highlights/${h.id}`,
       })),
-    ...authors.all
-      .filter((p) => p.author !== "me" && authors.following.includes(p.author))
-      .map((p) => {
-        const a = getAuthor(p.author);
-        return {
-          key: p.id,
-          who: a ? t(a.nameAlt, a.name) : p.author,
-          author: true,
-          kind: p.kind === "piece" ? (p.form ?? "poem") : p.kind,
-          line: p.title ?? (p.bookId ? getBook(p.bookId)?.title : undefined) ?? p.body.split("\n")[0],
-          h: (now - p.created) / 3_600_000,
-          href: p.kind === "piece" ? postedPieceHref(p.id) : `/author/${MOCK_PEOPLE[p.author]?.slug ?? p.author}`,
-        };
-      }),
+    ...posts.map((p) => ({
+      key: p.id,
+      who: t(p.author.nameEn, p.author.name),
+      author: !p.author.demo,
+      kind: p.kind === "piece" ? (p.form ?? ("poem" as const)) : p.kind,
+      line: p.title ?? p.body.split("\n")[0],
+      h: (now - p.created) / 3_600_000,
+      href: postHref(p),
+    })),
   ]
     .sort((a, b) => a.h - b.h)
     .slice(0, 12);
@@ -259,61 +250,6 @@ export function MagazineLead() {
   );
 }
 
-export function ClubsWeek() {
-  const t = useT();
-  const n = useNum();
-  const fmt = useFmt();
-  const c = useCommunity();
-  // Which clubs meet "this week" needs the clock: day-level is enough, so use today's start.
-  const now = Date.parse(`${dayKey()}T00:00:00+06:00`);
-  const soon = c.clubs
-    .filter((x: Club) => {
-      const at = Date.parse(x.meeting.at);
-      return at >= now - 3_600_000 && at - now <= 7 * 86_400_000;
-    })
-    .sort((a, b) => Date.parse(a.meeting.at) - Date.parse(b.meeting.at));
-  const list = (soon.length ? soon : c.clubs).slice(0, 3);
-  const hot = [...topics].sort((a, b) => b.replies - a.replies)[0];
-  const room = hot?.room ? c.getRoom(hot.room) : undefined;
-  return (
-    <div className="flex flex-col gap-2">
-      <ul className="flex flex-col gap-2">
-        {list.map((x) => {
-          const b = getBook(x.bookId);
-          return (
-            <li key={x.id}>
-              <Link href={`/clubs/${x.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 shadow-xs hover:border-line-strong">
-                <span className="w-9 shrink-0">{b && <BookCover book={b} size="sm" fill />}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{x.name}</span>
-                  <span className="flex items-center gap-1 text-xs text-ink-soft">
-                    <CalendarDays size={12} aria-hidden />
-                    {fmt.weekdayDay(x.meeting.at)}
-                    <span>·</span>
-                    <UsersRound size={12} aria-hidden /> {n(x.meeting.going)}
-                  </span>
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      {hot && room && (
-        <Link href={`/community/${room.id}`} className="flex items-start gap-2 rounded-2xl bg-surface-2 p-3 text-sm hover:brightness-95">
-          <MessageSquare size={16} className="mt-0.5 shrink-0 text-forest" aria-hidden />
-          <span className="min-w-0">
-            <span className="block text-xs font-semibold text-forest">{room.name}</span>
-            <span className="block font-medium">{hot.title}</span>
-            <span className="text-xs text-ink-soft">
-              {n(hot.replies)} {t("replies", "উত্তর")}
-            </span>
-          </span>
-        </Link>
-      )}
-    </div>
-  );
-}
-
 /** A fair running or within 14 days (nearest district first), else this weekend's events. */
 export function useFairOrWeekend(district?: string) {
   const fair = fairsNow(14, district)[0];
@@ -390,33 +326,33 @@ export function SeasonSlot() {
 }
 
 /**
- * New pieces (D-059): poems, stories and essays authors posted, newest first, as one-card rails
- * that open the piece in Community › Pieces.
+ * New pieces (D-059): poems, stories and essays authors posted, newest first, as one-card rails that
+ * open the piece; famous pieces (marked Classic) follow while there are few.
  */
 export function PiecesRail() {
   const t = useT();
-  const { all } = useAuthorPosts();
-  const pieces = all.filter((p) => p.kind === "piece" && p.author !== "me").slice(0, 8);
-  if (pieces.length === 0) return null;
+  const { posts, ready } = usePosts("kind=piece&limit=8");
+  const classics = useClassics();
+  if (!ready || !classics) return <Skeleton className="h-44 rounded-2xl" />;
   return (
     <Rail step="card" className="gap-3 pb-2 pt-1" label={t("New pieces", "নতুন রচনা")}>
-      {pieces.map((p) => {
-        const a = getAuthor(p.author);
+      {posts.map((p) => {
         return (
           <li key={p.id} className="w-[85%] shrink-0 sm:w-80">
-            <Link href={postedPieceHref(p.id)} className="card-hover flex h-full flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs">
+            <Link href={postHref(p)} className="card-hover flex h-full flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs">
               <span className="text-2xs font-semibold uppercase tracking-wider text-forest">{p.form ? t(...pieceFormLabel[p.form]) : t("Piece", "রচনা")}</span>
               {p.title && <span className="mt-1 font-serif text-lg leading-snug">{p.title}</span>}
               <span className="mt-1 line-clamp-3 whitespace-pre-line break-words font-serif text-sm leading-relaxed text-ink-soft">{p.body}</span>
-              {a && (
-                <span className="mt-auto flex items-center gap-1 pt-2 text-xs font-medium">
-                  {t(a.nameAlt, a.name)} <BadgeCheck size={13} className="text-forest" aria-hidden />
-                </span>
-              )}
+              <Writer author={p.author} link={false} className="mt-auto pt-2 text-xs font-medium" />
             </Link>
           </li>
         );
       })}
+      {classics.slice(0, Math.max(0, 6 - posts.length)).map((p) => (
+        <li key={p.id} className="w-[85%] shrink-0 sm:w-80">
+          <FamousPieceCard piece={p} />
+        </li>
+      ))}
     </Rail>
   );
 }

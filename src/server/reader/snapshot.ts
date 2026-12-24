@@ -1,9 +1,10 @@
 import "server-only";
-import { shortAgo } from "@/lib/dates";
+import { shortAgo, dayOf } from "@/lib/dates";
 import { sql } from "kysely";
 import { db } from "@/server/db";
 import type { Log, Person, PublicShelf, ReaderSnapshot } from "@/lib/reader-data";
 import { fromHalf } from "./library";
+import { photoUrl } from "./shelves";
 
 /**
  * Other readers as one viewer may see them (docs/08 §10 "Visibility in one place"):
@@ -47,13 +48,14 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       name: string | null;
       bio: string | null;
       is_private: boolean;
+      is_demo: boolean;
       profile: Profile;
       visible: boolean;
       books_read: number | null;
       reviews: number | null;
       pages: number | null;
     }>`
-      SELECT u.id, u.handle::text AS handle, u.display_name AS name, u.bio, u.is_private, u.profile,
+      SELECT u.id, u.handle::text AS handle, u.display_name AS name, u.bio, u.is_private, u.is_demo, u.profile,
              social.can_view(${viewer}::uuid, u.id) AS visible,
              s.books_read, s.reviews,
              (SELECT sum(pages)::int FROM library.reading_session r WHERE r.user_id = u.id) AS pages
@@ -96,7 +98,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       .execute(),
     db
       .selectFrom("social.shelf as s")
-      .select(["s.id", "s.owner_id", "s.name", "s.description", "s.save_count", "s.created_at"])
+      .select(["s.id", "s.owner_id", "s.name", "s.description", "s.save_count", "s.heart_count", "s.color", "s.cover_work_id", "s.cover_style", "s.photo_key", "s.photo_version", "s.created_at"])
       .select((eb) =>
         eb
           .selectFrom("social.shelf_item as i")
@@ -107,6 +109,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       .where("s.owner_id", "in", open.length ? open : none)
       .where("s.is_public", "=", true)
       .where("s.deleted_at", "is", null)
+      .where("s.hidden_at", "is", null)
       .orderBy("s.save_count", "desc")
       .execute(),
     db
@@ -145,7 +148,8 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       reread: r.is_reread || undefined,
       editionId: r.edition_id ?? undefined,
       editionRating: r.edition_rating ?? undefined,
-      date: new Date(r.finished_on ?? r.created_at).toISOString().slice(0, 10),
+      date: dayOf(r.finished_on ?? r.created_at),
+      videoId: r.video_id ?? undefined,
       ago: shortAgo(created, now),
       hearts: r.heart_count,
       comments: r.comment_count,
@@ -163,6 +167,12 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
     description: s.description ?? undefined,
     bookIds: (s.book_ids as string[] | null) ?? [],
     saves: s.save_count,
+    hearts: s.heart_count,
+    color: s.color,
+    coverBookId: s.cover_work_id ?? undefined,
+    coverStyle: s.cover_style as PublicShelf["coverStyle"],
+    photo: photoUrl(s),
+    created: new Date(s.created_at).getTime(),
   }));
 
   const people: Person[] = users.map((u) => {
@@ -186,6 +196,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       followers: [],
       following: [],
       private: u.is_private || undefined,
+      demo: u.is_demo || undefined,
     };
     if (!u.visible) return { ...base, genres: [], languages: [], authors: [], badges: [], stats: { books: 0, pages: 0, streak: 0, reviews: 0 } };
     const mine = entries.filter((e) => e.user_id === u.id);
@@ -209,7 +220,7 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
       const created = new Date(a.created_at).getTime();
       return { handle: handleOf(a.actor_id)!, bookId: a.work_id!, ago: shortAgo(created, now), created };
     }),
-    shelves: shelvesOut.map((s) => ({ id: s.id, name: s.name, owner: s.owner, description: s.description, bookIds: s.bookIds, saves: s.saves })),
+    shelves: shelvesOut.map((s) => ({ ...s, ownerId: undefined })),
     highlights: highlights.map((h) => ({
       id: h.id,
       handle: handleOf(h.user_id)!,

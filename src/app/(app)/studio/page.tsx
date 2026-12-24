@@ -1,35 +1,69 @@
 "use client";
 
-import { BadgeCheck, Coins, Megaphone, Store, UsersRound } from "lucide-react";
+// Studio (D-027, D-086, D-087): what I write. Everyone has their own writing; a verified author page
+// (catalog.owner) brings its own tools. A publisher's tools are on its own page, for its team. The page
+// switcher shows only when there is more than one to choose from.
+
+import { BadgeCheck, Crown, ExternalLink, Feather } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { useLang, useNum, useT } from "@/components/i18n";
-import { publisherPlans, roleLabel, roleLabelBn, usePartner, type PlanId } from "@/components/partner-store";
-import { Sheet } from "@/components/sheet";
-import { Analytics, Campaigns, Inventory, Releases } from "@/components/studio/dashboard";
+import { Suspense } from "react";
+import { useQueryState } from "@/components/highlights/highlight-lists";
+import { useNum, useT } from "@/components/i18n";
+import { useMe } from "@/components/me-store";
+import { Analytics } from "@/components/studio/dashboard";
+import { useMyPosts } from "@/components/studio/my-posts";
 import { StudioPosts } from "@/components/studio/studio-posts";
 import { StudioWorks } from "@/components/studio/studio-works";
-import { useAuthorPosts } from "@/components/social/author-posts";
-import { useToast } from "@/components/toast";
-import { Accordion, BackButton, Badge, Button, Card, Field, PageTitle, Skeleton, Tabs, buttonClass, field } from "@/components/ui";
-import { books } from "@/lib/mock-data";
+import { Avatar, BackButton, Badge, EmptyState, PageTitle, Rail, Skeleton, Tabs, buttonClass } from "@/components/ui";
+import type { MyPage } from "@/lib/reader-data";
 
-/** Studio tabs (D-027). */
-type StudioTab = "overview" | "works" | "posts" | "events" | "promotions" | "insights";
+type StudioTab = "posts" | "works" | "insights";
+const ME = "me";
 
-export default function Studio() {
-  const p = usePartner();
-  const toast = useToast();
-  const [tab, setTab] = useState<StudioTab>("overview");
-  const { mine } = useAuthorPosts();
-  const [plan, setPlan] = useState<PlanId | null>(null);
-  const [bookId, setBookId] = useState(books[0].id);
-  const [stall, setStall] = useState<string | null>(null);
+export default function StudioPage() {
+  return (
+    <Suspense>
+      <Studio />
+    </Suspense>
+  );
+}
+
+/** Tools of each kind of page, the first one opens. A dead author's page has no posts: nobody writes as them. */
+function toolsOf(page: MyPage | null): StudioTab[] {
+  if (!page) return ["posts", "insights"];
+  return page.dead ? ["works"] : ["posts", "works", "insights"];
+}
+
+function Studio() {
   const t = useT();
   const n = useNum();
-  const { lang } = useLang();
+  const q = useQueryState();
+  const me = useMe();
+  const mine = useMyPosts();
+  // The URL only, without asking the server: tabs switch at once (useSearchParams follows).
+  const open = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(patch)) if (v === null) next.delete(k); else next.set(k, v);
+    window.history.replaceState(null, "", next.size ? `?${next}` : window.location.pathname);
+  };
 
-  if (!p.ready)
+  if (me === null)
+    return (
+      <>
+        <BackButton href="/more" />
+        <PageTitle>{t("Studio", "স্টুডিও")}</PageTitle>
+        <EmptyState
+          icon={Feather}
+          title={t("Sign in to write", "লিখতে সাইন ইন করুন")}
+          action={
+            <Link href="/login" className={buttonClass("primary", "sm")}>
+              {t("Sign in", "সাইন ইন")}
+            </Link>
+          }
+        />
+      </>
+    );
+  if (!me || !mine.data)
     return (
       <div role="status" aria-label={t("Loading", "লোড হচ্ছে")}>
         <Skeleton className="mt-16 h-9 w-1/3" />
@@ -37,225 +71,91 @@ export default function Studio() {
       </div>
     );
 
-  if (p.app?.status !== "approved") {
-    return (
-      <>
-        <BackButton href="/more" />
-        <PageTitle>{t("Studio", "স্টুডিও")}</PageTitle>
-        <Card className="p-5">
-          <p className="flex items-center gap-2 font-medium">
-            <BadgeCheck size={18} className="shrink-0 text-forest" aria-hidden /> {t("For verified authors and publishers", "যাচাইকৃত লেখক ও প্রকাশকদের জন্য")}
-          </p>
-          <Link href="/partner" className={buttonClass("primary", "md", "mt-4")}>
-            {p.app ? t("See application", "আবেদন দেখুন") : t("Apply", "আবেদন করুন")}
-          </Link>
-        </Card>
-      </>
-    );
-  }
+  const { posts, own: ownPieces } = mine.data;
+  const pages = mine.data.pages.filter((p) => p.type === "person");
+  const asked = q.get("page");
+  // An author writes on the author page. Their own profile is offered too only when it is in use.
+  const own = pages.length === 0 || asked === ME || ownPieces > 0;
+  const choices: (MyPage | null)[] = [...pages, ...(own ? [null] : [])];
+  const editing = posts.find((p) => p.id === q.get("edit"));
+  const wanted = editing ? (editing.author.personId ?? ME) : asked;
+  // By place: my own writing is null, which find() can't tell from "not there".
+  const page = choices[Math.max(0, choices.findIndex((p) => (p?.id ?? ME) === wanted))];
+  const tools = toolsOf(page);
+  const tab = tools.find((x) => x === q.get("tab")) ?? tools[0];
+  const myName = me.name ?? `@${me.handle}`;
 
-  const { role, name } = p.app;
-  const isPub = role === "publisher";
-  const chosen = publisherPlans.find((x) => x.id === plan);
-  const tabs: { id: StudioTab; label: string }[] = [
-    { id: "overview", label: t("Overview", "সারসংক্ষেপ") },
-    { id: "works", label: t("Works", "বই") },
-    { id: "posts", label: t("Posts", "পোস্ট") },
-    { id: "events", label: t("Events & stall", "ইভেন্ট ও স্টল") },
-    { id: "promotions", label: t("Promotions", "প্রচার") },
-    { id: "insights", label: t("Insights", "বিশ্লেষণ") },
-  ];
-
-  const stats = isPub
-    ? [
-        { label: t("Followers", "অনুসারী"), value: n(0), icon: UsersRound },
-        { label: t("Promotions", "প্রচার"), value: n(p.plans.length), icon: Megaphone },
-        { label: t("Stall", "স্টল"), value: p.stall || "—", icon: Store },
-      ]
-    : [
-        { label: t("Followers", "অনুসারী"), value: n(0), icon: UsersRound },
-        { label: t("Posts", "পোস্ট"), value: n(mine.length), icon: Megaphone },
-        { label: t("Tips", "টিপস"), value: `৳${n(0)}`, icon: Coins },
-      ];
+  const label: Record<StudioTab, string> = {
+    posts: page ? t("Posts", "পোস্ট") : t("Writing", "লেখা"),
+    works: t("Books", "বই"),
+    insights: t("Insights", "বিশ্লেষণ"),
+  };
+  const kind = !page
+    ? t("My writing", "আমার লেখা")
+    : page.dead
+      ? t("Author · managed by family", "লেখক · পরিবারের তত্ত্বাবধানে")
+      : t("Author", "লেখক");
+  const href = !page ? "/profile" : `/author/${page.slug ?? page.id}`;
 
   return (
     <>
       <BackButton href="/more" />
       <PageTitle>{t("Studio", "স্টুডিও")}</PageTitle>
 
-      <div className="flex items-center gap-4">
-        <div aria-hidden className="grid size-16 shrink-0 place-items-center rounded-full bg-forest font-serif text-2xl text-on-forest">
-          {name.charAt(0).toUpperCase()}
+      {choices.length > 1 && (
+        <Rail as="div" className="mb-5 gap-2" role="group" label={t("Page", "পাতা")}>
+          {choices.map((p) => {
+            const on = p === page;
+            const Icon = p ? BadgeCheck : Feather;
+            return (
+              <button
+                key={p?.id ?? ME}
+                type="button"
+                aria-pressed={on}
+                onClick={() => open({ page: p?.id ?? ME, tab: null, edit: null })}
+                className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm transition-colors ${
+                  on ? "border-forest bg-forest font-medium text-on-forest" : "border-line bg-surface hover:border-line-strong"
+                }`}
+              >
+                <Icon size={16} aria-hidden /> {p?.name ?? myName}
+              </button>
+            );
+          })}
+        </Rail>
+      )}
+
+      <Link href={href} className="flex items-center gap-4 rounded-2xl hover:text-forest">
+        <Avatar name={page?.name ?? myName} size="lg" />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1 text-xl font-semibold">
+            <span className="min-w-0 break-words">{page?.name ?? myName}</span>
+            {page && !page.dead && <BadgeCheck size={18} className="shrink-0 text-forest" role="img" aria-label={t("Verified", "যাচাইকৃত")} />}
+          </span>
+          <span className="block text-sm text-ink-soft">
+            {kind}
+            {page?.followers !== undefined && ` · ${n(page.followers)} ${t(page.followers === 1 ? "follower" : "followers", "ফলোয়ার")}`}
+          </span>
+        </span>
+        <ExternalLink size={16} className="shrink-0 text-ink-soft" aria-hidden />
+      </Link>
+
+      {tools.length > 1 && (
+        <div className="mt-6">
+          <Tabs label={t("Studio", "স্টুডিও")} value={tab} onChange={(x) => open({ tab: x, edit: null })} tabs={tools.map((id) => ({ id, label: label[id] }))} />
         </div>
-        <div className="min-w-0">
-          <p className="flex items-center gap-1 break-words text-xl font-semibold">
-            {name} <BadgeCheck size={18} className="shrink-0 text-forest" aria-hidden />
-            <span className="sr-only">{t("(verified)", "(যাচাইকৃত)")}</span>
-          </p>
-          <p className="text-sm text-ink-soft">{t(roleLabel[role], roleLabelBn[role])}</p>
-        </div>
-      </div>
-
-
-      <div className="mt-6">
-        <Tabs label={t("Studio", "স্টুডিও")} value={tab} onChange={setTab} tabs={tabs} />
-      </div>
-
-      {tab === "overview" && (
-        <>
-          <dl className="grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-surface py-4 text-center shadow-xs">
-            {stats.map((s) => (
-              <div key={s.label} className="flex min-w-0 flex-col-reverse px-1">
-                <dt className="flex items-center justify-center gap-1 text-xs text-ink-soft">
-                  <s.icon size={12} aria-hidden /> {s.label}
-                </dt>
-                <dd className="truncate text-2xl font-semibold tabular-nums">{s.value}</dd>
-              </div>
-            ))}
-          </dl>
-          {isPub ? (
-            <section className="mt-6">
-              <h2 className="mb-1 font-semibold">{t("Inventory", "মজুদ")}</h2>
-              <Inventory />
-            </section>
-          ) : (
-            <div className="mt-6 rounded-2xl border border-line bg-surface px-4 shadow-xs">
-              <Accordion title={t("Tips", "টিপস")} meta="CaaS">
-                <p>{t("Readers tip ৳2 / ৳5 / ৳10 from mobile balance. Boi-O keeps 15%.", "পাঠকেরা মোবাইল ব্যালেন্স থেকে ৳২ / ৳৫ / ৳১০ টিপ দেন। বই-ও রাখে ১৫%।")}</p>
-                <p className="mt-2 text-sm">{t("Tip is on your author page. Tips are held until you claim the page.", "টিপ আপনার লেখক পাতায়। পাতা দাবি না করা পর্যন্ত টিপ জমা থাকে।")}</p>
-              </Accordion>
-            </div>
-          )}
-        </>
       )}
-
-      {tab === "works" && <StudioWorks />}
-      {tab === "posts" && <StudioPosts />}
-
-      {tab === "events" && (
-        <>
-          {isPub && (
-            <div className="mb-6 rounded-2xl border border-line bg-surface px-4 shadow-xs">
-              <Accordion title={t("Boi Mela stall", "বইমেলার স্টল")} meta={p.stall}>
-                <form
-                  className="flex items-end gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!stall?.trim()) return;
-                    p.setStall(stall.trim());
-                    toast(t("Stall saved", "স্টল সংরক্ষিত"), "success");
-                  }}
-                >
-                  <Field label={t("Stall number", "স্টল নম্বর")} className="min-w-0 flex-1">
-                    {(a) => (
-                      <input
-                        {...a}
-                        className={field}
-                        placeholder={t("e.g. Stall 214", "যেমন Stall 214")}
-                        autoComplete="off"
-                        value={stall ?? p.stall ?? ""}
-                        onChange={(e) => setStall(e.target.value)}
-                      />
-                    )}
-                  </Field>
-                  <Button type="submit" className="h-12 shrink-0" disabled={!(stall ?? p.stall ?? "").trim()}>
-                    {t("Save", "সংরক্ষণ")}
-                  </Button>
-                </form>
-                <p className="mt-2 text-sm">{t("Shown on the Boi Mela page.", "বইমেলা পাতায় দেখানো হয়।")}</p>
-              </Accordion>
-            </div>
-          )}
-          <h2 className="mb-1 font-semibold">{t("Releases and launches", "প্রকাশ ও উন্মোচন")}</h2>
-          <Releases />
-        </>
-      )}
-
-      {tab === "promotions" && (
-        <>
-          {isPub && (
-            <div className="mb-6 rounded-2xl border border-line bg-surface px-4 shadow-xs">
-              <Accordion title={t("Promote", "প্রচার করুন")} meta={t("Invoice", "ইনভয়েস")}>
-                <ul className="grid gap-3">
-                  {publisherPlans.map((x) => (
-                    <li key={x.id} className="rounded-xl border border-line p-3">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                        <span className="font-semibold text-ink">{t(x.name, x.nameBn ?? x.name)}</span>
-                        <span className="text-sm tabular-nums">{t(x.price, x.priceBn ?? x.price)}</span>
-                      </div>
-                      <ul className="mt-1 list-disc pl-5 text-sm">
-                        {x.perks.map((k, i) => (
-                          <li key={k}>{t(k, x.perksBn?.[i] ?? k)}</li>
-                        ))}
-                      </ul>
-                      <Button variant="outline" size="sm" className="mt-3" onClick={() => setPlan(x.id)}>
-                        {t("Request", "অনুরোধ")}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-                {p.plans.length > 0 && (
-                  <ul className="mt-4 divide-y divide-line text-sm">
-                    {p.plans.map((r) => (
-                      <li key={r.at} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                        <span className="min-w-0 text-ink">
-                          {(() => {
-                            const pl = publisherPlans.find((x) => x.id === r.plan);
-                            return pl ? t(pl.name, pl.nameBn ?? pl.name) : null;
-                          })()}
-                          {r.bookId &&
-                            ` · ${(() => {
-                              const b = books.find((x) => x.id === r.bookId);
-                              return lang === "bn" ? b?.title : b?.titleAlt;
-                            })()}`}
-                        </span>
-                        <Badge tone="gold">{t("Invoice requested", "ইনভয়েস চাওয়া হয়েছে")}</Badge>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Accordion>
-            </div>
-          )}
-          <h2 className="mb-1 font-semibold">{t("Campaigns", "ক্যাম্পেইন")}</h2>
-          <Campaigns />
-        </>
-      )}
-
-      {tab === "insights" && <Analytics />}
-
-      <Sheet open={plan !== null} onClose={() => setPlan(null)} title={chosen ? t(chosen.name, chosen.nameBn ?? chosen.name) : ""}>
-        {chosen && (
+      <div className="mt-4">
+        {tab === "posts" && <StudioPosts mine={mine} page={page} />}
+        {tab === "works" && page && <StudioWorks key={page.id} page={page.id} />}
+        {tab === "insights" && (
           <>
-            <p className="text-2xl font-semibold">{t(chosen.price, chosen.priceBn ?? chosen.price)}</p>
-            {chosen.id === "boost" && (
-              <Field label={t("Book", "বই")} className="mt-4">
-                {(a) => (
-                  <select {...a} className={field} value={bookId} onChange={(e) => setBookId(e.target.value)}>
-                    {books.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {lang === "bn" ? b.title : b.titleAlt}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            )}
-            <p className="mt-3 text-sm text-ink-soft">{t("We email an invoice. Starts after payment.", "আমরা ইমেইলে ইনভয়েস পাঠাই। পেমেন্টের পর শুরু হবে।")}</p>
-            <Button
-              size="lg"
-              className="mt-6 w-full"
-              onClick={() => {
-                p.requestPlan(chosen.id, chosen.id === "boost" ? bookId : undefined);
-                setPlan(null);
-                toast(t("Invoice requested", "ইনভয়েস চাওয়া হয়েছে"), "success");
-              }}
-            >
-              {t("Request invoice", "ইনভয়েস চান")}
-            </Button>
+            <Badge tone="gold" className="mb-4">
+              <Crown size={12} aria-hidden /> {t("Boi-O Pro", "বই-ও প্রো")}
+            </Badge>
+            <Analytics />
           </>
         )}
-      </Sheet>
+      </div>
     </>
   );
 }

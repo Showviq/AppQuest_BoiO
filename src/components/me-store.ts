@@ -17,6 +17,7 @@ export type MeUser = {
   avatar: string | null;
   phone: string;
   profileComplete: boolean;
+  staff?: boolean;
 };
 
 let me: MeUser | null | undefined;

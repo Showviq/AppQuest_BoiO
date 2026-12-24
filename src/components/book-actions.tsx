@@ -113,7 +113,7 @@ export function BookActions({
         <button type="button" aria-haspopup="dialog" className={toggle(inShelves > 0)} onClick={() => setSheet("shelves")}>
           <Library size={24} aria-hidden />
           <span>
-            {t("Shelf", "শেলফ")}
+            {t("Shelves", "শেলফ")}
             {inShelves > 0 && <span className="tabular-nums"> · {num(inShelves)}</span>}
           </span>
         </button>
@@ -212,7 +212,7 @@ export function BookActions({
   );
 }
 
-/** My shelves (user collections) with a checkbox each, plus "New shelf" and ownership. */
+/** My shelves (user collections) with a checkbox each, plus "New shelves" and ownership. */
 export function ShelvesSheet({
   book,
   api,
@@ -237,13 +237,13 @@ export function ShelvesSheet({
     const n = name.trim();
     if (!n) return;
     create({ name: n, isPublic: true, color: shelfColors[shelves.length % shelfColors.length], bookIds: [book.id] });
-    toast(t("Shelf created", "শেলফ তৈরি হয়েছে"), "success");
+    toast(t("Shelves created", "শেলফ তৈরি হয়েছে"), "success");
     setName("");
     setNaming(false);
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title={t("Add to shelf", "শেলফে রাখুন")}>
+    <Sheet open={open} onClose={onClose} title={t("Add to shelves", "শেলফে রাখুন")}>
       {shelves.length === 0 && !naming && (
         <p className="py-4 text-center text-sm text-ink-soft">{t("No shelves yet", "এখনো শেলফ নেই")}</p>
       )}
@@ -290,8 +290,8 @@ export function ShelvesSheet({
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={SHELF_NAME_MAX}
-            aria-label={t("Shelf name", "শেলফের নাম")}
-            placeholder={t("Shelf name", "শেলফের নাম")}
+            aria-label={t("Name", "শেলফের নাম")}
+            placeholder={t("Name", "শেলফের নাম")}
             className={field}
           />
           <Button type="submit" disabled={!name.trim()}>
@@ -300,7 +300,7 @@ export function ShelvesSheet({
         </form>
       ) : (
         <Button variant="ghost" className="mt-2 w-full text-forest" onClick={() => setNaming(true)}>
-          <Plus size={16} aria-hidden /> {t("New shelf", "নতুন শেলফ")}
+          <Plus size={16} aria-hidden /> {t("New shelves", "নতুন শেলফ")}
         </Button>
       )}
 

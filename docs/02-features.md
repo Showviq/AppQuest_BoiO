@@ -9,9 +9,12 @@ Phase: **MVP** = submission (deadline extended) · **S** = enhancement sprint ·
 | Phone sign-up + OTP (Applink) + consent | MVP | ✅ (mock) |
 | Profile: name, stats, 4 favourite books, theme | MVP | 🎨 |
 | Privacy (private library), block/report | S | 💤 |
-| Author / publisher role: apply → admin verify → Studio (D-013) | MVP | 🎨 |
-| Author Studio: announcements, tips summary | MVP | 🎨 |
-| Publisher Studio: announcements, Boi Mela stall, promotion requests | MVP | 🎨 |
+| Author and publisher pages: claim → staff check → Studio (D-086) | MVP | ✅ |
+| Studio: pieces, stories in parts, notes and updates, my books (D-087) | MVP | ✅ |
+| Search a writer's pieces by words, type and date (D-088) | MVP | ✅ |
+| Request a book the catalog lacks (D-088) | MVP | ✅ |
+| Publisher page: team, updates, books (D-087) | MVP | ✅ |
+| Publisher page: Boi Mela stall, promotions; Insights | MVP | 🎨 |
 
 ## Catalog & search
 | Feature | Phase | Status |

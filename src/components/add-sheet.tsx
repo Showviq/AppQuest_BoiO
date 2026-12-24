@@ -1,11 +1,12 @@
 "use client";
 
-// The + button (D-027, owner revision): one sheet with Progress | Review | Highlight. Each searches
+// The + button (D-027, owner revision): one sheet with Progress | Diary | Review | Highlight,
+// and below them the way to writing: Studio and my publisher pages (D-088). Each searches
 // the catalog for its book (D-059); Progress can also put a found book in Reading.
 // It remembers the last tab on this device; the first time it opens on Progress if a
 // book is in Reading, else Review. Anywhere can open it with openAdd(tab, bookId).
 
-import { BookOpen, ChevronRight, Highlighter, PenLine, Plus, Search, TrendingUp } from "lucide-react";
+import { BookOpen, Building2, ChevronRight, Feather, Highlighter, NotebookPen, PenLine, Plus, Search, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useBookSearch } from "@/components/book-search";
@@ -17,14 +18,17 @@ import { MyCover } from "@/components/library/my-cover";
 import { HighlightForm } from "@/components/highlights/highlight-ui";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
+import { RequestBookLink } from "@/components/catalog/book-request";
+import { DiaryForm, type DiaryKind } from "@/components/log/diary-form";
 import { LogForm } from "@/components/log/log-sheet";
 import { Sheet } from "@/components/sheet";
+import { useMyPublishers } from "@/components/studio/my-publishers";
 import { useToast } from "@/components/toast";
-import { Button, IconButton, searchField } from "@/components/ui";
-import { bookHref } from "@/lib/links";
+import { Button, Chip, IconButton, searchField } from "@/components/ui";
+import { bookHref, publisherHref } from "@/lib/links";
 import { type Book, getBook, rememberBook } from "@/lib/mock-data";
 
-export type AddTab = "progress" | "review" | "highlight";
+export type AddTab = "progress" | "diary" | "review" | "highlight";
 const KEY = "boio-add-tab";
 const EVENT = "boio:add";
 
@@ -73,6 +77,7 @@ export function AddSheet() {
 
   const tabs: { id: AddTab; en: string; bn: string; icon: typeof PenLine }[] = [
     { id: "progress", en: "Progress", bn: "অগ্রগতি", icon: TrendingUp },
+    { id: "diary", en: "Diary", bn: "ডায়েরি", icon: NotebookPen },
     { id: "review", en: "Review", bn: "রিভিউ", icon: PenLine },
     { id: "highlight", en: "Highlight", bn: "হাইলাইট", icon: Highlighter },
   ];
@@ -80,7 +85,7 @@ export function AddSheet() {
 
   return (
     <Sheet open={open} onClose={close} title={t("Add", "যোগ করুন")}>
-      <div role="tablist" aria-label={t("What to add", "কী যোগ করবেন")} className="mb-4 grid grid-cols-3 gap-1 rounded-full bg-surface-2 p-1 text-sm">
+      <div role="tablist" aria-label={t("What to add", "কী যোগ করবেন")} className="mb-4 grid grid-cols-4 gap-1 rounded-2xl bg-surface-2 p-1 text-xs">
         {tabs.map(({ id, en, bn, icon: Icon }) => (
           <button
             key={id}
@@ -88,24 +93,64 @@ export function AddSheet() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => pick(id)}
-            className={`flex h-10 items-center justify-center gap-1.5 rounded-full transition-colors ${
+            className={`flex h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
               tab === id ? "bg-surface font-semibold text-ink shadow-sm" : "text-ink-soft hover:text-ink"
             }`}
           >
-            <Icon size={15} aria-hidden /> {t(en, bn)}
+            <Icon size={17} aria-hidden /> {t(en, bn)}
           </button>
         ))}
       </div>
       <div role="tabpanel" key={`${session}-${tab}`}>
         {tab === "progress" ? (
           <ProgressTab bookId={bookId} onDone={close} onFinish={(id) => openAdd("review", id)} />
+        ) : tab === "diary" ? (
+          <DiaryTab bookId={bookId} onDone={close} />
         ) : tab === "review" ? (
           <LogForm initialBookId={bookId} onDone={close} />
         ) : (
           <HighlightForm initialBookId={bookId} onDone={close} />
         )}
       </div>
+      <WriteLinks onGo={close} />
     </Sheet>
+  );
+}
+
+function DiaryTab({ bookId, onDone }: { bookId?: string; onDone: () => void }) {
+  const t = useT();
+  const [kind, setKind] = useState<DiaryKind>("session");
+  return (
+    <>
+      <div className="mb-4 flex gap-2" role="group" aria-label={t("Diary", "ডায়েরি")}>
+        <Chip active={kind === "session"} onClick={() => setKind("session")}>
+          {t("Reading session", "পড়ার সেশন")}
+        </Chip>
+        <Chip active={kind === "note"} onClick={() => setKind("note")}>
+          {t("Note", "নোট")}
+        </Chip>
+      </div>
+      <DiaryForm kind={kind} bookId={bookId} onDone={onDone} />
+    </>
+  );
+}
+
+/** Not about a book I read: writing goes to Studio, a publisher's work to its page. */
+function WriteLinks({ onGo }: { onGo: () => void }) {
+  const t = useT();
+  const publishers = useMyPublishers();
+  const link = "inline-flex min-h-10 min-w-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink";
+  return (
+    <div className="mt-5 flex flex-wrap justify-center gap-1 border-t border-line pt-3">
+      <Link href="/studio" onClick={onGo} className={link}>
+        <Feather size={15} className="shrink-0" aria-hidden /> {t("Write a piece", "রচনা লিখুন")}
+      </Link>
+      {publishers.map((p) => (
+        <Link key={p.id} href={`${publisherHref(p.slug ?? p.id)}?tab=manage`} onClick={onGo} className={link}>
+          <Building2 size={15} className="shrink-0" aria-hidden /> <span className="truncate">{p.name}</span>
+        </Link>
+      ))}
+    </div>
   );
 }
 
@@ -202,7 +247,10 @@ function ProgressTab({ bookId, onDone, onFinish }: { bookId?: string; onDone: ()
             );
           })}
           {search.books.length === 0 && !search.busy && (
-            <li className="py-6 text-center text-sm text-ink-soft">{t("No books found", "কোনো বই পাওয়া যায়নি")}</li>
+            <li className="flex flex-col items-center py-4 text-sm text-ink-soft">
+              {t("No books found", "কোনো বই পাওয়া যায়নি")}
+              <RequestBookLink title={q} onClick={onDone} />
+            </li>
           )}
         </ul>
       ) : reading.length === 0 ? (

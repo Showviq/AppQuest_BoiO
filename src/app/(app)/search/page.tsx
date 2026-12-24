@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { RequestBookLink } from "@/components/catalog/book-request";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { BundleNotice, KindBadges, SeriesSection, SeriesStack, seriesCount, workHref } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
@@ -35,7 +36,7 @@ const kindText: Record<SearchKind | "character" | "series", [string, string]> = 
   book: ["Book", "বই"],
   author: ["Author", "লেখক"],
   publisher: ["Publisher", "প্রকাশক"],
-  shelf: ["Shelf", "শেলফ"],
+  shelf: ["Shelves", "শেলফ"],
   reader: ["Reader", "পাঠক"],
   character: ["Character", "চরিত্র"],
 };
@@ -393,9 +394,12 @@ function SearchInner() {
               icon={SearchX}
               title={t(`Nothing matches “${submitted}”`, `“${submitted}” মেলেনি`)}
               action={
-                <Link href="/browse" className={buttonClass("outline", "sm")}>
-                  {t("Browse", "ব্রাউজ")}
-                </Link>
+                <div className="flex flex-col items-center gap-1">
+                  <Link href="/browse" className={buttonClass("outline", "sm")}>
+                    {t("Browse", "ব্রাউজ")}
+                  </Link>
+                  <RequestBookLink title={submitted} />
+                </div>
               }
             />
           ) : (
@@ -483,7 +487,7 @@ function SearchInner() {
                           <Row key={s.id} href={shelfHref(s)} lead={<ShelfLead bookIds={s.bookIds} />}>
                             <p className="font-medium">{s.name}</p>
                             <p className="text-sm text-ink-soft">
-                              {s.mine ? t("Your shelf", "আপনার শেলফ") : getPerson(s.owner)?.name ?? `@${s.owner}`} · {n(s.bookIds.length)} {t("books", "বই")}
+                              {s.mine ? t("Your shelves", "আপনার শেলফ") : getPerson(s.owner)?.name ?? `@${s.owner}`} · {n(s.bookIds.length)} {t("books", "বই")}
                             </p>
                           </Row>
                         ))}
@@ -507,6 +511,7 @@ function SearchInner() {
                 );
               })}
               {weakSeries.length > 0 && shown("book") && <SeriesSection list={weakSeries} />}
+              {shown("book") && !booksLoading && <RequestBookLink title={submitted} className="self-center" />}
             </div>
           )}
         </div>

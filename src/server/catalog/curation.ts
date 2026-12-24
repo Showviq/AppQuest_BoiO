@@ -1,4 +1,4 @@
-// Catalog staff admin (/admin/catalog): dashboard, staff notes and the curation log
+// Catalog staff admin (/staff): dashboard, staff notes and the curation log
 // (catalog/sql/006_curation.sql). Revoking an action lives in review.ts (revokeCurationAction),
 // next to the review queue's undo it reuses.
 import "server-only";

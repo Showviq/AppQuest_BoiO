@@ -7,12 +7,14 @@
 import { ChevronRight, Search } from "lucide-react";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { RequestBookLink } from "@/components/catalog/book-request";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
+import { VideoField, useVideoLink } from "@/components/video/video-field";
 import { Button, Switch, field, searchField, textareaField, Counter } from "@/components/ui";
 import { contentsOf } from "@/lib/collection-contents";
 import { type Book, getBook, rememberBook } from "@/lib/mock-data";
@@ -137,7 +139,10 @@ export function BookPicker({ onPick: pick, only }: { onPick: (b: Book) => void; 
         ))}
       </ul>
       {q.trim() && results.length === 0 && !search.busy && (
-        <p className="py-6 text-center text-sm text-ink-soft">{t("No books found", "কোনো বই পাওয়া যায়নি")}</p>
+        <div className="flex flex-col items-center py-4 text-sm text-ink-soft">
+          {t("No books found", "কোনো বই পাওয়া যায়নি")}
+          <RequestBookLink title={q} />
+        </div>
       )}
     </div>
   );
@@ -179,6 +184,7 @@ function LogDetails({
   const [inside] = useState(() => contentsOf(book.id).filter((b) => library[b.id]?.shelf !== "read"));
   const [markInside, setMarkInside] = useState(true);
   const text = review.trim();
+  const video = useVideoLink();
 
   const save = () => {
     addLog({
@@ -186,6 +192,7 @@ function LogDetails({
       rating: rating || undefined,
       review: text || undefined,
       spoiler: text && spoiler ? true : undefined,
+      videoId: video.id,
       reread: reread || undefined,
       editionId: editionId || undefined,
       editionRating: editionId && editionRating ? editionRating : undefined,
@@ -283,11 +290,13 @@ function LogDetails({
         <Switch label={t("Contains spoilers", "স্পয়লার আছে")} checked={Boolean(text) && spoiler} onChange={setSpoiler} />
       </div>
 
+      <VideoField video={video} book={book} needsText={!text} />
+
       {editions.length > 1 && (
         <EditionTag t={t} editions={editions} value={editionId} onChange={setEditionId} rating={editionRating} onRating={setEditionRating} />
       )}
 
-      <Button className="mt-4 w-full" onClick={save}>
+      <Button className="mt-4 w-full" onClick={save} disabled={video.bad || (Boolean(video.id) && !text)}>
         {t("Save", "সংরক্ষণ")}
       </Button>
     </div>

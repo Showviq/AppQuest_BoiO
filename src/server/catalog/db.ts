@@ -61,7 +61,8 @@ async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
 
 /**
  * Staff, owner and curator edits apply to catalog.* at once and always add or delete a
- * catalog.override row (review.ts setField / revertOverride), so `edits` changes with every edit;
+ * catalog.override row (review.ts setField / revertOverride), so `edits` changes with every edit (and
+ * with a book marked as about a person);
  * `covers` changes when a cover is taken down or put back (cover_block decisions).
  * Checked once a minute; catalogEdited() makes this process see an edit at once.
  */
@@ -72,7 +73,8 @@ async function editStamps(): Promise<EditStamps> {
   let v: EditStamps = { edits: "0", covers: "0" };
   try {
     const { rows } = await pool.query<EditStamps>(
-      `SELECT (SELECT count(*) || ':' || coalesce(max(created_at)::text, '') FROM catalog.override) AS edits,
+      `SELECT (SELECT count(*) || ':' || coalesce(max(created_at)::text, '') FROM catalog.override)
+                || (SELECT ':' || count(*) || ':' || coalesce(max(id), 0) FROM catalog.decision WHERE kind = 'about_person' AND revoked_at IS NULL) AS edits,
               (SELECT count(*) || ':' || coalesce(max(id), 0) FROM catalog.decision WHERE kind = 'cover_block' AND revoked_at IS NULL) AS covers`,
     );
     v = rows[0] ?? v;
@@ -91,7 +93,7 @@ export function catalogEdited(): void {
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
  * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
  */
-const PAGE_SHAPE = "2"; // raise it when what a page's data holds changes: pages kept by older code are then not used
+const PAGE_SHAPE = "4"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
   const day = new Date().toISOString().slice(0, 10);
@@ -119,6 +121,8 @@ export type WorkHit = {
   volume?: string | null;
   /** Only on a publisher's list, for a work with several editions: that publisher's edition (its cover and year are shown). */
   edition_id?: string | null;
+  /** Only when looked up by id: the middle page count of its editions, for how thick its spine is drawn. */
+  pages?: number | null;
 };
 
 export type Offer = {
@@ -222,6 +226,8 @@ export type Work = {
    * the editors only.
    */
   anthology: boolean;
+  /** Who a book by others is about: a memorial volume, a biography (decision about_person). */
+  about: { id: string; slug: string | null; name: string }[];
   /** Notable pieces in this book that have their own page (catalog.piece_in), not already in `contents`. */
   pieces: (PieceRef & { detail: string | null })[];
 };
@@ -853,7 +859,8 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
   if (period === "classic") where.push(`b.year BETWEEN 1800 AND ${CLASSIC_UNTIL}`);
   else if (period === "modern") where.push(`b.year BETWEEN ${CLASSIC_UNTIL + 1} AND ${year - 2}`);
   else if (period === "new") where.push(`b.year BETWEEN ${year - 1} AND ${year}`);
-  if (sort === "newest") {
+  // "New books" are those with a registration date; one author's or publisher's list keeps all, undated last.
+  if (sort === "newest" && !isUuid(p.author) && !isUuid(p.publisher)) {
     where.push(cols.has("registered") ? "b.registered IS NOT NULL" : "b.year <= extract(year FROM now())::int");
   }
   let role = "";
@@ -1013,7 +1020,8 @@ async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
   if (!ok.length) return new Map();
   const cols = await servingCols();
   const { rows } = await pool.query<WorkHit & { asked: string }>(
-    `SELECT x.asked::text AS asked, ${HIT_COLS(cols)}
+    `SELECT x.asked::text AS asked, ${HIT_COLS(cols)},
+            (SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY e.pages) FROM catalog.edition e WHERE e.work_id = b.work_id AND e.pages > 0) AS pages
      FROM unnest($1::uuid[]) AS x(asked)
      JOIN serving.book_search b ON b.work_id = coalesce((SELECT new_id FROM catalog.redirect WHERE old_id = x.asked), x.asked)
      WHERE ${NOT_HIDDEN(cols)}`,
@@ -1314,6 +1322,33 @@ async function workPeople(wid: string) {
   }
 }
 
+/** Both ends of the about_person decisions, following merges. */
+const ABOUT = `SELECT DISTINCT coalesce(rw.new_id, d.subject_id) AS work_id, coalesce(rp.new_id, d.object_id) AS person_id
+  FROM catalog.decision d
+  LEFT JOIN catalog.redirect rw ON rw.old_id = d.subject_id LEFT JOIN catalog.redirect rp ON rp.old_id = d.object_id
+  WHERE d.kind = 'about_person' AND d.revoked_at IS NULL`;
+
+async function peopleAbout(wid: string): Promise<Work["about"]> {
+  const slug = slugSql((await hasSlugs()) ? "person" : null, "p.id");
+  return pool
+    .query<Work["about"][number]>(
+      `SELECT p.id, ${slug} AS slug, coalesce(p.name_bn, p.name_rom) AS name
+       FROM (${ABOUT}) a JOIN catalog.person p ON p.id = a.person_id WHERE a.work_id = $1 ORDER BY name`,
+      [wid],
+    )
+    .then((r) => r.rows)
+    .catch(() => []);
+}
+
+/** Books by others about this person ("About them" on the author page). */
+export async function booksAbout(personId: string): Promise<WorkHit[]> {
+  return pageCached("booksAbout", personId, async () => {
+    if (!isUuid(personId)) return [];
+    const { rows } = await pool.query<{ work_id: string }>(`SELECT work_id::text FROM (${ABOUT}) a WHERE a.person_id = $1`, [personId]);
+    return getWorkHits(rows.map((r) => r.work_id));
+  });
+}
+
 const relatedWork = (r: RelatedWork): RelatedWork => ({
   id: r.id,
   slug: r.slug,
@@ -1447,7 +1482,8 @@ async function loadWork(id: string): Promise<Work | null> {
   }
 
   const work = w.rows[0];
-  const [structure, inBook, defaultEdition] = await Promise.all([workStructure(wid, slugs), workPieces(wid), todaysEdition(wid, editions.rows, w.rows[0].orig_lang ?? null)]);
+  const [structure, inBook, about, defaultEdition] = await Promise.all([
+    workStructure(wid, slugs), workPieces(wid), peopleAbout(wid), todaysEdition(wid, editions.rows, w.rows[0].orig_lang ?? null)]);
   // Notable pieces: on their Contents line when the link came from the Contents, else listed apart.
   const onLine = new Map(inBook.filter((p) => p.evidence === "contents" && p.detail).map((p) => [p.detail!, p]));
   const contents = structure.contents.map((c) => {
@@ -1474,6 +1510,7 @@ async function loadWork(id: string): Promise<Work | null> {
     contents,
     type: bookType(kindHint, structure.kind),
     anthology,
+    about,
     pieces: inBook.filter((p) => !shown.has(p.id)).map(({ evidence, ...p }) => (void evidence, p)),
   };
 }

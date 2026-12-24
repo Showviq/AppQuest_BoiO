@@ -1,17 +1,17 @@
 "use client";
 
 // Community's sub-tabs (D-059): one bar shared by every Community page, so Activity, Reviews,
-// Highlights, Readers, Groups, Clubs and Pieces read as one place. Each tab is its own URL
+// Highlights, Pieces, Readers and Groups read as one place. Each tab is its own URL
 // (deep links, Back and filters in the query keep working); this bar only links between them.
 
-import { Activity, BookOpenCheck, Feather, Highlighter, MessagesSquare, PenLine, UsersRound } from "lucide-react";
+import { Activity, Feather, Highlighter, MessagesSquare, PenLine, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
 import { useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
 import { PageTitle } from "@/components/ui";
 
-export type CommunityTab = "activity" | "reviews" | "highlights" | "readers" | "groups" | "clubs" | "pieces";
+export type CommunityTab = "activity" | "reviews" | "highlights" | "readers" | "groups" | "pieces";
 
 export const COMMUNITY_TABS: { id: CommunityTab; href: string; en: string; bn: string; icon: typeof Activity }[] = [
   { id: "activity", href: "/community", en: "Activity", bn: "অ্যাক্টিভিটি", icon: Activity },
@@ -20,7 +20,6 @@ export const COMMUNITY_TABS: { id: CommunityTab; href: string; en: string; bn: s
   { id: "pieces", href: "/pieces", en: "Pieces", bn: "রচনা", icon: Feather },
   { id: "readers", href: "/community?tab=readers", en: "Readers", bn: "পাঠক", icon: UsersRound },
   { id: "groups", href: "/community?tab=groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
-  { id: "clubs", href: "/community?tab=clubs", en: "Clubs", bn: "ক্লাব", icon: BookOpenCheck },
 ];
 
 /** "Community" title plus the sub-tab bar; `action` sits on the title row. */
@@ -38,7 +37,7 @@ export function CommunityHeader({ tab, action }: { tab: CommunityTab; action?: R
 }
 
 /**
- * Icon tiles that stay under the top edge while the page scrolls: two rows (4 + 3) on phones so every
+ * Icon tiles that stay under the top edge while the page scrolls: two rows of three on phones so every
  * tab shows, one row from sm up.
  */
 export function CommunityNav({ tab }: { tab: CommunityTab }) {
@@ -56,7 +55,7 @@ export function CommunityNav({ tab }: { tab: CommunityTab }) {
 
   return (
     <nav aria-label={t("Community", "কমিউনিটি")} className="sticky top-0 z-30 -mx-4 mb-5 bg-bg/90 py-2 backdrop-blur-md lg:-mx-8">
-      <ul ref={strip} className="no-scrollbar grid grid-cols-4 gap-2 px-4 sm:flex sm:overflow-x-auto lg:px-8">
+      <ul ref={strip} className="no-scrollbar grid grid-cols-3 gap-2 px-4 sm:flex sm:overflow-x-auto lg:px-8">
         {COMMUNITY_TABS.map(({ id, href, en, bn, icon: Icon }) => {
           const on = id === tab;
           return (

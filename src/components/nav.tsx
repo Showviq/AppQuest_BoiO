@@ -2,7 +2,6 @@
 
 import {
   BookMarked,
-  BookOpenCheck,
   CalendarDays,
   Compass,
   House,
@@ -63,7 +62,7 @@ const sideTabs: Tab[] = [
 
 // Sub-sections highlight the tab they belong to (e.g. /diary → Me on mobile, Library on desktop; /goals → Profile).
 const discovery = ["/search", "/discover", "/browse", "/scan", "/book", "/author", "/authors", "/publisher", "/publishers", "/shelf"];
-const social = ["/activity", "/u", "/clubs", "/reviews", "/review", "/pieces", "/community-highlights"];
+const social = ["/activity", "/u", "/thread", "/reviews", "/review", "/pieces", "/community-highlights"];
 const mine = ["/library", "/diary", "/shelves", "/stats", "/goals", "/highlights"];
 
 const mobileOwner: Record<string, string> = Object.fromEntries([
@@ -192,11 +191,10 @@ export function SideNav() {
 /** Explore: the places Home's middle column only summarises (also ExploreRow on phones). */
 export const exploreLinks = [
   { href: "/community?tab=groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
-  { href: "/community?tab=clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: BookOpenCheck },
   { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
 ];
 
-/** Wide screens only, on every page: search, Explore, my groups and clubs, and the ad slot (D-059). */
+/** Wide screens only, on every page: search, Explore, my groups, and the ad slot (D-059). */
 export function RightRail() {
   const t = useT();
   const router = useRouter();

@@ -31,6 +31,14 @@ def png(w: int, h: int, blank: bool = False) -> bytes:
     return b.getvalue()
 
 
+def store_blank_book(size=(260, 372), shift: int = 0) -> bytes:
+    """The store's "no cover" picture, rebuilt from its 8x12 signature."""
+    im = Image.frombytes("RGB", (8, 12), bytes(max(0, min(255, b + shift)) for b in covers._BLANK_BOOK)).resize(size, Image.NEAREST)
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return b.getvalue()
+
+
 class ShrinkTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -38,6 +46,12 @@ class ShrinkTest(unittest.TestCase):
 
     def tearDown(self):
         self.dir.cleanup()
+
+    def test_store_blank_book(self):
+        for data in (store_blank_book(), store_blank_book((185, 265)), store_blank_book(shift=8)):
+            r = covers.shrink(data)
+            assert (r["status"], r.get("note")) == ("placeholder", covers.BLANK_BOOK_NOTE), r
+        assert covers.shrink(png(260, 372))["status"] == "ok"
 
     def test_cover_two_widths(self):
         r = covers.shrink(png(260, 372))

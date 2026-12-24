@@ -11,13 +11,18 @@ import { Avatar, Button, Chip, EmptyState, IconButton, Rail, SkeletonList, butto
 import type { Highlight } from "@/lib/mock/highlights";
 import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
-import { AuthorPostCard, useAuthorPosts } from "@/components/social/author-posts";
-import type { AuthorPost } from "@/lib/mock/author-posts";
-import { allLogs, getPerson, listAdds, useReaders } from "@/components/social/readers-store";
+import { AuthorPostCard } from "@/components/social/author-posts";
+import { usePosts } from "@/components/social/posts-store";
+import { ShelfCover } from "@/components/shelf/shelf-cover";
+import { allLogs, getPerson, listAdds, publicShelves, useReaders } from "@/components/social/readers-store";
 import { useNow, useStableNow } from "@/components/clock";
+import { useRead } from "@/components/social/use-read";
+import { ThreadCard, useBooks } from "@/components/groups/parts";
+import type { Thread, ThreadList } from "@/lib/groups";
 import { NotificationList } from "@/components/social/notifications";
 import { useTalk } from "@/components/social/talk-store";
 import { dayKey, daysBetween } from "@/lib/dates";
+import type { AuthorPost, PublicShelf } from "@/lib/reader-data";
 
 // Community › Activity (D-059): what people I follow read, reviewed and highlighted, plus pieces and
 // posts from authors I follow. "You" is my own logs; "For you" is requests and notifications.
@@ -30,6 +35,8 @@ type Item =
   | { kind: "log"; key: string; day: number; hours: number; log: ReturnType<typeof allLogs>[number] }
   | { kind: "list"; key: string; day: number; hours: number; handle: string; bookId: string; ago: string }
   | { kind: "highlight"; key: string; day: number; hours: number; h: Highlight }
+  | { kind: "shelf"; key: string; day: number; hours: number; shelf: PublicShelf }
+  | { kind: "thread"; key: string; day: number; hours: number; th: Thread }
   | { kind: "post"; key: string; day: number; hours: number; post: AuthorPost };
 
 export function ActivityFeed({ feed, onFeed }: { feed: Feed; onFeed: (f: Feed) => void }) {
@@ -37,9 +44,9 @@ export function ActivityFeed({ feed, onFeed }: { feed: Feed; onFeed: (f: Feed) =
   const num = useNum();
   const toast = useToast();
   const social = useSocial();
-  const authors = useAuthorPosts();
+  const { posts } = usePosts("who=following&limit=30");
+  const { data: channels } = useRead<ThreadList>("/api/threads?scope=channels");
   const readers = useReaders();
-  // Author posts are sample data; each card carries the Demo label (AuthorPostCard).
   const tab = feed;
   const following = (h: string) => social.follows[h] === "following";
   const clock = useNow(60_000);
@@ -73,14 +80,25 @@ export function ActivityFeed({ feed, onFeed }: { feed: Feed; onFeed: (f: Feed) =
         const hours = Math.round((now - h.created) / 3_600_000);
         return { kind: "highlight" as const, key: h.id, day: Math.floor(hours / 24), hours, h };
       }),
+    ...publicShelves()
+      .filter((s) => following(s.owner) && s.created && s.bookIds.length > 0)
+      .map((shelf) => {
+        const hours = Math.max(0, (now - shelf.created!) / 3_600_000);
+        return { kind: "shelf" as const, key: shelf.id, day: Math.floor(hours / 24), hours, shelf };
+      }),
+    // New posts of channels I follow (D-083).
+    ...(channels?.threads ?? []).map((th) => {
+      const hours = Math.max(0, (now - th.created) / 3_600_000);
+      return { kind: "thread" as const, key: th.id, day: Math.floor(hours / 24), hours, th };
+    }),
     // Posts from authors I follow (D-027).
-    ...authors.all
-      .filter((p) => authors.following.includes(p.author) && !p.id.startsWith("mine-"))
+    ...posts
       .map((post) => {
-        const hours = Math.round((now - post.created) / 3_600_000);
+        const hours = Math.max(0, (now - post.created) / 3_600_000);
         return { kind: "post" as const, key: post.id, day: Math.floor(hours / 24), hours, post };
       }),
   ].sort((a, b) => a.hours - b.hours);
+  const threadBook = useBooks(items.flatMap((i) => (i.kind === "thread" ? i.th.books.map((b) => b.id) : [])));
   const days = [...new Set(items.map((i) => Math.min(i.day, 7)))];
 
   const who = (h: string) => ({ handle: h, name: getPerson(h)?.name ?? h });
@@ -140,6 +158,10 @@ export function ActivityFeed({ feed, onFeed }: { feed: Feed; onFeed: (f: Feed) =
                           <LogRow who={who(i.log.handle)} bookId={i.log.bookId} rating={i.log.rating} kind={i.log.reread ? "reread" : "read"} ago={i.log.ago} />
                         ) : i.kind === "highlight" ? (
                           <HighlightCard h={i.h} compact />
+                        ) : i.kind === "shelf" ? (
+                          <ShelfItem shelf={i.shelf} name={who(i.shelf.owner).name} ago={since(i.shelf.created!)} />
+                        ) : i.kind === "thread" ? (
+                          <ThreadCard th={i.th} known={threadBook} where />
                         ) : i.kind === "post" ? (
                           <AuthorPostCard post={i.post} />
                         ) : (
@@ -261,5 +283,31 @@ export function ActivityFeed({ feed, onFeed }: { feed: Feed; onFeed: (f: Feed) =
         </div>
       )}
     </>
+  );
+}
+
+/** "X made a shelf", with its cover. */
+function ShelfItem({ shelf, name, ago }: { shelf: PublicShelf; name: string; ago: string }) {
+  const t = useT();
+  const num = useNum();
+  return (
+    <article className="rounded-2xl border border-line bg-surface p-3">
+      <p className="mb-2 flex items-center gap-2 text-sm">
+        <Link href={`/u/${shelf.owner}`} className="flex min-w-0 items-center gap-2 hover:text-forest">
+          <Avatar name={name} size="sm" />
+          <b className="truncate">{name}</b>
+        </Link>
+        <span className="shrink-0 text-ink-soft">
+          {t("made new shelves", "শেলফ বানিয়েছেন")} · {ago}
+        </span>
+      </p>
+      <Link href={`/shelf/${shelf.id}`} className="group block rounded-2xl">
+        <ShelfCover shelf={shelf} />
+        <span className="mt-2 block font-serif text-lg leading-snug underline-offset-4 group-hover:underline">{shelf.name}</span>
+        <span className="block text-xs tabular-nums text-ink-soft">
+          {num(shelf.bookIds.length)} {t("books", "বই")}
+        </span>
+      </Link>
+    </article>
   );
 }

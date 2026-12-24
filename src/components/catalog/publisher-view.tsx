@@ -10,17 +10,18 @@ import { RailHead } from "@/components/home/parts";
 import { useNum, useT } from "@/components/i18n";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { Button, IconButton, Rail } from "@/components/ui";
+import { IconButton, Rail } from "@/components/ui";
 import { WorkTabList } from "@/components/catalog/work-list";
 import { type CatalogFilters } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
+import { AuthorFollowButton } from "@/components/social/author-posts";
+import { PublisherManage, PublisherUpdates, TeamInvite } from "@/components/catalog/publisher-manage";
+import type { PostList, PublisherRole } from "@/lib/reader-data";
 import { bookHref, mockPublisherHref } from "@/lib/links";
 import { mockPublisherFor } from "@/lib/mock/catalog-map";
 import { getPublisher as getStore, publishers as stores } from "@/lib/mock/market";
 import { getBook } from "@/lib/mock-data";
 import type { Publisher, WorkPage } from "@/server/catalog/db";
-
-const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
 /**
  * /publisher/<slug>: the catalog publisher (names, counts, all books) plus, for a publisher that
@@ -34,6 +35,11 @@ export function PublisherView({
   verified,
   picks = [],
   reports,
+  followers = 0,
+  posts,
+  team,
+  invite,
+  tab,
 }: {
   publisher: Publisher;
   filters: CatalogFilters;
@@ -44,12 +50,20 @@ export function PublisherView({
   picks?: PickHit[];
   /** Its reports and documents (unlisted, catalog/RULES.md "Book types"): a Reports tab when any. */
   reports?: { list: WorkPage; filters: CatalogFilters };
+  followers?: number;
+  /** Its updates, first page. */
+  posts?: PostList;
+  /** My role on its team: brings the update box and Manage. */
+  team?: PublisherRole | null;
+  /** The role I am invited to. */
+  invite?: PublisherRole | null;
+  /** The tab to open (?tab=). */
+  tab?: string;
 }) {
   const t = useT();
   const n = useNum();
   const term = useTerm();
   const toast = useToast();
-  const [following, setFollowing] = useState(false);
   const [claimed, setClaimed] = useState<string[]>([]);
   const storeId = mockPublisherFor(publisher.id);
   const p = storeId ? getStore(storeId) : undefined;
@@ -58,19 +72,36 @@ export function PublisherView({
 
   const badge = <BadgeCheck size={22} className="shrink-0 text-forest" role="img" aria-label={t("Verified publisher", "যাচাই করা প্রকাশক")} />;
   const pickSection = <StaffPicks publisherId={publisher.id} seed={picks} />;
-  const tabs = reports
-    ? [
-        {
-          id: "reports",
-          label: t("Reports", "প্রতিবেদন"),
-          content: (
-            <div className="mt-4">
-              <WorkTabList first={reports.list} filters={reports.filters} />
-            </div>
-          ),
-        },
-      ]
-    : undefined;
+  const tabs = [
+    ...(team || posts?.posts.length ? [{ id: "posts", label: t("Updates", "আপডেট"), content: <PublisherUpdates id={publisher.id} team={!!team} initial={posts} /> }] : []),
+    ...(reports
+      ? [
+          {
+            id: "reports",
+            label: t("Reports", "প্রতিবেদন"),
+            content: (
+              <div className="mt-4">
+                <WorkTabList first={reports.list} filters={reports.filters} />
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(team ? [{ id: "manage", label: t("Manage", "পরিচালনা"), content: <PublisherManage id={publisher.id} /> }] : []),
+  ];
+  const follow = (
+    <>
+      {invite && <TeamInvite id={publisher.id} role={invite} />}
+      <div className="mt-4 flex items-center gap-3">
+        {!team && <AuthorFollowButton publisher personId={publisher.id} name={name} nameEn={publisher.name_en ?? undefined} size="md" className="flex-1" />}
+        {followers > 0 && (
+          <span className="shrink-0 text-sm text-ink-soft">
+            {n(followers)} {t(followers === 1 ? "follower" : "followers", "ফলোয়ার")}
+          </span>
+        )}
+      </div>
+    </>
+  );
   if (!p)
     return (
       <EntityView
@@ -78,27 +109,27 @@ export function PublisherView({
         publisher={publisher}
         filters={filters}
         list={list}
-        layer={verified || tabs ? { badge: verified ? badge : undefined, extra: verified ? pickSection : undefined, tabs } : undefined}
+        layer={{
+          badge: verified ? badge : undefined,
+          extra: (
+            <>
+              {follow}
+              {verified && pickSection}
+            </>
+          ),
+          tabs,
+          tab,
+        }}
       />
     );
 
   const extra = (
     <>
       <p className="mt-3 text-sm text-ink-soft">
-        {n(k(p.followers + (following ? 1 : 0)))} {t("followers", "ফলোয়ার")} · {t("Since", "প্রতিষ্ঠা")} {n(p.since)}
+        {t("Since", "প্রতিষ্ঠা")} {n(p.since)}
       </p>
-      <div className="mt-3 flex items-center gap-2">
-        <Button
-          variant={following ? "outline" : "primary"}
-          className="flex-1"
-          onClick={() => {
-            setFollowing((f) => !f);
-            toast(following ? t("Unfollowed", "আনফলো করা হলো") : t(`Following ${p.nameAlt}`, `${name}-কে ফলো করছেন`), following ? "info" : "success");
-          }}
-          aria-pressed={following}
-        >
-          {following ? t("Following", "ফলো করছেন") : t("Follow", "ফলো")}
-        </Button>
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">{follow}</div>
         <IconButton
           onClick={() => toast(t("Link copied", "লিংক কপি হলো"), "success")}
           label={t("Share", "শেয়ার")}
@@ -225,6 +256,7 @@ export function PublisherView({
         badge,
         extra,
         tabs,
+        tab,
       }}
     />
   );

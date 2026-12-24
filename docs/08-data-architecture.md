@@ -13,7 +13,7 @@ How Boi-O stores everything readers, clubs and partners write: what it must do, 
 | Users, passwords, membership | `.data/users.json` (D-010) | One process, whole file rewritten per change |
 | OTP flows, rate limits | Process memory | Lost on restart; breaks with two app servers |
 | Library, logs, reviews, shelves, follows | Browser `localStorage` | Not shared between readers or devices; no real ratings |
-| Groups, clubs, marketplace, partner applications | `localStorage` + seed data | Same |
+| Marketplace, partner applications | `localStorage` + seed data | Same |
 | Comments, event sign-ups, blocks, quiz XP, follows of authors | Component state | Lost on reload |
 | Magazine, audio, quizzes, characters, events, Boi Mela | TypeScript seed files | Editorial data with no editor |
 
@@ -34,8 +34,8 @@ Inventory: 15 `localStorage` stores, 11 kinds of component-only state, and aroun
 | F7 | Shelves (ordered lists), public or private, saves, popular shelves | P0 | Demo |
 | F8 | Notifications: follow requests and accepts, deal updates, group requests | P1 | Demo |
 | F9 | Search for readers and shelves (books already searchable) | P1 | Demo |
-| F10 | Groups, threads, comments, moderation reports | P1 | Demo if time, else launch |
-| F11 | Book clubs: schedule, check-ins, meetings, RSVPs, next-book poll | P1 | Launch |
+| F10 | Groups, channels, threads, comments, moderation reports | P1 | Done (D-083) |
+| F11 | Reading together in a group: weekly parts, progress, suggestions with votes | P1 | Done (D-083) |
 | F12 | Marketplace: listings, buy/offer/counter, one accepted deal, ratings | P1 | Launch |
 | F13 | Partner verification, announcements, promotions, audit log | P1 | Launch |
 | F14 | Reading sessions, notes, streak, goals, stats | P1 | Demo (sessions), launch (stats) |
@@ -109,7 +109,7 @@ erDiagram
 | `identity` | `app_user`, `handle_history`, `credential`, `membership`, `provider_event`, `consent`, `user_role`, `user_settings`, `ephemeral` | Phone stored as hash + last 3 digits. Membership is per provider (provider-neutral). `ephemeral` is UNLOGGED: OTP flows and rate limits that survive a restart and work with two app servers. |
 | `library` | `entry`, `log`, `highlight`, `reading_session`, `note`, `goal`, `work_stats`, `user_stats` | `entry` is the reader's current state per title (status includes Not finished); `log` is the diary; `highlight` holds short quotes |
 | `social` | `follow`, `block`, `entity_follow`, `shelf`, `shelf_item`, `shelf_save`, `activity`, `can_view()` | `shelf_item.position` is fractional (move a book without renumbering) |
-| `community` | `reading_group`, `group_member`, `thread`, `club`, `club_member`, `club_section`, `club_checkin`, `club_meeting`, `meeting_rsvp`, `club_vote`, `club_read`, `comment`, `report` | Clubs have rounds (one per book), so the history is kept |
+| `community` | `reading_group`, `group_member`, `group_read`, `group_read_part`, `group_part_done`, `group_suggestion`, `group_vote`, `thread`, `thread_book`, `thread_heart`, `thread_follow`, `author_post`, `author_post_reaction`, `comment` | A group reads one book at a time; finished ones are kept. Reports are in `ops` |
 | `market` | `area`, `listing`, `deal`, `deal_rating` | Deal states follow D-019 |
 | `partner` | `application`, `post`, `post_reaction`, `staff_pick`, `promotion`, `work_audience` | Approval adds an `identity.user_role` row and a `catalog.owner` row. Studio add/remove-work requests go to `catalog.suggestion` |
 | `content` | `tag`, `work_tag`, `pick`, `magazine_article`, `saved_item`, `narrator`, `audiobook`, `audiobook_narrator`, `audio_chapter`, `audio_progress`, `character`, `character_work`, `character_relation`, `illustrated_classic`, `fair`, `event`, `event_registration`, `fair_stall`, `fair_signing`, `fair_crowd`, `fair_wishlist` | Bilingual text as `{"bn": …, "en": …}`. Audiobooks: §4a |

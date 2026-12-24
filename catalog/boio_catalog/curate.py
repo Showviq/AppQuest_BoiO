@@ -25,6 +25,7 @@ apply input, one JSON object per line (README "apply"):
   {"action": "merge_work", "from": W1, "into": W2, ...}   not_same_work {a, b}
   {"action": "same_person" | "not_same_person" | "same_publisher" | "not_same_publisher", "a": ID, "b": ID}
   {"action": "translator_credit", "work": S, "into": T [, "people": [ids]]}   drop_credit {work, person, role}
+  {"action": "about_person", "work": W, "person": P}       a book about P by others (a memorial volume): "About them" on P's page
   {"action": "work_relation", "work": A, "original": O, "detail": "..."}
   {"action": "work_wikidata", "work": W, "qid": Q}         person_wikidata {person, qid}
   {"action": "not_work_wikidata", "work": W, "qid": Q}     a wrong item (another work of that name): build never
@@ -93,7 +94,7 @@ FIX_FIELDS = {  # src/lib/catalog-review.ts: what a report's approval may set
 INTS = {"first_year", "born", "died"}
 KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
-          "translator_credit", "drop_credit", "cover_block", "work_relation", "work_wikidata", "not_work_wikidata", "person_wikidata", "set",
+          "translator_credit", "drop_credit", "about_person", "cover_block", "work_relation", "work_wikidata", "not_work_wikidata", "person_wikidata", "set",
           "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch", "split_person", "split_edition",
           "series_add", "series_drop", "series_name", "series_kind", "same_series"}
 
@@ -840,6 +841,11 @@ def suggestion_evidence(conn, r: dict) -> dict:
     item = {"ref": f"suggestion:{r['id']}", "kind": "staff_note" if r.get("is_staff") else "user_report", "reason": r["reason"],
             "note": r.get("note"), "is_staff": r.get("is_staff"), "created_at": r["created_at"], "status": r["status"],
             "entity_type": t}
+    if r["reason"] in ("add_work", "owner_add_work"):   # a book we lack (D-088): no page yet
+        item["request"] = r.get("data")
+        item["entity"] = None if r["reason"] == "add_work" else card(conn, t, r["entity_id"], lite=True)
+        item["verdicts"] = {"approve": "added (its source is in the catalog, or it is here already)", "reject": "not added", "skip": "status skipped"}
+        return item
     if t == "work":
         item["entity"] = neighbourhood(conn, str(r["entity_id"]), limit=10)
     else:
@@ -1106,7 +1112,7 @@ def parse_line(obj) -> dict:
         o["value"] = {"hide": "hidden", "unlist": "unlisted"}.get(a, obj.get("value"))
     need = {"merge_work": ("from", "into"), "not_same_work": ("a", "b"), "same_person": ("a", "b"), "not_same_person": ("a", "b"),
             "same_publisher": ("a", "b"), "not_same_publisher": ("a", "b"), "translator_credit": ("work", "into"),
-            "drop_credit": ("work", "person"), "cover_block": ("work", "url"), "work_relation": ("work", "original"), "work_wikidata": ("work", "qid"),
+            "drop_credit": ("work", "person"), "about_person": ("work", "person"), "cover_block": ("work", "url"), "work_relation": ("work", "original"), "work_wikidata": ("work", "qid"),
             "not_work_wikidata": ("work", "qid"), "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id"),
             "patch": ("source", "source_id", "op", "field"),
             "series_add": ("series", "work"), "series_drop": ("series", "work"), "same_series": ("series", "into"),
@@ -1346,6 +1352,10 @@ def _decide_suggestion(conn, sid, o, by) -> dict:
     if t == "series":   # review.ts: a staff note on a series is only resolved (the fix is in the build)
         res["effects"].append("note_resolved")
         res["entities"] = [("series", str(r["entity_id"]))]
+        set_status("accepted")
+        return res
+    if r["reason"] == "add_work":   # entity_id is no page: only the request is closed
+        res["effects"].append("note_resolved")
         set_status("accepted")
         return res
     eid = fw(conn, str(r["entity_id"])) or str(r["entity_id"])
@@ -1630,6 +1640,17 @@ def _direct(conn, o, by, aid) -> dict:
         _drop_credit(conn, res, w, p, role, source=src, by=by, note=note)
         if not res["decisions"] and not res["patches"]:
             res["noop"] = "patches already live"
+        return res
+    if a == "about_person":   # read by the app as it stands (db.ts booksAbout), no build step
+        w, p = fw(conn, o["work"]), fw(conn, o["person"])
+        if not exists(conn, "work", w) or not exists(conn, "person", p):
+            raise CurateError("work or person not found")
+        res["entities"] = [("work", w), ("person", p)]
+        res["effects"].append(a)
+        if _same_live(conn, a, w, p):
+            res["noop"] = "same decision already live"
+            return res
+        res["decisions"].append(write_decision(conn, a, "work", w, "person", p, source=src, by=by, note=note))
         return res
     if a == "split_person":
         pid = fw(conn, o["person"])

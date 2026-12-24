@@ -1,9 +1,9 @@
 "use client";
 
-// My profile tabs (D-027): Diary · Reviews · Highlights · Shelves. Reading status
+// My profile tabs (D-027): Diary · Reviews · Highlights · Shelves · Pieces. Reading status
 // (Read, Reading list, Not finished, Owned) lives in the Library, one link away.
 
-import { BookOpen, Highlighter, NotebookPen, Plus, Settings2 } from "lucide-react";
+import { BookOpen, Highlighter, ChevronRight, Feather, NotebookPen, PenLine, Plus, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -13,11 +13,16 @@ import { useHighlights } from "@/components/highlights/highlights-store";
 import { useNum, useT } from "@/components/i18n";
 import { ShelfForm } from "@/components/library/shelf-form";
 import { ShelfRow } from "@/components/library/shelf-tile";
+import { useMe } from "@/components/me-store";
 import { useShelves } from "@/components/library/shelves-store";
 import type { Entry } from "@/components/library-store";
 import { DiaryList } from "@/components/profile/diary-list";
 import { Sheet } from "@/components/sheet";
 import { useFormatDate } from "@/components/log/review-card";
+import { studioEditHref } from "@/components/social/author-posts";
+import { WriterPieces } from "@/components/social/writing";
+import { useMyPosts } from "@/components/studio/my-posts";
+import { VideoMark } from "@/components/video/review-video";
 import { type MyLog, useSocial } from "@/components/social/social-store";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -25,7 +30,7 @@ import { Badge, EmptyState, Tabs, buttonClass } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
-export type ProfileTab = "diary" | "reviews" | "highlights" | "shelves";
+export type ProfileTab = "diary" | "reviews" | "highlights" | "shelves" | "pieces";
 
 /** A log's time: its "finished on" date, or when it was logged if that was left off. */
 export function logTime(l: MyLog) {
@@ -47,6 +52,9 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
   const { shelves, create } = useShelves();
   const router = useRouter();
   const toast = useToast();
+  const me = useMe();
+  const { data: posts } = useMyPosts();
+  const pages = (posts?.pages ?? []).filter((p) => p.type === "person");
   const [newShelf, setNewShelf] = useState(false);
 
   const reviews = logs.filter((l) => l.review);
@@ -63,6 +71,7 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
     { id: "reviews", label: t("Reviews", "রিভিউ"), n: reviews.length },
     { id: "highlights", label: t("Highlights", "হাইলাইট"), n: mine.length },
     { id: "shelves", label: t("Shelves", "শেলফ"), n: shelves.length },
+    { id: "pieces", label: t("Pieces", "রচনা"), n: posts?.own ?? 0 },
   ];
 
   return (
@@ -140,6 +149,7 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="min-w-0 break-words font-serif text-lg leading-snug">{b.title}</span>
                           {r.rating ? <Stars value={r.rating} size={12} /> : null}
+                          {r.videoId && <VideoMark />}
                         </p>
                         <p className="text-xs text-ink-soft">
                           {t("Read", "পড়েছি")} {date(r)}
@@ -159,6 +169,38 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
             </ul>
           ))}
 
+        {tab === "pieces" && (
+          <div className="flex flex-col gap-4">
+            {/* An author's pieces are on the author page (D-087). */}
+            {pages.map((p) => (
+              <Link key={p.id} href={`/author/${p.slug ?? p.id}`} className="flex min-h-14 items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-2 shadow-xs hover:text-forest">
+                <Feather size={18} className="shrink-0 text-ink-soft" aria-hidden />
+                <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                <span className="text-xs text-ink-soft">{t("Author page", "লেখকের পাতা")}</span>
+                <ChevronRight size={18} className="shrink-0 text-ink-soft" aria-hidden />
+              </Link>
+            ))}
+            {me && !!posts?.own && (
+              <Link href="/studio" className={buttonClass("secondary", "sm", "self-end")}>
+                <PenLine size={15} aria-hidden /> {t("Write", "লিখুন")}
+              </Link>
+            )}
+            {me && posts && posts.own > 0 && <WriterPieces by={me.handle} edit={studioEditHref} />}
+            {(!me || (posts?.own === 0 && pages.length === 0)) && (
+              <EmptyState
+                compact
+                icon={Feather}
+                title={t("No pieces yet", "এখনো কোনো রচনা নেই")}
+                action={
+                  <Link href="/studio" className={buttonClass("primary", "sm")}>
+                    <PenLine size={15} aria-hidden /> {t("Write", "লিখুন")}
+                  </Link>
+                }
+              />
+            )}
+          </div>
+        )}
+
         {tab === "shelves" && (
           <div className="flex flex-col gap-2.5">
             {shelves.map((s) => (
@@ -174,17 +216,17 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
               onClick={() => setNewShelf(true)}
               className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border-[1.5px] border-dashed border-line-strong font-semibold text-forest transition-colors hover:bg-forest-soft"
             >
-              <Plus size={16} aria-hidden /> {t("New shelf", "নতুন শেলফ")}
+              <Plus size={16} aria-hidden /> {t("New shelves", "নতুন শেলফ")}
             </button>
           </div>
         )}
       </div>
 
-      <Sheet open={newShelf} onClose={() => setNewShelf(false)} title={t("New shelf", "নতুন শেলফ")}>
+      <Sheet open={newShelf} onClose={() => setNewShelf(false)} title={t("New shelves", "নতুন শেলফ")}>
         <ShelfForm
           onSave={(d) => {
             const id = create(d);
-            toast(t("Shelf created", "শেলফ তৈরি হয়েছে"), "success");
+            toast(t("Shelves created", "শেলফ তৈরি হয়েছে"), "success");
             setNewShelf(false);
             router.push(`/shelves/${id}`);
           }}

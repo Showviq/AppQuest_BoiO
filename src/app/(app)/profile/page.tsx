@@ -1,10 +1,10 @@
 "use client";
 
 // My profile, the "Me" tab (D-018, Letterboxd model): identity, stats,
-// badges, Favourite 10, then Diary · Reviews · Highlights · Shelves. No posts.
+// badges, Favourite 10, then Diary · Reviews · Highlights · Shelves · Pieces.
 // Goals, Stats and the Library are one tap away (D-027).
 
-import { ChartPie, Crown, Eye, Flame, LayoutGrid, Library, Lock, Pencil, Settings, Target } from "lucide-react";
+import { Building2, ChartPie, ChevronRight, Crown, Eye, Flame, LayoutGrid, Library, Lock, PenLine, Pencil, Settings, ShieldCheck, Target } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,22 +12,16 @@ import { useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { useMe } from "@/components/me-store";
 import { readingStreak, useLibrary } from "@/components/library-store";
-import { usePartner } from "@/components/partner-store";
 import { BadgeRow } from "@/components/profile/badge-row";
 import { OwnedSection } from "@/components/profile/bookshelf";
 import { FavouriteTen } from "@/components/profile/favourite-ten";
 import { type ProfileTab, ProfileTabs, readAt } from "@/components/profile/profile-tabs";
 import { Sheet } from "@/components/sheet";
+import { useMyPublishers } from "@/components/studio/my-publishers";
+import { publisherHref } from "@/lib/links";
 import { useSocial } from "@/components/social/social-store";
 import { Accordion, Avatar, Badge, Button, DemoBadge, Skeleton, buttonClass } from "@/components/ui";
 import { getPerson, useReaders } from "@/components/social/readers-store";
-
-const partnerStatus = {
-  pending: ["Under review", "যাচাই চলছে"],
-  approved: ["Verified", "যাচাইকৃত"],
-  rejected: ["Not approved", "অনুমোদিত হয়নি"],
-} as const;
-const partnerTone = { pending: "gold", approved: "forest", rejected: "danger" } as const;
 
 export default function Profile() {
   const t = useT();
@@ -38,8 +32,8 @@ export default function Profile() {
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [proOpen, setProOpen] = useState(false);
   const { library } = useLibrary();
+  const publishers = useMyPublishers();
   const social = useSocial();
-  const partner = usePartner();
 
   useReaders(); // names in the followers / following lists
   const year = new Date().getFullYear();
@@ -223,22 +217,26 @@ export default function Profile() {
             {t("See plan", "প্ল্যান দেখুন")}
           </Button>
         </Accordion>
-        <Accordion
-          title={t("Authors & Publishers", "লেখক ও প্রকাশক")}
-          meta={
-            partner.app ? (
-              <Badge tone={partnerTone[partner.app.status]}>{t(partnerStatus[partner.app.status][0], partnerStatus[partner.app.status][1])}</Badge>
-            ) : undefined
-          }
-        >
-          <Link href={partner.app?.status === "approved" ? "/studio" : "/partner"} className={buttonClass("primary")}>
-            {partner.app?.status === "approved"
-              ? t("Open Studio", "স্টুডিও খুলুন")
-              : partner.app
-                ? t("See application", "আবেদন দেখুন")
-                : t("Apply", "আবেদন করুন")}
+        <Link href="/studio" className="flex min-h-12 items-center gap-2 py-3 font-medium hover:text-forest">
+          <PenLine size={18} className="text-ink-soft" aria-hidden />
+          <span className="flex-1">{t("Write", "লিখুন")}</span>
+          <ChevronRight size={18} className="text-ink-soft" aria-hidden />
+        </Link>
+        {me?.staff && (
+          <Link href="/staff" className="flex min-h-12 items-center gap-2 border-t border-line py-3 font-medium hover:text-forest">
+            <ShieldCheck size={18} className="text-ink-soft" aria-hidden />
+            <span className="flex-1">{t("Staff", "স্টাফ")}</span>
+            <ChevronRight size={18} className="text-ink-soft" aria-hidden />
           </Link>
-        </Accordion>
+        )}
+        {publishers.map((p) => (
+          <Link key={p.id} href={`${publisherHref(p.slug ?? p.id)}?tab=manage`} className="flex min-h-12 items-center gap-2 border-t border-line py-3 font-medium hover:text-forest">
+            <Building2 size={18} className="text-ink-soft" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            <span className="text-xs font-normal text-ink-soft">{t("Publisher", "প্রকাশক")}</span>
+            <ChevronRight size={18} className="text-ink-soft" aria-hidden />
+          </Link>
+        ))}
       </div>
 
       <Sheet

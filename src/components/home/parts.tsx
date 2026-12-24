@@ -6,9 +6,10 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
-import { type Book, getBook } from "@/lib/mock-data";
+import type { Book } from "@/lib/mock-data";
 import { getPerson, useReaders } from "@/components/social/readers-store";
 import { bookHref } from "@/lib/links";
+import { type CoverShelf, ShelfCover } from "@/components/shelf/shelf-cover";
 
 /** Section heading in the display face, with an optional "All" link. */
 export function RailHead({ id, title, href, more, extra }: { id?: string; title: string; href?: string; more?: string; extra?: React.ReactNode }) {
@@ -30,38 +31,18 @@ export function RailHead({ id, title, href, more, extra }: { id?: string; title:
   );
 }
 
-const isBook = (b: Book | undefined): b is Book => Boolean(b);
+export type ShelfTileData = CoverShelf & { id: string; owner: string; saves?: number };
 
-/** Up to three covers fanned out, for shelf tiles. */
-export function StackedCovers({ bookIds, className = "" }: { bookIds: string[]; className?: string }) {
-  const bs = bookIds.map(getBook).filter(isBook).slice(0, 3);
-  return (
-    <span className={`relative block h-24 w-full ${className}`} aria-hidden>
-      {bs.map((b, i) => (
-        <span
-          key={b.id}
-          className="absolute top-0 w-16 transition-transform duration-200 group-hover:-translate-y-0.5"
-          style={{ left: i * 44, zIndex: 3 - i, rotate: `${(i - 1) * 3}deg` }}
-        >
-          <BookCover book={b} size="sm" fill />
-        </span>
-      ))}
-    </span>
-  );
-}
-
-export type ShelfTileData = { id: string; name: string; owner: string; bookIds: string[]; saves?: number };
-
-/** Shelf card: stacked covers, name, owner, book count. */
+/** Shelf card: its cover, name, owner, book count. */
 export function ShelfTile({ shelf, href }: { shelf: ShelfTileData; href: string }) {
   const t = useT();
   const n = useNum();
   useReaders();
   const owner = getPerson(shelf.owner);
   return (
-    <Link href={href} className="group block rounded-2xl border border-line bg-surface p-3 shadow-xs transition-colors hover:border-line-strong">
-      <StackedCovers bookIds={shelf.bookIds} />
-      <p className="mt-3 line-clamp-1 font-medium leading-snug group-hover:text-forest">{shelf.name}</p>
+    <Link href={href} className="group block rounded-2xl">
+      <ShelfCover shelf={shelf} className="shadow-xs transition-transform duration-200 group-hover:-translate-y-0.5" />
+      <p className="mt-2 line-clamp-1 font-medium leading-snug group-hover:text-forest">{shelf.name}</p>
       <p className="line-clamp-1 text-xs text-ink-soft">
         {owner?.name ?? `@${shelf.owner}`} · {n(shelf.bookIds.length)} {t("books", "বই")}
       </p>

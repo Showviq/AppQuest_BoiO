@@ -3,6 +3,10 @@
 // book pages show real averages and Activity has something in it. Removed in one command.
 //
 //   npm run db:seed-demo              add them (refuses if they are already there)
+//   npm run db:seed-demo -- --shelves add the shelves in seed-demo-shelves.ts to demo readers already there
+//   npm run db:seed-demo -- --readers add the readers in seed-demo-readers.ts who are not there yet
+//   npm run db:seed-demo -- --writers add or update the invented writers and their posts (seed-demo-writers.ts)
+//   npm run db:seed-demo -- --groups  add the groups and channels in seed-demo-groups.ts that are not there yet
 //   npm run db:seed-demo -- --remove  delete every demo reader and everything they wrote
 //
 // Runs with tsx (TypeScript, the app's @/ paths). Uses pg directly: server-only modules can't load here.
@@ -14,6 +18,11 @@ import { people } from "@/lib/mock/people";
 import { publicShelves } from "@/lib/mock/public-shelves";
 import { friendHighlights } from "@/lib/mock/highlights";
 import { reviewComments } from "@/lib/mock/review-comments";
+import { seedGroups } from "./seed-demo-groups.ts";
+import { seedReaders } from "./seed-demo-readers.ts";
+import { seedShelves } from "./seed-demo-shelves.ts";
+import { seedVideos } from "./seed-demo-videos.ts";
+import { seedWriters } from "./seed-demo-writers.ts";
 import { databaseUrl, loadEnv } from "./migrate.mjs";
 
 loadEnv();
@@ -35,10 +44,47 @@ try {
   if (remove) {
     // Comments point at reviews by id (no foreign key): take theirs and those on their reviews first.
     await q(`DELETE FROM community.comment c USING identity.app_user u
-             WHERE u.is_demo AND (c.author_id = u.id OR c.target_id IN (SELECT id FROM library.log WHERE user_id = u.id))`);
+             WHERE u.is_demo AND (c.author_id = u.id OR c.target_id IN (SELECT id FROM library.log WHERE user_id = u.id)
+                                  OR c.target_id IN (SELECT id FROM social.shelf WHERE owner_id = u.id)
+                                  OR c.target_id IN (SELECT id FROM community.author_post WHERE user_id = u.id))`);
+    await q(`DELETE FROM ops.report r USING community.author_post p, identity.app_user u WHERE r.target_id = p.id AND p.user_id = u.id AND u.is_demo`);
+    await q(`DELETE FROM ops.report r USING social.shelf s, identity.app_user u WHERE r.target_id = s.id AND s.owner_id = u.id AND u.is_demo`);
+    // Groups run by demo readers go with them; one a real reader helps run is handed to that reader (trigger).
+    const theirs = `SELECT g.group_id FROM community.group_member g JOIN identity.app_user u ON u.id = g.user_id WHERE g.role = 'owner' AND u.is_demo
+      AND NOT EXISTS (SELECT 1 FROM community.group_member m JOIN identity.app_user r ON r.id = m.user_id WHERE m.group_id = g.group_id AND m.role = 'mod' AND NOT r.is_demo)`;
+    await q(`DELETE FROM community.comment WHERE target_type = 'thread' AND target_id IN (SELECT id FROM community.thread WHERE group_id IN (${theirs}))`);
+    await q(`DELETE FROM ops.report WHERE target_type = 'group' AND target_id IN (${theirs})`);
+    await q(`DELETE FROM community.reading_group WHERE id IN (${theirs})`);
+    // In that kept group: demo moderators first, or one of them could be handed the group.
+    await q("UPDATE community.group_member m SET role = 'member' FROM identity.app_user u WHERE u.id = m.user_id AND u.is_demo AND m.role = 'mod'");
     const r = await q("DELETE FROM identity.app_user WHERE is_demo");
     await q("COMMIT");
     console.log(`  removed ${r.rowCount} demo readers and everything they wrote`);
+    process.exit(0);
+  }
+  if (process.argv.includes("--shelves")) {
+    const there = await q("SELECT handle::text AS handle, id FROM identity.app_user WHERE is_demo ORDER BY handle");
+    const made = await seedShelves(q, new Map(there.rows.map((u) => [u.handle, u.id])));
+    await q("COMMIT");
+    console.log(`  ${made} shelves added`);
+    process.exit(0);
+  }
+  if (process.argv.includes("--readers")) {
+    const made = await seedReaders(q);
+    await q("COMMIT");
+    console.log(`  ${made} readers added`);
+    process.exit(0);
+  }
+  if (process.argv.includes("--writers")) {
+    const made = await seedWriters(q);
+    await q("COMMIT");
+    console.log(`  ${made} posts by demo writers`);
+    process.exit(0);
+  }
+  if (process.argv.includes("--groups")) {
+    const made = await seedGroups(q);
+    await q("COMMIT");
+    console.log(`  ${made} groups added`);
     process.exit(0);
   }
   const existing = await q("SELECT count(*)::int AS n FROM identity.app_user WHERE is_demo");
@@ -143,6 +189,9 @@ try {
     ]);
   }
 
+  await seedShelves(q, id);
+  await seedVideos(q, id);
+
   // Hearts: each review gets hearts from some of the other demo readers (real rows, a fixed pattern).
   for (const [i, rv] of reviewIds.entries()) {
     for (const [j, p] of readers.entries()) {
@@ -187,12 +236,16 @@ try {
         await q(`INSERT INTO library.highlight_heart (user_id, highlight_id) VALUES ($1, $2)`, [uid(p.handle), r.rows[0].id]);
   }
 
+  const more = await seedReaders(q);
+  await seedWriters(q);
+  await seedGroups(q);
+
   // The sample data names some books by ids the catalog has since merged: move them to the survivors.
   await q("SELECT ops.reconcile_catalog_ids()");
   await q("COMMIT");
   const n = await q(`SELECT (SELECT count(*) FROM library.log l JOIN identity.app_user u ON u.id = l.user_id WHERE u.is_demo)::int AS logs,
                             (SELECT count(*) FROM social.shelf s JOIN identity.app_user u ON u.id = s.owner_id WHERE u.is_demo)::int AS shelves`);
-  console.log(`  ${readers.length} demo readers, ${n.rows[0].logs} logs and reviews, ${n.rows[0].shelves} shelves, ${comments} comments, ${highlights} highlights`);
+  console.log(`  ${readers.length + more} demo readers, ${n.rows[0].logs} logs and reviews, ${n.rows[0].shelves} shelves, ${comments} comments, ${highlights} highlights`);
 } catch (e) {
   await q("ROLLBACK");
   console.error(`✗ seed failed, nothing written: ${(e as Error).message}`);

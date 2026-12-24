@@ -71,7 +71,7 @@ export function bookFromHit(h: WorkHit): Book {
     author: h.authors ?? "",
     authorAlt: h.authors ?? "",
     year: h.year ?? 0,
-    pages: 0,
+    pages: h.pages ?? 0,
     lang: h.lang === "en" ? "en" : "bn",
     genres: [],
     rating: 0,

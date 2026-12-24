@@ -129,6 +129,17 @@ USER = [
 OVERRIDE_TABLES = {"work", "person", "publisher"}
 
 
+def test_users(conn) -> set[str]:
+    """Local test accounts (scripts/db/test-accounts.mjs): their pages, claims and reports stay here."""
+    if not _exists(conn, "identity.app_user"):
+        return set()
+    return {i for (i,) in conn.execute("SELECT id::text FROM identity.app_user WHERE handle LIKE 'test\\_%'")}
+
+
+def by_test_user(row: dict, tests: set[str]) -> bool:
+    return row.get("user_id") in tests or row.get("reporter_id") in tests
+
+
 def qi(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
@@ -393,6 +404,7 @@ def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
     # user-table rows changed locally since the last pull (all of them before the first pull)
     base, state = _local_sync_state(conn)
     users = []
+    tests = test_users(conn)
     for tname, pk, uniq in USER:
         rel = f"catalog.{tname}"
         if not _exists(conn, rel):
@@ -400,7 +412,7 @@ def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
             continue
         ddl = _user_ddl(conn, tname)
         cols = [c["name"] for c in ddl["columns"]]
-        local = {pk_of(r, pk): r for (r,) in conn.execute(f"SELECT to_jsonb(t) FROM {rel} t")}
+        local = {pk_of(r, pk): r for (r,) in conn.execute(f"SELECT to_jsonb(t) FROM {rel} t") if not by_test_user(r, tests)}
         b = base.get(tname, {})
         ups, dels = [], []
         for k in local.keys() | b.keys():

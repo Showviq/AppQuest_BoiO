@@ -8,7 +8,7 @@
 | 1. Catalog | Every Bangla book, author, publisher and series, searchable in Bangla and Banglish | First |
 | 2. Marketplace | Buying and selling books | Later |
 | 3. Reading | Reading in the app: public-domain texts, audiobooks, progress | Later |
-| 4. Review and discussion | Ratings, reviews, logs, shelves, comments, follows, Activity, groups and clubs | First |
+| 4. Review and discussion | Ratings, reviews, logs, shelves, comments, follows, Activity, groups and channels | First |
 
 ## Problem
 - Bangla readers have no home for tracking, reviewing and discovering Bangla books. Global apps (Goodreads etc.) have poor Bangla catalogs and search (হিমু ≠ Himu).

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import csv
 import hashlib
 import io
@@ -26,6 +27,7 @@ import subprocess
 import threading
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -109,6 +111,25 @@ def face_square(rgb) -> tuple[int, int, int, int]:
     return left, top, left + side, top + side
 
 
+# Rokomari's "no cover" picture (a blank blue book with its logo), 8x12 RGB. The store saves it again and again
+# as slightly different files, on 1-4 books each, so counting equal files (mark_placeholders) misses it.
+# Measured over all 95,718 covers, 2026-12-24: its 13 versions differ from each other by at most 13, the nearest
+# real cover by 23.
+_BLANK_BOOK = base64.b64decode(
+    "jcLQpKaylsnXk8jWk8fUkMTUjMTSkL7JXbzUYsDWYcDXXL3VVrjSTrPQQq7MdrTEY8DXaMfcZ8bcY8HYWrrUUbXQRa/OeLTFZMLZ"
+    "a8neasjdZcPaW7zUU7bSRq/OeLTFYsDXaMbdZMPZXbzTVrjRUrXRRa/OeLXFYbzUZMLZYL7VWrjQU7TPT7TQRK/MeLTFW7fSXLzV"
+    "V7jRUrLMT7LPSK/OP63Md7PGT7LOUbTQTrHNSq/MRa7NPqzLNqfKdLLEQ6zLRK/ORK/OQa3NPKzMN6jLL6THcrHDOKfJOanLOKrM"
+    "N6jKNKfJLqTHKaLFcbHDL6PFLqbHLqXGLaPGKqLFKKDCJ5/Cb7HCl8zckqa5ls3dl8zdl8zclszcl8zcz+bs")
+BLANK_BOOK_DIFF = 17
+BLANK_BOOK_NOTE = "store's blank book"
+
+
+def is_blank_book(rgb) -> bool:
+    from PIL import Image
+    px = rgb.convert("RGB").resize((8, 12), Image.BOX).tobytes()
+    return sum(abs(a - b) for a, b in zip(px, _BLANK_BOOK)) / len(px) < BLANK_BOOK_DIFF
+
+
 def shrink(data: bytes, kind: str = "cover") -> dict:
     """Source bytes → {status, key, width, height, bytes, note}; writes the WebP files when ok.
     kind "cover": portrait, scaled by width. kind "photo" (an author's portrait): a square around the
@@ -127,6 +148,8 @@ def shrink(data: bytes, kind: str = "cover") -> dict:
     rgb = im.convert("RGB")
     if max(ImageStat.Stat(rgb.convert("L")).stddev) < 6:
         return {"status": "placeholder", "width": w, "height": h, "note": "blank"}
+    if kind == "cover" and is_blank_book(rgb):
+        return {"status": "placeholder", "width": w, "height": h, "note": BLANK_BOOK_NOTE}
     if kind == "photo":
         rgb = rgb.crop(face_square(rgb))
         w2, h2 = rgb.size
@@ -249,6 +272,27 @@ def mark_placeholders(conn) -> int:
             WHERE f2.status = 'ok' GROUP BY f2.key HAVING count(DISTINCT e.work_id) >= %s) s
       WHERE f.key = s.key AND f.status = 'ok'""", (PLACEHOLDER_WORKS,)).rowcount
     conn.commit()
+    return n
+
+
+def mark_blank_books(conn, workers: int = 8) -> int:
+    """is_blank_book over the copies already stored (about 2 minutes); new ones are checked in shrink."""
+    from PIL import Image
+    keys = [k for k, in conn.execute("SELECT DISTINCT key FROM clean.cover_file WHERE status = 'ok' AND source = 'rokomari' AND key IS NOT NULL")]
+    conn.commit()
+
+    def blank(key: str) -> bool:
+        try:
+            with Image.open(path_of(key, WIDTHS[0])) as im:
+                return is_blank_book(im)
+        except OSError:
+            return False
+
+    with ThreadPoolExecutor(workers) as ex:
+        found = [k for k, b in zip(keys, ex.map(blank, keys)) if b]
+    n = conn.execute("UPDATE clean.cover_file SET status = 'placeholder', note = %s WHERE key = ANY(%s) AND status = 'ok'", (BLANK_BOOK_NOTE, found)).rowcount
+    conn.commit()
+    print(f"covers blanks: {len(keys):,} pictures read, {len(found)} are the {BLANK_BOOK_NOTE}, at {n} addresses")
     return n
 
 
@@ -635,6 +679,7 @@ def main(argv: list[str]) -> None:
     s.add_argument("--bucket", required=True)
     s.add_argument("--profile")
     s.add_argument("--dry", action="store_true")
+    sub.add_parser("blanks", help="mark stored copies of the store's blank book as no cover (then apply)")
     sub.add_parser("stats")
     sub.add_parser("sources", help="write covers-sources.csv: which stored picture came from where")
     s = sub.add_parser("takedown", help="remove covers on request, for good (every source; files too), then apply")
@@ -655,6 +700,8 @@ def main(argv: list[str]) -> None:
         mirror(conn, a.limit, a.all, a.workers)
         if not a.no_apply:
             apply(conn)
+    elif a.cmd == "blanks":
+        mark_blank_books(conn)
     elif a.cmd == "apply":
         apply(conn)
     elif a.cmd == "takedown":

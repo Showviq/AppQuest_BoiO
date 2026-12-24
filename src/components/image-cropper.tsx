@@ -1,8 +1,8 @@
 "use client";
 
-// Square picture cropper (profile and group pictures, D-028). Everything happens on the device:
-// the reader drags and zooms the photo inside a square frame, and we draw that square into a
-// canvas of `size` px and encode WebP (JPEG where the browser can't make WebP). Only the small
+// Picture cropper: square for profile and group pictures (D-028), 16:9 for shelf covers (`ratio`). Everything happens on the device:
+// the reader drags and zooms the photo inside the frame, and we draw that part into a
+// canvas `size` px wide and encode WebP (JPEG where the browser can't make WebP). Only the small
 // result is uploaded.
 
 import { Minus, Plus } from "lucide-react";
@@ -49,6 +49,7 @@ export function ImageCropper({
   onCancel,
   onDone,
   size = PICTURE_PX,
+  ratio = 1,
   round = true,
   title,
   busy = false,
@@ -56,8 +57,10 @@ export function ImageCropper({
   file: File | null;
   onCancel: () => void;
   onDone: (result: CropResult) => void | Promise<void>;
-  /** Output width and height in px. */
+  /** Output width in px (height = size / ratio). */
   size?: number;
+  /** Width ÷ height of the frame and the output. */
+  ratio?: number;
   /** Circle guide (profile pictures); the output is always square. */
   round?: boolean;
   title?: string;
@@ -98,7 +101,8 @@ export function ImageCropper({
     return () => ro.disconnect();
   }, [img]);
 
-  const base = img ? view / Math.min(img.naturalWidth, img.naturalHeight) : 1; // "cover" scale
+  const viewH = view / ratio;
+  const base = img ? Math.max(view / img.naturalWidth, viewH / img.naturalHeight) : 1; // "cover" scale
   const scale = base * zoom;
   const w = img ? img.naturalWidth * scale : view;
   const h = img ? img.naturalHeight * scale : view;
@@ -106,7 +110,7 @@ export function ImageCropper({
   const clamp = (p: { x: number; y: number }, s = scale) => {
     if (!img) return p;
     const mx = Math.max(0, (img.naturalWidth * s - view) / 2);
-    const my = Math.max(0, (img.naturalHeight * s - view) / 2);
+    const my = Math.max(0, (img.naturalHeight * s - viewH) / 2);
     return { x: Math.min(mx, Math.max(-mx, p.x)), y: Math.min(my, Math.max(-my, p.y)) };
   };
 
@@ -177,16 +181,18 @@ export function ImageCropper({
     setWorking(true);
     try {
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = size;
+      const outH = Math.round(size / ratio);
+      canvas.width = size;
+      canvas.height = outH;
       const ctx = canvas.getContext("2d")!;
       ctx.imageSmoothingQuality = "high";
-      // The frame shows the square [-view/2, view/2] around its centre; map it back to image px.
+      // The frame shows [-view/2, view/2] × [-viewH/2, viewH/2] around its centre; map it back to image px.
       const sw = view / scale;
       const sx = img.naturalWidth / 2 + (-view / 2 - pos.x) / scale;
-      const sy = img.naturalHeight / 2 + (-view / 2 - pos.y) / scale;
+      const sy = img.naturalHeight / 2 + (-viewH / 2 - pos.y) / scale;
       ctx.fillStyle = "#fff"; // JPEG has no transparency
-      ctx.fillRect(0, 0, size, size);
-      ctx.drawImage(img, sx, sy, sw, sw, 0, 0, size, size);
+      ctx.fillRect(0, 0, size, outH);
+      ctx.drawImage(img, sx, sy, sw, viewH / scale, 0, 0, size, outH);
       let blob = await toBlob(canvas, "image/webp", 0.85);
       let type: CropResult["type"] = "image/webp";
       if (!blob || blob.type !== "image/webp") {
@@ -220,7 +226,8 @@ export function ImageCropper({
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
             onKeyDown={onKeyDown}
-            className="relative mx-auto aspect-square w-full max-w-72 cursor-grab touch-none select-none overflow-hidden rounded-2xl bg-ink/90 outline-none focus-visible:ring-2 focus-visible:ring-forest active:cursor-grabbing"
+            style={{ aspectRatio: ratio }}
+            className={`relative mx-auto w-full ${ratio === 1 ? "max-w-72" : ""} cursor-grab touch-none select-none overflow-hidden rounded-2xl bg-ink/90 outline-none focus-visible:ring-2 focus-visible:ring-forest active:cursor-grabbing`}
           >
             {img ? (
               // eslint-disable-next-line @next/next/no-img-element -- local object URL

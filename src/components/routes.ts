@@ -18,6 +18,7 @@ const sections: Record<string, Section> = {
   "/search": { bn: "খুঁজুন", label: "Search", parent: "/discover" },
   "/browse": { bn: "ব্রাউজ", label: "Browse", parent: "/discover" },
   "/genre": { bn: "ধরন", label: "Genres", parent: "/discover" },
+  "/request-book": { bn: "বই যোগের অনুরোধ", label: "Request a book", parent: "/search" },
   "/scan": { bn: "স্ক্যান", label: "Scan", parent: "/discover" },
   "/book": { bn: "বই", label: "Books", parent: "/discover" },
   "/author": { bn: "লেখক", label: "Authors", parent: "/authors" },
@@ -36,9 +37,9 @@ const sections: Record<string, Section> = {
   "/highlights/browse": { bn: "পাঠকদের হাইলাইট", label: "Readers' highlights", parent: "/community" },
   "/highlights/card": { bn: "কার্ড", label: "Card", parent: "/highlights" },
 
-  "/clubs": { bn: "বুক ক্লাব", label: "Book clubs", parent: "/community" },
+  "/thread": { bn: "আলোচনা", label: "Thread", parent: "/community" },
   "/compose": { bn: "বই লগ করুন", label: "Log a book", parent: "/" },
-  "/post": { bn: "পোস্ট", label: "Post", parent: "/" },
+  "/post": { bn: "পোস্ট", label: "Post", parent: "/pieces" },
   "/review": { bn: "রিভিউ", label: "Review", parent: "/" },
   "/u": { bn: "পাঠক", label: "Readers", parent: "/community" },
 
@@ -53,13 +54,11 @@ const sections: Record<string, Section> = {
   "/magazine": { bn: "সাময়িকী", label: "Magazine", parent: "/more" },
   "/settings": { bn: "সেটিংস", label: "Settings", parent: "/profile" },
   "/settings/profile": { bn: "প্রোফাইল সম্পাদনা", label: "Edit profile", parent: "/profile" },
-  "/partner": { bn: "পার্টনার", label: "Partner", parent: "/more" },
   "/studio": { bn: "স্টুডিও", label: "Studio", parent: "/more" },
-  "/admin": { bn: "অ্যাডমিন", label: "Admin", parent: "/more" },
 };
 
 // Sections that are only containers for /x/[id] pages (no index page of their own).
-const noIndex = new Set(["/book", "/author", "/publisher", "/post", "/review", "/u", "/admin", "/shelf"]);
+const noIndex = new Set(["/book", "/author", "/publisher", "/post", "/review", "/u", "/shelf", "/thread"]);
 
 // Detail pages whose fallback parent is not the section index: a highlight (/highlights/[id])
 // may be anyone's, so it falls back to Browse. Back itself uses history when there is one.
@@ -99,15 +98,12 @@ export function crumbsFor(path: string): Crumb[] {
 const demoPaths = [
   // Later layers (D-035): reading, play, partners, events. The marketplace is off for now (D-048).
   "/audio", "/classics", "/characters", "/magazine", "/quiz", "/achievements", "/leaderboard",
-  "/events", "/boimela", "/studio", "/partner", "/admin/verify", "/goals", "/stats", "/year",
-  // Discussion still in this browser only: groups and clubs (also /community?tab=groups|clubs, below).
-  "/clubs",
-  // Pieces authors post (D-059) are sample data until author posts reach the database.
-  "/pieces",
+  "/events", "/boimela", "/goals", "/stats", "/year",
 ];
 
-/** Community tabs that are sample data (the rest of /community follows guestDemoPaths). */
-const demoTabs: Record<string, string[]> = { "/community": ["groups", "clubs"] };
+/** Tabs that are real on a page that is otherwise a demo, and the other way round. */
+const realTabs: Record<string, string[]> = { "/community": ["readers", "groups"] };
+const demoTabs: Record<string, string[]> = { "/studio": ["insights"] };
 
 /**
  * Real for a signed-in reader (PostgreSQL, D-036 chunk B); signed out they still show other readers'
@@ -120,8 +116,9 @@ const under = (list: string[], path: string) => list.some((p) => path === p || p
 
 /** `tab` is the page's ?tab= (Community's sub-tabs). */
 export function isDemoPath(path: string, signedIn = true, tab?: string | null) {
+  if (tab && realTabs[path]?.includes(tab)) return false;
   if (tab && demoTabs[path]?.includes(tab)) return true;
-  // A group's own page (/community/<id>) is still in this browser only.
-  if (path.startsWith("/community/")) return true;
+  // A group's own page (/community/<id>) is real for everyone; the list follows the rule below.
+  if (path.startsWith("/community/")) return false;
   return under(demoPaths, path) || (!signedIn && under(guestDemoPaths, path));
 }

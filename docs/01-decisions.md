@@ -4,6 +4,16 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-088 | 2026-12-24 | Anyone signed in can ask for a book the catalog lacks, on one form: title, author, publisher, and a reader may leave out ISBN and cover; an author or publisher must give both, and their own name is filled in. Everything a writer posted is one searchable list (words, type, year, month), in Studio, on the author page and on the profile. The + sheet also logs a reading session or a note, and links to Studio and to my publisher pages | Accepted |
+| D-087 | 2026-12-24 | Stories and essays can come in numbered parts, and a reader can follow one that is still going; a piece or excerpt links only the author's own books; a writer's pieces are shown in order, with one pinned; pieces move to a new author page only when the writer says so, and return to the profile if staff remove the owner. A publisher's page has a team, Admins and Editors, whose tools are on the page itself; it posts short updates, and following it is real (changes D-086: Studio is only for writing) | Accepted |
+| D-086 | 2026-12-24 | One login per person; author and publisher pages are things a person manages, never a kind of account (replaces the apply step of D-013). Anyone can post poems, stories and essays on their own profile, two a day (changes D-080); an author page needs a staff check, an ISBN is not required; a dead author's page can be looked after by family, who never post as the author; one Studio, with a page switcher only for two or more pages; staff work under /staff | Accepted |
+| D-085 | 2026-12-24 | A book about an author by others (a memorial volume) is not listed as their own work: it credits its editors and shows under "About them" on the author's page, with an "About X" line on the book | Accepted |
+| D-084 | 2026-12-24 | Box sets of separate books ("Jane Austen Boxset 1", "Set of 5 Books", বক্স সেট) are unlisted: out of Discover, author and genre lists, still found by exact title or ISBN; one work sold in volumes stays listed (D-065). The store's blank blue "no cover" picture is recognised by its look and never shown | Accepted |
+| D-083 | 2026-12-23 | Groups and book clubs become one thing: a group, where the owner decides who can post. Everyone = a discussion group (Join); only the owner and moderators = a channel (Follow, always public). A post names up to five books, or none. A group reads one book at a time in weekly parts, which replaces clubs, meetings and check-ins. Starting a group or channel is by invitation at launch (changes D-019, D-059; channel posts are an exception to D-018's "no free posts") | Accepted |
+| D-082 | 2026-12-23 | A review with text can carry one YouTube video; nothing is asked of YouTube until the reader taps play; new accounts can add one after 7 days and 3 books; no review photos for now | Accepted |
+| D-081 | 2026-12-23 | Community › Readers gives reasons to follow someone (similar taste, same book now, reads my favourites, popular reviewers) instead of a plain list; book pages name who reads and has read a book, in place of "Friends who read it"; profiles show the books both have read; one switch in Settings takes a reader out of book lists and matching | Accepted |
+| D-080 | 2026-12-23 | Author posts and pieces are real (extends D-027, D-059): only the verified owner of an author page posts; readers follow a catalog author, and a new post reaches their Activity and notifications; no invented words, follower counts or ticks under a real author's name; Pieces is filled by public-domain classics, marked Classic, and three invented demo writers, marked Demo | Accepted |
+| D-079 | 2026-12-23 | Shelves to share: three views (covers alone, spines in piles on boards, list), a popup per book with its note, optional numbers, drag to order; spines in two colours taken from the book's cover; nine covers made from the books, or the reader's own photo; at most 200 books, and always "shelves" in English; a picture for stories and posts, and a link preview; hearts, comments and reports on shelves; a new public shelf shows in followers' Activity (extends D-018: hearts now exist beside saves) | Accepted |
 | D-078 | 2026-12-23 | Covers may show anywhere they identify a book (Home, shelves, lists, series, publisher pages), never in ads or promotions without the publisher's consent; other sources before Rokomari's; "Report the cover" on the book page takes a rights holder's removal request without an account, and staff confirm who asked before the cover goes | Accepted |
 | D-077 | 2026-12-23 | Publishers' own sites are a source: facts of every book in their shops (through `purok`) and their covers in low resolution, ahead of Rokomari's, which are the fallback; until partnerships, while the app is small; a cover goes on request (`covers takedown`) and stays away; descriptions are not taken | Accepted |
 | D-076 | 2026-12-22 | A popular magazine has one page with its issues inside, from a list people keep with sources; from the shops' records only with 6 or more issues, with no minimum for issues we add ourselves or for a magazine the list marks popular; heart and written reviews on the magazine, no stars; issues stay out of search lists and Discover | Accepted |
@@ -84,6 +94,75 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-088 · Book requests and a searchable list of writing (2026-12-24)
+
+- **Requests** are `catalog.suggestion` rows (`add_work` from a reader, `owner_add_work` from an author or publisher) with the fields in `data`. A reader's has no page yet, so its `entity_id` is a new id that is no work. Staff approving one only closes it: the book comes with a catalog build, from a source.
+- **An ISBN the catalog has** sends the asker to that book instead. The form shows near titles while typing.
+- **Covers sent** stay in `.data/request-covers` on the server that took the request, seen by staff and the sender only. They are for checking, never shown on a book page.
+- **The date** of a piece in the list is when it was written, else when it was posted.
+- **An author's pieces** are on the author page, so their own profile's Pieces tab links there.
+
+### D-087 · Stories in parts, moving pieces, publisher teams (2026-12-24)
+
+- **Parts:** each part is a piece with its own page and comments, and counts to the two a day. Poems have no parts. A finished story takes no new parts or followers until its writer goes on with it.
+- **Notifications:** someone who follows both the story and its writer is told once.
+- **Books on pieces:** a note or an update may name any book; a piece or an excerpt says "from my book", so it must be theirs. A writer without books is not offered it.
+- **Moving pieces:** asked once, never done unasked, because it can tie a pen name to a profile. Never to a dead author's page.
+- **Removing an owner:** staff do it on the page, with a reason for the log; the person is told. Pieces and stories go back to their profile. Notes, excerpts and updates spoke for the author, so they stay hidden.
+- **Dead authors:** the claim asks who the claimant is to the author, and staff see a warning that the author has died.
+- **Publisher teams:** admins are the page's verified owners (`catalog.owner`); staff check the first, admins invite the rest by handle, and the invited person accepts. Editors post and handle books. A page keeps at least one admin; if staff remove the last one, the team ends and its updates go out of sight.
+- **Publisher updates:** at most 280 characters and three a day for the whole team, naming only the publisher's own books. Readers see the publisher's name, not who typed it.
+- **Later:** staff approval of a team's changes to books, parts scheduled ahead, writers' earnings.
+
+### D-086 · Readers, writers, authors, publishers, staff (2026-12-24)
+
+- **Writing:** every account has a phone verified by OTP, so any reader can post pieces. Notes, excerpts and updates speak for an author and stay with verified author pages. Three reports hide a piece, as elsewhere.
+- **Author page:** a phone number shows that someone is a real person, not that they are this author, so a claim is still checked by staff, never by the claimant. Proof can be an ISBN, a cover and copyright page, or an official site or page.
+- **Studio:** posts and books for an author, books for a publisher, writing for everyone. Events, Promotions and Insights are Demo; Insights is planned as part of Boi-O Pro.
+- **Gone:** the demo partner application and its demo approval page. Claiming a page is the only way in.
+- **Later:** a link between a profile and an author page that its owner can hide, writers' earnings.
+
+### D-083 · Groups and channels (2026-12-23)
+
+- **One entity:** groups, clubs and channels side by side were three half-empty rooms. The setting "Who can post" makes the difference; old `/clubs` links go to Groups. Community has six tabs: Activity, Reviews, Highlights, Pieces, Readers, Groups.
+- **Talk:** a thread has its own page and link, one level of replies, a heart on the thread, an optional book and a spoiler switch. At most two are pinned. Only the writer, the one replied to and those who asked ("Notify me") are told.
+- **Books in a post:** none to five, linking to each book. A channel first had to name a book, but owners also ask, plan and announce, and a book added only to satisfy a form helps nobody. More than five is a shelf. A video needs no book; its poster is plain then.
+- **On a book's page:** the public groups reading it together, with Join, from the day a reading is set until its last part is due; a member also sees their own groups there, private ones too. Group posts are not shown: they pile up on popular books and seldom help someone choose or start one. Author posts follow the same idea (narrows D-080): a book's page shows only those by its own author, translator or other credited person.
+- **Channel posts** can also carry the writer's own shelf or review; the writer's name stands under the channel's. New posts show in followers' Activity, without a notification.
+- **Reading together:** a book, a start day, 2, 3, 4 or 6 weeks; pages are split evenly and the parts can be renamed. Each part has a thread that stays shut until the reader marks the part done; "Show anyway" is always there. Finished books and members' suggestions with votes are under Books.
+- **Running it:** one owner, moderators the owner picks. An owner hands over or closes before leaving; if the account goes, the longest-serving moderator takes over, else the group is read-only. Reports on what the owner or a moderator wrote go to staff, not to them.
+- **Not empty:** a group starts with its first thread; one quiet for 60 days is no longer suggested. Five demo groups, run by labelled demo readers, go with `npm run db:seed-demo -- --remove`.
+- **Who may start one:** on the live site accounts with `identity.app_user.may_host`; `BOIO_GROUPS_OPEN=1` opens discussion groups to every account past the new-account limits. Channels stay by invitation.
+- **Left out:** live chat, meetings and RSVP, folders, group events, file uploads.
+
+### D-082 · A video on a review (2026-12-23)
+
+- **Stored:** only the 11-character id; we build the player's address ourselves.
+- **Privacy:** the poster is the book's cover, and the player is youtube-nocookie.com, the only site our pages may frame. A spoiler review hides its video behind the same tap.
+- **Photos:** left out for now: storage, moderation and scanned pages.
+
+### D-081 · Readers who read what I read (2026-12-23)
+
+- **Matching:** SQL on the server, bounded: my top 150 books, the newest 300 readers of each, visibility checked on the best 200. Rare shared books and agreeing ratings count more. A section with fewer than 3 readers is hidden.
+- **Private:** private readers are named to accepted followers only, blocked readers never. The switch hides a reader from everyone else, followers included. Search still finds a private reader by name, so others can ask to follow.
+- **Demo readers:** 42 more invented readers, labelled, without sign-in, removed by `npm run db:seed-demo -- --remove`.
+
+### D-080 · Author posts and pieces (2026-12-23)
+
+- **Who:** `catalog.owner` decides, on the server. A revoked claim takes its posts out of sight. Private accounts and blocks apply as everywhere.
+- **Readers:** likes are public, dislikes go to the writer only. The author's comments carry a badge, and one comment can be pinned.
+- **Limits:** a deleted post still counts towards the day's and week's limit. One post notifies at most 5,000 followers; the rest see it in Activity.
+
+### D-079 · Shelves to share (2026-12-23)
+
+- **Looks:** the owner picks the default view; a visitor's switch lasts for the visit. Nine covers are made from the books (wall, spotlight, bookshop, arches, shelves, stack, fan, colours, name), or the reader's own photo, cropped to 16:9 on the device. A photo needs an account.
+- **Spines:** books lie flat, so Bangla titles stay level. The more books, the narrower the piles and thinner the spines; past 40 the author's name goes. Two colours and a readable letter colour are worked out once per cover and kept (`ops.cover_colour`); thickness is the page count. Size, trim and order are plain data (`shelf/spine.ts`), so another view can draw the same books.
+- **One drawing:** a cover style is one list of shapes (`shelf/cover-art.ts`); the page, the shared picture and the link preview all draw that list.
+- **Sharing:** the picture to post (story 1080 × 1920, post 1080 × 1350) is drawn in the reader's browser, which shapes Bangla; the link preview (1200 × 630) is made on the server without words, because chat apps print the shelf's name beside it. A reader sharing their own shelf is identifying the books, not a promotion by us (D-078).
+- **Talk:** hearts and comments work as on reviews; the shelf's owner may delete any comment on it. Saves stay a bookmark, listed under Shelves › Saved.
+- **Reports:** first use of `ops.report`. Three from accounts at least 7 days old hide the shelf from everyone but its owner, who sees why. TODO(staff reports page): staff decide in the database until then.
+- **Private:** a private shelf, or a private reader's, gives a link visitor nothing: no name, picture or comments.
 
 ### D-078 · Where covers show, and taking one down (2026-12-23)
 

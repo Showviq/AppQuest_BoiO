@@ -12,9 +12,9 @@ export type ShareFormat = "story" | "square";
 
 const C = { night: "#0e161d", deep: "#080d12", indigo: "#1f3b4d", lime: "#dccb68", rose: "#ff7aa2", marigold: "#ffc24b", teal: "#4fd8c4", cream: "#eef0e8" };
 
-type Fonts = { ui: string; display: string; book: string };
+export type Fonts = { ui: string; display: string; book: string };
 
-function fontFamilies(): Fonts {
+export function fontFamilies(): Fonts {
   const css = getComputedStyle(document.body);
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   // Bangla digits come from the digits-only face first (see app/layout.tsx), letters from Hind Siliguri.
@@ -34,7 +34,7 @@ const titleOf = (b: Book, lang: DateLang) => (lang === "bn" ? b.title : b.lang =
 const authorOf = (b: Book, lang: DateLang) => (lang === "bn" ? b.author : b.lang === "bn" ? b.authorAlt : b.author);
 const month = (year: number, m: number, lang: DateLang, width: "short" | "long") => monthName(Date.UTC(year, m, 15), lang, width);
 
-function loadImage(src: string) {
+export function loadImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -44,7 +44,7 @@ function loadImage(src: string) {
 }
 
 /** Shorten text with "…" so it fits maxW at the current font. */
-function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
+export function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
   if (ctx.measureText(text).width <= maxW) return text;
   let s = text;
   while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
@@ -52,7 +52,7 @@ function fit(ctx: CanvasRenderingContext2D, text: string, maxW: number) {
 }
 
 /** Wrap text into at most `lines` lines within maxW. */
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number, lines: number) {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number, lines: number) {
   const words = text.split(/\s+/);
   const out: string[] = [];
   let cur = "";
@@ -73,12 +73,12 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number, lines: 
   return out;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
 
-function background(ctx: CanvasRenderingContext2D, W: number, H: number) {
+export function background(ctx: CanvasRenderingContext2D, W: number, H: number) {
   ctx.fillStyle = C.deep;
   ctx.fillRect(0, 0, W, H);
   const g = ctx.createRadialGradient(W * 0.85, 0, 0, W * 0.85, 0, Math.max(W, H) * 1.05);
@@ -89,7 +89,7 @@ function background(ctx: CanvasRenderingContext2D, W: number, H: number) {
   ctx.fillRect(0, 0, W, H);
 }
 
-function cover(ctx: CanvasRenderingContext2D, b: Book, x: number, y: number, w: number, angle: number, f: Fonts, lang: DateLang) {
+export function cover(ctx: CanvasRenderingContext2D, b: Book, x: number, y: number, w: number, angle: number, f: Fonts, lang: DateLang) {
   const h = Math.round(w * 1.5);
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
@@ -117,7 +117,7 @@ function cover(ctx: CanvasRenderingContext2D, b: Book, x: number, y: number, w: 
 }
 
 /** Small uppercase-ish label: spaced letters in English, plain in Bangla (no case, no tracking). */
-function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, f: Fonts, lang: DateLang, color = C.cream, alpha = 0.75) {
+export function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, f: Fonts, lang: DateLang, color = C.cream, alpha = 0.75) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;

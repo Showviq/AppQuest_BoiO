@@ -24,14 +24,14 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, user: publicUser(user) });
 }
 
-/** Edit profile (D-028): display name, bio, handle, private account. The picture has its own route (/api/profile/avatar). */
+/** Edit profile (D-028): display name, bio, handle, private account, shown in reader lists. The picture has its own route (/api/profile/avatar). */
 export async function PATCH(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   const parsed2 = await jsonBody(req);
   if (!parsed2.ok) return parsed2.response;
   const body = parsed2.body;
-  const patch: { name?: string; bio?: string; handle?: string; isPrivate?: boolean } = {};
+  const patch: { name?: string; bio?: string; handle?: string; isPrivate?: boolean; showInReaders?: boolean } = {};
   if (body.name !== undefined) {
     const name = String(body.name).trim();
     const n = countChars(name);
@@ -51,6 +51,7 @@ export async function PATCH(req: NextRequest) {
     patch.handle = handle;
   }
   if (body.isPrivate !== undefined) patch.isPrivate = body.isPrivate === true;
+  if (body.showInReaders !== undefined) patch.showInReaders = body.showInReaders === true;
   const user = await updateDetails(session.user.id, patch);
   if (user === "handle_taken") return NextResponse.json({ error: "That handle is taken.", code: "handle" }, { status: 409 });
   if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });

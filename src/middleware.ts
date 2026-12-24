@@ -12,9 +12,8 @@ import { SESSION_COOKIE, sessionFromCookie } from "@/server/auth/session";
 
 export const config = {
   runtime: "nodejs",
-  // /admin/catalog: staff only (src/server/auth/roles.ts), anyone else gets a real 404. Not all of
-  // /admin: /admin/verify is the partner demo, open to everyone.
-  matcher: ["/book/:key", "/author/:key", "/publisher/:key", "/series/:key", "/piece/:key", "/catalog", "/catalog/:path*", "/admin/catalog/:path*"],
+  // /staff: staff only (src/server/auth/roles.ts), anyone else gets a real 404.
+  matcher: ["/book/:key", "/author/:key", "/publisher/:key", "/series/:key", "/piece/:key", "/catalog", "/catalog/:path*", "/staff", "/staff/:path*"],
 };
 
 const g = globalThis as unknown as { catalogKeyPool?: Pool };
@@ -85,7 +84,7 @@ async function seriesOfSet(key: string): Promise<string | null> {
 }
 
 export async function middleware(req: NextRequest) {
-  if (req.nextUrl.pathname.startsWith("/admin/")) return (await isStaff(req)) ? NextResponse.next() : notFound(req);
+  if (req.nextUrl.pathname.split("/")[1] === "staff") return (await isStaff(req)) ? NextResponse.next() : notFound(req);
   let [, base, raw] = req.nextUrl.pathname.split("/");
   // Old catalog URLs: /catalog → /browse, /catalog/<id> → /book, /catalog/author|publisher/<id>.
   const legacyUrl = base === "catalog";

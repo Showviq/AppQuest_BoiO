@@ -5,23 +5,19 @@ import Link from "next/link";
 import { useState } from "react";
 import { MyCover } from "@/components/library/my-cover";
 import { allSessions, readingStreak, useLibrary } from "@/components/library-store";
+import { DiaryForm } from "@/components/log/diary-form";
 import { Sheet } from "@/components/sheet";
-import { useToast } from "@/components/toast";
-import { Accordion, BackButton, Button, Card, EmptyState, Field, PageTitle, Stat, Tabs, field, textareaField, Counter } from "@/components/ui";
+import { Accordion, BackButton, Button, Card, EmptyState, PageTitle, Stat, Tabs } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
-import { copyPages } from "@/lib/editions";
 import { useFmt, useLang, useNum, useT } from "@/components/i18n";
 import { dayNumber } from "@/lib/dates";
 import { LibraryNav } from "@/components/library/library-nav";
-import { W } from "@/lib/mock/catalog-map";
 import { bookHref } from "@/lib/links";
-import { DIARY_NOTE_MAX } from "@/lib/limits";
 
 const DAY = 86_400_000;
 
 export default function Diary() {
-  const { library, logSession, addNote, set } = useLibrary();
-  const toast = useToast();
+  const { library } = useLibrary();
   const t = useT();
   const n = useNum();
   const { lang } = useLang();
@@ -34,12 +30,6 @@ export default function Diary() {
   };
   const [tab, setTab] = useState<"log" | "notes">("log");
   const [sheet, setSheet] = useState<"session" | "note" | null>(null);
-
-  const active = Object.entries(library).filter(([, e]) => e.shelf === "reading");
-  const [bookId, setBookId] = useState(active[0]?.[0] ?? W.himu);
-  const [pages, setPages] = useState(10);
-  const [minutes, setMinutes] = useState(20);
-  const [note, setNote] = useState("");
 
   const sessions = allSessions(library);
   const streak = readingStreak(library);
@@ -177,7 +167,7 @@ export default function Diary() {
                     href={bookHref(id)}
                     className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-forest underline-offset-4 hover:underline"
                   >
-                    {t("Open book", "বইটি খুলুন")}
+                    {t("See book", "বইটি দেখুন")}
                   </Link>
                 </Accordion>
               );
@@ -186,83 +176,7 @@ export default function Diary() {
       )}
 
       <Sheet open={sheet !== null} onClose={() => setSheet(null)} title={sheet === "note" ? t("New note", "নতুন নোট") : t("Log session", "সেশন লগ করুন")}>
-        <Field label={t("Book", "বই")}>
-          {(a) => (
-            <select {...a} value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}>
-              {(active.length ? active : Object.entries(library)).map(([id]) => (
-                <option key={id} value={id}>
-                  {getBook(id)?.title ?? id}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-
-        {sheet === "session" ? (
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <Field label={t("Pages", "পৃষ্ঠা")}>
-              {(a) => (
-                <input
-                  {...a}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  value={pages}
-                  onChange={(e) => setPages(Math.max(1, Number(e.target.value) || 1))}
-                  className={field}
-                />
-              )}
-            </Field>
-            <Field label={t("Minutes", "মিনিট")}>
-              {(a) => (
-                <input
-                  {...a}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  value={minutes}
-                  onChange={(e) => setMinutes(Math.max(1, Number(e.target.value) || 1))}
-                  className={field}
-                />
-              )}
-            </Field>
-          </div>
-        ) : (
-          <Field label={t("Note", "নোট")} className="mt-4" aside={<Counter value={note} max={DIARY_NOTE_MAX} />}>
-            {(a) => (
-              <textarea
-                {...a}
-                value={note}
-                maxLength={DIARY_NOTE_MAX}
-                onChange={(e) => setNote(e.target.value)}
-                rows={4}
-                placeholder={t("Thought, line, page…", "ভাবনা, লাইন, পৃষ্ঠা…")}
-                className={`${textareaField} resize-none`}
-              />
-            )}
-          </Field>
-        )}
-
-        <Button
-          className="mt-5 w-full"
-          disabled={sheet === "note" && !note.trim()}
-          onClick={() => {
-            const b = getBook(bookId);
-            const e = library[bookId];
-            if (sheet === "session") {
-              logSession(bookId, { date: Date.now(), pages, minutes });
-              if (b && e) set(bookId, { page: Math.min(copyPages(e, b) || Infinity, e.page + pages) });
-              toast(t("Session logged", "সেশন লগ হয়েছে"), "success");
-            } else {
-              addNote(bookId, { date: Date.now(), text: note.trim(), page: e?.page || undefined });
-              setNote("");
-              toast(t("Note saved", "নোট সেভ হয়েছে"), "success");
-            }
-            setSheet(null);
-          }}
-        >
-          {t("Save", "সেভ করুন")}
-        </Button>
+        {sheet && <DiaryForm key={sheet} kind={sheet} onDone={() => setSheet(null)} />}
       </Sheet>
     </>
   );

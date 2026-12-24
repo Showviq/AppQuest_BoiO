@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, ExternalLink, Inbox, SkipForward, Undo2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, ExternalLink, Inbox, SkipForward, Undo2, X, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -27,10 +27,10 @@ const qs = (p: Record<string, string | number | null | undefined>) => {
   const s = new URLSearchParams();
   for (const [k, v] of Object.entries(p)) if (v != null && v !== "" && !(k === "page" && v === 1) && !(k === "status" && v === "open")) s.set(k, String(v));
   const q = s.toString();
-  return `/admin/catalog/review${q ? `?${q}` : ""}`;
+  return `/staff/review${q ? `?${q}` : ""}`;
 };
 
-/** /admin/catalog/review: the librarians' queue (pipeline review items, reader reports, claims, owner edits). */
+/** /staff/review: the librarians' queue (pipeline review items, reader reports, claims, owner edits). */
 export function ReviewQueue({
   status,
   kind,
@@ -189,6 +189,18 @@ function ItemCard({ it, kindLabel }: { it: QueueItem; kindLabel: string }) {
         </div>
       ))}
 
+      {it.warn && !decided && (
+        <p role="note" className="mt-3 flex items-center gap-2 rounded-xl border border-danger/40 px-3 py-2 text-sm font-medium text-danger">
+          <TriangleAlert size={16} className="shrink-0" aria-hidden /> {t(...it.warn)}
+        </p>
+      )}
+
+      {it.image && (
+        <a href={it.image} target="_blank" rel="noopener noreferrer" className="mt-3 block w-24">
+          {/* eslint-disable-next-line @next/next/no-img-element -- staff only, a picture sent with a request */}
+          <img src={it.image} alt={t("Cover sent", "পাঠানো প্রচ্ছদ")} className="w-full rounded-lg border border-line" />
+        </a>
+      )}
       {it.facts.length > 0 && (
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           {it.facts.map((f, i) => (

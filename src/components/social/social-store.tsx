@@ -26,12 +26,14 @@ type State = {
   requests: { handle: string; at: number }[]; // incoming, pending
   followers: string[]; // accepted followers of me
   isPrivate: boolean;
+  /** Whole days since I joined (0 signed out). */
+  accountDays: number;
   logs: MyLog[];
 };
 
 // Signed out only my logs are kept, on this device (D-060); boio-social-v1 held sample follows and logs.
 const KEY = DEVICE.social;
-const seed: State = { follows: {}, requests: [], followers: [], isPrivate: false, logs: [] };
+const seed: State = { follows: {}, requests: [], followers: [], isPrivate: false, accountDays: 0, logs: [] };
 
 type Ctx = State & {
   ready: boolean;
@@ -44,12 +46,14 @@ type Ctx = State & {
   setPrivate: (v: boolean) => void;
   addLog: (l: Omit<MyLog, "id" | "created">) => string;
   removeLog: (id: string) => void;
+  /** Put a YouTube video on my review, or take it off (undefined). */
+  setLogVideo: (id: string, videoId?: string) => void;
 };
 
 const SocialCtx = createContext<Ctx | null>(null);
 
-const fromServer = (s: MyState): State => ({ follows: s.follows, requests: s.requests, followers: s.followers, isPrivate: s.isPrivate, logs: s.logs });
-const EMPTY: State = { follows: {}, requests: [], followers: [], isPrivate: false, logs: [] };
+const fromServer = (s: MyState): State => ({ follows: s.follows, requests: s.requests, followers: s.followers, isPrivate: s.isPrivate, accountDays: s.accountDays, logs: s.logs });
+const EMPTY: State = { follows: {}, requests: [], followers: [], isPrivate: false, accountDays: 0, logs: [] };
 
 export function SocialProvider({ children }: { children: React.ReactNode }) {
   const me = useMe();
@@ -143,6 +147,12 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       save((s) => ({ ...s, logs: [{ ...l, id, created: Date.now() }, ...s.logs] }), () => meApi("POST", "/api/me/logs", { ...l, id }), "mine");
       return id;
     },
+    setLogVideo: (id, videoId) =>
+      save(
+        (s) => ({ ...s, logs: s.logs.map((l) => (l.id === id ? { ...l, videoId } : l)) }),
+        () => meApi("PATCH", `/api/me/logs/${encodeURIComponent(id)}`, { videoId: videoId ?? null }),
+        "mine",
+      ),
     removeLog: (id) => save((s) => ({ ...s, logs: s.logs.filter((l) => l.id !== id) }), () => meApi("DELETE", `/api/me/logs/${encodeURIComponent(id)}`), "mine"),
   };
 

@@ -23,6 +23,8 @@ export type Person = {
   following: string[];
   /** Private account: others must request to follow (D-018). */
   private?: boolean;
+  /** A scripted demo reader (D-036): labelled wherever they are introduced. */
+  demo?: boolean;
 };
 
 const g = (a: string, b: string) => `linear-gradient(135deg, ${a}, ${b})`;

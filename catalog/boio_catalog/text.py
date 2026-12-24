@@ -854,7 +854,7 @@ def visibility(title: str | None, *, verified: bool, popular: bool, ol_only: boo
     script = title_script(title)
     if script == "other" and not (verified and popular):
         return "hidden"
-    if script == "arabic" or academic or (ol_only and not has_984 and not has_bangla):
+    if script == "arabic" or academic or is_box_set(title) or (ol_only and not has_984 and not has_bangla):
         return "unlisted"
     return "listed"
 
@@ -870,6 +870,21 @@ def _nfc_re(p: str, flags: int = re.I) -> re.Pattern:
 
 
 _W, _E = r"(?<![ঀ-৿])", r"(?![ঀ-৿])"
+# Separate books sold in one box (RULES.md "Box sets"). One long work in volumes is not: "(১-৩ খণ্ড সেট)",
+# "(2 volume set)", "Volumes 1-4 (Box Set)".
+_BOX_SET = _nfc_re(
+    r"\bbox(?:ed)?[\s-]*sets?\b|\bslip ?case\b|\bbox of books\b|\bgift (?:set|box)\b|\bcombo set\b"
+    r"|\bset of (?:\d+|two|three|four|five|six|seven|eight|nine|ten)\b"
+    r"|\b\d+\s*books?\s*(?:in one set|(?:box|collection )?set|collection|pack)\b|\b\d+ books?\)?\s*$|\bpack \(\d+ vol"
+    rf"|(?:বক্স|বস্ক) ?সেট{_E}|বইয়ের সেট{_E}|{_W}একসেট বই{_E}")
+_ONE_WORK = _nfc_re(rf"খ[ণন]্ড|\bvolumes? \d+\s*[-–]\s*\d+")
+
+
+def is_box_set(title: str | None) -> bool:
+    t = unicodedata.normalize("NFC", title or "")
+    return bool(_BOX_SET.search(t)) and not _ONE_WORK.search(t)
+
+
 # The store says it made the bundle: a retail bundle whatever else the record says.
 _BUNDLE_STRONG = _nfc_re(r"রকমারি\s*(?:কালেকশন|প্যাকেজ|কম্বো)|\brokomari\s*(?:collection|package|combo)\b")
 # Retail words: a bundle only when the record has no ISBN (a publisher's "Combo Set of 4 Books" or

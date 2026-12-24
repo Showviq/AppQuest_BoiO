@@ -10,6 +10,13 @@ export type PublicShelf = {
   description?: string;
   bookIds: string[];
   saves: number;
+  /** From the database: how its cover looks, hearts, when it was made. */
+  color?: string;
+  coverBookId?: string;
+  coverStyle?: import("@/lib/reader-data").ShelfCoverStyle;
+  photo?: string;
+  hearts?: number;
+  created?: number;
 };
 
 export const publicShelves: PublicShelf[] = [

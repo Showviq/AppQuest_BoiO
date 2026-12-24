@@ -4,11 +4,12 @@ import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { filterQuery, parseFilters, parsePage } from "@/lib/catalog-params";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
-import { authorPieces, authorSets, getPerson, isCatalogUnavailable, listWorksPage } from "@/server/catalog/db";
+import { authorPieces, authorSets, booksAbout, getPerson, isCatalogUnavailable, listWorksPage } from "@/server/catalog/db";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { pageClaim } from "@/server/catalog/review";
+import { followerCount, listPosts } from "@/server/reader/posts";
 
 export const dynamic = "force-dynamic";
 
@@ -32,13 +33,17 @@ export default async function AuthorPage({
     const uid = await getSessionUserId();
     // Anthologies they wrote for go to "Appears in" (catalog/RULES.md "Anthologies").
     const anthologies = { author: person.id, anthology: "only" as const };
-    const [list, appears, pieces, claim, sets] = await Promise.all([
+    const [list, appears, pieces, claim, sets, posts, ownPieces, followers, about] = await Promise.all([
       listWorksPage(filters, parsePage(sp)),
       listWorksPage(anthologies, 1),
       authorPieces(person.id),
       pageClaim("person", person.id, uid).catch(() => undefined),
       // Volumes and boxed sets fold into one card per set (catalog/RULES.md "Author pages: sets").
       authorSets(person.id).catch(() => []),
+      listPosts(uid, { by: person.id, kind: "post" }).catch(() => undefined),
+      listPosts(uid, { by: person.id, kind: "piece" }).catch(() => undefined),
+      followerCount(person.id).catch(() => 0),
+      booksAbout(person.id).catch(() => []),
     ]);
     return (
       <>
@@ -50,8 +55,12 @@ export default async function AuthorPage({
           pieces={pieces}
           sets={sets}
           verified={claim?.claimed}
+          posts={posts}
+          ownPieces={ownPieces}
+          followers={followers}
+          about={about}
         />
-        <CatalogPageActions staff={!!(await getStaff())} type="person" id={person.id} claim={claim} />
+        <CatalogPageActions staff={!!(await getStaff())} type="person" id={person.id} claim={claim} dead={!!(person.died || person.profile?.died)} />
       </>
     );
   } catch (e) {

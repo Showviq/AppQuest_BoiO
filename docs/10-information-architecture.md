@@ -34,14 +34,14 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 | Section (parent) | Pages |
 |---|---|
 | **Home** `/` | Today, Continue, personalised sections (§5) |
-| **Discover** (Home) | `/discover`, `/search`, `/browse`, `/genre` (all genres), `/genre/[slug]`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/book/[slug]/reviews`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
+| **Discover** (Home) | `/discover`, `/search`, `/request-book` (from a search), `/browse`, `/genre` (all genres), `/genre/[slug]`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/book/[slug]/reviews`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
 | **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights` (mine), `/highlights/card` |
 | **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/year/[year]` (Year in Books), `/achievements` → `/leaderboard`, `/settings`, `/settings/profile` (edit profile: picture, name, bio; also from the profile's Edit profile button) |
-| **Community** (Home) | `/community` (Readers · Groups · Clubs), `/community/[id]`, `/clubs/[id]`, `/u/[handle]`, `/review/[id]` |
+| **Community** (Home) | `/community` (Activity · Readers · Groups), `/community/[id]` (a group or channel), `/thread/[id]`, `/reviews`, `/highlights/browse`, `/pieces`, `/stories/[id]`, `/u/[handle]`, `/review/[id]` |
 | **Activity** (Home) | `/activity` (Friends · You · Incoming) |
-| **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/quiz`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; For partners: `/partner`, `/studio`; staff: `/admin/…` |
+| **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/quiz`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; Account: `/studio`; Staff only: `/staff`; staff: `/admin/…` |
 
-Groups (D-028): the group's admin can set or change a **group picture** (camera button on the group header;
+Groups (D-028, D-083): the group's owner can set or change a **group picture** (camera button on the group header;
 cropped square on the device, same cropper as profile pictures; shown in group lists and the header).
 Covers and themes come later.
 
@@ -63,11 +63,11 @@ Grouped, icon tiles, most used first:
 
 1. **Find**: Discover, Search, Browse, Scan, Authors, Publishers
 2. **My reading**: Library, Diary, Shelves, Highlights, Goals, Stats
-3. **Community**: Readers, Groups, Book clubs, Activity
+3. **Community**: Activity, Reviews, Readers' highlights, Pieces, Readers, Groups
 4. **Listen & play**: Audiobooks, Illustrated Classics, Daily quiz, Characters, Achievements
 5. **Events & reading**: Events, Boi Mela, Magazine
 6. **Buy & sell**: Marketplace
-7. **Account**: Studio (partners), Settings
+7. **Account**: My publishers (only on a team; opens Manage on the publisher's page), Studio (my writing and author pages), Settings, Staff (staff only)
 
 ## 5. Home
 
@@ -100,7 +100,6 @@ Home must be worth opening every day: varied, personal, and new on every visit. 
 | Popular this week | numbered cover rail | always |
 | Magazine | big card: lead article (image + headline) | always |
 | Book of the week | big card | always |
-| Clubs | clubs meeting this week + one hot discussion | always |
 | Fair / This weekend | a fair card only while a fair runs or starts within 14 days (reader's district first); otherwise a compact "This weekend" events row | when there is one |
 | Season | one editorial slot with a date window: Boi Mela (Feb), Pohela Boishakh (Apr), Eid lists, Victory Day (Dec), winter reads | inside its window |
 | Popular shelves | shelf tiles | always |
@@ -113,7 +112,7 @@ Rules:
   Each section has an overflow menu (⋯) with **Show less**, which sends it to the end (stored per device);
   a "Show hidden sections" link at the bottom resets this.
 - **Starter order** for a new reader (empty library): Today → Picked for you (popular) → Illustrated
-  Classics → Magazine → Clubs → Popular shelves.
+  Classics → Magazine → Popular shelves.
 - **Something new every visit:** A reader highlighted (daily), the highlights rail's start (per visit), newest friend
   activity first.
 - **Boi Mela** appears as the fair card while it runs (and in the Season slot in February), never all year.

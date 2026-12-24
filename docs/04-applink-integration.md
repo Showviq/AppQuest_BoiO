@@ -70,7 +70,7 @@ Base: `https://65-0-242-101.sslip.io`. One receive URL per API, set once; it cha
 ### SMS: readers only receive, ৳2 per SMS, opt-in only (D-022)
 | Use | Who gets it | Status |
 |---|---|---|
-| Promotional offers: book discounts, publisher and Boi Mela offers | Opted in to offers | Built (D-042): Settings opt-in, `/admin/offers` |
+| Promotional offers: book discounts, publisher and Boi Mela offers | Opted in to offers | Built (D-042): Settings opt-in, `/staff/offers` |
 | Event reminder | Opted in for that event | Idea |
 | New book by a followed author | Opted in for that author | Idea |
 

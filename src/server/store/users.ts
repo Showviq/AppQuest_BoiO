@@ -1,4 +1,5 @@
 import "server-only";
+import { staffRole } from "@/server/auth/roles";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -28,6 +29,8 @@ export type User = {
   bio?: string;
   /** Private account: others request to follow; books and reviews show to approved followers only. */
   isPrivate: boolean;
+  /** Named on book pages and in Community > Readers (D-079); off = only on their own profile and posts. */
+  showInReaders: boolean;
   /** Profile picture version (absent = no picture). File: .data/avatars/<id>.<ext>. */
   avatar?: { v: number; type: "image/webp" | "image/jpeg" };
   passwordHash?: string;
@@ -58,6 +61,7 @@ function userQuery() {
       "u.id",
       "u.handle",
       "u.is_private",
+      "u.show_in_readers",
       "u.display_name",
       "u.bio",
       "u.avatar_key",
@@ -105,6 +109,7 @@ function toUser(r: Row): User {
     phoneLast3: r.phone_last3,
     handle: r.handle ?? "",
     isPrivate: r.is_private,
+    showInReaders: r.show_in_readers,
     name: r.display_name ?? undefined,
     bio: r.bio ?? undefined,
     avatar: r.avatar_key && ext && AVATAR_TYPES[ext] ? { v: r.avatar_version, type: AVATAR_TYPES[ext] } : undefined,
@@ -267,13 +272,14 @@ export async function ensureHandle(u: User): Promise<string> {
 }
 
 /** Edit profile: display name, bio, handle, private account (already validated by the caller). */
-export async function updateDetails(id: string, patch: { name?: string; bio?: string; handle?: string; isPrivate?: boolean }): Promise<User | "handle_taken" | undefined> {
+export async function updateDetails(id: string, patch: { name?: string; bio?: string; handle?: string; isPrivate?: boolean; showInReaders?: boolean }): Promise<User | "handle_taken" | undefined> {
   if (!SAFE_ID.test(id)) return undefined;
-  const set: { display_name?: string; bio?: string | null; handle?: string; is_private?: boolean; updated_at: Date } = { updated_at: new Date() };
+  const set: { display_name?: string; bio?: string | null; handle?: string; is_private?: boolean; show_in_readers?: boolean; updated_at: Date } = { updated_at: new Date() };
   if (patch.name !== undefined) set.display_name = patch.name;
   if (patch.bio !== undefined) set.bio = patch.bio || null;
   if (patch.handle !== undefined) set.handle = patch.handle;
   if (patch.isPrivate !== undefined) set.is_private = patch.isPrivate;
+  if (patch.showInReaders !== undefined) set.show_in_readers = patch.showInReaders;
   try {
     await db.transaction().execute(async (trx) => {
       await trx.updateTable("identity.app_user").set(set).where("id", "=", id).execute();
@@ -361,6 +367,7 @@ export function publicUser(u: User) {
     id: u.id,
     handle: u.handle,
     isPrivate: u.isPrivate,
+    showInReaders: u.showInReaders,
     name: u.name ?? null,
     bio: u.bio ?? null,
     /** Cache-busting URL of the picture, or null. */
@@ -369,6 +376,8 @@ export function publicUser(u: User) {
     membership: membershipOf(u.subscriptionStatus),
     charge: { amount: u.consent.amount, frequency: u.consent.frequency },
     profileComplete: Boolean(u.name && u.passwordHash),
+    /** Shows the way to /staff; every staff page and action checks again. */
+    staff: staffRole(u) !== null,
   };
 }
 

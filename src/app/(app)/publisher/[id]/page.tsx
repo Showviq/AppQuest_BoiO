@@ -10,6 +10,8 @@ import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { pageClaim } from "@/server/catalog/review";
+import { followerCount, listPosts } from "@/server/reader/posts";
+import { teamInvite, teamRole } from "@/server/reader/teams";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +35,7 @@ export default async function PublisherPage({
     const uid = await getSessionUserId();
     const seed = picksFor(publisher.id);
     const reportFilters = { publisher: publisher.id, type: "report" as const };
-    const [list, claim, pickHits, reports] = await Promise.all([
+    const [list, claim, pickHits, reports, followers, posts, team, invite] = await Promise.all([
       listWorksPage(filters, parsePage(sp)),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
       getWorkHits(seed.map((x) => x.workId))
@@ -41,6 +43,10 @@ export default async function PublisherPage({
         .catch(() => []),
       // Reports and documents are unlisted (catalog/RULES.md "Book types"): their own tab.
       listWorksPage(reportFilters, 1).catch(() => undefined),
+      followerCount(publisher.id, "publisher").catch(() => 0),
+      listPosts(uid, { by: publisher.id, kind: "post" }).catch(() => undefined),
+      teamRole(uid, publisher.id).catch(() => null),
+      teamInvite(uid, publisher.id).catch(() => null),
     ]);
     const picks = pickHits.map((h) => ({ ...h, note: seed.find((x) => x.workId === h.work_id)?.note }));
     return (
@@ -51,6 +57,11 @@ export default async function PublisherPage({
           list={list}
           verified={claim?.claimed}
           picks={picks}
+          followers={followers}
+          posts={posts}
+          team={team}
+          invite={invite}
+          tab={typeof sp.tab === "string" ? sp.tab : undefined}
           reports={reports?.hits.length ? { list: reports, filters: reportFilters } : undefined}
         />
         <CatalogPageActions staff={!!(await getStaff())} type="publisher" id={publisher.id} claim={claim} />

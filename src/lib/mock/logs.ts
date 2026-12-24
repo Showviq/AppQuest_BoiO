@@ -11,6 +11,8 @@ export type Log = {
   rating?: number; // 0.5–5 in 0.5 steps
   review?: string; // present = it's a review
   spoiler?: boolean;
+  /** YouTube video id on the review (D-079). */
+  videoId?: string;
   reread?: boolean;
   /** Edition read (optional, D-034). Ratings and reviews stay with the book. */
   editionId?: string;

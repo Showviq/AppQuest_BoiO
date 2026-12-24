@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   const b = parsed.body;
   if (b.type !== "person" && b.type !== "publisher") return NextResponse.json({ error: "bad type" }, { status: 400 });
   try {
-    await createClaim({ type: b.type, id: String(b.id ?? ""), userId: uid, evidence: String(b.evidence ?? ""), link: b.link ? String(b.link) : null });
+    await createClaim({ type: b.type, id: String(b.id ?? ""), userId: uid, evidence: String(b.evidence ?? ""), link: b.link ? String(b.link) : null, relation: b.relation ? String(b.relation) : null });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return errorJson(e);

@@ -1,9 +1,10 @@
 "use client";
 
-import { BadgeCheck, Flag, Hourglass, ImageOff, PenLine, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Flag, Hourglass, ImageOff, PenLine, ShieldCheck, UserX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { RemoveOwner } from "@/components/catalog/remove-owner";
 import { CoverReportForm } from "@/components/catalog/cover-report";
 import { EntityPicker } from "@/components/catalog/entity-picker";
 import { guestMay } from "@/components/guest-gate";
@@ -11,7 +12,7 @@ import { useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
 import { Badge, Button, Chip, Field, buttonClass, field, textareaField } from "@/components/ui";
-import { type Choice, type EntityKind, type PageClaim, type PageCover, REPORT_REASONS, STAFF_NOTE, type WorkEditable } from "@/lib/catalog-review";
+import { CLAIM_RELATIONS, type Choice, type EntityKind, type PageClaim, type PageCover, REPORT_REASONS, STAFF_NOTE, type WorkEditable } from "@/lib/catalog-review";
 
 export async function post(url: string, body: unknown): Promise<string | null> {
   try {
@@ -36,6 +37,7 @@ export function CatalogPageActions({
   editable,
   staff = false,
   covers = [],
+  dead = false,
 }: {
   type: EntityKind;
   id: string;
@@ -43,9 +45,11 @@ export function CatalogPageActions({
   editable?: WorkEditable | null;
   staff?: boolean;
   covers?: PageCover[];
+  /** An author who has died: only their family or estate may look after the page. */
+  dead?: boolean;
 }) {
   const t = useT();
-  const [open, setOpen] = useState<"report" | "cover" | "claim" | "edit" | null>(null);
+  const [open, setOpen] = useState<"report" | "cover" | "claim" | "edit" | "owner" | null>(null);
   const [sent, setSent] = useState(false);
   const close = () => setOpen(null);
 
@@ -75,9 +79,18 @@ export function CatalogPageActions({
           </Badge>
         ) : (
           <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => setOpen("claim")}>
-            <BadgeCheck size={16} aria-hidden /> {type === "person" ? t("Are you this author?", "আপনিই কি এই লেখক?") : t("Claim this page", "পাতাটি দাবি করুন")}
+            <BadgeCheck size={16} aria-hidden /> {dead ? t("Family or estate?", "পরিবার বা উত্তরাধিকারী?") : type === "person" ? t("Are you this author?", "আপনিই কি এই লেখক?") : t("Claim this page", "পাতাটি দাবি করুন")}
           </Button>
         ))}
+
+      {staff && claim?.claimed && (
+        <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => setOpen("owner")}>
+          <UserX size={16} aria-hidden /> {t("Remove owner", "মালিক সরান")}
+        </Button>
+      )}
+      <Sheet open={open === "owner"} onClose={close} title={t("Remove owner", "মালিক সরান")}>
+        {open === "owner" && <RemoveOwner type={type as "person" | "publisher"} id={id} onDone={close} />}
+      </Sheet>
 
       <Sheet open={open === "report"} onClose={close} title={t("Suggest an edit", "সংশোধনের প্রস্তাব")}>
         <ReportForm type={type} id={id} staff={staff} onDone={close} />
@@ -93,6 +106,7 @@ export function CatalogPageActions({
             <ClaimForm
               type={type as "person" | "publisher"}
               id={id}
+              dead={dead}
               onDone={() => {
                 setSent(true);
                 close();
@@ -186,14 +200,15 @@ function ReportForm({ type, id, staff, onDone }: { type: EntityKind; id: string;
   );
 }
 
-function ClaimForm({ type, id, onDone }: { type: "person" | "publisher"; id: string; onDone: () => void }) {
+function ClaimForm({ type, id, dead, onDone }: { type: "person" | "publisher"; id: string; dead: boolean; onDone: () => void }) {
   const t = useT();
   const toast = useToast();
+  const [relation, setRelation] = useState<string | null>(null);
   const [evidence, setEvidence] = useState("");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const linkBad = !!link.trim() && !/^https?:\/\/\S+$/i.test(link.trim());
-  const ok = evidence.trim().length >= 10 && !linkBad;
+  const ok = evidence.trim().length >= 10 && !linkBad && (!dead || !!relation);
 
   return (
     <form
@@ -201,15 +216,27 @@ function ClaimForm({ type, id, onDone }: { type: "person" | "publisher"; id: str
         e.preventDefault();
         if (!ok || busy) return;
         setBusy(true);
-        const err = await post("/api/catalog/claim", { type, id, evidence, link });
+        const err = await post("/api/catalog/claim", { type, id, evidence, link, relation });
         setBusy(false);
         if (err) return toast(err, "error");
         toast(t("Sent · we'll verify it", "পাঠানো হয়েছে · আমরা যাচাই করব"), "success");
         onDone();
       }}
     >
+      {dead && (
+        <fieldset className="mb-4">
+          <legend className="mb-2 text-sm font-medium">{t("Who are you to this author?", "এই লেখকের আপনি কে?")}</legend>
+          <div className="flex flex-wrap gap-2">
+            {CLAIM_RELATIONS.map((r) => (
+              <Chip key={r.id} active={relation === r.id} onClick={() => setRelation(r.id)}>
+                {t(...r.label)}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <Field
-        label={type === "person" ? t("How can we verify it's you?", "কীভাবে যাচাই করব এটা আপনি?") : t("How can we verify you represent it?", "কীভাবে যাচাই করব আপনি প্রতিনিধি?")}
+        label={type === "person" && !dead ? t("How can we verify it's you?", "কীভাবে যাচাই করব এটা আপনি?") : t("How can we verify you represent it?", "কীভাবে যাচাই করব আপনি প্রতিনিধি?")}
         hint={t("At least 10 characters", "অন্তত ১০টি অক্ষর")}
       >
         {(a) => <textarea {...a} value={evidence} maxLength={1000} onChange={(e) => setEvidence(e.target.value)} rows={3} className={textareaField} />}

@@ -9,7 +9,8 @@ import { EmptyState, motionOK } from "@/components/ui";
 import { type CatalogFilters, PAGE, filterQuery, pageCount } from "@/lib/catalog-params";
 import type { WorkHit, WorkPage } from "@/server/catalog/db";
 
-function Rows({ hits }: { hits: WorkHit[] }) {
+/** Works in rows, without pages: a short list. */
+export function Rows({ hits }: { hits: WorkHit[] }) {
   return (
     <ul className="divide-y divide-line">
       {hits.map((h) => (

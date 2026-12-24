@@ -11,6 +11,8 @@ const csp = [
   "worker-src 'self' blob: https://cdn.jsdelivr.net",
   "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com",
   "img-src 'self' data: blob: https:",
+  // The player of a review's YouTube video, loaded when the reader taps play (components/video).
+  "frame-src https://www.youtube-nocookie.com",
   "media-src 'self' blob: https://upload.wikimedia.org",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
@@ -43,6 +45,12 @@ const nextConfig: NextConfig = {
       { source: "/journal/:id", destination: "/magazine/:id", permanent: true },
       { source: "/moods", destination: "/discover", permanent: true },
       { source: "/quote", destination: "/highlights/card", permanent: true },
+      // Clubs became groups that read together (D-083).
+      { source: "/clubs", destination: "/community?tab=groups", permanent: true },
+      { source: "/clubs/:id", destination: "/community?tab=groups", permanent: true },
+      { source: "/community", has: [{ type: "query", key: "tab", value: "clubs" }], destination: "/community?tab=groups", permanent: true },
+      // Authors and publishers claim their page; staff work under /staff (D-086).
+      { source: "/partner", destination: "/publishers", permanent: true },
       { source: "/story/:id", destination: "/classics/:id", permanent: true },
     ];
   },

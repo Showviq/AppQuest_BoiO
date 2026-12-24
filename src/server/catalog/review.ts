@@ -5,6 +5,7 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import {
+  CLAIM_RELATIONS,
   type Bi,
   type Choice,
   type DecideBody,
@@ -12,6 +13,8 @@ import {
   FIX_FIELDS,
   type NoteKind,
   OWNER_ADD_WORK,
+  READER_ADD_WORK,
+  type BookRequest,
   OWNER_FIELDS,
   OWNER_REASONS,
   OWNER_REMOVE_WORK,
@@ -587,12 +590,30 @@ async function suggestionItem(r: Row): Promise<QueueItem> {
     it.approve = ["Remove this cover", "এই প্রচ্ছদ সরান"];
   } else if (r.reason === "not_a_book" || r.reason === OWNER_REMOVE_WORK) {
     it.approve = ["Hide", "লুকান"];
-  } else if (r.reason === OWNER_ADD_WORK) {
+  } else if (r.reason === OWNER_ADD_WORK || r.reason === READER_ADD_WORK) {
+    // Nothing to fix on a page: the book has none yet.
+    it.fix = undefined;
+    const d = (r.data ?? null) as BookRequest | null;
+    if (d?.title) {
+      it.facts = [
+        { k: ["Title", "শিরোনাম"], v: d.title },
+        { k: ["Author", "লেখক"], v: d.author },
+        { k: ["Publisher", "প্রকাশক"], v: d.publisher },
+        ...(d.isbn ? [{ k: ["ISBN", "আইএসবিএন"] as [string, string], v: d.isbn }] : []),
+        ...(d.info ? [{ k: ["More", "আরও"] as [string, string], v: d.info }] : []),
+        // Its own fields say it all: the note repeats them for the curator.
+        ...it.facts.filter((f) => f.k[0] !== "Note"),
+      ];
+      if (d.cover) it.image = `/api/catalog/book-request/cover/${d.cover}`;
+    }
     it.approve = ["Added", "যোগ হয়েছে"];
     it.reject = ["Not added", "যোগ হবে না"];
   }
   return it;
 }
+
+const isDead = async (id: string) =>
+  !!(await pool.query(`SELECT 1 FROM catalog.person p WHERE p.id = $1 AND (p.died IS NOT NULL OR coalesce(p.profile ? 'died', false))`, [id])).rowCount;
 
 async function claimItem(r: Row): Promise<QueueItem> {
   const it = base(`claim:${r.id}`, "claim", r, r.note);
@@ -608,6 +629,10 @@ async function claimItem(r: Row): Promise<QueueItem> {
   if (r.link) it.facts.push({ k: ["Link", "লিংক"], v: r.link });
   if (rows.length) it.facts.push({ k: ["Current owners", "বর্তমান মালিক"], v: rows.map((o) => userName(o.user_id)).join(", ") });
   it.approve = ["Verify owner", "মালিক যাচাই"];
+  if (r.entity_type === "person" && (await isDead(r.entity_id))) {
+    it.warn = ["This author has died. Verify only their family or estate.", "এই লেখক প্রয়াত। শুধু পরিবার বা উত্তরাধিকারীকে যাচাই করুন।"];
+    it.approve = ["Verify family or estate", "পরিবার বা উত্তরাধিকারী যাচাই"];
+  }
   return it;
 }
 
@@ -1103,12 +1128,13 @@ async function decideClaim(c: PoolClient, id: number, by: string, b: DecideBody,
       note ?? r.note,
     ]);
   if (b.action === "undo") {
-    await c.query(`DELETE FROM catalog.owner WHERE claim_id = $1`, [id]);
+    await dropOwner(c, r.entity_type, r.entity_id, r.user_id);
     return set("open");
   }
   if (b.action === "skip") return set("skipped");
   if (!["open", "skipped"].includes(r.status)) throw new ReviewError("already decided: undo first", 409);
   if (b.action === "approve") {
+    if (r.user_id === by) throw new ReviewError("another member of staff must check your own claim", 403);
     await c.query(
       `INSERT INTO catalog.owner (entity_type, entity_id, user_id, claim_id, verified_by) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (entity_type, entity_id, user_id) DO UPDATE SET claim_id = EXCLUDED.claim_id, verified_by = EXCLUDED.verified_by`,
@@ -1116,6 +1142,55 @@ async function decideClaim(c: PoolClient, id: number, by: string, b: DecideBody,
     );
   }
   await set(b.action === "approve" ? "approved" : "rejected");
+}
+
+/**
+ * Take a page from its owner. What they wrote as themselves goes home: pieces and stories return to their
+ * own profile. Notes, excerpts and updates spoke for the author and stay out of sight. They are told.
+ */
+async function dropOwner(c: PoolClient, type: "person" | "publisher", id: string, userId: string) {
+  const r = await c.query(`DELETE FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3`, [type, id, userId]);
+  if (!r.rowCount) return false;
+  if (!isUuid(userId)) return true; // demo owners have no account
+  if (type === "person") {
+    await c.query(`UPDATE community.story SET person_id = NULL WHERE user_id = $1 AND person_id = $2`, [userId, id]);
+    await c.query(`UPDATE community.author_post SET person_id = NULL, pinned_at = NULL WHERE user_id = $1 AND person_id = $2 AND kind = 'piece'`, [userId, id]);
+  } else if (!(await c.query(`SELECT 1 FROM catalog.owner WHERE entity_type = 'publisher' AND entity_id = $1`, [id])).rowCount) {
+    // Nobody checked is left: the team it chose goes too.
+    await c.query(`DELETE FROM community.publisher_editor WHERE publisher_id = $1`, [id]);
+    await c.query(`DELETE FROM community.publisher_invite WHERE publisher_id = $1`, [id]);
+  }
+  await c.query(`INSERT INTO ops.notification (user_id, kind, actor_id, object_id) SELECT u.id, 'page_removed', NULL, $2 FROM identity.app_user u WHERE u.id = $1::uuid`, [userId, id]);
+  return true;
+}
+
+export type PageOwner = { id: string; name: string; since: string };
+/** Staff: who owns this page. */
+export async function pageOwners(type: "person" | "publisher", id: string): Promise<PageOwner[]> {
+  if (!isUuid(id)) throw new ReviewError("bad id");
+  const { rows } = await pool.query<{ user_id: string; created_at: Date }>(`SELECT user_id, created_at FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2 ORDER BY created_at`, [type, id]);
+  const name = await userNames(rows.map((r) => r.user_id));
+  return rows.map((r) => ({ id: r.user_id, name: name(r.user_id), since: new Date(r.created_at).toISOString() }));
+}
+
+/** Staff: remove an owner, with a reason for the log. Their claim is closed as rejected. */
+export async function removeOwner(by: string, type: "person" | "publisher", id: string, userId: string, reason: string) {
+  if (!isUuid(id)) throw new ReviewError("bad id");
+  const note = reason.trim().slice(0, 500);
+  if (note.length < 4) throw new ReviewError("give a reason (4–500 characters)");
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    if (!(await dropOwner(c, type, id, userId))) throw new ReviewError("not an owner of this page", 404);
+    await c.query(`UPDATE catalog.claim SET status = 'rejected', decided_by = $4, decided_at = now(), note = $5 WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3 AND status = 'approved'`, [type, id, userId, by, note]);
+    await log(c, by, "remove_owner", `${type}:${id}`, { user: userId, reason: note });
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
 }
 
 async function decideOwnerEdit(c: PoolClient, id: number, by: string, b: DecideBody, note: string | null) {
@@ -1246,14 +1321,14 @@ export async function createCoverRemoval(s: { work: string; cover: string; name:
 export async function pageClaim(type: "person" | "publisher", id: string, userId: string | null): Promise<PageClaim> {
   const { rows } = await pool.query<{ claimed: boolean; mine: boolean; pending: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2) AS claimed,
-            EXISTS (SELECT 1 FROM catalog.owner WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3) AS mine,
+            EXISTS (SELECT 1 FROM ${MANAGES} o WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3) AS mine,
             EXISTS (SELECT 1 FROM catalog.claim WHERE entity_type = $1 AND entity_id = $2 AND user_id = $3 AND status IN ('open', 'skipped')) AS pending`,
     [type, id, userId ?? ""],
   );
   return { signedIn: !!userId, ...rows[0] };
 }
 
-export async function createClaim(c: { type: "person" | "publisher"; id: string; userId: string; evidence: string; link?: string | null }) {
+export async function createClaim(c: { type: "person" | "publisher"; id: string; userId: string; evidence: string; link?: string | null; relation?: string | null }) {
   if (!isUuid(c.id)) throw new ReviewError("bad id");
   const evidence = c.evidence.trim().slice(0, 1000);
   if (evidence.length < 10) throw new ReviewError("evidence too short");
@@ -1261,6 +1336,10 @@ export async function createClaim(c: { type: "person" | "publisher"; id: string;
   if (link && !/^https?:\/\/\S+$/i.test(link)) throw new ReviewError("bad link");
   const exists = await pool.query(`SELECT 1 FROM ${TABLE[c.type]} WHERE id = $1`, [c.id]);
   if (!exists.rowCount) throw new ReviewError("not found", 404);
+  // A dead author can't claim: say who you are to them, for staff to check.
+  const relation = CLAIM_RELATIONS.find((x) => x.id === c.relation);
+  const dead = c.type === "person" && (await isDead(c.id));
+  if (dead && !relation) throw new ReviewError("say how you are related to the author");
   const st = await pageClaim(c.type, c.id, c.userId);
   if (st.mine) throw new ReviewError("already yours", 409);
   try {
@@ -1268,7 +1347,7 @@ export async function createClaim(c: { type: "person" | "publisher"; id: string;
       c.type,
       c.id,
       c.userId,
-      evidence,
+      dead ? `[${relation!.label[0]}] ${evidence}` : evidence,
       link,
     ]);
   } catch (e) {
@@ -1277,10 +1356,15 @@ export async function createClaim(c: { type: "person" | "publisher"; id: string;
   }
 }
 
-/** The pages (person / publisher) this user owns that credit or publish the work. */
+/** The pages someone manages: verified owners, and a claimed publisher's editors (community.publisher_editor). */
+const MANAGES = `(SELECT entity_type, entity_id, user_id, 'admin' AS role FROM catalog.owner
+  UNION ALL SELECT 'publisher', e.publisher_id, e.user_id::text, 'editor' FROM community.publisher_editor e
+    WHERE EXISTS (SELECT 1 FROM catalog.owner a WHERE a.entity_type = 'publisher' AND a.entity_id = e.publisher_id))`;
+
+/** The pages (person / publisher) this user manages that credit or publish the work. */
 async function ownerOf(c: PoolClient | typeof pool, userId: string, workId: string) {
   const { rows } = await c.query<{ entity_type: string; entity_id: string }>(
-    `SELECT o.entity_type, o.entity_id::text FROM catalog.owner o
+    `SELECT o.entity_type, o.entity_id::text FROM ${MANAGES} o
      WHERE o.user_id = $1 AND (
        (o.entity_type = 'person' AND EXISTS (SELECT 1 FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id
           WHERE e.work_id = $2 AND c.person_id = o.entity_id AND c.role = 'author'))
@@ -1369,16 +1453,19 @@ export function errorJson(e: unknown) {
 
 // ───────────────────────── Studio → Works (owner requests) ─────────────────────────
 
-export type OwnedEntity = { type: "person" | "publisher"; id: string; name: string; slug: string | null };
+/** dead: an author who has died; the owner is their family or estate. */
+export type OwnedEntity = { type: "person" | "publisher"; id: string; name: string; slug: string | null; dead?: boolean; role?: "admin" | "editor" };
 export type OwnerRequest = { id: number; reason: string; workId: string | null; title: string | null; note: string | null; status: string; created: string; decisionNote: string | null };
 
-/** The person/publisher pages this user owns (catalog.owner). */
+/** The person/publisher pages this user manages. */
 export async function ownedEntities(userId: string): Promise<OwnedEntity[]> {
   const { rows } = await pool.query<OwnedEntity>(
     `SELECT o.entity_type AS type, o.entity_id::text AS id,
             coalesce(p.name_bn, p.name_rom, pb.name_bn, pb.name_en) AS name,
-            (SELECT slug FROM catalog.slug s WHERE s.entity_type = o.entity_type AND s.entity_id = o.entity_id AND s.is_primary) AS slug
-     FROM catalog.owner o
+            (SELECT slug FROM catalog.slug s WHERE s.entity_type = o.entity_type AND s.entity_id = o.entity_id AND s.is_primary) AS slug,
+            (p.died IS NOT NULL OR coalesce(p.profile ? 'died', false)) AS dead,
+            CASE WHEN o.entity_type = 'publisher' THEN o.role END AS role
+     FROM ${MANAGES} o
      LEFT JOIN catalog.person p ON o.entity_type = 'person' AND p.id = o.entity_id
      LEFT JOIN catalog.publisher pb ON o.entity_type = 'publisher' AND pb.id = o.entity_id
      WHERE o.user_id = $1 ORDER BY o.entity_type = 'person' DESC`,
@@ -1390,8 +1477,8 @@ export async function ownedEntities(userId: string): Promise<OwnedEntity[]> {
 /** An owner's add/remove requests, newest first. */
 export async function ownerRequests(reporter: string): Promise<OwnerRequest[]> {
   const { rows } = await pool.query<OwnerRequest>(
-    `SELECT s.id, s.reason, CASE WHEN s.entity_type = 'work' THEN s.entity_id::text END AS "workId",
-            w.title, s.note, s.status, s.created_at::text AS created, s.decision_note AS "decisionNote"
+    `SELECT s.id, s.reason, CASE WHEN s.entity_type = 'work' AND s.reason <> 'add_work' THEN s.entity_id::text END AS "workId",
+            coalesce(w.title, s.data->>'title') AS title, CASE WHEN s.data ? 'title' THEN s.data->>'author' ELSE s.note END AS note, s.status, s.created_at::text AS created, s.decision_note AS "decisionNote"
      FROM catalog.suggestion s LEFT JOIN catalog.work w ON s.entity_type = 'work' AND w.id = s.entity_id
      WHERE s.reporter_id = $1 AND s.reason = ANY($2) ORDER BY s.created_at DESC LIMIT 50`,
     [reporter, OWNER_REASONS],
@@ -1400,36 +1487,31 @@ export async function ownerRequests(reporter: string): Promise<OwnerRequest[]> {
 }
 
 /**
- * "Request to add a work" / "Request removal" from Studio. The owner must own the page; a
- * removal must be one of their works (ownerOf). One open request per work or title.
+ * "Request removal" from Studio: one of the works of a page they manage (ownerOf). One open request a work.
+ * Requests to add a book: book-request.ts.
  */
 export async function createOwnerRequest(r: {
   userId: string;
   /** Recorded as reporter_id (the real user; a demo owner's requests are marked in the note). */
   reporter: string;
-  kind: "add" | "remove";
   entity: { type: "person" | "publisher"; id: string };
-  workId?: string;
+  workId: string;
   note: string;
 }) {
   const note = r.note.trim();
-  if (note.length < 4 || note.length > 500) throw new ReviewError(r.kind === "add" ? "describe the book (4–500 characters)" : "give a reason (4–500 characters)");
+  if (note.length < 4 || note.length > 500) throw new ReviewError("give a reason (4–500 characters)");
   if (!isUuid(r.entity.id)) throw new ReviewError("bad id");
-  const owns = await pool.query(`SELECT 1 FROM catalog.owner WHERE user_id = $1 AND entity_type = $2 AND entity_id = $3`, [r.userId, r.entity.type, r.entity.id]);
+  const owns = await pool.query(`SELECT 1 FROM ${MANAGES} o WHERE user_id = $1 AND entity_type = $2 AND entity_id = $3`, [r.userId, r.entity.type, r.entity.id]);
   if (!owns.rowCount) throw new ReviewError("not your page", 403);
-  if (r.kind === "remove") {
-    if (!r.workId || !isUuid(r.workId)) throw new ReviewError("bad work");
-    if (!(await ownerOf(pool, r.userId, r.workId))) throw new ReviewError("not your book", 403);
-  }
-  const [type, id, reason] = r.kind === "add" ? [r.entity.type, r.entity.id, OWNER_ADD_WORK] : ["work", r.workId!, OWNER_REMOVE_WORK];
+  if (!isUuid(r.workId)) throw new ReviewError("bad work");
+  if (!(await ownerOf(pool, r.userId, r.workId))) throw new ReviewError("not your book", 403);
   const open = await pool.query(
-    `SELECT 1 FROM catalog.suggestion WHERE reporter_id = $1 AND entity_id = $2 AND reason = $3 AND status IN ('open', 'skipped')
-       AND (reason <> $4 OR note = $5)`,
-    [r.reporter, id, reason, OWNER_ADD_WORK, note],
+    `SELECT 1 FROM catalog.suggestion WHERE reporter_id = $1 AND entity_id = $2 AND reason = $3 AND status IN ('open', 'skipped')`,
+    [r.reporter, r.workId, OWNER_REMOVE_WORK],
   );
   if (open.rowCount) throw new ReviewError("already sent", 409);
   await pool.query(
-    `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, note, reporter_id, is_staff) VALUES ($1, $2, $3, $4, $5, false)`,
-    [type, id, reason, note, r.reporter],
+    `INSERT INTO catalog.suggestion (entity_type, entity_id, reason, note, reporter_id, is_staff) VALUES ('work', $1, $2, $3, $4, false)`,
+    [r.workId, OWNER_REMOVE_WORK, note, r.reporter],
   );
 }

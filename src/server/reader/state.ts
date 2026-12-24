@@ -21,5 +21,5 @@ export async function myState(user: User): Promise<MyState> {
     myHighlights(user.id),
     myHighlightHearts(user.id),
   ]);
-  return { handle, isPrivate: user.isPrivate, library, logs, ...graph, shelves, hearts, savedShelves, unread, highlights, highlightHearts };
+  return { handle, isPrivate: user.isPrivate, accountDays: Math.floor((Date.now() - Date.parse(user.createdAt)) / 86_400_000), library, logs, ...graph, shelves, hearts, savedShelves, unread, highlights, highlightHearts };
 }

@@ -11,8 +11,10 @@ import { BookCover } from "@/components/book-cover";
 import { useT } from "@/components/i18n";
 import { CommentCount, SpoilerText, useAgo } from "@/components/log/review-card";
 import { HeartButton } from "@/components/social/hearts";
+import { getPerson } from "@/components/social/readers-store";
 import { Stars } from "@/components/stars";
 import { Avatar } from "@/components/ui";
+import { ReviewVideo, VideoMark } from "@/components/video/review-video";
 import { getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
@@ -22,17 +24,22 @@ export type LogLike = {
   rating?: number;
   review?: string;
   spoiler?: boolean;
+  videoId?: string;
   reread?: boolean;
 };
 
 type Who = { handle: string; name: string } | null; // null = me
 
 function WhoLink({ who, you }: { who: Who; you: string }) {
+  const t = useT();
   if (!who) return <b>{you}</b>;
   return (
-    <Link href={`/u/${who.handle}`} className="font-semibold underline-offset-4 hover:underline">
-      {who.name}
-    </Link>
+    <>
+      <Link href={`/u/${who.handle}`} className="font-semibold underline-offset-4 hover:underline">
+        {who.name}
+      </Link>
+      {getPerson(who.handle)?.demo && <span className="text-xs"> ({t("Demo", "ডেমো")})</span>}
+    </>
   );
 }
 
@@ -44,6 +51,7 @@ export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ag
   if (!book) return null;
   const you = t("You", "আপনি");
   const to = href ?? `/review/${log.id}`;
+  const video = log.videoId ? <ReviewVideo id={log.videoId} book={book} className="mt-2 max-w-sm" /> : null;
 
   return (
     <article className="flex gap-3 rounded-2xl border border-line bg-surface p-4 shadow-xs">
@@ -68,16 +76,26 @@ export function ReviewCard({ log, who, ago, href }: { log: LogLike; who: Who; ag
         <Link href={to} className="mt-0.5 block underline-offset-4 hover:underline">
           <span className="font-serif text-lg leading-snug">{book.title}</span>
         </Link>
-        {log.rating ? <Stars value={log.rating} /> : null}
+        {(log.rating || log.videoId) && (
+          <span className="flex items-center gap-2">
+            {log.rating ? <Stars value={log.rating} /> : null}
+            {log.videoId && <VideoMark />}
+          </span>
+        )}
         {log.review &&
           (log.spoiler ? (
             <div className="mt-2">
-              <SpoilerText text={log.review} spoiler className="line-clamp-3 text-body leading-relaxed" />
+              <SpoilerText text={log.review} spoiler className="line-clamp-3 text-body leading-relaxed">
+                {video}
+              </SpoilerText>
             </div>
           ) : (
-            <Link href={to} className="mt-1 block">
-              <p className="line-clamp-3 break-words text-body leading-relaxed">{log.review}</p>
-            </Link>
+            <>
+              <Link href={to} className="mt-1 block">
+                <p className="line-clamp-3 break-words text-body leading-relaxed">{log.review}</p>
+              </Link>
+              {video}
+            </>
           ))}
         {log.review && (
           <div className="-ml-2 mt-1 flex items-center gap-1">

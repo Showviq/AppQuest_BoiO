@@ -1,12 +1,15 @@
 "use client";
 
 import {
-  Activity, Award, BadgeCheck, BookHeart, BookOpenText, CalendarDays, ChartPie, Compass, Drama, Gamepad2, Headphones,
-  BookOpenCheck, Highlighter, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, PenTool, ScanBarcode, Search, Settings,
+  Activity, Award, BadgeCheck, BookHeart, BookOpenText, Building2, CalendarDays, ChartPie, Compass, Drama, Gamepad2, Headphones,
+  Highlighter, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, PenTool, ScanBarcode, Search, Settings, ShieldCheck,
   Feather, PenLine, SlidersHorizontal, Store, Target, UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { LangToggle, useT } from "@/components/i18n";
+import { useMe } from "@/components/me-store";
+import { useMyPublishers } from "@/components/studio/my-publishers";
+import { publisherHref } from "@/lib/links";
 import { PageTitle } from "@/components/ui";
 
 type Item = { href: string; en: string; bn: string; icon: typeof Search };
@@ -48,7 +51,6 @@ const groups: Group[] = [
       { href: "/pieces", en: "Pieces", bn: "রচনা", icon: Feather },
       { href: "/community?tab=readers", en: "Readers", bn: "পাঠক", icon: UsersRound },
       { href: "/community?tab=groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
-      { href: "/community?tab=clubs", en: "Book clubs", bn: "বুক ক্লাব", icon: BookOpenCheck },
     ],
   },
   {
@@ -81,19 +83,24 @@ const groups: Group[] = [
   },
 ];
 
+const staffItem: Item = { href: "/staff", en: "Staff", bn: "স্টাফ", icon: ShieldCheck };
+
 export default function More() {
   const t = useT();
+  const staff = useMe()?.staff;
+  const mine: Item[] = useMyPublishers().map((p) => ({ href: `${publisherHref(p.slug ?? p.id)}?tab=manage`, en: p.name, bn: p.name, icon: Building2 }));
+  const shown = mine.length ? groups.toSpliced(-1, 0, { en: "My publishers", bn: "আমার প্রকাশনী", items: mine }) : groups;
   return (
     <>
       <PageTitle action={<LangToggle />}>{t("More", "আরও")}</PageTitle>
       <div className="flex flex-col gap-8">
-        {groups.map((g) => (
+        {shown.map((g) => (
           <section key={g.en} aria-labelledby={`more-${g.en}`}>
             <h2 id={`more-${g.en}`} className="mb-3 font-display text-sm font-semibold uppercase tracking-wide text-ink-soft">
               {t(g.en, g.bn)}
             </h2>
             <ul className="stagger grid grid-cols-4 gap-3 sm:grid-cols-6">
-              {g.items.map(({ href, en, bn, icon: Icon }) => (
+              {(staff && g.en === "Account" ? [...g.items, staffItem] : g.items).map(({ href, en, bn, icon: Icon }) => (
                 <li key={href}>
                   <Link href={href} className="group flex flex-col items-center gap-1.5 rounded-2xl text-center text-xs">
                     <span className="grid size-14 place-items-center rounded-2xl border border-line bg-surface text-forest shadow-xs transition group-hover:-translate-y-0.5 group-hover:border-forest/40 group-hover:shadow-md group-active:translate-y-0">

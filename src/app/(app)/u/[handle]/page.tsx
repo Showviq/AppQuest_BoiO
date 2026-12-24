@@ -11,21 +11,25 @@ import { useAgo } from "@/components/log/review-card";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
 import { OwnedSection, ShelfGrid } from "@/components/profile/bookshelf";
 import { DiaryList } from "@/components/profile/diary-list";
+import { TasteCompare } from "@/components/profile/taste-compare";
 import { Sheet } from "@/components/sheet";
 import { ProfileMenu } from "@/components/social/block-button";
 import { FollowButton } from "@/components/social/follow-button";
+import { WriterPieces } from "@/components/social/writing";
 import { ReviewCard } from "@/components/social/log-items";
+import { usePosts } from "@/components/social/posts-store";
 import { useSocial } from "@/components/social/social-store";
 import { Avatar, BackButton, Badge, EmptyState, SkeletonList, Tabs } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
+import { ShelfRow } from "@/components/library/shelf-tile";
 import { getPerson, logsBy, shelvesBy, useReaders } from "@/components/social/readers-store";
 import { useMe } from "@/components/me-store";
 import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { bookHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
 
-type Tab = "diary" | "reviews" | "highlights" | "shelves";
+type Tab = "writing" | "diary" | "reviews" | "highlights" | "shelves";
 const head = "mb-3 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft";
 
 export default function PublicProfile() {
@@ -43,6 +47,7 @@ export default function PublicProfile() {
   const readers = useReaders();
   const me = useMe();
   const p = getPerson(handle);
+  const writes = usePosts(`by=${encodeURIComponent(p?.handle ?? "-")}&kind=piece`).posts.length > 0;
   const isMe = handle === "me" || (!!me?.handle && decodeURIComponent(handle).toLowerCase() === me.handle);
 
   // Your own profile lives at /profile.
@@ -101,6 +106,7 @@ export default function PublicProfile() {
         <h1 className="mt-3 break-words font-display text-2xl font-semibold tracking-tight">{p.name}</h1>
         <p className="flex items-center gap-2 text-sm text-ink-soft">
           @{p.handle}
+          {p.demo && <Badge>{t("Demo", "ডেমো")}</Badge>}
           {p.private && (
             <Badge>
               <Lock size={12} aria-hidden /> {t("Private", "প্রাইভেট")}
@@ -165,6 +171,8 @@ export default function PublicProfile() {
             </section>
           )}
 
+          <TasteCompare handle={p.handle} />
+
           <OwnedSection ids={p.owned} onSeeAll={() => setOwnedOpen(true)} />
 
           <div className="mt-8">
@@ -176,6 +184,7 @@ export default function PublicProfile() {
                 { id: "diary", label: `${t("Diary", "ডায়েরি")} ${num(diary.length)}` },
                 { id: "reviews", label: `${t("Reviews", "রিভিউ")} ${num(reviewCount)}` },
                 { id: "highlights", label: `${t("Highlights", "হাইলাইট")} ${num(theirHighlights.length)}` },
+                ...(writes ? [{ id: "writing" as const, label: t("Pieces", "রচনা") }] : []),
                 { id: "shelves", label: `${t("Shelves", "শেলফ")} ${num(shelves.length)}` },
               ]}
             />
@@ -187,6 +196,8 @@ export default function PublicProfile() {
             ) : (
               <DiaryList items={diary} />
             ))}
+
+          {tab === "writing" && <WriterPieces by={p.handle} />}
 
           {tab === "highlights" &&
             (theirHighlights.length === 0 ? (
@@ -231,24 +242,7 @@ export default function PublicProfile() {
               <ul className="flex flex-col gap-3">
                 {shelves.map((s) => (
                   <li key={s.id}>
-                    <Link href={`/shelf/${s.id}`} className="card-hover block rounded-2xl border border-line bg-surface p-4 shadow-xs">
-                      <p className="flex items-baseline gap-2">
-                        <span className="min-w-0 flex-1 truncate font-medium">{s.name}</span>
-                        <span className="shrink-0 text-sm tabular-nums text-ink-soft">
-                          {num(s.bookIds.length)} {t("books", "বই")}
-                        </span>
-                      </p>
-                      <div className="mt-3 flex gap-2" aria-hidden>
-                        {s.bookIds.slice(0, 5).map((id) => {
-                          const b = getBook(id);
-                          return b ? (
-                            <span key={id} className="w-12">
-                              <BookCover book={b} size="sm" fill />
-                            </span>
-                          ) : null;
-                        })}
-                      </div>
-                    </Link>
+                    <ShelfRow shelf={s} href={`/shelf/${s.id}`} countLabel={`${num(s.bookIds.length)} ${t("books", "বই")}`} />
                   </li>
                 ))}
               </ul>

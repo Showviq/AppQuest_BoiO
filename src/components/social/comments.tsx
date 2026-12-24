@@ -1,13 +1,13 @@
 "use client";
 
 import { guestMay } from "@/components/guest-gate";
-import { MessageCircle, SendHorizontal, X } from "lucide-react";
+import { MessageCircle, Pin, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/components/i18n";
 import { useMyAvatar } from "@/components/me-store";
 import { useAgo } from "@/components/social/community-format";
-import { Avatar, EmptyState } from "@/components/ui";
+import { Avatar, Badge, EmptyState } from "@/components/ui";
 import type { Comment } from "@/lib/mock/social";
 import { COMMENT_MAX } from "@/lib/limits";
 
@@ -21,11 +21,22 @@ export function Comments({
   sticky = true,
   onAdd,
   closed,
+  canRemove,
+  onRemove,
+  onPin,
+  onReport,
 }: {
   initial: Comment[];
   sticky?: boolean;
   onAdd?: (c: Comment, parentId?: string) => void;
   closed?: React.ReactNode;
+  /** Deleting, where the list is stored by the caller. */
+  canRemove?: (c: Comment) => boolean;
+  onRemove?: (c: Comment) => void;
+  /** Pin or unpin a top-level comment (the author of the post it is on). */
+  onPin?: (c: Comment) => void;
+  /** Report someone else's comment. */
+  onReport?: (c: Comment) => void;
 }) {
   const t = useT();
   const [local, setLocal] = useState(initial);
@@ -55,12 +66,12 @@ export function Comments({
       <ul className="flex flex-col gap-4">
         {list.map((c) => (
           <li key={c.id}>
-            <CommentRow c={c} onReply={closed ? undefined : () => setReplyTo(c)} />
+            <CommentRow c={c} onReply={closed ? undefined : () => setReplyTo(c)} onRemove={onRemove && canRemove?.(c) ? () => onRemove(c) : undefined} onPin={onPin && (() => onPin(c))} onReport={onReport && c.handle !== "me" ? () => onReport(c) : undefined} />
             {c.replies && c.replies.length > 0 && (
               <ul className="ml-11 mt-3 flex flex-col gap-3 border-l-2 border-line pl-3">
                 {c.replies.map((r) => (
                   <li key={r.id}>
-                    <CommentRow c={r} onReply={closed ? undefined : () => setReplyTo(c)} small />
+                    <CommentRow c={r} onReply={closed ? undefined : () => setReplyTo(c)} onRemove={onRemove && canRemove?.(r) ? () => onRemove(r) : undefined} onReport={onReport && r.handle !== "me" ? () => onReport(r) : undefined} small />
                   </li>
                 ))}
               </ul>
@@ -129,7 +140,7 @@ export function Comments({
   );
 }
 
-function CommentRow({ c, onReply, small = false }: { c: Comment; onReply?: () => void; small?: boolean }) {
+function CommentRow({ c, onReply, onRemove, onPin, onReport, small = false }: { c: Comment; onReply?: () => void; onRemove?: () => void; onPin?: () => void; onReport?: () => void; small?: boolean }) {
   const t = useT();
   const ago = useAgo();
   const myAvatar = useMyAvatar();
@@ -142,18 +153,38 @@ function CommentRow({ c, onReply, small = false }: { c: Comment; onReply?: () =>
         </Link>
       )}
       <div className="min-w-0 flex-1">
+        {c.pinned && (
+          <p className="flex items-center gap-1 text-xs font-medium text-forest">
+            <Pin size={12} aria-hidden /> {t("Pinned", "পিন করা")}
+          </p>
+        )}
         <p className={small ? "text-sm" : "text-body"}>
-          <b>{name}</b> <span className="text-xs text-ink-soft">{ago(c.ago)}</span>
+          <b>{name}</b> {c.author && <Badge tone="forest" className="h-5 px-2 text-2xs">{t("Author", "লেখক")}</Badge>} <span className="text-xs text-ink-soft">{ago(c.ago)}</span>
         </p>
         <p className={`break-words ${small ? "text-sm" : "text-body"}`}>{c.text}</p>
-        {onReply && (
+        {(onReply || onRemove || onPin || onReport) && (
           <div className="-ml-2 flex gap-1 text-xs text-ink-soft">
-            <button
+            {onReply && <button
               onClick={onReply}
               className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink"
             >
               {t("Reply", "উত্তর")}
-            </button>
+            </button>}
+            {onPin && (
+              <button onClick={onPin} className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink">
+                {c.pinned ? t("Unpin", "পিন সরান") : t("Pin", "পিন")}
+              </button>
+            )}
+            {onReport && (
+              <button onClick={onReport} className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-ink">
+                {t("Report", "রিপোর্ট")}
+              </button>
+            )}
+            {onRemove && (
+              <button onClick={onRemove} className="flex h-8 items-center rounded-full px-2 font-medium transition-colors hover:bg-surface-2 hover:text-danger">
+                {t("Delete", "মুছুন")}
+              </button>
+            )}
           </div>
         )}
       </div>

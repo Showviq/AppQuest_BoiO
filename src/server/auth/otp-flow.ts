@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { NextResponse } from "next/server";
 import { ApplinkError, requestOtp, sendSms, toTel, verifyOtp } from "@/server/applink/client";
-import { planDisclosure, smsResetOn } from "@/server/applink/config";
+import { otpIsMocked, planDisclosure, smsResetOn } from "@/server/applink/config";
 import { refreshAfterJoin } from "@/server/applink/refresh";
 import { membershipOf } from "@/server/applink/status";
 import { sql } from "kysely";
@@ -111,7 +111,8 @@ export async function startReset(phone: string, ip: string) {
 
 /** Resets have their own per-number quota, so a failed reset never blocks joining again. */
 async function checkLimits(msisdn880: string, ip: string, purpose: Pending["purpose"]) {
-  if ((await limited(`ip:${ip}`, IP_LIMIT)) || (await limited(`ph:${purpose}:${msisdn880}`, PHONE_LIMIT))) {
+  // Smoke tests join many readers from one machine; the limit per number stays.
+  if ((!otpIsMocked() && (await limited(`ip:${ip}`, IP_LIMIT))) || (await limited(`ph:${purpose}:${msisdn880}`, PHONE_LIMIT))) {
     throw new FlowError(429, "Too many requests. Try again in 15 minutes.");
   }
 }

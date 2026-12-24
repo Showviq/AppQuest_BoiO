@@ -123,6 +123,20 @@ class VisibilityTest(unittest.TestCase):
         assert vis("Pather panchali", ol_only=True, has_bangla=True) == "listed"
 
 
+class BoxSetTest(unittest.TestCase):
+    def test_box_sets(self):
+        from boio_catalog.text import is_box_set
+        for t in ("Jane Austen Boxset 1", "World's Greatest Classics - Boxed Set", "Box Set Jane Austen", "The Lord of The Rings (4 Books)",
+                  "Greatest Works of Jane Austen - (Set of 5 Books)", "Twilight Saga - 6 Book Set", "Heroes of Olympus Complete Collection (5 Book Slipcase)",
+                  "The Robin Sharma Pack (10 Vol Set)", "রোয়াল্ড ডাল (বক্স সেট)", "ভয়সমগ্র (বক্সসেট)", "আমি চাই গ্রন্থমালা - ৭টি বইয়ের সেট", "শেখ হাসিনার একসেট বই"):
+            assert is_box_set(t), t
+            assert vis(t) == "unlisted", t
+        for t in ("The Art of Computer Programming, Volumes 1-4 (Box Set)", "কার্নিভাল অব অ্যানাইহিলেশন (২ খন্ড, বক্স সেট)", "যশোহর খুলনার ইতিহাস (১ম ও ২য় খণ্ড সেট)",
+                  "The Second World War (6 Volume Set)", "Jane Austen : Seven Novels", "রিলিজিয়াস মাইন্ডসেট", "দ্য সেট", "দি সানসেট ক্লাব", "The Box", "Set in Stone",
+                  "50 Books That Changed The World", "The Mysteries Collection Vol. 3 (3 Books in 1)", "প্যাকেজ নায়িকা", "কম্বোডিয়া", "সেট দ্য কম্পাস", None):
+            assert not is_box_set(t), t
+
+
 class SqlTitleKeyTagTest(unittest.TestCase):
     def test_sql(self):
         try:
@@ -144,7 +158,7 @@ class SqlTitleKeyTagTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    for cls in (SubtitleTagTest, VisibilityTest, SqlTitleKeyTagTest):
+    for cls in (SubtitleTagTest, VisibilityTest, BoxSetTest, SqlTitleKeyTagTest):
         t = cls()
         for name in dir(t):
             if name.startswith("test_"):

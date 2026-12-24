@@ -35,6 +35,8 @@ export type EntityLayer = {
   extra?: React.ReactNode;
   /** More tabs after "Books" (reviews, upcoming …). Without any, the list shows on its own. */
   tabs?: { id: string; label: string; content: React.ReactNode }[];
+  /** The one to open first (?tab=); unknown = Books. */
+  tab?: string;
 };
 
 /**
@@ -59,7 +61,9 @@ export function EntityView(
   const path = usePathname();
   const [pending, start] = useTransition();
   const { filters, list, layer, sets = [] } = props;
-  const [tab, setTab] = useState("books");
+  const asked = layer?.tabs?.some((x) => x.id === layer.tab) ? layer.tab! : "books";
+  const [tab, setTab] = useState(asked);
+  useEffect(() => setTab(asked), [asked]);
 
   const [name, alt] =
     props.kind === "author"

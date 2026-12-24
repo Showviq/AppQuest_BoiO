@@ -245,9 +245,10 @@ Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (mer
 | Visibility | Condition |
 |---|---|
 | `hidden` | The display title's main script is not Bangla, Latin, Arabic or Urdu (Korean, Chinese, Japanese, Devanagari, Cyrillic, Hebrew …), unless the work is in the registry (`verified`) and popular (3+ editions). The display title is Bangla whenever a Bangla edition exists, so a translated foreign book is never hidden |
-| `unlisted` | Arabic or Urdu script title; Open Library only, with no Bangladeshi (978-984) ISBN and no Bangla edition (lang `bn` or a Bangla title); academic (`kind_hint = 'academic'`, below) |
+| `unlisted` | A box set (below); Arabic or Urdu script title; Open Library only, with no Bangladeshi (978-984) ISBN and no Bangla edition (lang `bn` or a Bangla title); academic (`kind_hint = 'academic'`, below) |
 | `listed` | everything else |
 
+- **Box sets** (`text.is_box_set`, D-084): separate books sold in one box ("Jane Austen Boxset 1", "World's Greatest Classics - Boxed Set", "Set of 5 Books", বক্স সেট, ৭টি বইয়ের সেট) are unlisted: their books have pages of their own, and the boxes filled author pages and Discover. One work in volumes is not a box set: a title with খণ্ড or "Volumes 1-4" follows "Sets of volumes". Nor is one binding that holds several books (Jane Austen: Seven Novels). Measured 2026-12-24: 75 works, all read, 0 wrong. A `visibility` override brings one back.
 - **A work is academic** (`text.work_is_academic`) only when the work itself is: its display title has an academic marker, or at least half of its editions are academic on their own; and never when any edition's seller category says fiction, stories, poetry, drama (word-matched: "History" is not "story"). Study guides and HSC editions of a novel never make the novel academic: পদ্মানদীর মাঝি (67 editions) and মেঘনাদবধ কাব্য (34) were unlisted because one or two editions carried a text-book category. Measured 2026-12-10: 4,731 → 4,726 academic works; all works with 5+ editions checked; 30 of 30 random academic works still right.
 - **An edition is academic** = exam guides, school/college textbooks, job and admission test prep (`text.is_academic`):
   - a seller category for them (Class N, SSC/HSC/JSC, BCS, Admission, Job Preparation, Dakhil, Open University …), or
@@ -276,6 +277,7 @@ A work is **backed** (`serving.work_backed`, the one definition) when a second s
   - a book in a translation category names its translator;
   - it is no academic work, report, reference work or magazine issue, and in no course category (Department of …, engineering, medicine, stickers, diaries).
   The rest wait for their credits to be fixed (a `clean.patch`), and come in at the build after. A known editor does not vouch: that brings mostly magazine issues and exam guides.
+- **Books about a person** (`about_person` decision {work, person}, D-085): a memorial volume or a biography that a source credits to the person it is about. The wrong author credit goes (`drop_credit`, or `authors` patches), the editor the record names comes in (`editors` patch), and the decision puts the book under "About them" on that person's page and an "About X" line on the book. The app reads the decision as it stands: no build needed. Set by a person who read the record, never from the title.
 - **A work that is not backed is excluded** (user, 2026-12-13), like a store bundle (`build.exclude_unbacked`, on the staging tables, before the swap): the work, its editions and every row about them leave `catalog.*`; then people with no credit left, publishers with no edition left and series with no book left go too. No page, not in search, lists or an ISBN scan.
 - **Nothing is lost:** `raw.*` keeps the records and `key_map` the ids, decisions and overrides stay; the build after a work gets backing brings it back with the same id and slug, and its people and publisher with it.
 - **Candidates for lookups come from `clean.record`, never from the catalog:** an excluded work's author or title must still be looked up in Wikidata / Wikipedia, or it could never come back that way. The author pass (`wd-authors`, D-046) does; `wiki-fetch`, `wikidata-fetch` and `enrich select` still see published works only, so they come next.
@@ -640,6 +642,7 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   1.1–2.2, or one image on 5+ works (a store placeholder). They are dropped from `catalog.cover`.
 - `rejected` (set by a person or the curator, with a note: wrong book, tilted, a photo of the book, a removal
   request) drops the cover and is never fetched again; setting it back to `ok` undoes it.
+- Rokomari's blank blue book is not a cover either (`covers.is_blank_book`): it is saved as many slightly different files, so it is known by its look, not by its checksum. New covers are checked as they come; `covers blanks` checks the stored ones. Measured 2026-12-24 over 95,718 pictures: 13 versions, no real cover near them.
 - Rokomari covers carry a watermark: any other cover wins, for an edition and, within the best data level, for
   a work's rotation (`serving.book_search`), so publisher uploads and Open Library covers replace them as they arrive.
   Rokomari has given permission to show its covers without the watermark: the watermark-free copies in

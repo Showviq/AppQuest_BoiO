@@ -15,9 +15,17 @@
     "db:import-users": "node scripts/db/import-users.mjs",
     "smoke": "node scripts/smoke/auth.mjs",
     "smoke:reader": "node scripts/smoke/reader.mjs",
+    "smoke:shelves": "node scripts/smoke/shelves.mjs",
+    "smoke:video": "tsx scripts/smoke/video.mjs",
+    "smoke:readers": "node scripts/smoke/readers.mjs",
+    "smoke:groups": "node scripts/smoke/groups.mjs",
+    "smoke:posts": "node scripts/smoke/posts.mjs",
+    "smoke:requests": "node scripts/smoke/requests.mjs",
+    "smoke:pages": "node scripts/smoke/pages.mjs",
     "smoke:tips": "node scripts/smoke/tips.mjs",
     "smoke:series": "node scripts/smoke/series.mjs",
     "db:seed-demo": "tsx scripts/db/seed-demo.mts",
+    "test-accounts": "node scripts/db/test-accounts.mjs",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
   },
   "dependencies": {
@@ -28,6 +36,7 @@
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "tailwind-merge": "^3.3.1"
   },
   "devDependencies": {

@@ -219,12 +219,18 @@ export async function unreadCount(userId: string): Promise<number> {
 
 /** My newest notifications (blocked readers left out), with the book a review is about. */
 export async function notifications(userId: string): Promise<Notification[]> {
-  const rows = await sql<{ id: string; kind: NotificationKind; handle: string | null; name: string | null; object_id: string | null; work_id: string | null; series_id: string | null; series: string | null; created_at: Date; read_at: Date | null }>`
-    SELECT n.id, n.kind, u.handle, u.display_name AS name, n.object_id, l.work_id, l.series_id, s.title AS series, n.created_at, n.read_at
+  const rows = await sql<{ id: string; kind: NotificationKind; handle: string | null; name: string | null; object_id: string | null; work_id: string | null; series_id: string | null; series: string | null; created_at: Date; read_at: Date | null; page_type: "person" | "publisher" | null; page: string | null; page_slug: string | null }>`
+    SELECT n.id, n.kind, pg.type AS page_type, pg.name AS page, (SELECT s.slug FROM catalog.slug s WHERE s.entity_type = pg.type AND s.entity_id = pg.id AND s.is_primary LIMIT 1) AS page_slug, u.handle, u.display_name AS name, n.object_id, l.work_id, l.series_id, s.title AS series, n.created_at, n.read_at
     FROM ops.notification n
     LEFT JOIN identity.app_user u ON u.id = n.actor_id
     LEFT JOIN library.review_ref l ON l.id = n.object_id AND n.kind IN ('heart', 'comment', 'reply')
     LEFT JOIN catalog.series s ON s.id = l.series_id
+    LEFT JOIN community.author_post pp ON pp.id = n.object_id AND n.kind = 'publisher_post'
+    LEFT JOIN LATERAL (
+      SELECT 'publisher' AS type, b.id, coalesce(b.name_bn, b.name_en) AS name FROM catalog.publisher b
+        WHERE n.kind IN ('publisher_post', 'team_invite', 'team_role', 'page_removed') AND b.id = coalesce(pp.publisher_id, n.object_id)
+      UNION ALL SELECT 'person', a.id, coalesce(a.name_bn, a.name_rom) FROM catalog.person a WHERE n.kind = 'page_removed' AND a.id = n.object_id
+      LIMIT 1) pg ON true
     WHERE n.user_id = ${userId}
       AND (n.actor_id IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
             WHERE (b.blocker_id = n.actor_id AND b.blocked_id = ${userId}::uuid) OR (b.blocker_id = ${userId}::uuid AND b.blocked_id = n.actor_id)))
@@ -237,6 +243,7 @@ export async function notifications(userId: string): Promise<Notification[]> {
     name: r.name ?? r.handle ?? undefined,
     objectId: r.object_id ?? undefined,
     bookId: r.work_id ?? undefined,
+    page: r.page_type ? { type: r.page_type, name: r.page ?? "", slug: r.page_slug } : undefined,
     series: r.series_id ? { id: r.series_id, title: r.series ?? "" } : undefined,
     created: new Date(r.created_at).getTime(),
     read: !!r.read_at,

@@ -32,6 +32,7 @@ let shelves: CustomShelf[] = NONE;
 let ready = false;
 let mode: Mode | null = null;
 let unsub: (() => void) | null = null;
+let queue: Promise<unknown> = Promise.resolve();
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 const subscribe = (f: () => void) => {
@@ -60,7 +61,7 @@ function start(next: Mode) {
     });
     return;
   }
-  shelves = NONE;
+  shelves = []; // not NONE: a new list, or screens waiting for "ready" would never hear of it
   try {
     migrateBookIds();
     const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
@@ -94,7 +95,9 @@ export function useShelves() {
       } catch {}
       return;
     }
-    void send?.().then((r) => {
+    // One at a time: a photo needs its shelf stored first, and quick reorders must arrive in order.
+    queue = queue.then(() => send?.()).then((r) => {
+      if (!r) return;
       if (!r.ok) toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
       else refreshReaders();
     });
@@ -118,7 +121,21 @@ export function useShelves() {
     );
   };
   const remove = (id: string) => save(shelves.filter((s) => s.id !== id), () => meApi("DELETE", `/api/me/shelves/${encodeURIComponent(id)}`));
+  /** Upload (or drop, null) the cover photo of a shelf that is already stored. */
+  const setPhoto = async (id: string, photo: Blob | null) => {
+    await queue;
+    const r = await fetch(`/api/me/shelves/${encodeURIComponent(id)}/photo`, photo ? { method: "POST", body: photo, headers: { "Content-Type": photo.type } } : { method: "DELETE" }).catch(() => null);
+    const data = (await r?.json().catch(() => ({}))) as { photo?: string; error?: string } | undefined;
+    if (!r?.ok) {
+      toast(data?.error ?? t("Picture not saved", "ছবি সেভ হয়নি"), "error");
+      return false;
+    }
+    shelves = shelves.map((s) => (s.id === id ? { ...s, photo: data?.photo, coverStyle: photo ? "photo" : "collage" } : s));
+    emit();
+    refreshReaders();
+    return true;
+  };
   const get = (id: string) => list.find((s) => s.id === id);
 
-  return { shelves: list, ready: ready && me !== undefined, create, update, remove, get };
+  return { shelves: list, ready: ready && me !== undefined, create, update, remove, get, setPhoto, stored: mode === "server" };
 }

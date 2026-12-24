@@ -6,12 +6,7 @@ export type AuthorProfile = {
   id: string;
   name: string;
   nameAlt: string;
-  bio: string;
-  born: string;
-  followers: number;
   books: string[]; // book ids
-  upcoming: { title: string; date: string; note: string }[];
-  posts: { text: string; ago: string; likes: number }[];
 };
 
 export const authors: AuthorProfile[] = [
@@ -19,34 +14,13 @@ export const authors: AuthorProfile[] = [
     id: "humayun-ahmed",
     name: "হুমায়ূন আহমেদ",
     nameAlt: "Humayun Ahmed",
-    bio: "Novelist, dramatist and filmmaker. Creator of Himu and Misir Ali.",
-    born: "1948 · Netrokona",
-    followers: 182000,
     books: [W.himu, W["misir-ali"]],
-    upcoming: [
-      { title: "Himu collection — new edition", date: "Feb 2027", note: "Boi Mela launch" },
-      { title: "Misir Ali omnibus", date: "Jun 2027", note: "Pre-order" },
-    ],
-    posts: [
-      { text: "New illustrated edition of the Himu series arrives at the fair. (Estate account · demo)", ago: "2d", likes: 1240 },
-      { text: "Which Misir Ali case should we adapt next? (demo)", ago: "1w", likes: 860 },
-    ],
   },
   {
     id: "zafar-iqbal",
     name: "মুহম্মদ জাফর ইকবাল",
     nameAlt: "Muhammed Zafar Iqbal",
-    bio: "Writer of science fiction and young adult novels. Educator.",
-    born: "1952 · Sylhet",
-    followers: 96000,
     books: [W.dipu],
-    upcoming: [
-      { title: "New YA novel (untitled)", date: "Feb 2027", note: "Boi Mela" },
-      { title: "Science fiction anthology", date: "Aug 2027", note: "Announced" },
-    ],
-    posts: [
-      { text: "Thank you, young readers, for all the letters this year. (demo)", ago: "4d", likes: 640 },
-    ],
   },
 ];
 

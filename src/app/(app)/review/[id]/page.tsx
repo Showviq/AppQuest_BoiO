@@ -3,13 +3,13 @@
 // A single log or review (D-018). Reviews can be hearted (not by their author) and, since D-028,
 // commented on (two levels); the reviewer can turn comments off from the ⋯ menu.
 
-import { Ellipsis, MessageCircle, MessageCircleOff, MessageSquareText, RotateCcw, Trash2 } from "lucide-react";
+import { Ellipsis, MessageCircle, MessageCircleOff, MessageSquareText, RotateCcw, Trash2, Youtube } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
-import { ReviewerLine, SpoilerText, useFindLog, useFormatDate } from "@/components/log/review-card";
+import { type AnyLog, ReviewerLine, SpoilerText, useFindLog, useFormatDate } from "@/components/log/review-card";
 import { Comments } from "@/components/social/comments";
 import { useReviewThread } from "@/components/social/review-comments";
 import { Sheet } from "@/components/sheet";
@@ -17,8 +17,10 @@ import { useSocial } from "@/components/social/social-store";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
-import { BackButton, Badge, EmptyState, IconButton, SkeletonList } from "@/components/ui";
-import { getBook } from "@/lib/mock-data";
+import { ReviewVideo } from "@/components/video/review-video";
+import { VideoField, useVideoLink } from "@/components/video/video-field";
+import { BackButton, Badge, Button, EmptyState, IconButton, SkeletonList } from "@/components/ui";
+import { type Book, getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
 export default function ReviewPage() {
@@ -33,6 +35,7 @@ export default function ReviewPage() {
   const book = log ? getBook(log.bookId) : undefined;
   const thread = useReviewThread(id);
   const [menu, setMenu] = useState(false);
+  const [video, setVideo] = useState(false);
 
   if (!log || !book) {
     return (
@@ -88,6 +91,19 @@ export default function ReviewPage() {
                       {thread.off ? t("Turn on comments", "মন্তব্য চালু করুন") : t("Turn off comments", "মন্তব্য বন্ধ করুন")}
                     </button>
                   )}
+                  {log.review && (
+                    <button
+                      type="button"
+                      className={item}
+                      onClick={() => {
+                        setMenu(false);
+                        setVideo(true);
+                      }}
+                    >
+                      <Youtube size={18} aria-hidden />
+                      {log.videoId ? t("Change or remove video", "ভিডিও বদলান বা সরান") : t("Add YouTube video", "ইউটিউব ভিডিও দিন")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`${item} text-danger`}
@@ -101,6 +117,9 @@ export default function ReviewPage() {
                     <Trash2 size={18} aria-hidden /> {t("Delete", "মুছুন")}
                   </button>
                 </div>
+              </Sheet>
+              <Sheet open={video} onClose={() => setVideo(false)} title={t("YouTube video", "ইউটিউব ভিডিও")}>
+                {video && <EditVideo log={log} book={book} onDone={() => setVideo(false)} />}
               </Sheet>
             </>
           )}
@@ -137,7 +156,9 @@ export default function ReviewPage() {
 
         {log.review && (
           <div className="mt-4 text-lg leading-relaxed text-ink">
-            <SpoilerText text={log.review} spoiler={log.spoiler} />
+            <SpoilerText text={log.review} spoiler={log.spoiler}>
+              {log.videoId && <ReviewVideo key={log.videoId} id={log.videoId} book={book} className="mt-4" />}
+            </SpoilerText>
           </div>
         )}
         {log.review && (
@@ -159,6 +180,30 @@ export default function ReviewPage() {
           />
         </section>
       )}
+    </>
+  );
+}
+
+/** Add, change or take off the video on my own review. */
+function EditVideo({ log, book, onDone }: { log: AnyLog; book: Book; onDone: () => void }) {
+  const t = useT();
+  const toast = useToast();
+  const { setLogVideo } = useSocial();
+  const video = useVideoLink(log.videoId);
+  return (
+    <>
+      <VideoField video={video} book={book} startOpen />
+      <Button
+        className="mt-4 w-full"
+        disabled={video.bad || video.id === log.videoId}
+        onClick={() => {
+          setLogVideo(log.id, video.id);
+          toast(video.id ? t("Video added", "ভিডিও যোগ হয়েছে") : t("Video removed", "ভিডিও সরানো হয়েছে"), "success");
+          onDone();
+        }}
+      >
+        {t("Save", "সংরক্ষণ")}
+      </Button>
     </>
   );
 }

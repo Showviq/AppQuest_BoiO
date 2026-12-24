@@ -18,10 +18,10 @@ const fail = (e: unknown) => {
 };
 
 /** A signed-in reader's write: same-site check, JSON body (if any), rate limit, error mapping. */
-export async function readerWrite(req: NextRequest, run: Handler, { body = true } = {}) {
+export async function readerWrite(req: NextRequest, run: Handler, { body = true, max }: { body?: boolean; max?: number } = {}) {
   let input: Record<string, unknown> = {};
   if (body) {
-    const parsed = await jsonBody(req);
+    const parsed = await jsonBody(req, { max });
     if (!parsed.ok) return parsed.response;
     input = parsed.body && typeof parsed.body === "object" ? parsed.body : {};
   } else {

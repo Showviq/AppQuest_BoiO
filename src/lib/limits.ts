@@ -23,13 +23,38 @@ export const HIGHLIGHT_NOTE_MAX = 500;
 export const DIARY_NOTE_MAX = 2_000;
 export const SHELF_NAME_MAX = 40;
 export const SHELF_DESCRIPTION_MAX = 200;
+/** Books on one set of shelves: about nine boards when drawn. */
+export const SHELF_BOOKS_MAX = 200;
+/** Why a book is on a shelf. */
+export const SHELF_NOTE_MAX = 280;
+/** A shelf's cover photo: cropped to 16:9 and resized on the device, then capped in bytes on the server. */
+export const SHELF_PHOTO = { w: 1200, h: 675, maxBytes: 600_000 } as const;
+/** A photo of a book's cover sent with a request to add it. */
+export const REQUEST_COVER = { w: 600, h: 900, maxBytes: 400_000 } as const;
+/** Requests to add a book, per person a day. */
+export const BOOK_REQUESTS = { max: 10, windowMs: 24 * 3_600_000 } as const;
+/** A new account can't put a video on a review until it is this old and has this many books in its library (docs/09 §3). */
+export const NEW_ACCOUNT = { days: 7, books: 3 } as const;
+/** Reports from this many readers hide an item until staff decide (docs/09 §5). */
+export const REPORTS_TO_HIDE = 3;
+/** … counting only accounts at least this old. */
+export const REPORTER_MIN_DAYS = 7;
+export const REPORTS_PER_DAY = 20;
 export const GROUP_NAME_MAX = 60;
 export const GROUP_ABOUT_MAX = 160;
-export const GROUP_PINNED_MAX = 300;
-export const CLUB_NAME_MAX = 60;
-export const CLUB_ABOUT_MAX = 300;
+export const GROUP_NAME_MIN = 3;
+/** Threads a group keeps on top. */
+export const GROUP_PINS = 2;
+export const GROUP_SUGGESTIONS_MAX = 30;
+/** One part of a book read together: "1–80", "Chapters 1 to 5". */
+export const READ_PART_MAX = 60;
+/** A group nobody wrote in for this long is no longer suggested; its members and links still work. */
+export const GROUP_QUIET_DAYS = 60;
+export const GROUP_MUTE_DAYS = 7;
 export const THREAD_TITLE_MAX = 120;
-export const THREAD_BODY_MAX = 1_000;
+export const THREAD_BODY_MAX = 5_000;
+/** Books one thread or channel post can name. More than this is a shelf. */
+export const THREAD_BOOKS_MAX = 5;
 export const COMMENT_MAX = 1_000;
 /** Author post (notes, updates, excerpts). */
 export const AUTHOR_POST_MAX = 10_000;
@@ -40,6 +65,10 @@ export const PIECE_MAX_WORDS = { poem: 600, story: 4_000, essay: 3_000 } as cons
 export type PieceForm = keyof typeof PIECE_MAX_WORDS;
 /** Characters, so the longest story still fits (Bangla words run ~6 characters with the space). */
 export const PIECE_MAX_CHARS = 30_000;
+/** People on a publisher's team, invitations included. */
+export const TEAM_MAX = 20;
+/** Parts of one story. */
+export const STORY_PARTS_MAX = 200;
 /** Where a piece was written ("Dhaka", "Sylhet, on the train"). */
 export const PIECE_PLACE_MAX = 60;
 export const STUDIO_ANNOUNCEMENT_MAX = 280;
@@ -67,11 +96,14 @@ export const RATE = {
   newThreads: { max: 5, windowMs: HOUR },
   authorPosts: { max: 10, windowMs: DAY },
   /** Pieces also count as author posts. */
-  authorPieces: { max: 3, windowMs: 7 * DAY },
+  authorPieces: { max: 2, windowMs: DAY },
+  /** Updates a publisher posts, its whole team together. */
+  publisherPosts: { max: 3, windowMs: DAY },
+  teamInvites: { max: 20, windowMs: DAY },
   followsPerHour: { max: 60, windowMs: HOUR },
   followsPerDay: { max: 500, windowMs: DAY },
   followRequestsToPrivate: { max: 30, windowMs: DAY },
-  groupsOrClubsCreated: { max: 3, windowMs: DAY },
+  groupsCreated: { max: 3, windowMs: DAY },
   reports: { max: 20, windowMs: DAY },
   marketListings: { max: 10, windowMs: DAY },
   shelvesCreated: { max: 20, windowMs: DAY },

@@ -8,6 +8,12 @@
 //
 // Client components use the bound versions from useFmt() (src/components/i18n.tsx).
 
+/** The calendar day of a `date` column: pg reads it as midnight on the server's clock, so UTC could be the day before. */
+export function dayOf(d: Date | string): string {
+  const x = new Date(d);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+
 export type DateLang = "en" | "bn";
 export type DateInput = string | number | Date;
 

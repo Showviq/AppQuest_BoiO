@@ -1,60 +1,83 @@
 "use client";
 
-// The right rail's blocks below Explore (D-059): shortcuts to my groups and clubs, and the ad slot.
+// The right rail's blocks below Explore (D-059): shortcuts to my publisher pages and groups, and the ad slot.
 // Wide screens only; on phones Home shows the Explore row instead (ExploreRow).
 
-import { CalendarDays, Megaphone, UsersRound } from "lucide-react";
+import { BookOpen, Building2, Megaphone } from "lucide-react";
 import Link from "next/link";
-import { BookCover } from "@/components/book-cover";
-import { useFmt, useT } from "@/components/i18n";
-import { useCommunity } from "@/components/social/community-store";
-import { GroupIcon } from "@/components/social/community-ui";
+import { useT } from "@/components/i18n";
+import { GroupIcon, groupHref, useBooks } from "@/components/groups/parts";
+import { useMe } from "@/components/me-store";
+import { useRead } from "@/components/social/use-read";
+import { useMyPublishers } from "@/components/studio/my-publishers";
 import { DemoBadge } from "@/components/ui";
-import { getBook } from "@/lib/mock-data";
+import { type GroupList, isIn } from "@/lib/groups";
+import { publisherHref } from "@/lib/links";
 
-const head = "px-3 pb-1 pt-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft";
-const isIn = (s: string) => s === "member" || s === "mod" || s === "admin";
-
-/** My groups and clubs, clubs by their next meeting first. */
-export function RailShortcuts() {
+/** The publishers I am on the team of. */
+function MyPublisherLinks() {
   const t = useT();
-  const fmt = useFmt();
-  const c = useCommunity();
-  const clubs = c.clubs.filter((x) => isIn(c.clubState(x))).sort((a, b) => Date.parse(a.meeting.at) - Date.parse(b.meeting.at));
-  const groups = c.rooms.filter((r) => isIn(c.groupState(r)));
-  const items = [
-    ...clubs.map((x) => ({ id: `c-${x.id}`, href: `/clubs/${x.id}`, name: x.name, sub: fmt.weekdayDay(x.meeting.at), club: x })),
-    ...groups.map((r) => ({ id: `g-${r.id}`, href: `/community/${r.id}`, name: r.name, sub: null, room: r })),
-  ].slice(0, 5);
+  const list = useMyPublishers();
+  if (!list.length) return null;
+  return (
+    <section aria-labelledby="rail-publishers" className="rounded-2xl border border-line bg-surface p-2 shadow-xs">
+      <h2 id="rail-publishers" className="px-3 pb-1 pt-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">
+        {t("Your publisher pages", "আপনার প্রকাশনী")}
+      </h2>
+      <ul>
+        {list.map((p) => (
+          <li key={p.id}>
+            <Link href={`${publisherHref(p.slug ?? p.id)}?tab=manage`} className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium hover:bg-surface-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-forest-soft text-forest">
+                <Building2 size={16} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function RailShortcuts() {
+  return (
+    <>
+      <MyPublisherLinks />
+      <MyGroupLinks />
+    </>
+  );
+}
+
+/** My groups, the last active first, with the book each is reading. */
+function MyGroupLinks() {
+  const t = useT();
+  const me = useMe();
+  const { data } = useRead<GroupList>(me ? "/api/groups" : null);
+  const items = (data?.mine ?? []).filter((g) => isIn(g.me)).slice(0, 5);
+  const book = useBooks(items.map((g) => g.bookId));
   if (!items.length) return null;
   return (
     <section aria-labelledby="rail-mine" className="rounded-2xl border border-line bg-surface p-2 shadow-xs">
-      <h2 id="rail-mine" className={head}>
-        {t("Your groups and clubs", "আপনার গ্রুপ ও ক্লাব")}
+      <h2 id="rail-mine" className="px-3 pb-1 pt-2 font-display text-xs font-semibold uppercase tracking-wider text-ink-soft">
+        {t("Your groups", "আপনার গ্রুপ")}
       </h2>
       <ul>
-        {items.map((x) => {
-          const book = "club" in x && x.club ? getBook(x.club.bookId) : undefined;
-          return (
-            <li key={x.id}>
-              <Link href={x.href} className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-1.5 text-sm hover:bg-surface-2">
-                {"room" in x && x.room ? (
-                  <GroupIcon room={x.room} size="size-8 text-sm" />
-                ) : (
-                  <span className="w-8 shrink-0">{book ? <BookCover book={book} size="sm" fill /> : <UsersRound size={16} aria-hidden />}</span>
+        {items.map((g) => (
+          <li key={g.id}>
+            <Link href={groupHref(g.id)} className="flex min-h-12 items-center gap-3 rounded-xl px-3 py-1.5 text-sm hover:bg-surface-2">
+              <GroupIcon g={g} size="size-8 text-sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{g.name}</span>
+                {book(g.bookId) && (
+                  <span className="flex items-center gap-1 text-xs text-ink-soft">
+                    <BookOpen size={11} className="shrink-0" aria-hidden /> <span className="truncate">{book(g.bookId)!.title}</span>
+                  </span>
                 )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{x.name}</span>
-                  {x.sub && (
-                    <span className="flex items-center gap-1 text-xs text-ink-soft">
-                      <CalendarDays size={11} aria-hidden /> {x.sub}
-                    </span>
-                  )}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
+              </span>
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -73,7 +96,7 @@ export function RailAd() {
         <Megaphone size={16} className="text-forest" aria-hidden /> {t("Your book here", "এখানে আপনার বই")}
       </p>
       <p className="mt-1 text-xs text-ink-soft">{t("Publishers and bookshops reach readers of Bangla books.", "প্রকাশক ও বইয়ের দোকান বাংলা বইয়ের পাঠকদের কাছে পৌঁছান।")}</p>
-      <Link href="/partner" className="mt-2 inline-block text-xs font-medium text-forest hover:underline">
+      <Link href="/publishers" className="mt-2 inline-block text-xs font-medium text-forest hover:underline">
         {t("Advertise", "বিজ্ঞাপন দিন")}
       </Link>
     </aside>

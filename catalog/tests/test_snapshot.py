@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from boio_catalog import snapshot
 from boio_catalog.snapshot import (OPTIONAL, READ, column_sql, pk_of, pull_action, push_action, retarget_function,  # noqa: E402
                                    retarget_index, row_hash, staging, suggestion_action)
 
@@ -95,6 +96,14 @@ class Push(unittest.TestCase):
         self.assertEqual(push_action(h(C), h(B), h(A)), "conflict")
         self.assertEqual(push_action(h(C), h(B), None), "conflict")
         self.assertEqual(push_action(None, h(B), h(A)), "conflict")      # deleted in prod meanwhile
+
+
+class TestAccounts(unittest.TestCase):
+    def test_their_rows_stay_local(self):
+        self.assertTrue(snapshot.by_test_user({"entity_id": "p", "user_id": "t1"}, {"t1"}))
+        self.assertTrue(snapshot.by_test_user({"reporter_id": "t1"}, {"t1"}))
+        self.assertFalse(snapshot.by_test_user({"entity_id": "p", "user_id": "u"}, {"t1"}))
+        self.assertFalse(snapshot.by_test_user({"id": 1}, {"t1"}))
 
 
 class Shipped(unittest.TestCase):

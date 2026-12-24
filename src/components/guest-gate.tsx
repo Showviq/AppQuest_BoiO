@@ -4,7 +4,7 @@
 // writes:
 // - "mine" (my books, progress, shelves, highlights, logs): Sign in, Join, or Save on this device. That
 //   choice is remembered on the device; the held write then goes ahead and lives in this browser only.
-// - "social" (follows, hearts, comments, groups and clubs, posts): reach other readers, so they need an
+// - "social" (follows, hearts, comments, groups, posts): reach other readers, so they need an
 //   account. Only Sign in or Join.
 // Sign in and Join come back to the same page. Browsing never asks. The + sheet asks when it opens.
 

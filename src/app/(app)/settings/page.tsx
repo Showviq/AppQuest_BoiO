@@ -17,7 +17,7 @@ import { refreshReaders } from "@/components/social/readers-store";
 
 type Theme = "system" | "light" | "dark";
 type Membership = "active" | "pending" | "blocked" | "inactive";
-type Me = { membership: Membership; charge: { amount: string; frequency: string } };
+type Me = { membership: Membership; showInReaders: boolean; charge: { amount: string; frequency: string } };
 const memberLabel = {
   active: ["Active", "চালু", "forest"],
   pending: ["Activating", "চালু হচ্ছে", "gold"],
@@ -236,6 +236,24 @@ export default function Settings() {
                 toast(v ? t("Account is private", "অ্যাকাউন্ট প্রাইভেট") : t("Account is public", "অ্যাকাউন্ট পাবলিক"), "success");
               }}
             />
+            {me && (
+              <Switch
+                label={
+                  <span className="block">
+                    <span className="block">{t("Show me to other readers", "অন্য পাঠকদের আমাকে দেখান")}</span>
+                    <span className="block text-sm text-ink-soft">{t("On book pages and in Readers", "বইয়ের পাতায় ও পাঠক তালিকায়")}</span>
+                  </span>
+                }
+                checked={me.showInReaders}
+                onChange={async (on) => {
+                  setMe({ ...me, showInReaders: on });
+                  const r = await meApi("PATCH", "/api/auth/profile", { showInReaders: on });
+                  if (r.ok) return toast(on ? t("You are shown", "আপনাকে দেখানো হবে") : t("You are hidden", "আপনাকে আর দেখানো হবে না"), "success");
+                  setMe((m) => m && { ...m, showInReaders: !on });
+                  toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
+                }}
+              />
+            )}
             <div className="flex min-h-12 items-center justify-between gap-4">
               <span>{t("Language", "ভাষা")}</span>
               <LangToggle />

@@ -8,7 +8,7 @@ import { jsonBody } from "@/server/http";
 
 /**
  * Studio → Works (D-027): the catalog works of the page(s) this user owns (catalog.owner), and
- * their add/remove requests (catalog.suggestion, reviewed by staff in the catalog queue).
+ * their requests (catalog.suggestion, reviewed by staff in the catalog queue).
  * Demo: a signed-in user who owns nothing sees the demo publisher's page (Onnoprokash); their
  * requests are still recorded under their own id and marked "(demo)".
  */
@@ -30,7 +30,8 @@ export async function GET(req: NextRequest) {
     const offset = Math.max(0, Number(sp.get("offset")) || 0);
     const { hits, hasMore } = await listWorks({
       [entity.type === "person" ? "author" : "publisher"]: entity.id,
-      sort: "newest",
+      q: sp.get("q")?.trim().slice(0, 100) || undefined,
+      sort: sp.get("q")?.trim() ? "relevance" : "newest",
       offset,
       limit: PAGE,
     });
@@ -54,14 +55,13 @@ export async function POST(req: NextRequest) {
   const b = parsed.body;
   const entity = w.owned.find((e) => e.id === b.entity);
   if (!entity) return NextResponse.json({ error: "not your page" }, { status: 403 });
-  if (b.kind !== "add" && b.kind !== "remove") return NextResponse.json({ error: "bad kind" }, { status: 400 });
+  if (b.kind !== "remove") return NextResponse.json({ error: "bad kind" }, { status: 400 });
   try {
     await createOwnerRequest({
       userId: w.owner,
       reporter: w.uid,
-      kind: b.kind,
       entity: { type: entity.type, id: entity.id },
-      workId: b.workId ? String(b.workId) : undefined,
+      workId: String(b.workId ?? ""),
       note: `${w.demo ? "(demo) " : ""}${String(b.note ?? "")}`,
     });
     return NextResponse.json({ ok: true, requests: await ownerRequests(w.uid) });

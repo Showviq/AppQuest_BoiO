@@ -14,6 +14,8 @@ import { useMyAvatar } from "@/components/me-store";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { Avatar, Badge } from "@/components/ui";
+import { ReviewVideo, VideoMark } from "@/components/video/review-video";
+import { getBook } from "@/lib/mock-data";
 import { findLog, getPerson, logsBy, useReaders } from "@/components/social/readers-store";
 import { fmtDate, groupNum } from "@/lib/dates";
 
@@ -25,6 +27,7 @@ export type AnyLog = {
   rating?: number;
   review?: string;
   spoiler?: boolean;
+  videoId?: string;
   reread?: boolean;
   date: string; // ISO date, "" when no finish date
   ago?: string;
@@ -62,11 +65,17 @@ export function useAgo() {
   };
 }
 
-/** Review text, blurred behind a tap when it has spoilers. */
-export function SpoilerText({ text, spoiler, className = "" }: { text: string; spoiler?: boolean; className?: string }) {
+/** Review text, blurred behind a tap when it has spoilers. `children` (its video) appear with the text. */
+export function SpoilerText({ text, spoiler, className = "", children }: { text: string; spoiler?: boolean; className?: string; children?: React.ReactNode }) {
   const t = useT();
   const [shown, setShown] = useState(!spoiler);
-  if (shown) return <p className={`whitespace-pre-line break-words ${className}`}>{text}</p>;
+  if (shown)
+    return (
+      <>
+        <p className={`whitespace-pre-line break-words ${className}`}>{text}</p>
+        {children}
+      </>
+    );
   return (
     <button
       type="button"
@@ -122,6 +131,7 @@ export function ReviewerLine({ log, size = "sm" }: { log: AnyLog; size?: "sm" | 
           <Link href={href} className="truncate font-semibold text-ink hover:underline">
             {name}
           </Link>
+          {!mine && getPerson(log.handle)?.demo && <span className="shrink-0 text-xs text-ink-soft">· {t("Demo", "ডেমো")}</span>}
           {when && <span className="shrink-0 text-xs text-ink-soft">· {when}</span>}
         </p>
         <p className="truncate text-xs text-ink-soft">
@@ -156,25 +166,33 @@ export function CommentCount({ id }: { id: string }) {
 /** Compact review row for lists (book page, profile…). Links to the full review. */
 export function ReviewCard({ log }: { log: AnyLog }) {
   const t = useT();
+  const book = log.videoId ? getBook(log.bookId) : undefined;
+  const video = log.videoId && book ? <ReviewVideo id={log.videoId} book={book} className="mt-2 max-w-sm" /> : null;
   return (
     <article className="py-3">
       <ReviewerLine log={log} />
       <div className="mt-2 pl-12">
-        {(log.rating || log.reread || log.spoiler) && (
+        {(log.rating || log.reread || log.spoiler || log.videoId) && (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             {log.rating ? <Stars value={log.rating} size={12} /> : null}
             {log.reread && <RotateCcw size={13} className="text-ink-soft" aria-label={t("Read before", "আগেও পড়েছেন")} />}
             {log.spoiler && <Badge tone="gold">{t("Spoiler", "স্পয়লার")}</Badge>}
+            {log.videoId && <VideoMark />}
           </p>
         )}
         {log.review && (
           <div className="mt-1 text-ink">
             {log.spoiler ? (
-              <SpoilerText text={log.review} spoiler className="line-clamp-4" />
+              <SpoilerText text={log.review} spoiler className="line-clamp-4">
+                {video}
+              </SpoilerText>
             ) : (
-              <Link href={`/review/${log.id}`} className="block rounded-md hover:text-ink-soft">
-                <span className="line-clamp-4 whitespace-pre-line break-words">{log.review}</span>
-              </Link>
+              <>
+                <Link href={`/review/${log.id}`} className="block rounded-md hover:text-ink-soft">
+                  <span className="line-clamp-4 whitespace-pre-line break-words">{log.review}</span>
+                </Link>
+                {video}
+              </>
             )}
           </div>
         )}

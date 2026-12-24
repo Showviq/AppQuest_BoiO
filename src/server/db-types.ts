@@ -60,6 +60,37 @@ export interface BillingTip {
   user_id: string | null;
 }
 
+export interface CommunityAuthorPost {
+  body: string;
+  comment_count: Generated<number>;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  dislike_count: Generated<number>;
+  form: string | null;
+  hidden_at: Timestamp | null;
+  id: string;
+  kind: string;
+  like_count: Generated<number>;
+  part_no: number | null;
+  person_id: string | null;
+  pinned_at: Timestamp | null;
+  pinned_comment_id: string | null;
+  place: string | null;
+  publisher_id: string | null;
+  story_id: string | null;
+  title: string | null;
+  user_id: string;
+  work_id: string | null;
+  written_on: Timestamp | null;
+}
+
+export interface CommunityAuthorPostReaction {
+  created_at: Generated<Timestamp>;
+  post_id: string;
+  user_id: string;
+  value: number;
+}
+
 export interface CommunityComment {
   author_id: string | null;
   body: string;
@@ -70,6 +101,139 @@ export interface CommunityComment {
   parent_id: string | null;
   target_id: string;
   target_type: string;
+}
+
+export interface CommunityGroupMember {
+  group_id: string;
+  joined_at: Generated<Timestamp>;
+  muted_until: Timestamp | null;
+  role: Generated<string>;
+  status: Generated<string>;
+  user_id: string;
+}
+
+export interface CommunityGroupPartDone {
+  done_at: Generated<Timestamp>;
+  part_id: string;
+  user_id: string;
+}
+
+export interface CommunityGroupRead {
+  created_at: Generated<Timestamp>;
+  finished_at: Timestamp | null;
+  group_id: string;
+  id: string;
+  started_by: string | null;
+  starts_on: Timestamp;
+  work_id: string;
+}
+
+export interface CommunityGroupReadPart {
+  due_on: Timestamp;
+  id: Generated<string>;
+  label: string;
+  n: number;
+  read_id: string;
+}
+
+export interface CommunityGroupSuggestion {
+  created_at: Generated<Timestamp>;
+  group_id: string;
+  suggested_by: string | null;
+  work_id: string;
+}
+
+export interface CommunityGroupVote {
+  group_id: string;
+  user_id: string;
+  voted_at: Generated<Timestamp>;
+  work_id: string;
+}
+
+export interface CommunityPublisherEditor {
+  added_by: string | null;
+  created_at: Generated<Timestamp>;
+  publisher_id: string;
+  user_id: string;
+}
+
+export interface CommunityPublisherInvite {
+  created_at: Generated<Timestamp>;
+  invited_by: string;
+  publisher_id: string;
+  role: string;
+  user_id: string;
+}
+
+export interface CommunityReadingGroup {
+  about: string | null;
+  closed_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  hidden_at: Timestamp | null;
+  id: string;
+  is_private: Generated<boolean>;
+  last_active_at: Generated<Timestamp>;
+  member_count: Generated<number>;
+  name: string;
+  picture_key: string | null;
+  picture_version: Generated<number>;
+  thread_count: Generated<number>;
+  who_posts: Generated<string>;
+}
+
+export interface CommunityStory {
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  finished_at: Timestamp | null;
+  form: string;
+  id: string;
+  person_id: string | null;
+  title: string;
+  user_id: string;
+}
+
+export interface CommunityStoryFollow {
+  created_at: Generated<Timestamp>;
+  story_id: string;
+  user_id: string;
+}
+
+export interface CommunityThread {
+  author_id: string | null;
+  body: string | null;
+  comment_count: Generated<number>;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  group_id: string;
+  has_spoiler: Generated<boolean>;
+  heart_count: Generated<number>;
+  hidden_at: Timestamp | null;
+  id: string;
+  last_active_at: Generated<Timestamp>;
+  log_id: string | null;
+  part_id: string | null;
+  pinned_at: Timestamp | null;
+  shelf_id: string | null;
+  title: string;
+  video_id: string | null;
+}
+
+export interface CommunityThreadBook {
+  pos: number;
+  thread_id: string;
+  work_id: string;
+}
+
+export interface CommunityThreadFollow {
+  created_at: Generated<Timestamp>;
+  thread_id: string;
+  user_id: string;
+}
+
+export interface CommunityThreadHeart {
+  created_at: Generated<Timestamp>;
+  thread_id: string;
+  user_id: string;
 }
 
 export interface IdentityAppUser {
@@ -84,8 +248,10 @@ export interface IdentityAppUser {
   is_demo: Generated<boolean>;
   is_private: Generated<boolean>;
   lang: Generated<string>;
+  may_host: Generated<boolean>;
   profile: Generated<Json>;
   show_activity: Generated<boolean>;
+  show_in_readers: Generated<boolean>;
   updated_at: Generated<Timestamp>;
 }
 
@@ -199,6 +365,7 @@ export interface LibraryLog {
   review: string | null;
   updated_at: Generated<Timestamp>;
   user_id: string;
+  video_id: string | null;
   work_id: string;
 }
 
@@ -284,6 +451,14 @@ export interface LibraryWorkStats {
   work_id: string;
 }
 
+export interface OpsCoverColour {
+  accent: string;
+  bg: string;
+  cover_key: string;
+  created_at: Generated<Timestamp>;
+  fg: string;
+}
+
 export interface OpsNotification {
   actor_id: string | null;
   created_at: Generated<Timestamp>;
@@ -292,6 +467,20 @@ export interface OpsNotification {
   object_id: string | null;
   read_at: Timestamp | null;
   user_id: string;
+}
+
+export interface OpsReport {
+  created_at: Generated<Timestamp>;
+  group_id: string | null;
+  id: Generated<string>;
+  note: string | null;
+  reason: string;
+  reporter_id: string;
+  resolution: string | null;
+  resolved_at: Timestamp | null;
+  resolved_by: string | null;
+  target_id: string;
+  target_type: string;
 }
 
 export interface OpsSchemaMigration {
@@ -317,6 +506,13 @@ export interface SocialBlock {
   created_at: Generated<Timestamp>;
 }
 
+export interface SocialEntityFollow {
+  created_at: Generated<Timestamp>;
+  entity_id: string;
+  entity_type: string;
+  user_id: string;
+}
+
 export interface SocialFollow {
   accepted_at: Timestamp | null;
   created_at: Generated<Timestamp>;
@@ -328,20 +524,35 @@ export interface SocialFollow {
 export interface SocialShelf {
   book_count: Generated<number>;
   color: Generated<string>;
+  comment_count: Generated<number>;
+  cover_style: Generated<string>;
   cover_work_id: string | null;
   created_at: Generated<Timestamp>;
   deleted_at: Timestamp | null;
   description: string | null;
+  heart_count: Generated<number>;
+  hidden_at: Timestamp | null;
   id: Generated<string>;
+  is_numbered: Generated<boolean>;
   is_public: Generated<boolean>;
   name: string;
   owner_id: string;
+  photo_key: string | null;
+  photo_version: Generated<number>;
   save_count: Generated<number>;
   updated_at: Generated<Timestamp>;
+  view: Generated<string>;
+}
+
+export interface SocialShelfHeart {
+  created_at: Generated<Timestamp>;
+  shelf_id: string;
+  user_id: string;
 }
 
 export interface SocialShelfItem {
   added_at: Generated<Timestamp>;
+  note: string | null;
   position: Numeric;
   shelf_id: string;
   work_id: string;
@@ -356,7 +567,24 @@ export interface SocialShelfSave {
 export interface DB {
   "billing.charging_event": BillingChargingEvent;
   "billing.tip": BillingTip;
+  "community.author_post": CommunityAuthorPost;
+  "community.author_post_reaction": CommunityAuthorPostReaction;
   "community.comment": CommunityComment;
+  "community.group_member": CommunityGroupMember;
+  "community.group_part_done": CommunityGroupPartDone;
+  "community.group_read": CommunityGroupRead;
+  "community.group_read_part": CommunityGroupReadPart;
+  "community.group_suggestion": CommunityGroupSuggestion;
+  "community.group_vote": CommunityGroupVote;
+  "community.publisher_editor": CommunityPublisherEditor;
+  "community.publisher_invite": CommunityPublisherInvite;
+  "community.reading_group": CommunityReadingGroup;
+  "community.story": CommunityStory;
+  "community.story_follow": CommunityStoryFollow;
+  "community.thread": CommunityThread;
+  "community.thread_book": CommunityThreadBook;
+  "community.thread_follow": CommunityThreadFollow;
+  "community.thread_heart": CommunityThreadHeart;
   "identity.app_user": IdentityAppUser;
   "identity.consent": IdentityConsent;
   "identity.credential": IdentityCredential;
@@ -377,12 +605,16 @@ export interface DB {
   "library.series_review_heart": LibrarySeriesReviewHeart;
   "library.user_stats": LibraryUserStats;
   "library.work_stats": LibraryWorkStats;
+  "ops.cover_colour": OpsCoverColour;
   "ops.notification": OpsNotification;
+  "ops.report": OpsReport;
   "ops.schema_migration": OpsSchemaMigration;
   "social.activity": SocialActivity;
   "social.block": SocialBlock;
+  "social.entity_follow": SocialEntityFollow;
   "social.follow": SocialFollow;
   "social.shelf": SocialShelf;
+  "social.shelf_heart": SocialShelfHeart;
   "social.shelf_item": SocialShelfItem;
   "social.shelf_save": SocialShelfSave;
 }

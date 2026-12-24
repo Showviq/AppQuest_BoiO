@@ -165,7 +165,7 @@ function Frame({ id, title, href, more, className, onLess, onTap, children }: {
 
 /**
  * Home sections in the reader's order (docs/10 §5.2): a short summary of every feature, each linking
- * to its own page (D-059). Groups and clubs are in Explore, not here.
+ * to its own page (D-059). Groups are in Explore, not here.
  */
 function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBooks: WorkHit[] }) {
   const t = useT();

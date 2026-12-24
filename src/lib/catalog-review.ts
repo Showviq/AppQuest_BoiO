@@ -28,6 +28,10 @@ export type QueueItem = {
   decided_at: string | null;
   note: string | null;
   rule?: string | null;
+  /** A picture sent with it: a requested book's cover. */
+  image?: string;
+  /** Shown above everything: what staff must not miss. */
+  warn?: Bi;
   facts: { k: Bi; v: string }[];
   refs: { k: Bi; items: Ref[] }[];
   /** Approval picks one of these … */
@@ -84,7 +88,26 @@ export const KIND_LABEL: Record<string, Bi> = {
  */
 export const OWNER_ADD_WORK = "owner_add_work";
 export const OWNER_REMOVE_WORK = "owner_remove_work";
-export const OWNER_REASONS = [OWNER_ADD_WORK, OWNER_REMOVE_WORK];
+/** A reader's request to add a book. No page exists yet: entity_id is the request's own id. */
+export const READER_ADD_WORK = "add_work";
+/**
+ * What a request to add a book says (suggestion.data). A reader fills in everything but may leave out the
+ * ISBN and the cover; an author's or publisher's own name comes from the page they ask on.
+ */
+export type BookRequest = { title: string; author: string; publisher: string; isbn?: string; info?: string; cover?: string };
+export const BOOK_REQUEST_MAX = { title: 200, name: 150, info: 500 } as const;
+
+/** An ISBN-10 or 13 as 13 digits, Bangla digits and dashes allowed; null when its check digit is wrong. */
+export function isbn13(input: string): string | null {
+  const s = input.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[^\dXx]/g, "").toUpperCase();
+  const check = (d: string) => (10 - ([...d].reduce((n, x, i) => n + Number(x) * (i % 2 ? 3 : 1), 0) % 10)) % 10;
+  if (/^97[89]\d{10}$/.test(s)) return check(s.slice(0, 12)) === Number(s[12]) ? s : null;
+  if (!/^\d{9}[\dX]$/.test(s)) return null;
+  if ([...s].reduce((n, x, i) => n + (x === "X" ? 10 : Number(x)) * (10 - i), 0) % 11) return null;
+  const d = `978${s.slice(0, 9)}`;
+  return d + check(d);
+}
+export const OWNER_REASONS = [OWNER_ADD_WORK, OWNER_REMOVE_WORK, READER_ADD_WORK];
 
 /**
  * A rights holder's request to take a cover down (D-078): sent without an account from the book page, kept as
@@ -105,6 +128,7 @@ export const REPORT_REASONS: { id: string; label: Bi; types: EntityKind[]; owner
   { id: "not_a_book", label: ["Not a book / spam", "বই নয় / স্প্যাম"], types: ["work"] },
   { id: "other", label: ["Something else", "অন্য কিছু"], types: ["work", "person", "publisher"] },
   { id: OWNER_ADD_WORK, label: ["Owner: add a work", "মালিক: বই যোগ"], types: ["person", "publisher"], ownerOnly: true },
+  { id: READER_ADD_WORK, label: ["Add a book", "বই যোগ"], types: ["work"], ownerOnly: true },
   { id: OWNER_REMOVE_WORK, label: ["Owner: remove a work", "মালিক: বই সরান"], types: ["work"], ownerOnly: true },
 ];
 
@@ -170,6 +194,13 @@ export type WorkEditable = {
 };
 
 /** Claim / ownership state of an author or publisher page for the viewer. */
+/** Who may ask to look after a dead author's page. */
+export const CLAIM_RELATIONS: { id: string; label: [string, string] }[] = [
+  { id: "family", label: ["Family", "পরিবার"] },
+  { id: "estate", label: ["Estate or rights holder", "স্বত্বাধিকারী"] },
+  { id: "trust", label: ["Trust or foundation", "ট্রাস্ট বা ফাউন্ডেশন"] },
+];
+
 export type PageClaim = { signedIn: boolean; claimed: boolean; mine: boolean; pending: boolean };
 
 // ───────────────────────── curation admin (catalog/sql/006_curation.sql) ─────────────────────────

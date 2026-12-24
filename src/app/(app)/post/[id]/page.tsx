@@ -1,31 +1,17 @@
-"use client";
+import { redirect } from "next/navigation";
+import { OldPostRedirect } from "@/components/pieces/old-post-redirect";
+import { PostPage } from "@/components/pieces/post-page";
+import { postedPieceHref } from "@/lib/links";
+import { getSessionUserId } from "@/server/auth/session";
+import { getPost } from "@/server/reader/posts";
 
-// Posts were replaced by logs and reviews (D-018). Old /post/<id> links go to
-// the matching review, or home.
+export const dynamic = "force-dynamic";
 
-import { useParams, useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { useT } from "@/components/i18n";
-import { useSocial } from "@/components/social/social-store";
-import { SkeletonList } from "@/components/ui";
-import { findLog, useReaders } from "@/components/social/readers-store";
-
-export default function PostRedirect() {
-  const { id } = useParams<{ id: string }>();
-  const router = useRouter();
-  const t = useT();
-  const { logs, ready } = useSocial();
-  const readers = useReaders();
-
-  useEffect(() => {
-    if (!ready || !readers.ready) return;
-    const isLog = !!findLog(id) || logs.some((l) => l.id === id);
-    router.replace(isLog ? `/review/${id}` : "/");
-  }, [id, logs, ready, readers.ready, router]);
-
-  return (
-    <div role="status" aria-label={t("Loading", "লোড হচ্ছে")} className="mt-14">
-      <SkeletonList rows={1} />
-    </div>
-  );
+/** Any author post on its own page (notifications link here; #comments scrolls to them). */
+export default async function AuthorPostPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const post = await getPost(await getSessionUserId(), id);
+  // A part of a story reads with its neighbours, on the piece's own page.
+  if (post?.story) redirect(postedPieceHref(post.id));
+  return post ? <PostPage post={post} /> : <OldPostRedirect id={id} />;
 }

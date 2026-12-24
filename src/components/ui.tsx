@@ -38,10 +38,10 @@ export function Accordion({
   return (
     <details open={defaultOpen} className="group border-b border-line last:border-b-0">
       <summary className="flex min-h-14 items-center justify-between gap-3 py-3">
-        <span className="font-medium">{title}</span>
-        <span className="flex items-center gap-2 text-sm text-ink-soft">
+        <span className={meta ? "shrink-0 font-medium" : "font-medium"}>{title}</span>
+        <span className="flex min-w-0 items-center gap-2 text-sm text-ink-soft">
           {meta}
-          <ChevronDown size={18} className="chev transition-transform" aria-hidden />
+          <ChevronDown size={18} className="chev shrink-0 transition-transform" aria-hidden />
         </span>
       </summary>
       <div className="pb-4 text-body leading-relaxed text-ink-soft">{children}</div>

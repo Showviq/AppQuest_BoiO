@@ -1,6 +1,7 @@
 // The shapes the reader API sends to the browser (D-036 chunk B). The screens were built on sample
 // data (src/lib/mock), so the API answers in those same shapes: Person, Log and PublicShelf.
 
+import type { PieceForm } from "@/lib/limits";
 import type { Highlight } from "@/lib/mock/highlights";
 import type { Log } from "@/lib/mock/logs";
 import type { Person } from "@/lib/mock/people";
@@ -44,12 +45,46 @@ export type CustomShelf = {
   color: string;
   coverBookId?: string;
   bookIds: string[];
+  /** How the books show by default; a visitor can switch. Absent = covers. */
+  view?: ShelfView;
+  numbered?: boolean;
+  /** Absent = collage. */
+  coverStyle?: ShelfCoverStyle;
+  /** The reader's own cover photo (kept when another style is chosen). */
+  photo?: string;
+  /** Book id → why it is here. */
+  notes?: Record<string, string>;
+  hearts?: number;
+  comments?: number;
+  saves?: number;
+  /** Reported by several readers: only the owner sees it until staff decide. */
+  hidden?: boolean;
 };
+
+export const SHELF_VIEWS = ["covers", "spines", "list"] as const;
+export type ShelfView = (typeof SHELF_VIEWS)[number];
+export const SHELF_COVER_STYLES = ["collage", "fan", "spotlight", "gallery", "arches", "stripes", "stack", "spines", "plain", "photo"] as const;
+export type ShelfCoverStyle = (typeof SHELF_COVER_STYLES)[number];
+
+/** GET /api/shelves/[id]: a public shelf as its visitors see it. */
+export type ShelfPage = {
+  shelf: CustomShelf;
+  owner: { handle: string; name: string; demo: boolean };
+  mine: boolean;
+  hearted: boolean;
+};
+
+/** What readers can heart, comment on and report besides reviews (server: reader/talk-on.ts). */
+export type TalkType = "shelf" | "author_post" | "thread" | "comment" | "group";
+export const REPORT_REASONS = ["spam", "harassment", "piracy", "spoiler", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
 
 /** Everything that is mine, loaded once after sign-in (GET /api/me/state). */
 export type MyState = {
   handle: string;
   isPrivate: boolean;
+  /** Whole days since I joined (new accounts: docs/09 §3). */
+  accountDays: number;
   library: Record<string, Entry>;
   logs: MyLog[];
   follows: Record<string, FollowState>;
@@ -72,10 +107,14 @@ export type ReviewComment = {
   text: string;
   created: number;
   mine?: boolean;
+  /** Written by the author of the post it is on. */
+  author?: boolean;
+  /** The one comment the post's author pinned (listed first). */
+  pinned?: boolean;
   replies?: ReviewComment[];
 };
 
-export type NotificationKind = "follow_request" | "follow_accepted" | "new_follower" | "heart" | "comment" | "reply" | "shelf_saved" | "highlight_heart";
+export type NotificationKind = "follow_request" | "follow_accepted" | "new_follower" | "heart" | "comment" | "reply" | "shelf_saved" | "highlight_heart" | "shelf_heart" | "shelf_comment" | "shelf_reply" | "author_post" | "post_comment" | "post_reply" | "thread_heart" | "thread_comment" | "thread_reply" | "group_request" | "group_approved" | "group_role" | "group_read" | "story_part" | "publisher_post" | "team_invite" | "team_role" | "page_removed";
 
 /** A highlight with its heart count (mine: handle "me"). */
 export type MyHighlight = Highlight & { hearts: number };
@@ -87,6 +126,8 @@ export type Notification = {
   /** Review (heart, comment, reply) or shelf (shelf_saved) it is about. */
   objectId?: string;
   bookId?: string;
+  /** The author or publisher page it is about. */
+  page?: { type: "person" | "publisher"; name: string; slug: string | null };
   /** The review is of a series, not a book. */
   series?: { id: string; title: string };
   created: number;
@@ -106,6 +147,55 @@ export type ReaderSnapshot = {
   listAdds: { handle: string; bookId: string; ago: string; created: number }[];
   shelves: PublicShelf[];
 };
+
+export type AuthorPostKind = "note" | "excerpt" | "update" | "piece";
+/** A post by the verified owner of an author page, or by an invented demo writer (D-027, D-059). */
+export type AuthorPost = {
+  id: string;
+  kind: AuthorPostKind;
+  title?: string;
+  /** In lists a piece carries its opening only; its own page has all of it. */
+  body: string;
+  /** Pieces only: the form, the day it was written (YYYY-MM-DD) and where. */
+  form?: PieceForm;
+  written?: string;
+  place?: string;
+  book?: { id: string; slug: string | null; title: string };
+  /** A part of a story: its place, and how many there are. */
+  story?: { id: string; title: string; part: number; parts: number; finished?: boolean };
+  /** First on the writer's page. */
+  pinned?: boolean;
+  /** personId or publisherId, and slug: the catalog page it stands on. A reader who writes has neither. */
+  author: { personId?: string; publisherId?: string; slug?: string; name: string; nameEn: string; handle: string; demo?: boolean };
+  created: number;
+  mine?: boolean;
+  /** Hidden by reports until staff decide (only its writer still sees it). */
+  hidden?: boolean;
+  likes: number;
+  /** Sent to the writer only. */
+  dislikes?: number;
+  comments: number;
+  /** My own like or dislike. */
+  reaction?: 1 | -1;
+};
+export type PostList = { posts: AuthorPost[]; more: boolean };
+/** A story or essay in parts, on its own page (/stories/<id>) and in a writer's Writing. */
+export type StoryCard = { id: string; title: string; form: PieceForm; parts: number; finished: boolean; updated: number };
+export type Story = StoryCard & { author: AuthorPost["author"]; mine?: boolean; following?: boolean; followers: number; list: { id: string; no: number; title: string; created: number }[] };
+/** What stands first on a writer's page: the pinned piece and the stories in parts. */
+export type Writing = { pinned: AuthorPost | null; stories: StoryCard[] };
+/** One writer's posts, filtered. `all`, `types` and `years` count everything there is to filter. */
+export type PieceLibrary = PostList & { total: number; all: number; types: Record<string, number>; years: number[] };
+
+export type PublisherRole = "admin" | "editor";
+export type PublisherTeam = { role: PublisherRole; members: { id: string; handle: string; name: string; role: PublisherRole; invited?: boolean; me?: boolean }[] };
+
+/** A page I manage in Studio; dead: an author's family or estate looks after it. */
+export type MyPage = { type: "person" | "publisher"; id: string; name: string; slug: string | null; dead?: boolean; followers?: number; role?: PublisherRole };
+/** GET /api/me/posts: the author and publisher pages I manage and what I posted. */
+export type MyPosts = PostList & { pages: MyPage[]; stories: (StoryCard & { personId: string | null })[]; /** Pieces on my own profile. */ own: number };
+/** A famous public-domain piece of the catalog, with its opening lines. */
+export type ClassicPiece = { id: string; slug: string | null; title: string; form: PieceForm; year: number | null; author: string; authorEn: string | null; opening: string };
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

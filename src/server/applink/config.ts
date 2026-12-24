@@ -50,6 +50,17 @@ export const endpoints = {
 
 export type Endpoint = keyof typeof endpoints;
 
+/** A development server whose codes come from our own mock (/api/dev/applink): nobody is texted or charged. Never true in production. */
+export function otpIsMocked(): boolean {
+  if (process.env.NODE_ENV !== "development" || !endpoints.otpRequest) return false;
+  try {
+    const u = new URL(endpoints.otpRequest);
+    return ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) && u.pathname.startsWith("/api/dev/applink/");
+  } catch {
+    return false;
+  }
+}
+
 /** Password reset by SMS (D-021) needs its own switch: turning SMS on for offers must not turn it on. */
 export const smsResetOn = () => Boolean(endpoints.smsSend) && process.env.BOIO_SMS_RESET?.trim() === "1";
 

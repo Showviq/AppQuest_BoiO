@@ -1,12 +1,13 @@
 "use client";
 
 // Studio → Works (D-027): the catalog works of the page I own (catalog.owner), with
-// "Request to add a work" and "Request removal" (with a reason). Requests go to the catalog
+// "Request to add a book" (book-request.tsx) and "Request removal" (with a reason). Requests go to the catalog
 // review queue (catalog.suggestion) and show here as Pending until staff decide.
 
-import { BookPlus, Clock, ExternalLink, Trash2 } from "lucide-react";
+import { BookPlus, Clock, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { BookRequestForm, RequestList } from "@/components/catalog/book-request";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
@@ -27,15 +28,7 @@ type Data = {
   error?: string;
 };
 
-const statusLabel: Record<string, [string, string]> = {
-  open: ["Pending", "অপেক্ষমাণ"],
-  skipped: ["Pending", "অপেক্ষমাণ"],
-  accepted: ["Approved", "অনুমোদিত"],
-  rejected: ["Declined", "বাতিল"],
-};
-const statusTone = { open: "gold", skipped: "gold", accepted: "forest", rejected: "danger" } as const;
-
-export function StudioWorks() {
+export function StudioWorks({ page }: { page: string }) {
   const t = useT();
   const num = useNum();
   const toast = useToast();
@@ -47,9 +40,9 @@ export function StudioWorks() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/studio/works");
+    const r = await fetch(`/api/studio/works?entity=${page}`);
     setData(await r.json().catch(() => ({ error: "error" })));
-  }, []);
+  }, [page]);
   useEffect(() => {
     load();
   }, [load]);
@@ -64,13 +57,13 @@ export function StudioWorks() {
   const pendingRemoval = new Set(data.requests.filter((r) => r.workId && (r.status === "open" || r.status === "skipped")).map((r) => r.workId));
 
   const send = async () => {
-    if (!sheet) return;
+    if (sheet?.kind !== "remove") return;
     setBusy(true);
     setError("");
     const r = await fetch("/api/studio/works", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ kind: sheet.kind, entity: entity.id, workId: sheet.kind === "remove" ? sheet.work.work_id : undefined, note }),
+      body: JSON.stringify({ kind: "remove", entity: entity.id, workId: sheet.work.work_id, note }),
     });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
@@ -83,15 +76,9 @@ export function StudioWorks() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href={`/${entity.type === "person" ? "author" : "publisher"}/${entity.slug ?? entity.id}`}
-          className="inline-flex items-center gap-1.5 font-serif text-lg hover:text-forest"
-        >
-          {entity.name} <ExternalLink size={14} aria-hidden />
-        </Link>
+      <div className="mb-3 flex justify-end">
         <Button size="sm" onClick={() => setSheet({ kind: "add" })} disabled={!data.signedIn}>
-          <BookPlus size={16} aria-hidden /> {t("Request to add a work", "বই যোগের অনুরোধ")}
+          <BookPlus size={16} aria-hidden /> {t("Request a book", "বই যোগের অনুরোধ")}
         </Button>
       </div>
       {data.demo && (
@@ -106,24 +93,7 @@ export function StudioWorks() {
           <h3 id="req" className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">
             {t("Your requests", "আপনার অনুরোধ")}
           </h3>
-          <ul className="divide-y divide-line rounded-2xl border border-line bg-surface px-3">
-            {data.requests.map((r) => (
-              <li key={r.id} className="flex items-start gap-3 py-2.5 text-sm">
-                {r.reason === "owner_add_work" ? <BookPlus size={16} className="mt-0.5 shrink-0" aria-hidden /> : <Trash2 size={16} className="mt-0.5 shrink-0" aria-hidden />}
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">
-                    {r.reason === "owner_add_work" ? t("Add", "যোগ") : t("Remove", "সরান")}
-                    {r.title && <span className="font-serif font-normal"> · {r.title}</span>}
-                  </span>
-                  {r.note && <span className="block break-words text-ink-soft">{r.note}</span>}
-                  {r.decisionNote && <span className="block text-xs text-ink-soft">{r.decisionNote}</span>}
-                </span>
-                <Badge tone={statusTone[r.status as keyof typeof statusTone] ?? "neutral"} className="shrink-0">
-                  {t(...(statusLabel[r.status] ?? [r.status, r.status]))}
-                </Badge>
-              </li>
-            ))}
-          </ul>
+          <RequestList requests={data.requests} />
         </section>
       )}
 
@@ -177,9 +147,18 @@ export function StudioWorks() {
       <Sheet
         open={sheet !== null}
         onClose={() => setSheet(null)}
-        title={sheet?.kind === "remove" ? t("Request removal", "সরানোর অনুরোধ") : t("Request to add a work", "বই যোগের অনুরোধ")}
+        title={sheet?.kind === "remove" ? t("Request removal", "সরানোর অনুরোধ") : t("Request a book", "বই যোগের অনুরোধ")}
       >
-        {sheet && (
+        {sheet?.kind === "add" && (
+          <BookRequestForm
+            page={entity}
+            onSent={() => {
+              setSheet(null);
+              void load();
+            }}
+          />
+        )}
+        {sheet?.kind === "remove" && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -187,14 +166,10 @@ export function StudioWorks() {
             }}
             className="flex flex-col gap-4"
           >
-            {sheet.kind === "remove" && <p className="font-serif text-lg">{sheet.work.title}</p>}
+            <p className="font-serif text-lg">{sheet.work.title}</p>
             <Field
-              label={sheet.kind === "remove" ? t("Reason", "কারণ") : t("Book details", "বইয়ের তথ্য")}
-              hint={
-                sheet.kind === "remove"
-                  ? t("e.g. not ours, wrong publisher, withdrawn", "যেমন আমাদের নয়, ভুল প্রকাশক, প্রত্যাহার করা")
-                  : t("Title, author, year, ISBN if any", "নাম, লেখক, সাল, আইএসবিএন থাকলে")
-              }
+              label={t("Reason", "কারণ")}
+              hint={t("e.g. not ours, wrong publisher, withdrawn", "যেমন আমাদের নয়, ভুল প্রকাশক, প্রত্যাহার করা")}
               aside={<Counter value={note} max={REPORT_NOTE_MAX} />}
             >
               {(a) => (

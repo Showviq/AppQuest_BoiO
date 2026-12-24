@@ -1,9 +1,9 @@
 "use client";
 
-// /admin/catalog: the catalog staff area. Dashboard, staff notes and the curation log
+// /staff: the catalog staff area. Dashboard, staff notes and the curation log
 // (catalog/sql/006_curation.sql); the review queue is review-queue.tsx. Staff only.
 
-import { Bot, ChevronLeft, ChevronRight, ClipboardList, History, Inbox, LayoutDashboard, NotebookPen, Undo2 } from "lucide-react";
+import { Bot, ChevronLeft, ChevronRight, ClipboardList, History, Inbox, LayoutDashboard, MessageSquare, NotebookPen, ShieldCheck, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -15,11 +15,13 @@ import type { Dashboard, LinkIssue, LogFilter, NoteStatus } from "@/server/catal
 import { groupNum } from "@/lib/dates";
 
 const NAV = [
-  { href: "/admin/catalog", label: ["Dashboard", "ড্যাশবোর্ড"], icon: LayoutDashboard },
-  { href: "/admin/catalog/review", label: ["Review queue", "রিভিউ সারি"], icon: ClipboardList },
-  { href: "/admin/catalog/notes", label: ["Notes", "নোট"], icon: NotebookPen },
-  { href: "/admin/catalog/log", label: ["Log", "লগ"], icon: History },
+  { href: "/staff", label: ["Dashboard", "ড্যাশবোর্ড"], icon: LayoutDashboard },
+  { href: "/staff/review", label: ["Review queue", "রিভিউ সারি"], icon: ClipboardList },
+  { href: "/staff/notes", label: ["Notes", "নোট"], icon: NotebookPen },
+  { href: "/staff/log", label: ["Log", "লগ"], icon: History },
 ] as const;
+
+const OFFERS = { href: "/staff/offers", label: ["Offer SMS", "অফার SMS"], icon: MessageSquare } as const;
 
 const chip = (on: boolean) =>
   cn(
@@ -30,14 +32,34 @@ const chip = (on: boolean) =>
 const day = (s: string | null) => (s ? s.slice(0, 16).replace("T", " ") : "—");
 const fmt = (n: number) => groupNum(n);
 
-/** Dashboard / Review queue / Notes / Log. */
-export function AdminNav() {
+/** Top of every staff page: where I am, who I am, the way back to the site. */
+export function StaffBar({ name, role }: { name: string; role: "librarian" | "admin" }) {
+  const t = useT();
+  return (
+    <header className="border-b border-line bg-surface">
+      <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+        <Link href="/staff" className="flex min-w-0 items-center gap-2 font-display text-lg font-bold">
+          <ShieldCheck size={20} className="shrink-0 text-forest" aria-hidden /> {t("Boi-O Staff", "বই-ও স্টাফ")}
+        </Link>
+        <span className="min-w-0 flex-1 truncate text-right text-sm text-ink-soft">
+          {name} · {role === "admin" ? t("Admin", "অ্যাডমিন") : t("Librarian", "লাইব্রেরিয়ান")}
+        </span>
+        <Link href="/" className={buttonClass("outline", "sm", "shrink-0")}>
+          {t("Site", "সাইট")}
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+/** Dashboard / Review queue / Notes / Log, and Offers for admins. */
+export function AdminNav({ admin = false }: { admin?: boolean }) {
   const t = useT();
   const path = usePathname();
   return (
     <nav aria-label={t("Catalog admin", "ক্যাটালগ অ্যাডমিন")} className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto border-b border-line px-4 pb-3">
-      {NAV.map(({ href, label, icon: Icon }) => {
-        const on = href === "/admin/catalog" ? path === href : path.startsWith(href);
+      {[...NAV, ...(admin ? [OFFERS] : [])].map(({ href, label, icon: Icon }) => {
+        const on = href === "/staff" ? path === href : path.startsWith(href);
         return (
           <Link key={href} href={href} className={chip(on)} aria-current={on ? "page" : undefined}>
             <Icon size={15} aria-hidden /> {t(label[0], label[1])}
@@ -113,7 +135,7 @@ function ActionCard({ a }: { a: CurationAction }) {
         {a.confidence && <Badge tone={a.confidence === "high" ? "neutral" : "gold"}>{a.confidence}</Badge>}
         <span>{day(a.at)}</span>
         {a.run_id && (
-          <Link href={`/admin/catalog/log?run=${a.run_id}`} className="hover:text-forest hover:underline">
+          <Link href={`/staff/log?run=${a.run_id}`} className="hover:text-forest hover:underline">
             {t("run", "রান")} #{a.run_id}
           </Link>
         )}
@@ -131,7 +153,7 @@ function ActionCard({ a }: { a: CurationAction }) {
       <p className="mt-2 text-sm">{a.reason}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
         {a.pattern && (
-          <Link href={`/admin/catalog/log?pattern=${encodeURIComponent(a.pattern)}`} className="rounded-full bg-surface-2 px-2 py-0.5 font-mono hover:text-forest">
+          <Link href={`/staff/log?pattern=${encodeURIComponent(a.pattern)}`} className="rounded-full bg-surface-2 px-2 py-0.5 font-mono hover:text-forest">
             {a.pattern}
           </Link>
         )}
@@ -178,7 +200,7 @@ function ActionCard({ a }: { a: CurationAction }) {
 }
 
 /** A queue item → the review queue's decided list (where its Undo lives). */
-const queueHref = (ref: string) => (ref.startsWith("review:") ? "/admin/catalog/review?status=decided" : "/admin/catalog/notes?status=all");
+const queueHref = (ref: string) => (ref.startsWith("review:") ? "/staff/review?status=decided" : "/staff/notes?status=all");
 
 // ───────────────────────── runs ─────────────────────────
 
@@ -215,7 +237,7 @@ function RunList({ runs }: { runs: CurationRun[] }) {
               ))}
             </dl>
           )}
-          <Link href={`/admin/catalog/log?run=${r.id}`} className="mt-2 inline-flex items-center gap-0.5 text-sm font-medium text-forest hover:underline">
+          <Link href={`/staff/log?run=${r.id}`} className="mt-2 inline-flex items-center gap-0.5 text-sm font-medium text-forest hover:underline">
             {t("Its actions", "এর কাজগুলো")} <ChevronRight size={16} aria-hidden />
           </Link>
         </Accordion>
@@ -243,7 +265,7 @@ function NoteCard({ note }: { note: StaffNote }) {
         <span>
           {note.by} · {day(note.created_at)}
         </span>
-        <Link href={`/admin/catalog/review?kind=staff_note${note.status === "open" ? "" : `&status=${note.status === "skipped" ? "skipped" : "decided"}`}`} className="ml-auto font-mono hover:text-forest hover:underline">
+        <Link href={`/staff/review?kind=staff_note${note.status === "open" ? "" : `&status=${note.status === "skipped" ? "skipped" : "decided"}`}`} className="ml-auto font-mono hover:text-forest hover:underline">
           {note.ref}
         </Link>
       </div>
@@ -262,7 +284,7 @@ function NoteCard({ note }: { note: StaffNote }) {
           {note.resolution && <p className="whitespace-pre-line break-words">{note.resolution}</p>}
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {note.pattern && (
-              <Link href={`/admin/catalog/log?pattern=${encodeURIComponent(note.pattern)}`} className="rounded-full bg-surface-2 px-2 py-0.5 font-mono hover:text-forest">
+              <Link href={`/staff/log?pattern=${encodeURIComponent(note.pattern)}`} className="rounded-full bg-surface-2 px-2 py-0.5 font-mono hover:text-forest">
                 {note.pattern}
               </Link>
             )}
@@ -312,7 +334,7 @@ export function NotesView({ status, notes }: { status: NoteStatus; notes: StaffN
       <PageTitle>{t("Staff notes", "স্টাফ নোট")}</PageTitle>
       <nav aria-label={t("Status", "অবস্থা")} className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {tabs.map((x) => (
-          <Link key={x.id} href={x.id === "open" ? "/admin/catalog/notes" : `/admin/catalog/notes?status=${x.id}`} className={chip(status === x.id)} aria-current={status === x.id ? "page" : undefined}>
+          <Link key={x.id} href={x.id === "open" ? "/staff/notes" : `/staff/notes?status=${x.id}`} className={chip(status === x.id)} aria-current={status === x.id ? "page" : undefined}>
             {t(...x.label)}
           </Link>
         ))}
@@ -369,18 +391,18 @@ export function DashboardView({ d, role }: { d: Dashboard; role: string }) {
       </PageTitle>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        <Tile href="/admin/catalog/links" value={d.links.confirmed + d.links.reported} label={t("Broken links", "ভাঙা লিংক")} tone />
-        <Tile href="/admin/catalog/notes" value={count("staff_note")} label={t("Staff notes", "স্টাফ নোট")} tone />
-        <Tile href="/admin/catalog/review?kind=user_report" value={count("user_report")} label={t("Reader reports", "পাঠকের রিপোর্ট")} tone />
-        <Tile href="/admin/catalog/review?kind=claim" value={count("claim")} label={t("Claims", "দাবি")} tone />
-        <Tile href="/admin/catalog/review?kind=owner_edit" value={count("owner_edit")} label={t("Owner edits to check", "মালিকের সম্পাদনা")} tone />
+        <Tile href="/staff/links" value={d.links.confirmed + d.links.reported} label={t("Broken links", "ভাঙা লিংক")} tone />
+        <Tile href="/staff/notes" value={count("staff_note")} label={t("Staff notes", "স্টাফ নোট")} tone />
+        <Tile href="/staff/review?kind=user_report" value={count("user_report")} label={t("Reader reports", "পাঠকের রিপোর্ট")} tone />
+        <Tile href="/staff/review?kind=claim" value={count("claim")} label={t("Claims", "দাবি")} tone />
+        <Tile href="/staff/review?kind=owner_edit" value={count("owner_edit")} label={t("Owner edits to check", "মালিকের সম্পাদনা")} tone />
       </div>
 
-      <Section title={t("Review queue", "রিভিউ সারি")} href="/admin/catalog/review">
+      <Section title={t("Review queue", "রিভিউ সারি")} href="/staff/review">
         {pipeline.length ? (
           <div className="flex flex-wrap gap-2">
             {pipeline.map((x) => (
-              <Link key={x.kind} href={`/admin/catalog/review?kind=${x.kind}`} className={chip(false)}>
+              <Link key={x.kind} href={`/staff/review?kind=${x.kind}`} className={chip(false)}>
                 {kl(x.kind)} <span className="tabular-nums opacity-70">{n(fmt(x.n))}</span>
               </Link>
             ))}
@@ -390,7 +412,7 @@ export function DashboardView({ d, role }: { d: Dashboard; role: string }) {
         )}
       </Section>
 
-      <Section title={t("Open staff notes", "খোলা স্টাফ নোট")} href="/admin/catalog/notes">
+      <Section title={t("Open staff notes", "খোলা স্টাফ নোট")} href="/staff/notes">
         <NoteList notes={d.notes} />
       </Section>
 
@@ -398,7 +420,7 @@ export function DashboardView({ d, role }: { d: Dashboard; role: string }) {
         <RunList runs={d.runs} />
       </Section>
 
-      <Section title={t("Recent actions", "সাম্প্রতিক কাজ")} href="/admin/catalog/log">
+      <Section title={t("Recent actions", "সাম্প্রতিক কাজ")} href="/staff/log">
         <ActionList items={d.actions} />
       </Section>
 
@@ -469,7 +491,7 @@ export function LogView({
     const all = { run: filter.run, action: filter.action, pattern: filter.pattern, type: filter.type, entity: filter.entity, revoked: filter.revoked, page: undefined, ...patch };
     const s = new URLSearchParams();
     for (const [k, v] of Object.entries(all)) if (v != null && v !== "" && !(k === "page" && v === 1)) s.set(k, String(v));
-    return `/admin/catalog/log${s.size ? `?${s}` : ""}`;
+    return `/staff/log${s.size ? `?${s}` : ""}`;
   };
   const set = (k: keyof LogFilter) => (e: React.ChangeEvent<HTMLSelectElement>) => router.push(url({ [k]: e.target.value || undefined }));
   const any = Object.values(filter).some((v) => v != null && v !== "");
@@ -536,7 +558,7 @@ export function LogView({
           className={cn(field, "h-10 w-72 max-w-full font-mono text-sm")}
         />
         {any && (
-          <Link href="/admin/catalog/log" className={buttonClass("ghost", "sm")}>
+          <Link href="/staff/log" className={buttonClass("ghost", "sm")}>
             {t("Clear", "মুছুন")}
           </Link>
         )}
