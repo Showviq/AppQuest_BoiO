@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useT } from "@/components/i18n";
-import { Button } from "@/components/ui";
+import { Button, Skeleton } from "@/components/ui";
 
 /**
  * The end of a list that grows by itself: asks for more a little before the reader gets here, and shows
@@ -38,5 +38,25 @@ export function AutoMore({ onMore, busy = false, failed = false, children }: { o
         )
       )}
     </div>
+  );
+}
+
+/** Placeholder in the shape of the cards, so the page doesn't move when they come. */
+export function SkeletonCards({ rows = 4, className = "" }: { rows?: number; className?: string }) {
+  return (
+    <ul aria-hidden className={`flex flex-col gap-2 ${className}`}>
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex gap-3 rounded-2xl border border-line bg-surface p-4">
+          <Skeleton className="size-8 shrink-0 rounded-full" />
+          <div className="flex flex-1 flex-col gap-2.5 pt-1">
+            <Skeleton className="h-3 w-2/5" />
+            <Skeleton className="h-4 w-3/5" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+          <Skeleton className="h-[72px] w-12 shrink-0 rounded-md" />
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -28,3 +28,9 @@ export type ActivityPage = {
   /** Where the next page starts; null = that was all. */
   next: string | null;
 };
+
+/** The two public lists of Community, Reviews and Highlights: whose, in which order, of which book. */
+export type Browse = { kind: "reviews" | "highlights"; who: "everyone" | "following"; sort: "popular" | "recent"; book: string | null; video: boolean };
+
+/** Books with items in such a list, most first (the book filter). */
+export type BrowseBooks = { counts: [bookId: string, n: number][]; books: Book[] };

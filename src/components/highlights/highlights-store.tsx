@@ -10,7 +10,11 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { guestMay } from "@/components/guest-gate";
 import { DEVICE } from "@/components/device-copy";
 import { meApi, newId, onMyState } from "@/components/me-data";
-import { allHighlights, useReaders } from "@/components/social/readers-store";
+import { useRead } from "@/components/social/use-read";
+import type { ActivityPage } from "@/lib/activity";
+import { rememberBooks } from "@/lib/mock-data";
+import { UUID_RE } from "@/lib/reader-data";
+import { allHighlights, findHighlight, rememberShown, useReaders } from "@/components/social/readers-store";
 import { useSocial } from "@/components/social/social-store";
 import {
   HIGHLIGHT_MAX_CHARS,
@@ -204,9 +208,18 @@ export function useVisibleHighlights() {
   return { mine: highlights, others, ready };
 }
 
-/** One highlight by id, if I may see it (undefined while my store is still loading). */
+/** One highlight by id, if I may see it; `ready` false = not known yet. One this page load has not shown is asked for. */
 export function useHighlight(id: string) {
   const { mine, others, ready } = useVisibleHighlights();
-  const h = mine.find((x) => x.id === id) ?? others.find((x) => x.id === id);
-  return { h, ready };
+  const h = mine.find((x) => x.id === id) ?? others.find((x) => x.id === id) ?? findHighlight(id);
+  const ask = !h && UUID_RE.test(id);
+  const { data, failed } = useRead<ActivityPage>(ask ? `/api/highlights/${id}` : null);
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!data) return;
+    rememberBooks(data.books);
+    rememberShown(data);
+    redraw((x) => x + 1);
+  }, [data]);
+  return { h, ready: ask ? failed || (!!data && !data.items.length) : ready };
 }

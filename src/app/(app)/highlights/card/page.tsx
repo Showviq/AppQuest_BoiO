@@ -6,7 +6,7 @@
 import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { useVisibleHighlights } from "@/components/highlights/highlights-store";
+import { useHighlight } from "@/components/highlights/highlights-store";
 import { useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { BackButton, Button, Chip, Counter, Field, PageTitle, Switch, field, Rail, textareaField } from "@/components/ui";
@@ -194,13 +194,12 @@ function QuoteInner() {
   const params = useSearchParams();
   const toast = useToast();
   const t = useT();
-  const { mine, others, ready } = useVisibleHighlights();
-  const fromHighlight = [...mine, ...others].find((h) => h.id === params.get("h"));
+  const { h: fromHighlight } = useHighlight(params.get("h") ?? "");
   const [bookId, setBookId] = useState(getBook(params.get("book") ?? "")?.id ?? W["pather-panchali"]);
   const [quote, setQuote] = useState(params.get("text")?.slice(0, HIGHLIGHT_MAX_CHARS) ?? "পৃথিবীর পথে পথে কত না অজানা আনন্দ ছড়ানো রয়েছে।");
   // A saved highlight fills book and passage once the store has loaded.
   const [filled, setFilled] = useState(false);
-  if (ready && fromHighlight && !filled) {
+  if (fromHighlight && !filled) {
     setFilled(true);
     setBookId(fromHighlight.bookId);
     setQuote(fromHighlight.text);

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Activity › Following (src/server/reader/feed.ts) against a running app with the Applink mock: order, pages
+// Activity › Following (src/server/reader/feed.ts) and Community's public lists against a running app with the Applink mock: order, pages
 // that neither repeat nor skip, names and books sent along, and who may see what.
 //
 //   npm run smoke:activity [-- base URL]
 
 import { randomUUID } from "node:crypto";
-import type { ActivityItem, ActivityPage } from "@/lib/activity";
+import pg from "pg";
+import { databaseUrl } from "../db/migrate.mjs";
+import type { ActivityItem, ActivityPage, BrowseBooks } from "@/lib/activity";
 import { dayKey } from "@/lib/dates";
 import type { ReaderSnapshot } from "@/lib/reader-data";
 
@@ -101,5 +103,49 @@ expect("nothing the readers show publicly is missing", !lost.length, lost);
 expect("one large page is the same list", (await feed(B, "limit=100")).items.map((i) => i.id).join() === all.slice(0, 100).map((i) => i.id).join());
 expect("a broken cursor is the first page", (await feed(B, "before=x_y")).items[0]?.id === all[0]?.id);
 
+// ── Community › Reviews and Highlights: the same pages for everyone's (src/server/reader/browse.ts) ──
+async function walk(call: Call, q: string) {
+  const out: ActivityItem[] = [];
+  let from: string | null = "";
+  for (let i = 0; from !== null && i < 80; i++) {
+    const page = (await call(`/api/browse?${q}&limit=15${from ? `&before=${from}` : ""}`)).json as ActivityPage;
+    out.push(...page.items);
+    from = page.next;
+  }
+  return out;
+}
+const HEARTS = (i: ActivityItem) => (i.kind === "log" ? i.log.hearts! : i.kind === "highlight" ? i.highlight.hearts : 0);
+const score = (i: ActivityItem) => HEARTS(i) * (Date.now() - i.at <= 30 * 86_400_000 ? 4 : 1);
+const same = (x: { id: string }[], y: { id: string }[]) => x.map((i) => i.id).sort().join() === y.map((i) => i.id).sort().join();
+const [popular, recent, marked, theirs, g] = await Promise.all([walk(B, "kind=reviews"), walk(B, "kind=reviews&sort=recent"), walk(B, "kind=highlights"), walk(B, "kind=reviews&who=following"), walk(guest, "kind=reviews")]);
+// The readers' snapshot is capped, so what should be there is asked of the database.
+const db = new pg.Client({ connectionString: databaseUrl() });
+await db.connect();
+const visible = async (table: string, where: string) =>
+  (await db.query(`SELECT x.* FROM ${table} x JOIN identity.app_user u ON u.id = x.user_id AND u.deleted_at IS NULL JOIN identity.app_user me ON me.handle = $1
+    WHERE ${where} AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND social.can_view(me.id, x.user_id)`, [b.handle])).rows as { id: string; video_id?: string }[];
+const reviews = await visible("library.log", "x.review IS NOT NULL AND x.user_id <> me.id");
+const highlights = await visible("library.highlight", "x.visibility = 'public'");
+expect("reviews: all of them, none twice, in either order", same(popular, reviews) && same(recent, reviews), [popular.length, recent.length, reviews.length]);
+expect("popular first, then newest", popular.every((x, i) => !i || score(popular[i - 1]) >= score(x)) && recent.every((x, i) => !i || recent[i - 1].at >= x.at));
+expect("highlights: all of them", same(marked, highlights), [marked.length, highlights.length]);
+expect("following: only theirs", theirs.length > 0 && theirs.every((i) => i.kind === "log" && handles.has(i.log.handle)));
+expect("signed out: public readers' only", g.length > 0 && !g.some((i) => i.id === R), g.length);
+expect("blocked: not in the list", !popular.some((i) => i.id === R) && !marked.some((i) => i.id === H));
+const own = await walk(A, "kind=highlights&sort=recent");
+expect("my own highlight is mine; my private one is not in", own.some((i) => i.id === H && i.kind === "highlight" && i.highlight.handle === "me") && !own.some((i) => i.id === P));
+const shelf = (await B("/api/browse/books?kind=reviews")).json as BrowseBooks;
+const [top, n] = shelf.counts[0];
+expect("book filter: the count is the number shown", (await walk(B, `kind=reviews&book=${top}`)).length === n && shelf.books.some((x) => x.id === top), [top, n]);
+const films = await walk(B, "kind=reviews&video=1");
+expect("video filter", films.length === reviews.filter((l) => l.video_id).length && films.every((i) => i.kind === "log" && i.log.videoId), films.length);
+const one = async (call: Call, x: string) => ((await call(`/api/highlights/${x}`)).json as ActivityPage).items.length;
+expect("one highlight: mine even when private, not a blocked reader's, nor someone's private one", (await one(A, P)) === 1 && (await one(B, H)) === 0 && (await one(guest, P)) === 0 && (await one(guest, marked[0].id)) === 1);
+const odd = await Promise.all(["kind=reviews&book=x", "kind=reviews&before=1_2_3", "kind=x&sort=y&limit=-4", "kind=reviews&who=following&before=9999999999999_1_" + HIMU + "_1"].map((q) => guest(`/api/browse?${q}`)));
+expect("odd queries are answered", odd.every((r) => r.status === 200), odd.map((r) => r.status));
+
+// Test readers would crowd out the demo ones.
+await db.query("DELETE FROM identity.app_user WHERE handle = ANY($1::citext[]) AND display_name LIKE 'Smoke activity %'", [[a.handle, b.handle]]);
+await db.end();
 console.log(failures ? `\n${failures} failed` : "\nAll good");
 process.exit(failures ? 1 : 0);

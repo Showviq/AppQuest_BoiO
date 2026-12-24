@@ -3,7 +3,7 @@
 import { Check, Inbox, NotebookPen, UserPlus, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { AutoMore } from "@/components/auto-more";
+import { AutoMore, SkeletonCards } from "@/components/auto-more";
 import { useStableNow } from "@/components/clock";
 import { ThreadCard } from "@/components/groups/parts";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
@@ -11,16 +11,16 @@ import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { NotFinishedList } from "@/components/library/not-finished-notice";
 import { ShelfCover } from "@/components/shelf/shelf-cover";
-import { useActivity } from "@/components/social/activity-store";
 import { AuthorPostCard } from "@/components/social/author-posts";
 import { useAgo } from "@/components/social/community-format";
 import { LogRow, ReviewCard } from "@/components/social/log-items";
 import { NotificationList } from "@/components/social/notifications";
 import { getPerson, nameOf, useReaders } from "@/components/social/readers-store";
+import { usePaged } from "@/components/social/paged-store";
 import { useSocial } from "@/components/social/social-store";
 import { useTalk } from "@/components/social/talk-store";
 import { useToast } from "@/components/toast";
-import { Avatar, Button, Chip, EmptyState, IconButton, Rail, Skeleton, SkeletonList, buttonClass } from "@/components/ui";
+import { Avatar, Button, Chip, EmptyState, IconButton, Rail, SkeletonList, buttonClass } from "@/components/ui";
 import { ACTIVITY_PAGE, type ActivityItem } from "@/lib/activity";
 import { DAY_MS, shortAgo } from "@/lib/dates";
 import { getBook } from "@/lib/mock-data";
@@ -77,7 +77,7 @@ function Following() {
   const now = useStableNow(60_000);
   // Someone I just stopped following leaves at once.
   const from = (h: string) => !social.ready || social.stateOf(h) === "following";
-  const { items: all, next, ready, busy, failed, more, retry } = useActivity(social.ready ? Object.keys(social.follows).filter(from).sort().join() : undefined);
+  const { items: all, next, ready, busy, failed, more, retry } = usePaged("/api/activity", social.ready ? Object.keys(social.follows).filter(from).sort().join() : undefined);
   const items = all.filter((i) => (i.kind === "log" ? from(i.log.handle) : i.kind === "want" ? from(i.handle) : i.kind === "highlight" ? from(i.highlight.handle) : i.kind === "shelf" ? from(i.shelf.owner) : true));
 
   if (!ready && failed) return <AutoMore onMore={retry} failed />;
@@ -154,26 +154,6 @@ function Item({ i, now }: { i: ActivityItem; now: number }) {
     case "post":
       return <AuthorPostCard post={i.post} />;
   }
-}
-
-/** Placeholder in the shape of the cards, so the page doesn't move when they come. */
-function SkeletonCards({ rows = 4, className = "" }: { rows?: number; className?: string }) {
-  return (
-    <ul aria-hidden className={`flex flex-col gap-2 ${className}`}>
-      {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="flex gap-3 rounded-2xl border border-line bg-surface p-4">
-          <Skeleton className="size-8 shrink-0 rounded-full" />
-          <div className="flex flex-1 flex-col gap-2.5 pt-1">
-            <Skeleton className="h-3 w-2/5" />
-            <Skeleton className="h-4 w-3/5" />
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-4/5" />
-          </div>
-          <Skeleton className="h-[72px] w-12 shrink-0 rounded-md" />
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function Yours() {

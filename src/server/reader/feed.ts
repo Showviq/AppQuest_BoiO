@@ -56,7 +56,7 @@ export async function activityPage(viewer: string | null, before: string | null,
     part("thread", channelPostTimes(viewer)),
   ];
   const keys = (
-    await sql<{ kind: Kind; id: string; at: Date }>`
+    await sql<CardKey>`
       WITH who AS MATERIALIZED (
         SELECT u.id FROM social.follow f JOIN identity.app_user u ON u.id = f.followee_id
         WHERE f.follower_id = ${viewer}::uuid AND f.status = 'accepted' AND u.deleted_at IS NULL AND u.handle IS NOT NULL AND ${notBlocked(viewer, sql`u.id`)})
@@ -64,6 +64,13 @@ export async function activityPage(viewer: string | null, before: string | null,
   ).rows;
   const page = keys.slice(0, n);
   const last = page.at(-1);
+  return { ...(await cardsOf(viewer, page)), next: keys.length > n && last ? `${last.at.getTime()}_${last.id}` : null };
+}
+
+export type CardKey = { kind: Kind; id: string; at: Date };
+
+/** The cards of these items, in this order, with the names and books they show. The caller has checked that the viewer may see them. */
+export async function cardsOf(viewer: string | null, page: CardKey[]): Promise<Omit<ActivityPage, "next">> {
   const ids = (k: Kind) => page.filter((x) => x.kind === k).map((x) => x.id);
   /** Nothing of a kind on this page: no query for it. */
   const ask = <T,>(k: Kind, run: (list: string[]) => Promise<T[]>): Promise<T[]> => (ids(k).length ? run(ids(k)) : Promise.resolve([]));
@@ -84,7 +91,7 @@ export async function activityPage(viewer: string | null, before: string | null,
     bookIds.length ? getWorkHitsAsAsked(bookIds) : [],
     userIds.length ? db.selectFrom("identity.app_user").select(["id", "handle", "display_name", "is_demo"]).where("id", "in", userIds).execute() : [],
   ]);
-  const who = new Map(users.map((u): [string, Who] => [u.id, { handle: String(u.handle), name: u.display_name ?? String(u.handle), demo: u.is_demo || undefined }]));
+  const who = new Map(users.map((u): [string, Who] => [u.id, { handle: u.id === viewer ? "me" : String(u.handle), name: u.display_name ?? String(u.handle), demo: u.is_demo || undefined }]));
   const books = hits.map(bookFromHit);
   const known = new Set(books.map((b) => b.id));
 
@@ -106,6 +113,5 @@ export async function activityPage(viewer: string | null, before: string | null,
     items: page.flatMap((k) => byId.get(k.id) ?? []),
     people: [...who.values()],
     books,
-    next: keys.length > n && last ? `${last.at.getTime()}_${last.id}` : null,
   };
 }

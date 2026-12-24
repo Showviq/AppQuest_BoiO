@@ -145,7 +145,7 @@ const fromFollowed = (viewer: string) => sql`p.user_id <> ${viewer}::uuid AND (
 /** For Activity (feed.ts): id and time of every post I would see there, and the posts themselves. */
 export const followedPostTimes = (viewer: string) => sql`
   SELECT p.id, p.created_at AS at FROM community.author_post p JOIN identity.app_user u ON u.id = p.user_id WHERE ${visible(viewer)} AND ${fromFollowed(viewer)}`;
-export const postsById = (viewer: string, ids: string[]) => rows(viewer, sql`p.id = ANY(${ids}::uuid[])`, ids.length, false);
+export const postsById = (viewer: string | null, ids: string[]) => rows(viewer, sql`p.id = ANY(${ids}::uuid[])`, ids.length, false);
 
 /** Newest first, a page at a time. */
 export async function listPosts(viewer: string | null, f: PostFilter): Promise<PostList> {

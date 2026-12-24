@@ -95,7 +95,7 @@ export const channelPostTimes = (viewer: string) => sql`
   SELECT t.id, t.created_at AS at FROM community.thread t JOIN community.reading_group g ON g.id = t.group_id
   JOIN community.group_member m ON m.group_id = g.id AND m.user_id = ${viewer}::uuid AND m.status = 'active'
   WHERE t.deleted_at IS NULL AND ${PUBLIC} AND g.who_posts = 'mods' AND t.author_id IS DISTINCT FROM ${viewer}::uuid AND (t.author_id IS NULL OR ${notBlocked(viewer, sql`t.author_id`)})`;
-export const threadsById = async (viewer: string, ids: string[]) => (await select(viewer, sql`t.id = ANY(${ids}::uuid[])`, sql`t.id`, ids.length)).map((r) => shape(r, viewer));
+export const threadsById = async (viewer: string | null, ids: string[]) => (await select(viewer, sql`t.id = ANY(${ids}::uuid[])`, sql`t.id`, ids.length)).map((r) => shape(r, viewer));
 
 /** Lively now across discussion groups. */
 export async function threadsAcross(viewer: string | null): Promise<ThreadList> {

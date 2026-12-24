@@ -21,7 +21,7 @@ import { Sheet } from "@/components/sheet";
 import { useAgo } from "@/components/social/community-format";
 import { HeartButton } from "@/components/social/hearts";
 import { useToast } from "@/components/toast";
-import { Avatar, Badge, Button, Counter, Field, Switch, cn, field, searchField, textareaField } from "@/components/ui";
+import { Avatar, Badge, Button, Counter, Field, SkeletonList, Switch, cn, field, searchField, textareaField } from "@/components/ui";
 import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_WORDS, HIGHLIGHT_NOTE_MAX, fits, highlightTextOk } from "@/lib/limits";
 import { bookHref, mockAuthorHref } from "@/lib/links";
 import { authorSlugFor } from "@/lib/search";
@@ -311,7 +311,8 @@ export function HighlightBookPicker({
 }: {
   open: boolean;
   onClose: () => void;
-  counts: Map<string, number>;
+  /** null = still loading. */
+  counts: Map<string, number> | null;
   onPick: (bookId: string) => void;
   title: string;
 }) {
@@ -319,7 +320,7 @@ export function HighlightBookPicker({
   const num = useNum();
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
-  const rows = [...counts]
+  const rows = [...(counts ?? [])]
     .map(([id, n]) => ({ book: getBook(id), n }))
     .filter((r): r is { book: Book; n: number } => Boolean(r.book))
     .filter((r) => !needle || r.book.title.toLowerCase().includes(needle) || r.book.author.toLowerCase().includes(needle))
@@ -353,7 +354,12 @@ export function HighlightBookPicker({
             </button>
           </li>
         ))}
-        {rows.length === 0 && <li className="px-2 py-6 text-center text-sm text-ink-soft">{t("No books found", "কোনো বই পাওয়া যায়নি")}</li>}
+        {!counts && (
+          <li aria-label={t("Loading", "লোড হচ্ছে")}>
+            <SkeletonList rows={3} />
+          </li>
+        )}
+        {counts && rows.length === 0 && <li className="px-2 py-6 text-center text-sm text-ink-soft">{t("No books found", "কোনো বই পাওয়া যায়নি")}</li>}
       </ul>
     </Sheet>
   );

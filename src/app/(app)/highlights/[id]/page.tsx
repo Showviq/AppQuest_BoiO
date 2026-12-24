@@ -33,8 +33,8 @@ export default function HighlightPage() {
   const [confirm, setConfirm] = useState(false);
   const [deleted, setDeleted] = useState(false);
 
-  // My highlights load from this device after mount; wait before deciding "not found".
-  if ((!h && !ready && decodeURIComponent(id).startsWith("my-")) || deleted) return <SkeletonList rows={3} />;
+  // Not here yet (mine from this device, anyone's from the server): wait before deciding "not found".
+  if ((!h && !ready) || deleted) return <SkeletonList rows={3} />;
   if (!h) notFound();
 
   const book = getBook(h.bookId);

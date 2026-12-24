@@ -1,6 +1,6 @@
 "use client";
 
-// Community › Highlights (D-027, D-059): public highlights by everyone or by people I follow,
+// Community › Highlights (D-027, D-059, D-094): public highlights by everyone or by people I follow,
 // Popular (most hearts, last 30 days; default for Everyone) or Recent (default for Following),
 // optionally one book (?book=). Private highlights never show
 // here; a private account's only to approved followers. Filters live in the URL
@@ -8,24 +8,14 @@
 
 import { Highlighter } from "lucide-react";
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { buttonClass } from "@/components/button-class";
-import { type SaySort, SortToggle } from "@/components/catalog/readers-say";
-import { useStableNow } from "@/components/clock";
-import { BookFilter, useQueryState } from "@/components/highlights/highlight-lists";
-import { useHearts } from "@/components/social/hearts";
-import { popularScore } from "@/lib/mock/hearts";
-import { HighlightBookPicker, HighlightCard } from "@/components/highlights/highlight-ui";
-import { isPublic, useVisibleHighlights } from "@/components/highlights/highlights-store";
-import { useNum, useT } from "@/components/i18n";
-import { useSocial } from "@/components/social/social-store";
-import { Button, EmptyState } from "@/components/ui";
+import { HighlightCard } from "@/components/highlights/highlight-ui";
+import { isPublic, useHighlights } from "@/components/highlights/highlights-store";
+import { useT } from "@/components/i18n";
+import { BrowseFilters, BrowseList, useBrowse } from "@/components/social/browse-list";
 import { CommunityHeader } from "@/components/social/community-nav";
-import { WhoToggle } from "@/components/social/who-toggle";
-import { getBook } from "@/lib/mock-data";
-
-type Tab = "everyone" | "following";
-const PAGE = 10;
+import type { ActivityItem } from "@/lib/activity";
 
 export default function BrowseHighlightsPage() {
   return (
@@ -37,29 +27,19 @@ export default function BrowseHighlightsPage() {
 
 function BrowseHighlights() {
   const t = useT();
-  const num = useNum();
-  const q = useQueryState();
-  const { stateOf } = useSocial();
-  const { mine, others } = useVisibleHighlights();
-  const [picker, setPicker] = useState(false);
-  const [shown, setShown] = useState(PAGE);
-  const { count } = useHearts();
-  const now = useStableNow();
-
-  const tab: Tab = q.get("tab") === "following" ? "following" : "everyone";
-  const asked = q.get("sort");
-  const sort: SaySort = asked === "popular" || asked === "recent" ? asked : tab === "everyone" ? "popular" : "recent";
-  const bookId = q.get("book");
-  const book = bookId ? getBook(bookId) : undefined;
-
-  const pool = (tab === "everyone" ? [...others, ...mine] : others.filter((h) => stateOf(h.handle) === "following")).filter(isPublic);
-  const counts = new Map<string, number>();
-  for (const h of pool) counts.set(h.bookId, (counts.get(h.bookId) ?? 0) + 1);
-  const list = pool
-    .filter((h) => !bookId || h.bookId === bookId)
-    .sort((a, b) => (sort === "popular" ? popularScore(count("highlight", b.id), b.created, now) - popularScore(count("highlight", a.id), a.created, now) : 0) || b.created - a.created);
-  const page = list.slice(0, shown);
-
+  const b = useBrowse("highlights", "tab");
+  const { highlights, server } = useHighlights();
+  // Mine as they are now: edited, made private or deleted a moment ago, or just added.
+  const items = b.list.items.flatMap((i): ActivityItem[] => {
+    if (i.kind !== "highlight" || !b.mayShow(i.highlight.handle)) return [];
+    if (i.highlight.handle !== "me" || !server) return [i];
+    const mine = highlights.find((h) => h.id === i.id);
+    return mine && isPublic(mine) ? [{ ...i, highlight: { ...i.highlight, ...mine } }] : [];
+  });
+  const listed = new Set(items.map((i) => i.id));
+  const added = highlights
+    .filter((h) => server && b.who === "everyone" && b.list.ready && h.created > b.list.loadedAt && isPublic(h) && !listed.has(h.id) && (!b.book || h.bookId === b.book))
+    .map((h): ActivityItem => ({ kind: "highlight", id: h.id, at: h.created, highlight: { ...h, hearts: 0 } }));
   return (
     <>
       <CommunityHeader
@@ -70,57 +50,14 @@ function BrowseHighlights() {
           </Link>
         }
       />
-
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <WhoToggle
-          value={tab}
-          onChange={(v) => {
-            setShown(PAGE);
-            q.set({ tab: v === "everyone" ? null : v, sort: null });
-          }}
-        />
-        <SortToggle value={sort} onChange={(v) => { setShown(PAGE); q.set({ sort: v }); }} />
-        <BookFilter book={book?.title} onOpen={() => setPicker(true)} onClear={() => q.set({ book: null })} />
-      </div>
-
-      {list.length === 0 ? (
-        <EmptyState
-          icon={Highlighter}
-          title={tab === "following" ? t("No highlights from people you follow yet", "যাঁদের ফলো করেন, তাঁদের কোনো হাইলাইট এখনো নেই") : t("No highlights yet", "এখনো কোনো হাইলাইট নেই")}
-          action={
-            tab === "following" ? (
-              <Link href="/community?tab=readers" className={buttonClass("secondary", "sm")}>
-                {t("Find readers", "পাঠক খুঁজুন")}
-              </Link>
-            ) : undefined
-          }
-        />
-      ) : (
-        <ul className="flex flex-col gap-4">
-          {page.map((h) => (
-            <li key={h.id}>
-              <HighlightCard h={h} showBook={!bookId} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {list.length > shown && (
-        <Button variant="outline" className="mx-auto mt-5 flex" onClick={() => setShown((n) => n + PAGE)}>
-          {t("Show more", "আরও দেখুন")} · {num(list.length - shown)}
-        </Button>
-      )}
-
-      <HighlightBookPicker
-        open={picker}
-        onClose={() => setPicker(false)}
-        counts={counts}
-        title={t("Highlights of a book", "একটি বইয়ের হাইলাইট")}
-        onPick={(id) => {
-          setShown(PAGE);
-          q.set({ book: id });
-        }}
+      <BrowseFilters b={b} pickTitle={t("Highlights of a book", "একটি বইয়ের হাইলাইট")} />
+      <BrowseList
+        b={b}
+        items={[...added, ...items]}
+        card={(i) => i.kind === "highlight" && <HighlightCard h={i.highlight} showBook={!b.book} />}
+        icon={Highlighter}
+        empty={[t("No highlights yet", "এখনো কোনো হাইলাইট নেই"), t("No highlights from people you follow yet", "যাঁদের ফলো করেন, তাঁদের কোনো হাইলাইট এখনো নেই")]}
       />
     </>
   );
 }
-
