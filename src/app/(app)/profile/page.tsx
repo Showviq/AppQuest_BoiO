@@ -138,6 +138,12 @@ export default function Profile() {
             <Pencil size={14} aria-hidden /> {t("Edit profile", "প্রোফাইল সম্পাদনা")}
           </Link>
         </header>
+      ) : me === undefined ? (
+        <div role="status" aria-label={t("Loading", "লোড হচ্ছে")} className="flex flex-col items-center gap-3">
+          <Skeleton className="size-26 rounded-full" />
+          <Skeleton className="h-7 w-40" />
+          <Skeleton className="h-4 w-24" />
+        </div>
       ) : (
         <div className="stitch rounded-2xl bg-forest p-6 text-on-forest shadow-sm">
           <h1 className="font-display text-2xl font-bold">{t("Save your reading", "আপনার পড়া সংরক্ষণ করুন")}</h1>

@@ -5,19 +5,17 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LangToggle, useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
-import { setMe as setMeStore } from "@/components/me-store";
+import { type MeUser, setMe, useMe } from "@/components/me-store";
 import { type A11y, type TextSize, a11yDefaults, applyA11y, loadA11y } from "@/components/settings/a11y";
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
-import { Accordion, Avatar, BackButton, Badge, Button, EmptyState, Field, PageTitle, PasswordInput, Switch, buttonClass } from "@/components/ui";
+import { Accordion, Avatar, BackButton, Badge, Button, EmptyState, Field, PageTitle, PasswordInput, Skeleton, Switch, buttonClass } from "@/components/ui";
 import { blockedDemo } from "@/lib/mock/people";
-import { meApi } from "@/components/me-data";
+import { clearMyState, meApi } from "@/components/me-data";
 import { refreshReaders } from "@/components/social/readers-store";
 
 type Theme = "system" | "light" | "dark";
-type Membership = "active" | "pending" | "blocked" | "inactive";
-type Me = { membership: Membership; showInReaders: boolean; charge: { amount: string; frequency: string } };
 const memberLabel = {
   active: ["Active", "চালু", "forest"],
   pending: ["Activating", "চালু হচ্ছে", "gold"],
@@ -74,7 +72,8 @@ export default function Settings() {
   const t = useT();
   const num = useNum();
   const toast = useToast();
-  const [me, setMe] = useState<Me | null>(null);
+  const me = useMe();
+  const myId = me === undefined ? undefined : (me?.id ?? null);
   const [offers, setOffers] = useState<{ on: boolean; price: number; available: boolean } | null>(null);
   const [offerAsk, setOfferAsk] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -84,7 +83,7 @@ export default function Settings() {
   const { library } = useLibrary();
   const [a11y, setA11y] = useState<A11y>(a11yDefaults);
   const [theme, setTheme] = useState<Theme>("system");
-  const [blocked, setBlocked] = useState(blockedDemo);
+  const [blocked, setBlocked] = useState<{ handle: string; name: string }[]>([]);
   const [pwOpen, setPwOpen] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "" });
   const [signingOut, setSigningOut] = useState(false);
@@ -100,23 +99,19 @@ export default function Settings() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((d) => {
-        setMe(d.user);
-        // Signed in: the people I really blocked (signed out, the sample list stays).
-        if (d.user) {
-          fetch("/api/me/offers")
-            .then((r) => (r.ok ? r.json() : null))
-            .then(setOffers)
-            .catch(() => {});
-          return fetch("/api/me/follows")
-            .then((r) => r.json())
-            .then((b) => setBlocked(Array.isArray(b.blocked) ? b.blocked : []));
-        }
-      })
+    // Signed out: the sample list. Signed in: the people I really blocked.
+    if (myId === undefined) return;
+    if (myId === null) return setBlocked(blockedDemo);
+    setBlocked([]);
+    fetch("/api/me/offers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setOffers)
       .catch(() => {});
-  }, []);
+    fetch("/api/me/follows")
+      .then((r) => r.json())
+      .then((b) => setBlocked(Array.isArray(b.blocked) ? b.blocked : []))
+      .catch(() => {});
+  }, [myId]);
 
   const cancelMembership = async () => {
     setCancelling(true);
@@ -169,7 +164,7 @@ export default function Settings() {
     }
   };
 
-  const charge = (c: Me["charge"]) => {
+  const charge = (c: MeUser["charge"]) => {
     if (Number(c.amount) === 0) return t("Free", "ফ্রি");
     const f = FREQ[c.frequency] ?? [c.frequency, c.frequency];
     return `৳${num(c.amount)} / ${t(f[0], f[1])}`;
@@ -210,8 +205,8 @@ export default function Settings() {
     setSigningOut(true);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setSigningOut(false);
+    clearMyState();
     setMe(null);
-    setMeStore(null);
     toast(t("Signed out", "সাইন আউট হয়েছে"), "success");
   };
 
@@ -230,7 +225,7 @@ export default function Settings() {
                   <span className="block text-sm text-ink-soft">{t("Followers must be approved", "ফলোয়ারদের অনুমোদন লাগবে")}</span>
                 </span>
               }
-              checked={social.isPrivate}
+              checked={social.ready ? social.isPrivate : !!me?.isPrivate}
               onChange={(v) => {
                 social.setPrivate(v);
                 toast(v ? t("Account is private", "অ্যাকাউন্ট প্রাইভেট") : t("Account is public", "অ্যাকাউন্ট পাবলিক"), "success");
@@ -249,7 +244,7 @@ export default function Settings() {
                   setMe({ ...me, showInReaders: on });
                   const r = await meApi("PATCH", "/api/auth/profile", { showInReaders: on });
                   if (r.ok) return toast(on ? t("You are shown", "আপনাকে দেখানো হবে") : t("You are hidden", "আপনাকে আর দেখানো হবে না"), "success");
-                  setMe((m) => m && { ...m, showInReaders: !on });
+                  setMe({ ...me, showInReaders: !on });
                   toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
                 }}
               />
@@ -260,7 +255,13 @@ export default function Settings() {
             </div>
           </div>
           <div className="mt-2 flex flex-col items-start">
-            {me ? (
+            {me === undefined ? (
+              <div role="status" aria-label={t("Loading", "লোড হচ্ছে")} className="flex flex-col gap-4 py-3">
+                <Skeleton className="h-5 w-32" />
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-5 w-28" />
+              </div>
+            ) : me ? (
               <>
                 <Link href="/settings/profile" className={buttonClass("ghost", "md", "-ml-3")}>
                   <Pencil size={18} aria-hidden /> {t("Edit profile", "প্রোফাইল সম্পাদনা")}

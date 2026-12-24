@@ -172,7 +172,7 @@ function Sections() {
 
   return (
     <div className="flex flex-col gap-8">
-      {!me ? (
+      {me === undefined ? null : me === null ? (
         <div className="stitch flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-forest px-5 py-4 text-on-forest shadow-sm">
           <p className="font-display text-lg font-bold">{t("Find readers like you", "আপনার মতো পাঠক খুঁজে নিন")}</p>
           <Link

@@ -18,6 +18,9 @@ export type MeUser = {
   phone: string;
   profileComplete: boolean;
   staff?: boolean;
+  showInReaders: boolean;
+  membership: "active" | "pending" | "blocked" | "inactive";
+  charge: { amount: string; frequency: string };
 };
 
 let me: MeUser | null | undefined;
@@ -25,17 +28,27 @@ let loading: Promise<void> | null = null;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 
+/** A failed request says nothing about being signed in: ask again, and keep what was known. */
+async function ask() {
+  for (const wait of [0, 700, 2500]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const r = await fetch("/api/auth/me", { cache: "no-store" });
+      if (r.ok) return ((await r.json()).user ?? null) as MeUser | null;
+    } catch {}
+  }
+  return me ?? null;
+}
+
 function load() {
-  loading ??= fetch("/api/auth/me")
-    .then((r) => r.json())
-    .then((d) => {
-      me = d.user ?? null;
-    })
-    .catch(() => {
-      me = null;
-    })
-    .finally(emit);
-  return loading;
+  if (loading) return loading;
+  const mine: Promise<void> = ask().then((user) => {
+    if (loading !== mine) return; // signed in or out, or asked again, meanwhile
+    me = user;
+    emit();
+  });
+  loading = mine;
+  return mine;
 }
 
 /** The cached user outside React (undefined = not known yet, null = signed out). */
@@ -48,6 +61,13 @@ export function setMe(user: MeUser | null) {
   emit();
 }
 
+/** Not known any more (someone else signed in): whoever reads it next asks the server. */
+export function forgetMe() {
+  me = undefined;
+  loading = null;
+  emit();
+}
+
 /** Fetch again (e.g. after sign-out elsewhere). */
 export function refreshMe() {
   loading = null;
@@ -55,13 +75,16 @@ export function refreshMe() {
 }
 
 // Signing in or out happens on the (auth) pages, where nothing here is mounted: when the last
-// subscriber leaves, the next one fetches again (keeping the old value on screen meanwhile).
+// subscriber leaves, the next one fetches again. A reader stays on screen meanwhile; "signed out" does
+// not, as it is most likely what just changed.
 let stale = false;
 const subscribe = (f: () => void) => {
   subs.add(f);
   return () => {
     subs.delete(f);
-    if (subs.size === 0) stale = true;
+    if (subs.size > 0) return;
+    stale = true;
+    if (me === null) me = undefined;
   };
 };
 

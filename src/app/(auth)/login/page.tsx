@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { useT } from "@/components/i18n";
+import { clearMyState } from "@/components/me-data";
+import { forgetMe } from "@/components/me-store";
 import { useToast } from "@/components/toast";
 import { Button, Field, PasswordInput, field } from "@/components/ui";
 import { nextPath, useNextQuery } from "@/components/guest-gate";
@@ -52,6 +54,9 @@ export default function Login() {
         return;
       }
       toast(t("Welcome back", "আবার স্বাগতম"), "success");
+      // Whoever was here before is gone from this tab, "signed out" included; the next page loads the new reader.
+      clearMyState();
+      forgetMe();
       router.push(nextPath());
     } catch {
       setError(navigator.onLine

@@ -186,7 +186,7 @@ export function ProfileTabs({ tab, onTab }: { tab: ProfileTab; onTab: (t: Profil
               </Link>
             )}
             {me && posts && posts.own > 0 && <WriterPieces by={me.handle} edit={studioEditHref} />}
-            {(!me || (posts?.own === 0 && pages.length === 0)) && (
+            {(me === null || (me && posts?.own === 0 && pages.length === 0)) && (
               <EmptyState
                 compact
                 icon={Feather}
