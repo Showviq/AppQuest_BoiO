@@ -680,6 +680,8 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   - a picture a site uses for two books is not a cover.
   - a shop may show a store's pictures as its own: look at a sample before taking covers. Jhingephul's carry Rokomari's watermark
     (14 of 15, 2026-12-23), so only its facts are taken; Ittadi's and Annesha's are their own (80 of 80).
+  - what a person did is often typed into the name ("ক খান সম্পাদিত", "অনু:ক খান", "ভূমিকা : ক খান"): it is read as the role, and a foreword's
+    writer is nobody (`site_books.roles_in_names`). A shop's plain "author" of a foreign classic is its translator: read the list, use `--fixes`.
   - pictures smaller than the copy we show (Abosar, APPL: under 180 px wide) are used only for an edition without a cover.
   - Patra Bharati's shop has English-letter titles and names nobody: a book is matched only when its ISBN is ours and the
     romanized titles agree (268 of 279 agreed; most of the rest were mixed-up ISBNs, e.g. "Chanakya" on আমি প্রেম করেছি).
