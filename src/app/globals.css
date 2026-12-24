@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Class names are looked for in src only: a scan of the whole project walks .data (every cover) and hangs the build. */
+@import "tailwindcss" source("..");
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -193,6 +194,7 @@
 
 /* What a post is, by colour as well as by its label (D-090). */
 .tone { background: color-mix(in srgb, var(--tone) 5%, var(--surface)); border-color: color-mix(in srgb, var(--tone) 28%, var(--line)); }
+.tone-quiet { background: var(--surface); border-color: var(--line); }
 .tone-label { background: color-mix(in srgb, var(--tone) 9%, var(--surface)); color: var(--tone); }
 
 @theme inline {

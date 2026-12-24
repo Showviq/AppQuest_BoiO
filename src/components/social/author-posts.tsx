@@ -43,15 +43,15 @@ export const pieceFormLabel: Record<PieceForm, [string, string]> = {
   essay: ["Essay", "প্রবন্ধ"],
 };
 export const postLabel = (p: AuthorPost) => (p.kind === "piece" && p.form ? pieceFormLabel[p.form] : kindLabel[p.kind]);
-/** The thread colour and mark of each kind. A publisher's update takes the publisher's own colours. */
+/** One colour for every piece, and a quieter card in another for an author's posts; the mark tells the kind. A publisher's update takes the publisher's own colours. */
 const TONE: Record<PieceForm | AuthorPostKind, [colour: string, icon: LucideIcon]> = {
   poem: ["var(--rose)", Feather],
-  story: ["var(--teal)", BookOpenText],
-  essay: ["var(--marigold)", ScrollText],
+  story: ["var(--rose)", BookOpenText],
+  essay: ["var(--rose)", ScrollText],
   piece: ["var(--rose)", Feather],
-  excerpt: ["var(--gold)", Quote],
-  note: ["var(--forest)", MessageSquareText],
-  update: ["var(--forest)", Megaphone],
+  excerpt: ["var(--teal)", Quote],
+  note: ["var(--teal)", MessageSquareText],
+  update: ["var(--teal)", Megaphone],
 };
 export const postTone = (p: AuthorPost) => TONE[p.kind === "piece" && p.form ? p.form : p.kind];
 /** A post's own page. */
@@ -129,7 +129,7 @@ export function AuthorPostCard({ post, showAuthor = true }: { post: AuthorPost; 
   const own = post.author.colours;
 
   return (
-    <article className={cn("tone relative overflow-hidden rounded-2xl border p-4 shadow-xs", own && showAuthor && "pub-theme")} style={{ ...(own && showAuthor && themeVars(own)), "--tone": tone } as React.CSSProperties}>
+    <article className={cn("tone relative overflow-hidden", post.kind !== "piece" && !own && "tone-quiet", "rounded-2xl border p-4 shadow-xs", own && showAuthor && "pub-theme")} style={{ ...(own && showAuthor && themeVars(own)), "--tone": own ? "var(--forest)" : tone } as React.CSSProperties}>
       {own ? (
         <span aria-hidden className="absolute inset-x-0 top-0 h-1.5" style={{ background: "linear-gradient(90deg, var(--pub-main) 75%, var(--pub-second) 75%)" }} />
       ) : (
