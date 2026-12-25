@@ -142,6 +142,11 @@ class IsbnlessAttach(unittest.TestCase):
         # a law title by two writers one year apart: kept apart
         assert not isbnless_attach_ok([c("দণ্ডবিধি", ["জহিরুল হক"], 2020)],
                                       [c("দণ্ডবিধি", ["Basudab Gongoly"], 2021, "nanl")], norm).startswith("ok")
+        # one translator, two writers (ইসমত চুগতাই, অমৃতা প্রীতম): kept apart; the same writer joins
+        def tr(author):
+            x = c("নির্বাচিত গল্প", [author], 2023); x.translators = ["সফিকুন্নবী সামাদী"]; return x
+        assert not isbnless_attach_ok([tr("ইসমত চুগতাই")], [tr("অমৃতা প্রীতম")], norm).startswith("ok")
+        assert isbnless_attach_ok([tr("অমৃতা প্রীতম")], [tr("অমৃতা প্রীতম")], norm).startswith("ok")
         # same person spelled the same: joins
         assert isbnless_attach_ok([c("অরণ্য দস্যু", ["Channaka Baroi"], 2026)],
                                   [c("অরণ্য দস্যু", ["channaka baroi"], 2025, "nanl")], norm).startswith("ok")

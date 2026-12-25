@@ -83,6 +83,8 @@ class TitleKeyAndCreditNameTest(unittest.TestCase):
         self.assertEqual(title_key("পথের পাঁচালী (উপন্যাস)"), title_key("পথের পাঁচালী"))
         self.assertEqual(title_key("Animal Farm"), title_key("animal  farm!"))
         self.assertNotEqual(title_key("Animal Farm"), title_key("অ্যানিমেল ফার্ম"))
+        self.assertNotEqual(title_key("রাশা"), title_key("রাশি"))        # vowel signs are letters here
+        self.assertEqual(title_key("নানা-রঙের দিন।"), title_key("নানা রঙের দিন"))
 
     def test_credit_name_prop(self):
         from boio_catalog.ref import credit_name_prop

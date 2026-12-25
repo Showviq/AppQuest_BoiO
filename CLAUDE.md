@@ -36,7 +36,7 @@ and the decision log [docs/01-decisions.md](docs/01-decisions.md) (newest first)
   `src/components/routes.ts`). Never "coming soon".
 - UI: minimal text, labels and icons over sentences, accordions and sheets for secondary things, Bangla and English
   for every string (`useT`).
-- Catalog changes follow `catalog/RULES.md` (precision over recall). One catalog build at a time: the PC is RAM-tight.
+- Adding, checking or enriching books: read `catalog/CATALOGING.md` first (the whole process). Catalog changes follow `catalog/RULES.md` (precision over recall). One catalog build at a time: the PC is RAM-tight.
 - Log product and architecture decisions in `docs/01-decisions.md`. Prefer a check in `scripts/guards/` over a comment.
 
 ## Working

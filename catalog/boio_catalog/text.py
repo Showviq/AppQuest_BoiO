@@ -51,6 +51,19 @@ def clean(s: object) -> str | None:
     return s or None
 
 
+_DOUBLE_SIGN = re.compile("([\u09be-\u09cc])\\1+")
+
+
+def fix_typing(s: str | None) -> str | None:
+    """Letter sequences that are never Bangla, only slips of the keyboard: a vowel sign typed twice (জীবনমুুখী), ৌ made
+    of ে and ী (কেীশল), চট্র/ভট্রাচার্য for চট্ট/ভট্টাচার্য. Others (উঠােনে, পাহােড়) have more than one reading: a person or
+    a patch decides."""
+    if not s:
+        return s
+    s = _DOUBLE_SIGN.sub(r"\1", s).replace("\u09c7\u09c0", "\u09cc")
+    return s.replace("চট্র", "চট্ট").replace("ভট্রা", "ভট্টা")
+
+
 _HONORIFICS = re.compile(
     r"^(?:(?:dr|prof|professor|md|mohammad|muhammad|mr|mrs|ms|engr|sheikh|shaikh)\.?\s+)+", re.I
 )
@@ -554,6 +567,29 @@ def strip_subtitle_tag(title: str | None) -> str | None:
     return m.group(1).rstrip(" :|-–—,.") if m else t
 
 
+# What a shop adds to a title to sell the book: a prize or "bestseller" in a last bracket, and the same at the
+# end of its Latin name, where the brackets are gone ("occupy the streets award winning authors books").
+_SALES_BRACKET = re.compile(r"\s*[(\[][^()\[\]]*(?:পুরস্কার|পুরষ্কার|বেস্ট\s?সেলার|\baward|\bprize\b|best\s?sell|copies sold)[^()\[\]]*[)\]]\s*$", re.I)
+_SALES_TAIL = re.compile(
+    r"\s+(?:(?:the\s+)?(?:international|antorjatik)\s+(?:award\s+winning|best\s?seller)|award\s+winning(?:\s+authors?\s+books?)"
+    r"|(?:rabindhra|rabindra)\s+award|(?:robindro|rabindra|bongkim|bonkim)\s+(?:sahitto\s+)?puros[kh]ar(?:\s?(?:prapto|bijoyi))?"
+    r"|nobel\s+prize\s+winner(?:\s+s)?|(?:man\s+)?booker\s+prize(?:\s+winner)?(?:\s+(?:19|20)\d\d)?|pulitzer\s+prize\s+(?:19|20)\d\d"
+    r"|commonwealth\s+writers\s+prize\s+\d{4}|(?:kali\s+o\s+kalam|anando|bongkim|jemkon|alaol|ganpith|ghanpith)\s+literary\s+award(?:\s+\d{4})?"
+    r"|paperback|hardcover)\s*$", re.I)
+
+
+def strip_sales_text(title: str | None, latin_name: bool = False) -> str | None:
+    """A title without the shop's prize or bestseller words; latin_name: the shop's own Latin name, which has no
+    brackets. A title that is nothing else ("Nobel Prize Winners") stays."""
+    if not title:
+        return title
+    t = _SALES_BRACKET.sub("", title)
+    if latin_name:
+        t = _SALES_TAIL.sub("", t)
+    t = re.sub(r"\s+", " ", t).strip(" -–—:|")
+    return t if len(t) >= 2 and t != title.strip() else title
+
+
 def strip_title_tags(title: str | None) -> str | None:
     """Title minus marketing/edition parentheses and a novel tag: "The Alchemist (About 65 Million
     Copies Sold)" → "The Alchemist"."""
@@ -590,6 +626,12 @@ def title_rom_close(a: str | None, b: str | None) -> bool:
     return len(x) >= 4 and len(y) >= 4 and SequenceMatcher(None, x, y).ratio() >= 0.85
 
 
+def digits_lost(title: str | None, title_rom: str | None) -> bool:
+    """The title states a number in digits (a volume), its romanized form states none."""
+    has = re.compile(r"\d").search
+    return bool(title and title_rom and has(title) and not has(title_rom))
+
+
 def title_phon_keys(title: str | None, min_len: int = TITLE_PHON_MIN) -> list[str]:
     """Phonetic keys of a title (main key first, a ch=k variant for Latin titles with 'ch');
     empty when the skeleton is shorter than min_len (TITLE_PHON_MIN). Digits are kept (volume
@@ -619,7 +661,7 @@ def title_phon_keys(title: str | None, min_len: int = TITLE_PHON_MIN) -> list[st
                     tok = re.sub(r"(?<=.)gh", "", tok)                     # night = নাইট
                     tok = re.sub(r"^kn", "n", tok)                         # know = নো
                 parts.append(_fold_word(tok, not bn and not ala, ch_k).replace("d", "t"))
-        key = re.sub(r"(.)\1+", r"\1", "".join(parts))
+        key = re.sub(r"(\D)\1+", r"\1", "".join(parts))  # letters only: volume 22 is not volume 2
         if len(key) >= min_len and key not in out:
             out.append(key)
     return out

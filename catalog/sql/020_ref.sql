@@ -118,3 +118,50 @@ SELECT x.entity_id, x.prop, x.value, x.origins, x.groups, x.origin_list,
             WHEN x.origins >= 2 THEN 'corroborated'
             ELSE 'single' END AS status
 FROM counted x JOIN ref.prop p ON p.prop = x.prop;
+
+-- Our own books (docs/13 "Books"): one row per catalog work that two or more independent source groups know, the
+-- value we stand by for each fact, and who says so. Rebuilt whole by `ref books` from the clean layer; the AI and
+-- staff checks (ref.book_check) are kept across rebuilds. Catalog work ids are stable (redirects are followed).
+CREATE TABLE IF NOT EXISTS ref.book (
+    work_id     uuid PRIMARY KEY,
+    title       text NOT NULL,
+    grade       text NOT NULL CHECK (grade IN ('confirmed', 'partial', 'disputed')),
+    groups      text[] NOT NULL,                -- source groups that hold a record of it
+    filled      int NOT NULL,                   -- how many of the wanted facts we have (richness), of `wanted`
+    wanted      int NOT NULL,
+    popularity  real,
+    seen        text NOT NULL,                  -- hash of title, authors, translators and original title shown to readers
+    built_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ref.book_fact (
+    work_id     uuid NOT NULL REFERENCES ref.book(work_id) ON DELETE CASCADE,
+    prop        text NOT NULL,                  -- title_bn title_en author translator editor orig_title orig_language first_year genre about edition
+    value       jsonb NOT NULL,
+    status      text NOT NULL CHECK (status IN ('confirmed', 'single', 'disputed', 'unsourced')),
+    groups      text[] NOT NULL,
+    said        jsonb NOT NULL,                 -- [{source, id, words}]: the record and its own words
+    PRIMARY KEY (work_id, prop, value)
+);
+-- One reader's look at one book. A book is verified when its grade is confirmed and the latest round has two
+-- readers who each found nothing wrong, or one staff check. Never deleted; revoked by tag.
+CREATE TABLE IF NOT EXISTS ref.book_check (
+    id          bigserial PRIMARY KEY,
+    work_id     uuid NOT NULL,
+    reader      text NOT NULL,                  -- 'ai:<round>:a' | 'ai:<round>:b' | 'staff:<name>'
+    seen        text NOT NULL,                  -- hash of the facts shown: a check says nothing about later facts
+    verdict     text NOT NULL CHECK (verdict IN ('ok', 'wrong', 'unknown')),
+    issues      jsonb NOT NULL DEFAULT '[]',    -- [{prop, problem, should_be}]
+    tag         text NOT NULL,
+    checked_at  timestamptz NOT NULL DEFAULT now(),
+    revoked_at  timestamptz,
+    UNIQUE (work_id, reader, seen)
+);
+CREATE INDEX IF NOT EXISTS book_check_work ON ref.book_check (work_id) WHERE revoked_at IS NULL;
+-- The books we stand by: graded confirmed, and their latest facts checked by two readers who both found nothing
+-- wrong, or by staff. A check made on other facts (seen) does not count.
+CREATE OR REPLACE VIEW ref.book_verified AS
+SELECT b.work_id, b.title, b.filled, b.wanted, b.popularity
+FROM ref.book b JOIN ref.book_check c ON c.work_id = b.work_id AND c.seen = b.seen AND c.revoked_at IS NULL
+WHERE b.grade = 'confirmed'
+GROUP BY b.work_id
+HAVING bool_and(c.verdict = 'ok') AND (count(DISTINCT c.reader) >= 2 OR bool_or(c.reader LIKE 'staff:%'));

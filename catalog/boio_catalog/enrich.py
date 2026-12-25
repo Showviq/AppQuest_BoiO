@@ -475,14 +475,58 @@ def cmd_fetch(conn, awards: bool = True, works: bool = True, profiles: bool = Tr
     return res
 
 
+def fetch_work_facts(conn, client, qids: list[str]) -> tuple[list, set]:
+    """Wikidata items of works → raw 'wikidata_work_facts', 50 at a time (a stopped run keeps what it has).
+    → (rows, the QIDs their claims point at)."""
+    import datetime as dt
+
+    from .db import upsert_raw
+    from .sources.wikidata import claim_ids
+    from .sources.wikipedia import WIKIDATA
+    from .sources.wikiprofile import _time
+    today = dt.date.today().isoformat()
+    rows, refs = [], set()
+    for i in range(0, len(qids), 50):
+        j = client.get(WIKIDATA, {"action": "wbgetentities", "ids": "|".join(qids[i:i + 50]),
+                                  "props": "labels|claims|sitelinks|descriptions", "languages": "bn|en"})
+        ents, batch = j.get("entities") or {}, []
+        for q in qids[i:i + 50]:
+            e = ents.get(q) or {}
+            d = {p: claim_ids(e, p) for p in ("P31", "P136", "P921", "P674", "P840", "P50", "P407", "P144", "P155", "P156", "P179")}
+            refs.update(x for k, v in d.items() if k != "P31" for x in v)
+            batch.append((q, {"qid": q, "labels": {k: v["value"] for k, v in (e.get("labels") or {}).items()},
+                              "descriptions": {k: v["value"] for k, v in (e.get("descriptions") or {}).items()},
+                              "claims": d, "published": _time(e, "P577"),
+                              "sitelinks": {k: v.get("title") for k, v in (e.get("sitelinks") or {}).items()
+                                            if k in ("bnwiki", "enwiki")}, "fetched": today}))
+        upsert_raw(conn, "wikidata_work_facts", batch)
+        conn.commit()
+        rows += batch
+    return rows, refs
+
+
+def fetch_missing_facts(conn) -> dict:
+    """Facts of every work with a Wikidata item (held or chosen by a decision) that has none yet: its first publication reaches
+    work.first_year at the next build (build.first_year)."""
+    from .sources.wikipedia import Client
+    qids = [q for (q,) in conn.execute(
+        """SELECT q FROM (SELECT value FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
+                          UNION SELECT data->>'qid' FROM catalog.decision WHERE kind = 'work_wikidata' AND revoked_at IS NULL) x(q)
+           WHERE NOT EXISTS (SELECT 1 FROM raw.record r WHERE r.source = 'wikidata_work_facts' AND r.source_id = q)
+           ORDER BY 1""").fetchall()]
+    rows, _ = fetch_work_facts(conn, Client(), qids)
+    res = {"items": len(rows), "with a publication date": sum(1 for _q, d in rows if d["published"])}
+    print("facts:", res)
+    return res
+
+
 def fetch_work_sources(conn, client) -> dict:
     """Selected works with a Wikidata item: the item's genre/subject/characters/setting claims
     (raw 'wikidata_work_facts') and its bn/en Wikipedia intro (raw 'wikipedia_work')."""
     import datetime as dt
 
     from .db import upsert_raw
-    from .sources.wikidata import claim_ids
-    from .sources.wikipedia import WIKIDATA, clean_extract
+    from .sources.wikipedia import clean_extract
     from .sources.wikiprofile import fetch_labels
     state = get_state(conn, STATE)
     ids = [w["id"] for w in state.get("works") or []]
@@ -491,23 +535,7 @@ def fetch_work_sources(conn, client) -> dict:
                               GROUP BY 1""", (ids,)).fetchall())
     qids = sorted(set(wq.values()))
     today = dt.date.today().isoformat()
-    ents = {}
-    for i in range(0, len(qids), 50):
-        j = client.get(WIKIDATA, {"action": "wbgetentities", "ids": "|".join(qids[i:i + 50]),
-                                  "props": "labels|claims|sitelinks|descriptions", "languages": "bn|en"})
-        ents.update(j.get("entities") or {})
-    rows, refs = [], set()
-    from .sources.wikiprofile import _time
-    for q in qids:
-        e = ents.get(q) or {}
-        d = {p: claim_ids(e, p) for p in ("P31", "P136", "P921", "P674", "P840", "P50", "P407", "P144", "P155", "P156", "P179")}
-        refs.update(x for k, v in d.items() if k != "P31" for x in v)
-        rows.append((q, {"qid": q, "labels": {k: v["value"] for k, v in (e.get("labels") or {}).items()},
-                         "descriptions": {k: v["value"] for k, v in (e.get("descriptions") or {}).items()},
-                         "claims": d, "published": _time(e, "P577"),
-                         "sitelinks": {k: v.get("title") for k, v in (e.get("sitelinks") or {}).items()
-                                       if k in ("bnwiki", "enwiki")}, "fetched": today}))
-    upsert_raw(conn, "wikidata_work_facts", rows)
+    rows, refs = fetch_work_facts(conn, client, qids)
     n_lab = fetch_labels(conn, client, sorted(refs))
     intros = []
     for q, d in rows:
@@ -1332,6 +1360,7 @@ def main(argv=None) -> None:
     s.add_argument("--no-awards", action="store_true")
     s.add_argument("--no-works", action="store_true")
     s.add_argument("--works-only", action="store_true", help="work items and intros only (no awards, no profiles)")
+    s.add_argument("--facts-only", action="store_true", help="only the Wikidata facts of every work that has none yet")
     s = sub.add_parser("facts")
     s.add_argument("--out", required=True)
     s.add_argument("--people", help="file of person ids: redo these people's facts only (no works)")
@@ -1358,7 +1387,7 @@ def main(argv=None) -> None:
     elif a.cmd == "link":
         cmd_link(conn, a.tag, a.limit)
     elif a.cmd == "fetch":
-        cmd_fetch(conn, not (a.no_awards or a.works_only), not a.no_works, profiles=not a.works_only)
+        fetch_missing_facts(conn) if a.facts_only else cmd_fetch(conn, not (a.no_awards or a.works_only), not a.no_works, profiles=not a.works_only)
     elif a.cmd == "facts":
         cmd_facts(conn, a.out, a.people)
     elif a.cmd == "boxes":

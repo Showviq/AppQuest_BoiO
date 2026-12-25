@@ -20,6 +20,8 @@
                                                             English Wikipedia lead's dates; mixed / split people listed
     python -m boio_catalog ref revoke --tag TAG             revoke a run's claims (never deleted)
     python -m boio_catalog ref stats
+    python -m boio_catalog ref booklists [--apply]          first years from the book lists in writers' Wikipedia articles
+    python -m boio_catalog ref books …                      our own books and their checks (ref_books.py)
 
 The registry is internal: never shipped, never read by the app. A fact is worth something only with its source:
 every claim names a ref.source (one Wikidata item, one Wikipedia revision, one award list, one reader run) and,
@@ -654,7 +656,8 @@ def title_key(t: str | None) -> str:
     from .text import strip_title_tags
     t = unicodedata.normalize("NFC", strip_title_tags(t) or "")
     t = t.replace("য়", "য়").replace("ড়", "ড়").replace("ঢ়", "ঢ়").translate(BN_DIGITS).lower()
-    return re.sub(r"[\W_]+", "", t)
+    # \W takes Bangla vowel signs and hasanta for punctuation (রাশা = রাশি): the block is kept whole, joiners go
+    return re.sub(r"[^\w\u0980-\u09fe]+|_+|\u09f7", "", t)
 
 
 AUTHORSHIP_SQL = """
@@ -832,9 +835,19 @@ def main(argv=None):
     s.add_argument("--apply", action="store_true")
     s.add_argument("--out", default=str(DATA_DIR / "ref" / "authorship.json"))
     sub.add_parser("stats")
+    s = sub.add_parser("books"); s.add_argument("--apply", action="store_true")
+    s = sub.add_parser("books-export"); s.add_argument("--out", required=True); s.add_argument("--n", type=int, default=500)
+    s.add_argument("--batch", type=int, default=100)
+    s = sub.add_parser("books-load"); s.add_argument("--out", required=True); s.add_argument("--round", required=True)
+    s.add_argument("--apply", action="store_true")
+    sub.add_parser("books-stats")
+    from . import ref_booklists as rl
+    rl.add_parser(sub)
     a = ap.parse_args(argv)
     conn = connect()
-    {"init": cmd_init, "seed": cmd_seed, "link": cmd_link, "extract-export": cmd_extract_export,
+    from . import ref_books as rb
+    {"books": rb.cmd_books, "books-export": rb.cmd_books_export, "books-load": rb.cmd_books_load,
+     "books-stats": rb.cmd_books_stats, "booklists": rl.cmd_booklists, "init": cmd_init, "seed": cmd_seed, "link": cmd_link, "extract-export": cmd_extract_export,
      "extract-load": cmd_extract_load, "verify": cmd_verify, "authorship": cmd_authorship, "credit-names": cmd_credit_names, "life-dates": cmd_life_dates, "fetch-winners": cmd_fetch_winners, "review": cmd_review, "revoke": cmd_revoke, "stats": cmd_stats}[a.cmd](conn, a)
 
 

@@ -77,10 +77,10 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 QID_RE = re.compile(r"^Q\d{1,12}$")
 TYPES = ("work", "person", "publisher", "edition")
 TABLE = {"work": "catalog.work", "edition": "catalog.edition", "person": "catalog.person", "publisher": "catalog.publisher"}
-# review.ts COLUMNS (+ work.kind: build OVERRIDABLE accepts it; the UI has no form for it)
+# review.ts COLUMNS (+ work.kind and title_rom: build OVERRIDABLE accepts them)
 COLUMNS = {
     "work": {"title", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents", "kind",
-             "orig_lang", "orig_title"},
+             "orig_lang", "orig_title", "title_rom"},
     "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid"},
     # publisher profile (sql/009_publisher_profile.sql) and an edition's publisher (build OVERRIDABLE; no UI form yet)
     "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},

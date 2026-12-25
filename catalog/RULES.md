@@ -1,6 +1,6 @@
 # Catalog rules
 
-These are the rules to follow when changing how the catalog merges, splits, lists or hides works. [`README.md`](README.md) explains how each rule is implemented. [`docs/07-catalog-plan.md`](../docs/07-catalog-plan.md) is the plan.
+How the work is done, from intake to our own database: [`CATALOGING.md`](CATALOGING.md). These are the rules to follow when changing how the catalog merges, splits, lists or hides works. [`README.md`](README.md) explains how each rule is implemented. [`docs/07-catalog-plan.md`](../docs/07-catalog-plan.md) is the plan.
 
 ## What is a catalog entry
 
@@ -19,6 +19,33 @@ A catalog entry (`catalog.work`) is **one original work**: a novel, a poem colle
 - Bare প্যাকেজ / package / কালেকশন are not markers (আমলী প্যাকেজ, ফোটন কালেকশন are books).
 - **`catalog.bundle` (source, source_id, isbn13, title, authors, contains_work_ids)**: one row per excluded bundle ISBN, so an ISBN scan can still help. `contains_work_ids` is filled when the parts are identifiable (`series.bundle_links`): the title without the store words reads as a volume range (মিসির আলি অমনিবাস (১ম-৩য় খণ্ড) → অমনিবাস-১, -২, -৩), or as exactly one work's title; always with a shared author and exactly one candidate per part. Otherwise it stays empty. Never guessed from a title alone.
 - **Works that disappear** (a bundle or product that was a work in an earlier build): there is no work to redirect to, so no redirect is written. Their `key_map` rows stay (ids never change if the record comes back); the app returns **404** for their id and slug. A bundle's parts are offered through `catalog.bundle` by ISBN scan only.
+
+## What we take in (proposed, D-095)
+
+| Tier | Books | Which ones |
+|---|---|---|
+| 1 | Bangla originals | all that are backed ("Backed") |
+| 2 | Foreign books with a Bangla translation | all that are backed; the original title and language are wanted facts |
+| 3 | English originals without a Bangla edition | popular ones only |
+| 4 | Books of other languages with an English translation, no Bangla edition | popular ones only |
+
+**Popular** (tiers 3 and 4) = any two of: several editions in Open Library, articles in several Wikipedias, a major award,
+an author readers here already know (their books are held in Bangla). At most 30 books an author in one load.
+
+**No Bangla edition found**: no edition of the work has `lang = 'bn'`. Computed at each build, never stored by hand.
+
+| Listed | In its own genre, listed | Listed, not in Discover | Unlisted | Left out |
+|---|---|---|---|---|
+| fiction, poetry, children's books, comics, history, biography, religion, essays, travel | cooking, health, self-help, parenting, business, popular science, law for general readers, language learning | dictionaries, encyclopedias | textbooks, exam guides, professional manuals, reports, conference volumes, magazine issues | notebooks, blank diaries, bundles, study summaries |
+
+- **The question:** do people choose to read it, or must they study it (or only use it)? When both fit, list it: a medical
+  student's surgery manual is unlisted, "your child's first year" is listed.
+- **Health books that promise cures** are listed but never promoted (Discover, rails, "popular").
+- **A writer we cannot match.** Try other spellings first (Bangla variants, Latin spellings, sound, pen names, short forms).
+  Still unknown: a writer with 3 or more distinct works, or a known identity (Wikidata, library), enters with those works
+  under one spelling. A writer with one or two works and no known identity waits for a second source.
+- **Before a load:** titles read for study material; checked against what we hold by title and author; a random 40 read by
+  someone other than the one who made the list. More than one wrong stops the load until the cause is fixed.
 
 ## Principles
 
@@ -44,7 +71,7 @@ A catalog entry (`catalog.work`) is **one original work**: a novel, a poem colle
   - With a claimed ISBN, that ISBN must be shown wrong: **registered to another book** in NANL, or in **another publisher's registrant block** (`RegistrantBlocks`: the longest 978-984 prefix, 8–11 digits, with 3+ registry ISBNs 80%+ of one publisher; leave-one-out 2026-12-10: right 4,913 of 4,913). In the record's **own** publisher's block and unregistered, it may be another printing's or format's own ISBN: kept apart. Block unknown, or no ISBN at all: the years must be within one.
   - The claimed ISBN stays on the edition as `isbn_claimed` (an ISBN scan still offers it); the record's `isbn_conflict` item is dropped (settled). Counted in `build:` stats `registry_edition_match`.
   - Measured 2026-12-10 (dry run over raw): 209 split-off records (206 groups; 126 claimed ISBNs registered to another book, 11 in another publisher's block, 69 same year) and 1,385 ISBN-less ones moved, 1,592 Rokomari offers with them; 182 of 6,721 `isbn_conflict` items settled. Three samples of 30 (two on the final rule) and every case where it disagreed with the title+publisher attach: 0 wrong. Kept apart: publisher differs (another house's edition, 218 + 223 cases), registry author or publisher missing, several editions (8 + 37).
-- **ISBN-less attach** (`build.isbnless_attach_ok`): what is left attaches by exact title + publisher when one ISBN edition has both, **and** a credited person (author, translator or editor) agrees; without a shared person only when the title is not generic or a selection and the years match (same year when both sides credit different people, within one when one side credits nobody). Title + publisher alone joined different writers' books of one series or genre title (Humayun Ahmed's and Nasrin Jahan's নির্বাচিত গল্প on another writer's registry edition, two দণ্ডবিধি law books). Checked 2026-12-10 over all 1,396 Rokomari records the old rule had put on registry editions: every wrong pair found (18) is now kept apart, about 8 right ones are missed, the 16 that pass on year alone are all right.
+- **ISBN-less attach** (`build.isbnless_attach_ok`): what is left attaches by exact title + publisher when one ISBN edition has both, **and** a credited person (author, translator or editor) agrees; on a generic title two different authors stay apart even with one translator; without a shared person only when the title is not generic or a selection and the years match (same year when both sides credit different people, within one when one side credits nobody). Title + publisher alone joined different writers' books of one series or genre title (Humayun Ahmed's and Nasrin Jahan's নির্বাচিত গল্প on another writer's registry edition, two দণ্ডবিধি law books). Checked 2026-12-10 over all 1,396 Rokomari records the old rule had put on registry editions: every wrong pair found (18) is now kept apart, about 8 right ones are missed, the 16 that pass on year alone are all right.
 
 ## Merging works
 
@@ -65,6 +92,11 @@ A catalog entry (`catalog.work`) is **one original work**: a novel, a poem colle
 | Editorial group credited as author, translator or editor | a Rokomari or NANL credit naming a publisher's editorial or expert group: Expert Panel, Editor Panel, Panel of Experts, Editorial Board / Team / Committee / Panel, Board of Editors, Pedagogy / Content Team, সম্পাদনা পর্ষদ / পরিষদ, সম্পাদকমণ্ডলী ("GENESIS Expert Panel", "পাঞ্জেরী সম্পাদনা পর্ষদ"). Build `extract` drops the credit (`text.is_group_credit`; counted as `moved`). Bare "Team X" / "টিম X" stays (টিম is also Tim: টিম মার্শাল), and so does an institution called a board (The College Board) |
 | Splitting a credit into names | commas, ;, &, and, ও, এবং and / separate names, but not inside brackets; a pen-name note is dropped: "সমরেশ বসু (ছদ্মনাম- কালকূট, ভ্রমর)" is সমরেশ বসু (`text.split_names`). The house, office and editorial-group rules apply to every source, Open Library included. An author credit that is also the name of a publisher of other authors' books is **not** dropped by rule (Nīlalohita, সব্যসাচী are people and imprints): such names go to review |
 | Placeholder credit | "NA", "N/A", "Not Applicable", "Not Translated", "-", "No", "None", "Self", "Anonymous", "Various", "The book does not have a translator", "The original book is in English", or a degree or title left alone by a split (PhD, psc, ndc, MBBS, Md, Dr, Editor): dropped from every role at extract (`text.is_junk_credit`) |
+| One person in two roles (ISBN registry) | a registry record whose translator is its author again, often in the other script (Kali Baral / কলি বড়াল; 2,360 records): the author stays and the translator credit is dropped. If the author credit itself says "translated by", the person is the translator and a name before those words is the author ("Jules Verne Translated by Kamrul Huda"). One of several authors repeated alone is left as written (`build.one_person_two_roles`) |
+| Memorial and felicitation volumes | "X স্মারকগ্রন্থ / স্মরণগ্রন্থ / সম্মাননা গ্রন্থ / সংবর্ধনাগ্রন্থ" with X named: the person in the author field becomes the editor; X, when credited as author, is dropped (`build.memorial_volume`). A bare "স্মারক গ্রন্থ" is left alone |
+| Sales words in a title | a shop's prize or bestseller bracket at the end of a title ("(রবীন্দ্র পুরস্কারপ্রাপ্ত)", "(পুরস্কারপ্রাপ্ত লেখকদের বই)") and the same fixed phrases at the end of its Latin name ("… award winning authors books", "… paperback") are taken off when the record is cleaned (`text.strip_sales_text`; Rokomari only). A bracket that names a volume, a series or an edition stays |
+| Impossible letters | keyboard slips that are never Bangla: a vowel sign typed twice (জীবনমুুখী), ৌ as ে + ী (কেীশল), চট্র/ভট্রা for চট্ট/ভট্টা; set right in titles, publishers and names (`text.fix_typing`). A sign with two readings (পাহােড়) is left for a patch. 87 titles and names on 2026-12-25 |
+| Original title of a Bangla book | the shown title again, misspelt or with a series tag, becomes the shown title (`build.same_original`); a really different title stays. 282 looked at on 2026-12-25 |
 | Credit with role labels | "Fatematuz Zohra Editor: Vishal Kumar Taunk.", "Author: A Author: B Language Editor: C", "Illustrated by: D Editor: E": split at the labels (`text.labelled_credits`); Author/Written → author, Translator/Translated → translator, Editor/Edited/Language Editor/Consultant Editor/Standardized/Compiler/Reviewed → editor, Illustrated by/Designed/Executed → not credited (no such role); text before the first label keeps the field's role. Bangla labels, written with ":" or visarga "ঃ": লেখক / রচনা / মূল → author, অনুবাদ / অনুবাদক / ভাষান্তর / রূপান্তর → translator, সম্পাদনা / (প্রধান, ভাষা, সহযোগী) সম্পাদক / সংকলন / সংকলক / গ্রন্থনা / টীকা → editor, অলংকরণ / চিত্রাঙ্কন / প্রচ্ছদ → not credited. Only these exact words count: a Bangla colon is also an abbreviation mark ("মো:", "ডা:", "(অব:)") |
 | Corporate author (user, 2026-12-11) | an organisation (বাংলা একাডেমি, Asiatic Society, Bangladesh Bureau of Statistics, a ministry, university, society or conference) credited as author stays the author when the book has no person author: editors and translators do not count, so a Bangla Academy dictionary with a person editor keeps Bangla Academy as author. With a person author it is dropped. An office title around it is removed ("Director General Bangladesh Bureau of Statistics" → Bangladesh Bureau of Statistics). A publishing house, magazine, editorial team or panel, or placeholder is never the author. Applies to `not_person` decisions labelled organisation, to the office rule and to organisation credits found by name (next row) |
 | Not a person (by name) | build `extract`, every role, every source (`text.credit_kind`): **junk** (dropped): initials only (M.H., A. A., T. I. M. E.), one Latin word of 1–2 letters, a one-word non-name (বাংলা, ঢাকা, বই, গৃহ), a role word alone (অনুবাদ, সম্পাদনা, editor). **Organisation** (the corporate-author rule above; never made the publisher: a conference or a department is no publishing house): a whole organisation or event word in either script, library romanization too: committee/কমিটি/Kamiṭi, সংঘ/Saṅgha, কেন্দ্র/Kendra, সমিতি/Samiti, পরিষদ/Parishada, Association/Esosiẏeśana, Society/Sosāiṭi, Trust/Ṭrāsṭa, ministry/মন্ত্রণালয়/Mantraṇālaẏa, department/বিভাগ/Bibhāga, university, academy/একাডেমি/Ekāḍemī, institute, bureau, foundation, commission/Kamiśana, board, bank, centre, club, forum, project/প্রকল্প, conference, seminar, workshop, symposium, congress, Sammelana, Pradarśanī, "(Organization …)". Kept as people: সরকার and an all-caps name alone; a Bangla organisation word as the first word (প্রকল্প ভট্টাচার্য), Kendra as a given name (Kendra Elliot), a word inside a name (সংঘমিত্রা, Saṅghamitrā, Banks, Boardman, Trustman), a disambiguator in brackets ("মামুন রশীদ (ব্যাংকার)", "(Of University of Burdwan)"); East Asian names (Mo Yan) and one Bangla word of 2+ letters (অপু, ভাস: a nickname or pen name). Measured 2026-12-11 on the built people with credits: 710 organisation (100 of them with 3+ editions, all organisations or events) and 42 junk; 30 of 30 sampled right after the fixes named here |
@@ -86,6 +118,11 @@ the publication date (P577) of the work's Wikidata item when that is earlier (a 
 Devdas 1917, not the 1992 edition held). Only a Gregorian date to the year or finer. A Wikidata year later than an
 edition held is left alone and counted (`works: wikidata` in the build log): either side may be wrong (হাজার চুরাশির
 মা: an Open Library 1970 vs Wikidata 1974).
+**A printing is not a first publication** (`build.drop_reprint_years`, D-097): no first year is shown when the
+earliest year held is only a Bangla edition's of a book written in another language, or when every author had been dead
+for more than three years (শরৎচন্দ্র's আগামীকাল "first published 2018"). A year Wikidata states, a year from a checked
+list of first editions (`wl:`) and a year a person set all stay. The edition keeps its year, and lists still sort by it.
+A true posthumous first edition loses its line until a source states it.
 
 ## Collections, volumes and series
 
@@ -165,6 +202,11 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
   - the only author of the same ISBN in two sources, if the names are compatible. "Compatible" here is loose (`names_compatible(loose=True)`): g = j (KESHAB GIPSY = কেশব জিপসী), one edit on name keys of 5+ letters (Ashalaa Sen = আশালতা সেন), ঁ written as n (Noor Ankhi = নূর আঁখি), initials for the given names with the same surname (G. M. Quader = Ghulam Muhammed Quader). Otherwise review `person_link`. Measured 2026-12-10 on run 12's decisions: 7 of 8 approved pairs now link, 0 of 7 rejected; 110 of 822 held pairs would link (the 7 approved among them, none rejected), 30 of 30 sampled right; or
   - two or more shared ISBNs; or
   - Open Library alternate names.
+- **Our own lines' checked person** (`build.link_person_hints`): a purok line's `person_id` joins its spelling to that person when no
+  other source uses the spelling and no two lines with it were checked against different people; a not_same_person decision wins. A
+  line's `person_tag` sets it apart from its namesakes, as a clean.patch tag does. A tag `p-<person>` lapses when a `same_person` decision
+  joins that person to the holder of the plain name (161 lines, 37 people, 2026-12-25: the tag had vetoed the decision). Measured 2026-12-25: without it 3,184 new books
+  of 916 writers stood on second person pages; 98 of those spellings were also used by other sources and were read one by one.
 - **Across scripts by sound:** the name keys match **and** both are credited on the same title. Common or short names need 2+ titles. Matching several Bangla-named people → review.
 - **Wikidata labels and aliases** link only people credited on editions of the matched work, never by label alone.
 - **Two Bangla-named people** are never joined by sound alone.
@@ -491,6 +533,7 @@ Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (REA
 what the sources wrote about the author (Dr / Md, field, dates), publishers, subjects and years together, never
 the spelling alone. `curate person-groups --person P` gathers it; `split_person {person, works, label}` with
 high confidence moves the smaller group out; the largest group stays on the record (and its Wikidata item).
+The credit moved out also stays apart from every other spelling of the person it left (`build.split_siblings`).
 
 **Mixed records.** A writer that finds a person record holding a namesake's books (or a Wikidata item that fits none of them) skips it and reports it; that person's facts box, photo, intro and bio are revoked (`ai-enricher:flagged-mixed-or-wrong-qid`) until curation splits the record or unsets the QID. `enrich select --new` skips people and books that already have a live AI text (a build clears `bio_source` until `enrich apply`), award winners included.
 
@@ -671,6 +714,9 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   - sites whose rules (robots.txt) refuse AI readers by name are not read, under any client name.
   - a new book needs someone named; the same short title with other names, a package or a whole set is skipped, not guessed.
   - A book we held and left out (one shop only) is listed then: its publisher is the second source.
+- **A line of ours from a list or a scan** (`purok.other_edition`) joins an edition of the same book only when it can be that
+  edition: another named translator, or a printing more than five years before the ISBN's registration, is another edition of the
+  same work, with its own translator (Dinesh Gangopadhyay's অলিভার টুইস্ট beside Asif Mahtab's).
   - one edition of ours, one page: when two pages match it the title nearest ours keeps it, the same book again is left
     out, another book stands alone. Annuals of two years ("একুশের প্রবন্ধ ২০২১", "২০২২") are two books. An edition of
     ours without a publisher is joined only when its number or year agrees.

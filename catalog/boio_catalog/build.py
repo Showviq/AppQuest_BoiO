@@ -66,9 +66,9 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sets import keep_set
 from .sources.rokomari import clean_description
-from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, is_bangla, is_reference, is_report,
+from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, fix_typing, is_bangla, is_reference, is_report,
                    is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
-                   strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
+                   strip_sales_text, strip_title_tags, digits_lost, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
 # NANL (the national ISBN registry) is the primary source; a work with any NANL edition is
@@ -489,6 +489,55 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
     )
 
 
+_TRANSLATED_BY = re.compile(r"[\s(,;:-]*\b(?:translat(?:ed|ion|or)(?:\s+by)?|অনুবাদ(?:ক)?)\b[\s):-]*", re.I)
+
+
+def one_person_two_roles(c: "Cand", moved: Counter) -> None:
+    """The ISBN registry's form asks for author and translator, and many publishers fill in one person twice,
+    often once in each script (RULES.md "Merging people"). The person is the author, unless the author credit
+    itself says "translated by": then they are the translator, and a name before those words is the author
+    ("Jules Verne Translated by Kamrul Huda"). One of several authors repeated alone: left as written."""
+    if c.source != "nanl" or not c.authors or not c.translators:
+        return
+
+    def same(a: str, b: str) -> bool:
+        return a == b or bool(set(name_keys(a)) & set(name_keys(b))) or names_compatible(a, b)
+    said = [a for a in c.authors if _TRANSLATED_BY.search(a)]
+    if said:
+        before = [x for a in said if (x := _TRANSLATED_BY.split(a)[0].strip()) and len(_TRANSLATED_BY.split(a)[-1].strip()) > 2]
+        c.authors = [a for a in c.authors if a not in said] + [x for x in before if not any(same(x, t) for t in c.translators)]
+        moved["translator repeated as author"] += 1
+        return
+    twice = [a for a in c.authors if any(same(a, t) for t in c.translators)]
+    if twice and (len(twice) == len(c.authors) or len(twice) > 1):
+        c.translators = [t for t in c.translators if not any(same(a, t) for a in twice)]
+        moved["author repeated as translator"] += 1
+
+
+_MEMORIAL = re.compile(r"[‘’'“”\s–-]*(?:স্মারক|স্মরণ|সম্মাননা|সংবর্ধনা|সম্বর্ধনা)\s?-?\s?গ্রন্থ(?!মালা|\))")
+_SAMPA = re.compile(r"^(?:সম্পা(?:দক|দনা|দিত)?[.:ঃ]?|Edited by|Editor)\s+|\s+Editor$")
+
+
+def memorial_volume(c: "Cand", moved: Counter) -> None:
+    """A volume in someone's memory or honour (মতিউর রহমান স্মারকগ্রন্থ) is written by many: the person in the
+    author field put it together, so they are its editor; the person it is about is no author (RULES.md "Merging
+    people"). A bare "স্মারক গ্রন্থ" says nothing about who the name is: left alone."""
+    m = _MEMORIAL.search(c.title or "")
+    about = (c.title or "")[:m.start()].strip(" :–-") if m else ""
+    if len(about) < 4 or not c.authors:
+        return
+    title, editors = set(re.findall(r"[\u0980-\u09ff]{3,}", about)), []
+    for n in c.authors:
+        n = _SAMPA.sub("", n)
+        words = re.findall(r"[\u0980-\u09ff]{3,}", person_key_text(n))
+        subject = (words and len(set(words) & title) >= max(1, len(words) - (len(words) > 2))) or names_compatible(n, about)
+        if not subject and n not in c.editors:
+            editors.append(n)
+    c.editors = c.editors + editors
+    c.authors = []
+    moved["editor or subject of a memorial volume taken out of the authors"] += 1
+
+
 def _fix_credits(c: "Cand", moved: Counter) -> None:
     """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
     translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
@@ -566,6 +615,8 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
         if flipped != names:
             setattr(c, role, flipped)
             moved["inverted name turned"] += 1
+    one_person_two_roles(c, moved)
+    memorial_volume(c, moved)
 
 
 def clean_record(c: Cand, moved: Counter) -> bool:
@@ -573,7 +624,19 @@ def clean_record(c: Cand, moved: Counter) -> bool:
     name no person, a distributor in the publisher field, the bundle flag. False: no title, not kept."""
     if not c.title:
         return False
+    fixed = {f: [fix_typing(n) for n in getattr(c, f)] for f in ("authors", "translators", "editors")}
+    fixed |= {f: fix_typing(getattr(c, f)) for f in ("title", "publisher")}
+    if any(getattr(c, f) != v for f, v in fixed.items()):
+        for f, v in fixed.items():
+            setattr(c, f, v)
+        moved["impossible letter sequence set right"] += 1
     _fix_credits(c, moved)
+    if c.source == "rokomari":
+        title, rom = strip_sales_text(c.title), strip_sales_text(c.title_rom, latin_name=True)
+        if (title, rom) != (c.title, c.title_rom):
+            c.title, c.title_rom = title, rom
+            c.aliases = [strip_sales_text(x, latin_name=True) for x in c.aliases]
+            moved["sales words taken out of a title"] += 1
     if c.publisher:   # "X : paribeśaka Y": the publisher is X (RULES.md "Publishers")
         pn = pubs.parse_name(c.publisher)
         if pn.distributor:
@@ -611,6 +674,7 @@ def extract(conn, raw: bool = False) -> tuple[list[Cand], dict]:
             moved.update(cleaning.state_stats(conn, src))
         PERSON_TAGS.clear()
         source_cands = [cleaning.read(conn, src, moved, PERSON_TAGS) for src in cleaning.SOURCES]
+        own_tags(conn, PERSON_TAGS)
     cands: list[Cand] = []
     for cs in source_cands:
         for c in cs:
@@ -912,6 +976,7 @@ def isbnless_attach_ok(rs: list[Cand], ts: list[Cand], norm) -> str:
     Same title at the same publisher is not enough: a publisher reuses series and genre titles
     (নির্বাচিত গল্প, শ্রেষ্ঠ গল্প, দণ্ডবিধি) for different authors' books, and reprints a title
     years later as a new edition. So:
+      - generic title, both name an author and the authors differ → apart, whoever translated;
       - a credited person (author, translator or editor) agrees → join;
       - nobody credited on one side → years within one, title not generic / a selection;
       - people differ (often only the script or a translator-for-author credit) → the same
@@ -919,11 +984,17 @@ def isbnless_attach_ok(rs: list[Cand], ts: list[Cand], norm) -> str:
     Returns 'ok: …' or why it is kept apart."""
     def people(cs):
         return [n for c in cs for n in c.authors + c.translators + c.editors if n]
-    rp, tp = people(rs), people(ts)
-    if rp and tp and any((norm(x) and norm(x) == norm(y)) or names_compatible(x, y, loose=True)
-                         or title_rom_close(x, y) for x in rp for y in tp):
-        return "ok: same person"
+    def agree(xs, ys):
+        return any((norm(x) and norm(x) == norm(y)) or names_compatible(x, y, loose=True) or title_rom_close(x, y)
+                   for x in xs for y in ys)
     title = next((c.title for c in ts + rs if c.title), None)
+    ra, ta = [n for c in rs for n in c.authors if n], [n for c in ts for n in c.authors if n]
+    if (is_generic_title(title) or is_selection_title(title)) and ra and ta and not agree(ra, ta) \
+            and len({is_bangla(n) for n in ra + ta}) == 1:
+        return "kept apart: generic or selection title, other author"   # one translator, two writers
+    rp, tp = people(rs), people(ts)
+    if agree(rp, tp):
+        return "ok: same person"
     if is_generic_title(title) or is_selection_title(title):
         return "kept apart: generic or selection title, no shared person"
     ry = {c.year for c in rs if c.year}
@@ -1174,6 +1245,79 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
     return done
 
 
+def person_hints(conn) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """purok source_id → the name nodes of the person the line was checked against (`person_id`: the same
+    Wikidata item, shared books or life years; CATALOGING.md), as catalog.key_map holds them now; and
+    source_id → the credit it speaks of (`person_role`: on a writer's translations the translator)."""
+    from .decisions import follow
+    rows = conn.execute("""SELECT source_id, data->>'person_id', coalesce(data->>'person_role', 'authors') FROM raw.record
+                           WHERE source = 'purok' AND data->>'person_id' IS NOT NULL AND NOT data ? 'retired'""").fetchall()
+    want = {s: i for s, i, _r in rows}
+    redirect = dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect WHERE entity_type = 'person'").fetchall())
+    now = {s: follow(redirect, i) for s, i in want.items()}
+    keys: dict[str, list[str]] = defaultdict(list)
+    for k, i in conn.execute("SELECT natural_key, id::text FROM catalog.key_map WHERE entity_type = 'person' AND id = ANY(%s::uuid[])",
+                             (sorted(set(now.values())),)):
+        keys[i].append(k)
+    return {s: sorted(keys[i]) for s, i in now.items() if keys.get(i)}, {s: r for s, _i, r in rows}
+
+
+def own_tags(conn, tags: dict, norm=None) -> None:
+    """`person_tag` {"name", "tag"} on one of our own lines: this credit is not the person of that name other
+    records hold, but the one of the same tag (the poet শহীদুল্লাহ, not Dr. Muhammad Shahidullah). A clean.patch wins.
+    A tag "p-<person>" lapses when a same_person decision makes that person the one who holds the plain name:
+    the tag would veto the decision (সুনীল গঙ্গোপাধ্যায় stood twice, 2026-12-25)."""
+    held = dict(conn.execute("SELECT natural_key, left(id::text, 8) FROM catalog.key_map WHERE entity_type = 'person' AND natural_key LIKE 'n:%'"))
+    same = DSU()
+    for a, b in conn.execute("""SELECT left(subject_id::text, 8), left(object_id::text, 8) FROM catalog.decision
+                                WHERE kind = 'same_person' AND revoked_at IS NULL"""):
+        same.union(a, b)
+    norm, lapsed = norm or Normalizer(conn), 0
+    for sid, t in conn.execute("SELECT source_id, data->'person_tag' FROM raw.record WHERE source = 'purok' AND data ? 'person_tag'"):
+        if t and t.get("name") and t.get("tag"):
+            who, holder = t["tag"].removeprefix("p-"), held.get(f"n:{node_name_key(norm, t['name'])}")
+            if who != t["tag"] and holder and who in same.p and same.find(who) == same.find(holder):
+                lapsed += 1
+                continue
+            tags.setdefault(("purok", sid, t["name"]), t["tag"])
+    print(f"people: {lapsed} tags of our own lines lapsed (a decision joins the two)")
+
+
+def split_siblings(conn, tagged: list[str], known) -> dict[str, list[str]]:
+    """tagged name node → the untagged nodes that last stood with its plain spelling, on the person it was split from."""
+    held, nodes = {}, defaultdict(list)
+    for k, i in conn.execute("SELECT natural_key, id FROM catalog.key_map WHERE entity_type = 'person' AND natural_key LIKE 'n:%'"):
+        held[k] = i
+        if "#" not in k and k in known:
+            nodes[i].append(k)
+    return {n: nodes.get(held.get(n.split("#", 1)[0]), []) for n in tagged}
+
+
+def link_person_hints(dsu: DSU, hints: dict[str, list[str]], credited: list[tuple[str, str]], firm: set) -> Counter:
+    """A writer held only under a registry spelling ("Golam Azam") shares no name node with our own Bangla line
+    (গোলাম আযম): the line's checked person joins them. Only for a spelling no other source uses (`firm`: there the
+    name may be a namesake's), and only when no two lines with that spelling were checked against different people;
+    a line with no checked person says nothing: it stands on the same page either way.
+    credited: (source_id, name node) of the purok records with a single name in the credit the hint speaks of."""
+    by_node: dict[str, set] = defaultdict(set)
+    for sid, node in credited:
+        ks = [k for k in hints.get(sid, ()) if k in dsu.p]
+        if ks:
+            by_node[node].add(dsu.find(ks[0]))
+    st: Counter = Counter()
+    for node, roots in sorted(by_node.items()):
+        r = next(iter(roots))
+        if len(roots) == 1 and dsu.find(node) == dsu.find(r):
+            continue
+        if len(roots) > 1:
+            st["lines checked against different people"] += 1
+        elif node in firm:
+            st["spelling used by another source"] += 1
+        else:
+            st["joined" if dsu.union(r, node) is not None else "refused by a decision"] += 1
+    return st
+
+
 def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, tkey,
                   p_bn: dict, p_counts: dict, p_display: dict, firm: set | None = None) -> list[tuple[str, str]]:
     """Step 3b: join romanized-only people to Bangla-named people. NANL and Open Library often
@@ -1403,6 +1547,29 @@ def first_year(years: list[int], published: dict | None, stats: Counter | None =
     return low
 
 
+REPRINT_YEARS = """
+UPDATE {s}.work w SET first_year = NULL
+WHERE first_year IS NOT NULL AND id <> ALL(%s::uuid[]) AND (
+  -- a translation: the year is a Bangla edition's, and no edition in another language has it
+  (orig_lang IS NOT NULL AND orig_lang <> 'bn'
+   AND EXISTS (SELECT 1 FROM {s}.edition e WHERE e.work_id = w.id AND e.pub_year = w.first_year
+               AND (e.lang = 'bn' OR e.title ~ '[\u0980-\u09ff]'))
+   AND NOT EXISTS (SELECT 1 FROM {s}.edition e WHERE e.work_id = w.id AND e.pub_year = w.first_year
+                   AND e.lang IS DISTINCT FROM 'bn' AND e.title !~ '[\u0980-\u09ff]'))
+  -- every author was dead for more than three years; a checked list of first editions may still say so
+  OR (first_year > (SELECT CASE WHEN bool_and(p.died IS NOT NULL) THEN max(p.died) END + 3
+                    FROM {s}.edition e JOIN {s}.contribution k ON k.edition_id = e.id AND k.role = 'author'
+                    JOIN {s}.person p ON p.id = k.person_id WHERE e.work_id = w.id)
+      AND NOT EXISTS (SELECT 1 FROM {s}.edition e JOIN {s}.identifier i ON i.entity_id = e.id AND i.scheme = 'purok'
+                      AND i.value LIKE 'wl:%%' WHERE e.work_id = w.id AND e.pub_year = w.first_year)))"""
+
+
+def drop_reprint_years(conn, stated: list, schema: str = "catalog") -> int:
+    """The earliest edition held is not always the first: a year that cannot be the first publication
+    (RULES.md "First published") is no first year. `stated`: works whose year Wikidata states."""
+    return conn.execute(REPRINT_YEARS.format(s=schema), (stated,)).rowcount
+
+
 def best_ol_author(keys: set[str], authors: dict, qid: str | None) -> str | None:
     """Of the Open Library author records joined in one person, the one that speaks for them: tied to the
     person's Wikidata item, else to any, else with life years. Open Library often holds a writer twice, and
@@ -1630,11 +1797,26 @@ def _translated_authors(ed_meta: list) -> set:
     return {p for p, n in au_bn.items() if au_tr[p] * 10 >= n * 3}
 
 
+_PAPER = re.compile(r"\s*\(\s*(?:সাদা|নিউজ|অফসেট|নিউজপ্রিন্ট|হোয়াইট ?প্রিন্ট|white ?print|news ?print|offset)\s*\)\s*$", re.I)
+
+
 def _work_title(metas: list) -> str:
-    """Display title: the most common Bangla edition title, else the most common title."""
-    titles = Counter(m[7] for m in metas if m[7])
+    """Display title: the most common Bangla edition title, else the most common title. The paper a printing is on
+    ("(সাদা)") belongs to the edition, not to the book."""
+    titles = Counter(_PAPER.sub("", m[7]) or m[7] for m in metas if m[7])
     bn_titles = Counter({t: n for t, n in titles.items() if is_bangla(t)})
     return (bn_titles or titles).most_common(1)[0][0]
+
+
+def same_original(title: str, orig_title: str | None, orig_lang: str | None) -> str | None:
+    """A Bangla book's original title in Bangla that is the shown title again, misspelt or with a series tag
+    (চলে এসা এক কাপড়ে, গোঁসাইবাগানের ভূত ( অদ্ভুতুড়ে সিরিজ ১ )): the shown title. Another title stays."""
+    if orig_lang != "bn" or not orig_title or not is_bangla(orig_title) or not is_bangla(title) or orig_title == title:
+        return orig_title
+    a, b = (re.sub(r"[^\w\u0980-\u09ff]", "", x) for x in (title, orig_title))
+    if a.startswith(b) or b.startswith(a) or SequenceMatcher(None, a, b).ratio() >= 0.8:
+        return title
+    return orig_title
 
 
 def _work_original(metas: list, g: list, title: str, translated_author: set, ed_wd: dict, wd: dict,
@@ -2047,9 +2229,13 @@ def build(conn, refresh: bool = True) -> dict:
     # a tagged credit (clean.patch tag) is a person apart from the same spelling untagged or tagged otherwise:
     # cannot-link, so no name, sound, Wikidata or decision rule joins them back
     tagged = [n for n in pdsu.p if "#" in n]
+    # split_person labels ("#son"): apart from every spelling of the person the credit was split from, or the
+    # sound of "Stephen R. Covey" brings the son's book back to the father
+    split_from = split_siblings(conn, [n for n in tagged if "#p-" not in n], pdsu.p)
     for n in tagged:
         base = n.split("#", 1)[0]
         others = [x for x in [base, *tagged] if x != n and x.split("#", 1)[0] == base and x in pdsu.p]
+        others += [x for x in split_from.get(n, ()) if x not in others]
         if others:
             pdsu.forbid(("tag", n), [n], others)
     if tagged:
@@ -2065,6 +2251,12 @@ def build(conn, refresh: bool = True) -> dict:
         return ok
     # same_person / not_same_person decisions: vetoes hold for every rule below (names, sound, Wikidata)
     print(f"people: decisions {decisions.link_decisions(pdsu, dec.not_same['person'], dec.same['person'])}")
+    hints, hint_role = person_hints(conn)
+    own_lines = [(c.source_id, "n:" + k) for c in cands if c.source == "purok"
+                 for names in [getattr(c, hint_role.get(c.source_id, "authors"), [])]
+                 if len(names) == 1 and (k := pkey(norm, names[0], c))]
+    print(f"people: our own lines' checked persons {dict(link_person_hints(pdsu, hints, own_lines, p_firm))}")
+    del hints, hint_role, own_lines
     _link_names(pdsu, review, p_bn, edges, "person_link", p_display, names_ok)
     p_known = {n for n in p_firm if p_bn.get(n)}
     p_text = lambda n: person_key_text(p_counts[n].most_common(1)[0][0])
@@ -2541,8 +2733,10 @@ def build(conn, refresh: bool = True) -> dict:
         if m[15] or not m[1] or not m[11] or is_generic(m[1]):
             continue
         latin = not is_bangla(m[7])
-        # a Latin title's romanized form is itself (or a truncated store slug): not evidence
-        for k in set(title_phon_keys(m[7])) | (set() if latin else set(title_phon_keys(m[8]))):
+        # a Latin title's romanized form is itself (or a truncated store slug): not evidence. Nor is a
+        # romanized title that lost the Bangla title's number (কিরীটী ৪ = "Kiriti"): all volumes would join.
+        rom = None if latin or digits_lost(m[7], m[8]) else m[8]
+        for k in set(title_phon_keys(m[7])) | set(title_phon_keys(rom)):
             for pid in m[11]:
                 ph_rows.append((k, str(pid), latin, idx))
     ph_rows.sort()
@@ -2816,6 +3010,7 @@ def build(conn, refresh: bool = True) -> dict:
         "SELECT source_id, data->'published' FROM raw.record WHERE source = 'wikidata_work_facts'") if d}
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
+    stated_first: list = []   # works whose first year Wikidata states
     type_stats: Counter = Counter()   # book types (RULES.md "Book types")
     for w_id, entry in wd["ambiguous"].items():
         review.append(("wikidata_match", f"wikidata_match:{w_id}", {
@@ -2851,6 +3046,7 @@ def build(conn, refresh: bool = True) -> dict:
                 orig_title, orig_lang = o[0] or (orig_title if orig_lang == o[1] else None), o[1]
         if wq in rej:   # an edition that joined after the decision still carried the item
             wq = None
+        orig_title = same_original(title, orig_title, orig_lang)
         if orig_lang is None:   # the only author writes in one language, not Bangla (RULES.md "Translated")
             au = {p for m in metas for p in m[11] or ()}
             if len(au) == 1:
@@ -2929,8 +3125,10 @@ def build(conn, refresh: bool = True) -> dict:
             if src_rom and src_rom != en_title:
                 aliases.append(("work", wid, src_rom, "romanized"))   # search still finds the source's spelling
         work_q = wq or (wk or {}).get("qid")   # the item stored as its wikidata identifier above
-        works.append((wid, title, en_title or src_rom, subtitle,
-                      first_year(years, published.get(work_q), wd_stats), *(desc or (None, None, None)), orig_title, orig_lang,
+        fyear = first_year(years, published.get(work_q), wd_stats)
+        if fyear and fyear == (published.get(work_q) or {}).get("year"):
+            stated_first.append(wid)
+        works.append((wid, title, en_title or src_rom, subtitle, fyear, *(desc or (None, None, None)), orig_title, orig_lang,
                       vis, btype))
         for src, s in {x for m in metas for x in m[10]}:
             subjects_rows.append((wid, s[:300], "openlibrary" if src == "ol_edition" else src))
@@ -3122,6 +3320,12 @@ def build(conn, refresh: bool = True) -> dict:
     # so people's edits (an owner's own bio) win
     from .enrich import apply as enrich_apply, review_items as enrich_review
     enrich_stats = enrich_apply(conn, "build_stage")
+    # before the overrides too: a year a person or a reader set stays
+    conn.execute("CREATE INDEX ON build_stage.edition (work_id)")
+    conn.execute("CREATE INDEX ON build_stage.contribution (edition_id)")
+    conn.execute("CREATE INDEX ON build_stage.identifier (entity_id)")
+    conn.execute("ANALYZE build_stage.contribution, build_stage.identifier")
+    counts["reprint_years_dropped"] = drop_reprint_years(conn, stated_first, "build_stage")
     applied = apply_overrides(conn, "build_stage")
     conn.commit()
     print(f"write: {applied} edits by people applied")
