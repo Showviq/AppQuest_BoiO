@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-103 | 2026-12-26 | Deploys build on the developer's PC, in a Linux container, not on the server: its 1 GB is shared with PostgreSQL and a build there kept the site offline for about 8 minutes. The finished build is tried out before it is sent; the server swaps folders and restarts, and puts the old version back if the new one does not answer. Docker Desktop must be running | Accepted |
 | D-102 | 2026-12-26 | On the live demo site the test accounts manage invented pages (Demo Author, Demo Poet, Demo Publisher, Demo Book House, with seven invented books), never a real writer's or publisher's (D-080). Names, bios and titles say Demo; the books stay out of Discover. `npm run db:demo-pages` on the server puts them back after each catalog load | Accepted |
 | D-101 | 2026-12-26 | Rokomari's book pages as a private source of facts for a book's About. Most popular books without one first (1,000 to begin with), a page every 5 seconds, the first 429 or 403 ends it. Facts only, in our own words; the shop's text is never shown or closely reworded, readers' reviews are not kept. The pages' texts are kept privately (`raw.record`), so a claim can be checked again and no page is fetched twice. First 115 texts: planted wrong texts all caught, 0 wrong facts in a random 30; the user then said to go on and cover as many works as possible. Why: 92% of listed books have no About, and no open source describes them | Accepted |
 | D-100 | 2026-12-25 | A publisher's author page may be the fact source for an author's Boi-O summary, without a Wikidata link: facts only, in our own words, for one author we hold exactly once at that publisher. Public career facts only, no present posts, no link to the page. Why: most living Bangla writers have no Wikidata item, so their pages stayed empty; their own publisher states who they are. The page may be old, so nothing it calls current is repeated. | Accepted |
@@ -902,7 +903,7 @@ the browser with the Demo label, as for the library.
 - **URL:** https://65-0-242-101.sslip.io (Caddy, automatic HTTPS; no domain needed).
 - **Runs as:** systemd `boio` (`next start` on 127.0.0.1:3000) behind Caddy. Env in `/opt/boio/.env.production` (600, live Applink URLs, mock off). Users in `/opt/boio/.data/` (single process, fits D-010).
 - **SSH:** key-based only, port 22 restricted to the team's network.
-- **Redeploy:** `bash scripts/deploy.sh`.
+- **Redeploy:** `bash scripts/deploy.sh`. Builds on the PC since D-103.
 - **Cost:** free tier if eligible, else ~$9–10/month. Delete the instance + release the Elastic IP when done.
 
 ### D-013 · Author & publisher accounts
