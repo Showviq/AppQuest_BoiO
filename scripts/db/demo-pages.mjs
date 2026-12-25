@@ -62,6 +62,8 @@ const q = (text, values = []) => db.query(text, values);
 async function clear() {
   await q("DELETE FROM serving.book_search WHERE work_id = ANY($1)", [works]);
   await q("DELETE FROM catalog.subject WHERE work_id = ANY($1)", [works]);
+  // Named one by one: a loaded snapshot has no foreign keys, so nothing cascades.
+  await q("DELETE FROM catalog.contribution WHERE edition_id = ANY($1)", [BOOKS.map((b) => b.edition)]);
   await q("DELETE FROM catalog.edition WHERE work_id = ANY($1)", [works]);
   await q("DELETE FROM catalog.work WHERE id = ANY($1)", [works]);
   await q("DELETE FROM catalog.slug WHERE entity_id = ANY($1)", [[...works, ...pages]]);
