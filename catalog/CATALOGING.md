@@ -71,6 +71,10 @@ its editor: when the same person is both, a reader decides from the book, never 
    second also gets pairs the first called different, unmarked. Join what both call the same, when the volume numbers agree.
    The two writers are joined with it only when the name is rare: on a common name (রফিকুল ইসলাম) one shared book proves nothing
    about the others.
+10. **Volumes.** One title and one ISBN prove nothing when a set is involved: shops print the same ISBN on several volumes, and a
+    near title copies the neighbour's name (the Academy's folklore series gave ঝালকাঠি the title of মাদারীপুর). Every line of a set
+    states its own volume, number or district; compare it with the page address before loading. A shared ISBN is kept as
+    `claimed_isbns`, not `isbns`.
 
 ## 3. When is a fact true?
 
