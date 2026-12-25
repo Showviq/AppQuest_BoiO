@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-095 | 2026-12-25 | What the catalog takes in, Bangla first: Bangla originals, foreign books with a Bangla translation, popular English originals, popular books in English translation; a book with no Bangla edition says so; how-to books are listed, study material is not; a new writer enters with their books | Proposed |
 | D-094 | 2026-12-25 | Community › Reviews and Highlights come from the server in pages too (`GET /api/browse`), ordered and filtered there, and load more on scroll; the book filter asks for its books when it opens. Every public review and highlight is reachable (the shared readers request is capped and left some out). Signed out, Highlights shows real public highlights instead of invented ones | Accepted |
 | D-093 | 2026-12-24 | Activity › Following is one list made by the server (`GET /api/activity`), 20 items at a time with the names and books their cards show, and loads more as the reader scrolls. The browser no longer builds it from five requests, so it is drawn once and reaches back to the first item. A book finished earlier and noted today sits on the day it was finished. A real review or highlight always shows its real heart count, signed in or not | Accepted |
 | D-092 | 2026-12-24 | One reading model: a book has one status, a diary that writes itself, and one review (stars, words or both). The reader only updates and reviews; "log" and "session" leave the screens, and + is Update · Review · Highlight. A re-read is Reading on a book read before, not a status. A review can be written while reading or on a book left unfinished, and says so. Every change has Undo; what would lose something asks first; dates and minutes are never made up. Older second reviews stay as "Earlier review". Replaces "a review is a log with text" (D-018) and the four + tabs (D-088). Rules, every scenario and their tests: [14-reading-model.md](14-reading-model.md) | Accepted |
@@ -100,6 +101,22 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-095 · What the catalog takes in, Bangla first (2026-12-25, Proposed)
+
+User: Bangla first, English books in addition; keep track of books that have no Bangla edition; proper rules for what
+to include (cooking, health, self-help). The rules: catalog/RULES.md "What we take in (proposed)".
+
+- **Order of work:** 1. Bangla originals, 2. foreign books that have a Bangla translation, 3. popular English
+  originals, 4. popular books of other languages that have an English translation. A lower tier never waits for the
+  one above to be complete, but effort goes to the upper ones first.
+- **"No Bangla edition found" (বাংলা সংস্করণ পাওয়া যায়নি)** is worked out at each build, never typed in: it means we
+  found none, not that none exists. Work page: the line, "Know one?" and "Want it in Bangla". Search: a small
+  "English" tag, and Bangla editions first. The count of readers who want one is something to show publishers.
+- **Listed or not** goes by one question: do people choose to read it, or must they study it?
+- **A writer we cannot match** is checked before their books enter: other spellings first; a writer with several works,
+  or a known identity, enters together with those works.
+- **Open:** the app parts (label, tag, button) are not built; they wait for the user's review of this entry.
 
 ### D-089 · A publisher's own page (2026-12-24)
 

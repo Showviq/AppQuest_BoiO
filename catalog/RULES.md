@@ -20,6 +20,33 @@ A catalog entry (`catalog.work`) is **one original work**: a novel, a poem colle
 - **`catalog.bundle` (source, source_id, isbn13, title, authors, contains_work_ids)**: one row per excluded bundle ISBN, so an ISBN scan can still help. `contains_work_ids` is filled when the parts are identifiable (`series.bundle_links`): the title without the store words reads as a volume range (মিসির আলি অমনিবাস (১ম-৩য় খণ্ড) → অমনিবাস-১, -২, -৩), or as exactly one work's title; always with a shared author and exactly one candidate per part. Otherwise it stays empty. Never guessed from a title alone.
 - **Works that disappear** (a bundle or product that was a work in an earlier build): there is no work to redirect to, so no redirect is written. Their `key_map` rows stay (ids never change if the record comes back); the app returns **404** for their id and slug. A bundle's parts are offered through `catalog.bundle` by ISBN scan only.
 
+## What we take in (proposed, D-095)
+
+| Tier | Books | Which ones |
+|---|---|---|
+| 1 | Bangla originals | all that are backed ("Backed") |
+| 2 | Foreign books with a Bangla translation | all that are backed; the original title and language are wanted facts |
+| 3 | English originals without a Bangla edition | popular ones only |
+| 4 | Books of other languages with an English translation, no Bangla edition | popular ones only |
+
+**Popular** (tiers 3 and 4) = any two of: several editions in Open Library, articles in several Wikipedias, a major award,
+an author readers here already know (their books are held in Bangla). At most 30 books an author in one load.
+
+**No Bangla edition found**: no edition of the work has `lang = 'bn'`. Computed at each build, never stored by hand.
+
+| Listed | In its own genre, listed | Listed, not in Discover | Unlisted | Left out |
+|---|---|---|---|---|
+| fiction, poetry, children's books, comics, history, biography, religion, essays, travel | cooking, health, self-help, parenting, business, popular science, law for general readers, language learning | dictionaries, encyclopedias | textbooks, exam guides, professional manuals, reports, conference volumes, magazine issues | notebooks, blank diaries, bundles, study summaries |
+
+- **The question:** do people choose to read it, or must they study it (or only use it)? When both fit, list it: a medical
+  student's surgery manual is unlisted, "your child's first year" is listed.
+- **Health books that promise cures** are listed but never promoted (Discover, rails, "popular").
+- **A writer we cannot match.** Try other spellings first (Bangla variants, Latin spellings, sound, pen names, short forms).
+  Still unknown: a writer with 3 or more distinct works, or a known identity (Wikidata, library), enters with those works
+  under one spelling. A writer with one or two works and no known identity waits for a second source.
+- **Before a load:** titles read for study material; checked against what we hold by title and author; a random 40 read by
+  someone other than the one who made the list. More than one wrong stops the load until the cause is fixed.
+
 ## Principles
 
 1. **A missed merge is better than a wrong one.** A duplicate is untidy. A wrong merge puts readers' reviews on the wrong book and is hard to undo.
