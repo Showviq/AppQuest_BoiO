@@ -37,7 +37,10 @@ class GenresTest(unittest.TestCase):
         assert lc_genres(["MLCSA 2008/00123", "Microfiche 85/60"]) == set()
 
     def test_author(self):
-        assert author_genres(Counter(poetry=9, essays=9), 10) == {"poetry"}   # never essays
+        assert author_genres(Counter(poetry=10, essays=9), 10) == {"poetry"}   # never essays
+        assert not author_genres(Counter(poetry=9), 10)                       # a poet who also writes prose
+        assert not author_genres(Counter(poetry=10), 10, "গদ্যসমগ্র ১")
+        assert author_genres(Counter(islamic=9), 10) == {"islamic"}
         assert author_genres(Counter(poetry=4), 4) == set()                   # too few books
 
     def test_strays(self):

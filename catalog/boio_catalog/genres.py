@@ -58,41 +58,44 @@ MADE_UP = (r"গল্প|উপন্যাস|কবিতা|কাব্য|
 TEXTBOOK = re.compile(r"প্রথম পত্র|দ্বিতীয় পত্র|১ম পত্র|২য় পত্র|ভাইভা|বিসিএস|নিয়োগ|ভর্তি|গাইড বই|শ্রেণি|শ্রেণী|অনার্স|মাস্টার্স|ডিগ্রি|সাজেশন|টেস্ট পেপার|এমসিকিউ|ব্যবহারিক"
                       r"|এইচ ?এস ?সি|এস ?এস ?সি|আলিম|দাখিল|\bMCQ\b|\bHSC\b|\bSSC\b|\bBCS\b".replace("\u09af\u09bc", "\u09df"), re.I)
 
+# "রবীন্দ্রনাথের উপন্যাস" by someone else is a study, and by the writer's own name it is on the cover twice; "প্রেমের উপন্যাস" is not.
+OF_A_WRITER = r"|(রবীন্দ্রনাথ|নজরুল|বঙ্কিমচন্দ্র|শরৎচন্দ্র|তারাশঙ্কর|বিভূতিভূষণ|মানিক|হুমায়ূন আহমেদ|দাশ|দাস|রায়|বন্দ্যোপাধ্যায়|মুখোপাধ্যায়|চট্টোপাধ্যায়|গঙ্গোপাধ্যায়)ের (উপন্যাস|নাটক)$"
+
 _TITLE: dict[str, tuple[str, str]] = {   # genre → (words, unless)
     "poetry": (rf"{B}(শ্রেষ্ঠ |নির্বাচিত |প্রেমের )?কবিতা(র বই|সমগ্র| সমগ্র|সংগ্রহ| সংগ্রহ|গুচ্ছ| গুচ্ছ|সংকলন| সংকলন|মালা)?{E}|{B}কাব্য ?(গ্রন্থ|সমগ্র|সংগ্রহ|সংকলন|মালা|গাথা|গুচ্ছ)?{E}"
-               r"|কবিতাবলী|কবিতাবলি|কাব্যসমগ্র|\bpoems\b", ABOUT + r"|শেষের কবিতা"),
+               r"|কবিতাবলী|কবিতাবলি|কাব্যসমগ্র|\bpoems\b", ABOUT + r"|শেষের কবিতা|লেখার|কথার গর্বে"),
     "rhymes": (rf"{B}ছড়া(র বই|সমগ্র| সমগ্র|গুচ্ছ|মালা|গ্রন্থ|র আসর)?{E}|{B}ছড়ায়{E}", ABOUT),
     "short-stories": (rf"গল্প[ -]?(সমগ্র|গুচ্ছ|সংগ্রহ|সংকলন|মালা)|{B}ছোট ?গল্প{E}|(শ্রেষ্ঠ|নির্বাচিত|সেরা|বাছাই|একগুচ্ছ|ভূতের|প্রেমের|হাসির|রূপকথার|কিশোর|গোয়েন্দা) গল্প{E}"
                       rf"|[০-৯0-9]+ ?টি গল্প{E}|গল্প ও অন্যান্য|\bshort stories\b", ABOUT),
-    "novel": (rf"{B}উপন্যাস(সমগ্র|ত্রয়ী|সংগ্রহ| সমগ্র| সংগ্রহ| সংকলন)?{E}|\ba novel\b", ABOUT),
-    "drama": (rf"{B}(নাটক|নাটিকা|একাঙ্কিকা)( ?সমগ্র| ?সমূহ| ?সংগ্রহ)?{E}|নাট্য ?(সমগ্র|সংগ্রহ)|একাঙ্ক নাটক|শ্রুতি ?নাটক", ABOUT + r"|গল্প ?,|কবিতা ?,"),
+    "novel": (rf"{B}উপন্যাস(সমগ্র|ত্রয়ী|সংগ্রহ| সমগ্র| সংগ্রহ| সংকলন)?{E}|\ba novel\b", ABOUT + OF_A_WRITER + r"|রিভিউ|^রবীন্দ্র উপন্যাস"),
+    "drama": (rf"{B}(নাটক|নাটিকা|একাঙ্কিকা)( ?সমগ্র| ?সমূহ| ?সংগ্রহ)?{E}|নাট্য ?(সমগ্র|সংগ্রহ)|একাঙ্ক নাটক|শ্রুতি ?নাটক", ABOUT + OF_A_WRITER + r"|গল্প ?,|কবিতা ?,|নাটক নয়|নাটক খোর|নাটক ও তাঁর|নাটক মানিক"),
     "essays": (rf"{B}প্রবন্ধ ?(সমগ্র|সংগ্রহ|সংকলন|সমূহ|মালা|াবলী|াবলি)?{E}|{B}নিবন্ধ{E}|সাহিত্য ?সমালোচনা|সাহিত্যের ইতিহাস", r"প্রতিযোগিতা"),
     "biography": (rf"{B}(আত্ম)?জীবনী{E}|আত্মকথা|আত্মচরিত|স্মৃতিকথা|জীবনচরিত|রোজনামচা|স্মৃতিচারণ|{B}জীবন ও (কর্ম|সাহিত্য|কীর্তি|সংগ্রাম|সাধনা)|{B}স্মারক ?গ্রন্থ"
-                  r"|\bautobiography\b|\bbiography\b", MADE_UP + r"|সম্মেলন|উৎসব|নিয়ে"),
+                  r"|\bautobiography\b|\bbiography\b", MADE_UP + r"|সম্মেলন|উৎসব|নিয়ে|জয়ন্তী|autobiography of a\b"),
     "liberation-war": (rf"মুক্তিযুদ্ধ|মুক্তিযোদ্ধা|{B}একাত্তর(ের|ে)?{E}|{B}[’‘']?৭১[- ]?এর{E}|(?<![০-৯-])১৯৭১(?!-)|\bliberation war\b", r"১৯৪৭|১৯৫|১৯৬|পঁচাত্তর"),
-    "travel": (rf"{B}ভ্রমণ( ?কাহিনি| ?কাহিনী| ?সমগ্র| ?গাইড|-কাহিনী)?{E}|{B}ভ্রমণের{E}|\btravel guide\b", r"গল্প|উপন্যাস|ভ্রমে|সাহিত্য"),
-    "horror": (rf"{B}ভৌতিক|{B}ভূতের{E}|{B}ভুতের{E}|{B}ভূতুড়ে|{B}ভুতুড়ে|পিশাচ|{B}হরর{E}", r"ভূতের বেগার|মুক্তিযুদ্ধ|একাত্তর|চলচ্চিত্র|ভবিষ্যৎ"),
+    "travel": (rf"{B}ভ্রমণ( ?কাহিনি| ?কাহিনী| ?সমগ্র| ?গাইড|-কাহিনী)?{E}|{B}ভ্রমণের{E}|\btravel guide\b", r"গল্প|উপন্যাস|ভ্রমে|সাহিত্য|সময় ভ্রমণ|সময়ভ্রমণ|আধ্যাত্মিক|আনন্দ ভ্রমণ|ভ্রমণের গান|পুতুল|নেপচুন|মঙ্গল|মহাকাশ|চাঁদ|(আ\.)|নবী|মিরাজ|মেরাজ"),
+    "horror": (rf"{B}ভৌতিক|{B}ভূতের{E}|{B}ভুতের{E}|{B}ভূতুড়ে|{B}ভুতুড়ে|পিশাচ|{B}হরর{E}", r"ভূতের বেগার|মুক্তিযুদ্ধ|একাত্তর|চলচ্চিত্র|ভবিষ্যৎ|পুঁজিবাদ"),
     "thriller-mystery": (rf"{B}গোয়েন্দা|{B}থ্রিলার|{B}রহস্য ?(উপন্যাস|গল্প|সমগ্র|কাহিনি|কাহিনী|রোমাঞ্চ)|\bthriller\b|{B}ডিটেকটিভ|শার্লক ?হোমস|তিন গোয়েন্দা",
-                         ABOUT + r"|গোয়েন্দা সংস্থা|সামরিক|লাভ থ্রিলার"),
+                         ABOUT + r"|গোয়েন্দা সংস্থা|সামরিক|লাভ থ্রিলার|গোয়েন্দা সাহিত্য"),
     "sf-fantasy": (r"(সায়েন্স|সাইন্স|সায়ান্স) ?ফিকশন|কল্প ?বিজ্ঞান|\bscience fiction\b", r"সাহিত্যের|লেখক"),
-    "history": (rf"{B}(ইতিহাস|ইতিহাসে|ইতিহাসের|ইতিবৃত্ত){E}|প্রত্নতত্ত্ব|{B}পুরাকীর্তি|\bhistory of\b", MADE_UP + r"|সাহিত্য|বিজ্ঞান|বিশ্ববিদ্যালয়|দর্শনের|সংগীত|সঙ্গীত|ভাষা|সংবাদপত্র|চিকিৎসা"),
+    "history": (rf"{B}(ইতিহাস|ইতিহাসে|ইতিহাসের|ইতিবৃত্ত){E}|প্রত্নতত্ত্ব|{B}পুরাকীর্তি|\bhistory of\b", MADE_UP + r"|সাহিত্য|বিজ্ঞান|বিশ্ববিদ্যালয়|দর্শনের|সংগীত|সঙ্গীত|ভাষা|সংবাদপত্র|চিকিৎসা|history of mr|কন্ঠস্বর|কণ্ঠস্বর"),
     "islamic": (rf"কুরআন|কোরআন|{B}(হাদিস|হাদীস|হাদিসে|হাদীসে|হাদিসের|হাদীসের|নামায|নামাজ|নামাযের|নামাজের|সালাত|সালাতের|রমজান|রমযান|রমাযান|রামাদান|সিয়াম|যাকাত|উমরাহ|ওমরাহ"
                 rf"|সাহাবি|সাহাবী|সাহাবীদের|সাহাবিদের|সীরাত|সিরাত|সীরাতে|সীরাতুন|সিরাতুন|তাফসীর|তাফসির|তাফসীরে|তাফসীরুল|ফিকহ|ফিকহী|ফিকহুস|আল্লাহ|আল্লাহর|আল্লাহকে|রাসূল|রাসুল|রাসূলুল্লাহ|রাসুলুল্লাহ|নবীজি|নবীজির"
                 rf"|জান্নাত|জান্নাতের|জাহান্নাম|জাহান্নামের|সুন্নাহ|সুন্নাত|তাওহীদ|তাওহিদ|মাসায়েল|মাসআলা|আকীদা|আকিদা|ঈমান|ঈমানের|মুমিন|মুমিনের|মুনাজাত|ফাতাওয়া|ফতোয়া|আওলিয়া|দুআ|তাওবা|তওবা|ইসলামী|ইসলামি|ইসলামে|ইসলামের){E}"
                 rf"|{B}ইসলাম (ও|এবং|কী|কি){E}|সহী?হ (বুখারী|বোখারী|মুসলিম)|\bquran\b|\bhadith\b", MADE_UP + r"|নজরুল|ইসলামের কবি|রাজাকার"),
-    "religion": (rf"শ্রীমদ্ ?ভগবদ্ ?গীতা|{B}উপনিষদ|{B}ত্রিপিটক|{B}বাইবেল|{B}বৌদ্ধ ?ধর্ম|{B}হিন্দু ?ধর্ম|খ্রিস্টধর্ম|শ্রীশ্রীচণ্ডী|{B}সুফিবাদ|চৈতন্যচরিতামৃত|{B}ধর্মতত্ত্ব", MADE_UP),
-    "health-food": (rf"{B}রান্না{E}|{B}রান্নার{E}|রেসিপি|{B}স্বাস্থ্য|হোমিওপ্যাথি|{B}চিকিৎসা|যোগ ?ব্যায়াম|ডায়াবেটিস|{B}পুষ্টি{E}|{B}মনোবিজ্ঞান|{B}রান্নাঘর|\brecipes?\b|\bcooking\b|\bcookbook\b",
-                    MADE_UP + r"|মুক্তিযুদ্ধ|ঈমান|রুকইয়া|কুফরি|আত্মার|যাদু|জাদু|অন্তরের"),
+    "religion": (rf"শ্রীমদ্ ?ভগবদ্ ?গীতা|{B}উপনিষদ|{B}ত্রিপিটক|{B}বাইবেল|{B}বৌদ্ধ ?ধর্ম|{B}হিন্দু ?ধর্ম|খ্রিস্টধর্ম|শ্রীশ্রীচণ্ডী|{B}সুফিবাদ|চৈতন্যচরিতামৃত|{B}ধর্মতত্ত্ব", MADE_UP + r"|(বিজিত|শয়তান)ের বাইবেল"),
+    "health-food": (rf"{B}রান্না{E}|{B}রান্নার{E}|রেসিপি|{B}স্বাস্থ্য|হোমিওপ্যাথি|{B}চিকিৎসা|যোগ ?ব্যায়াম|ডায়াবেটিস|{B}পুষ্টি{E}|{B}রান্নাঘর|\brecipes?\b|\bcooking\b|\bcookbook\b",
+                    MADE_UP + r"|মুক্তিযুদ্ধ|ঈমান|রুকইয়া|কুফরি|আত্মার|যাদু|জাদু|অন্তরের|পরিবেশ পরিচিতি"),
     "philosophy": (rf"{B}দর্শনের{E}|{B}(পাশ্চাত্য|ভারতীয়|প্রাচ্য|মুসলিম|মার্কসীয়|আধুনিক|গ্রিক|গ্রীক|রাষ্ট্র|বাঙালির|বাংলাদেশ) ?দর্শন|দর্শন ও|নীতিবিদ্যা|নীতিশাস্ত্র|{B}যুক্তিবিদ্যা|\bphilosophy\b",
-                   MADE_UP + r"|রবীন্দ্র|সাহিত্য|ধর্ম ও|ইসলাম|জীবন|আত্মদর্শন|বঙ্গবন্ধু"),
+                   MADE_UP + r"|রবীন্দ্র|সাহিত্য|ধর্ম ও|ইসলাম|জীবন|আত্মদর্শন|বঙ্গবন্ধু|হোমিওপ্যাথি|সিনেমা"),
     "business-economics": (rf"{B}অর্থনীতি(র|তে)?{E}|{B}অর্থনৈতিক{E}|{B}ব্যবসা(র|য়|য়ের)?{E}|ব্যাংকিং|{B}উদ্যোক্তা|মার্কেটিং|শেয়ার ?বাজার|হিসাববিজ্ঞান|ফ্রিল্যান্সিং|আউটসোর্সিং|\beconomics\b|\bmarketing\b",
-                           MADE_UP + r"|প্রাণিবিজ্ঞান|রবীন্দ্র|ভূগোল"),
+                           MADE_UP + r"|প্রাণিবিজ্ঞান|রবীন্দ্র|ভূগোল|বন্যপ্রা"),
     "politics-society": (rf"{B}রাজনীতি(র|তে|ক)?{E}|{B}রাজনৈতিক{E}|গণতন্ত্র|সমাজতন্ত্র|{B}সংবিধান|নারীবাদ|{B}সাংবাদিকতা|মানবাধিকার|সমাজবিজ্ঞান|রাষ্ট্রবিজ্ঞান|গণ-?অভ্যুত্থান|{B}আদিবাসী|মার্কসবাদ|{B}(দণ্ডবিধি|ফৌজদারি|দেওয়ানি|শ্রম আইন)"
                          r"|\bpolitics\b|\bpolitical\b", MADE_UP + r"|ভাস্কর্য|রবীন্দ্র|নজরুল"),
     "arts-music": (rf"{B}(সংগীত|সঙ্গীত|সংগীতের|সঙ্গীতের|লোকসংগীত|লোকসঙ্গীত){E}|{B}চলচ্চিত্র|{B}চিত্রকলা|{B}স্বরলিপি|আলোকচিত্র|{B}গিটার|{B}স্থাপত্য|{B}চারুকলা|ফটোগ্রাফি|{B}সিনেমা(র)?{E}|\bcinema\b", MADE_UP),
     "science": (rf"{B}(বিজ্ঞান|বিজ্ঞানের|মহাকাশ|মহাকাশের|মহাবিশ্ব|মহাবিশ্বের|পদার্থবিজ্ঞান|পদার্থবিদ্যা|জীববিজ্ঞান|জ্যোতির্বিজ্ঞান|গণিত|গণিতের|রসায়ন|কৃষি|পরিবেশ|জলবায়ু|উদ্ভিদ|পাখি পরিচিতি){E}|আপেক্ষিকতা|কোয়ান্টাম|\bphysics\b|\bmathematics\b",
-                MADE_UP + r"|রবীন্দ্র|ধর্ম|কুরআন|কোরআন|ইসলাম|রাষ্ট্র|সমাজ|আইন|(ভাবনার|মনের|সম্পর্কের|প্রেমের|ভালোবাসার|জীবনের) (রসায়ন|গণিত)"),
-    "children": (rf"{B}ছোটদের{E}|{B}শিশুতোষ|{B}সোনামণি|ছোট্টমণি|{B}ঈশপ|{B}ঠাকুরমার ঝুলি|{B}ঠাকুমার ঝুলি|{B}রূপকথার গল্প", r"চিকিৎসা|রোগ|পালন|যত্ন|স্বাস্থ্য"),
+                MADE_UP + r"|রবীন্দ্র|ধর্ম|কুরআন|কোরআন|ইসলাম|রাষ্ট্র|সমাজ|আইন|ধনী|হওয়ার|আচার|বাজেট|ভাষা ?বিজ্ঞান|(ভাবনার|মনের|সম্পর্কের|প্রেমের|ভালোবাসার|জীবনের) (রসায়ন|গণিত)"),
+    "children": (rf"{B}ছোটদের{E}|{B}শিশুতোষ|{B}সোনামণি|ছোট্টমণি|{B}ঈশপ|{B}ঠাকুরমার ঝুলি|{B}ঠাকুমার ঝুলি|{B}রূপকথার গল্প", r"চিকিৎসা|রোগ|পালন|যত্ন|স্বাস্থ্য|নামের"),
     "teen": (rf"{B}কিশোর ?(উপন্যাস|গল্প|কবিতা|সমগ্র|থ্রিলার|অ্যাডভেঞ্চার|গোয়েন্দা|সাহিত্য|ক্লাসিক|রহস্য)|{B}কিশোরদের", r"কুমার|শিশু-কিশোর সংগঠন"),
     "humour": (rf"{B}রম্য ?(রচনা|গল্প|কথা|সমগ্র)?{E}|{B}কৌতুক{E}|{B}হাসির (গল্প|উপন্যাস|কবিতা|ছড়া|কৌতুক)|{B}জোকস", r"গণিত"),
     "romance": (rf"{B}প্রেমের (কবিতা|গল্প|উপন্যাস|পদ্য)|\blove stories\b", ABOUT),
@@ -114,16 +117,16 @@ def title_genres(title: str | None, rom: str | None = None) -> set[str]:
 # ───────────── library class numbers ─────────────
 
 _LC = re.compile(r"^([A-Z]{1,3}) ?(\d+)")
-# (class letters, first, last number, genres)
+# (class letters, first, last number, genres). Left out: B (in Bangla libraries as often the life of a saint), HB 848 on (population).
 LC: list[tuple[str, int, int, tuple[str, ...]]] = [
-    ("B", 1, 9999, ("philosophy",)), ("BC", 1, 999, ("philosophy",)), ("BD", 1, 999, ("philosophy",)), ("BH", 1, 999, ("philosophy",)), ("BJ", 1, 9999, ("philosophy",)),
+    ("BC", 1, 999, ("philosophy",)), ("BD", 1, 999, ("philosophy",)), ("BH", 1, 999, ("philosophy",)), ("BJ", 1, 9999, ("philosophy",)),
     ("BL", 1, 9999, ("religion",)), ("BQ", 1, 9999, ("religion",)), ("BR", 1, 9999, ("religion",)), ("BS", 1, 9999, ("religion",)),
     ("BT", 1, 9999, ("religion",)), ("BV", 1, 9999, ("religion",)), ("BX", 1, 9999, ("religion",)), ("BP", 1, 253, ("religion", "islamic")),
     ("CT", 1, 9999, ("biography",)),
     ("D", 1, 9999, ("history",)), ("DA", 1, 999, ("history",)), ("DK", 1, 999, ("history",)), ("DR", 1, 9999, ("history",)), ("DS", 1, 999, ("history",)), ("DT", 1, 9999, ("history",)),
     ("E", 1, 999, ("history",)),
     ("GN", 1, 999, ("politics-society",)), ("GR", 1, 999, ("politics-society",)), ("GT", 1, 9999, ("politics-society",)),
-    ("HB", 1, 9999, ("business-economics",)), ("HC", 1, 9999, ("business-economics",)), ("HF", 1, 9999, ("business-economics",)),
+    ("HB", 1, 846, ("business-economics",)), ("HC", 1, 9999, ("business-economics",)), ("HF", 1, 9999, ("business-economics",)),
     ("HG", 1, 9999, ("business-economics",)), ("HJ", 1, 9999, ("business-economics",)),
     ("HM", 1, 9999, ("politics-society",)), ("HN", 1, 9999, ("politics-society",)), ("HQ", 1, 9999, ("politics-society",)), ("HT", 1, 9999, ("politics-society",)),
     ("HV", 1, 9999, ("politics-society",)), ("HX", 1, 9999, ("politics-society",)),
@@ -133,7 +136,7 @@ LC: list[tuple[str, int, int, tuple[str, ...]]] = [
     ("ML", 1, 9999, ("arts-music",)), ("MT", 1, 999, ("arts-music",)), ("N", 1, 9999, ("arts-music",)), ("NA", 1, 9999, ("arts-music",)), ("NB", 1, 9999, ("arts-music",)),
     ("NC", 1, 9999, ("arts-music",)), ("ND", 1, 9999, ("arts-music",)), ("NK", 1, 9999, ("arts-music",)), ("NX", 1, 9999, ("arts-music",)), ("TR", 1, 9999, ("arts-music",)),
     ("PN", 1992, 1998, ("arts-music",)), ("PN", 2000, 3299, ("arts-music",)), ("PN", 4699, 5650, ("politics-society",)),
-    ("PK", 1700, 1712, ("essays",)), ("PK", 1714, 1714, ("poetry",)), ("PK", 1726, 1727, ("essays",)),
+    ("PK", 1700, 1712, ("essays",)), ("PK", 1726, 1727, ("essays",)),
     ("PZ", 1, 999, ("children",)),
     ("Q", 1, 999, ("science",)), ("QA", 1, 9999, ("science",)), ("QB", 1, 9999, ("science",)), ("QC", 1, 9999, ("science",)), ("QD", 1, 9999, ("science",)), ("QE", 1, 9999, ("science",)),
     ("QH", 1, 9999, ("science",)), ("QK", 1, 9999, ("science",)), ("QL", 1, 9999, ("science",)), ("GE", 1, 9999, ("science",)), ("GB", 1, 9999, ("science",)),
@@ -145,6 +148,9 @@ _LC_BY = defaultdict(list)
 for _c, _a, _b, _g in LC:
     _LC_BY[_c].append((_a, _b, _g))
 # DS395.7 is 1971 onwards, politics as much as the war, so no Liberation War from a class number.
+
+
+DIRECTORY = re.compile(nukta(r"প্রোফাইল|নির্দেশিকা|তথ্যপঞ্জি|তথ্যপঞ্জী|গ্রন্থপঞ্জি|গ্রন্থপঞ্জী|-সঙ্গী"))      # filed under a district, not its history
 
 
 def lc_genres(classes) -> set[str]:
@@ -161,12 +167,18 @@ def lc_genres(classes) -> set[str]:
 
 AUTHOR_MIN, AUTHOR_SHARE = 5, 0.9
 # not essays, history, biography, politics, science …: such an author's next book is as often something else
-AUTHOR_GENRES = {"poetry", "novel", "thriller-mystery", "religion", "islamic", "drama", "children", "business-economics", "travel", "self-help", "comics"}
+AUTHOR_GENRES = {"poetry", "novel", "thriller-mystery", "religion", "islamic", "drama", "children", "business-economics", "travel"}      # self-help and comics: namesakes and picture books
 OTHER_FORM = re.compile(nukta(r"কলাম|প্রবন্ধ|আমার জীবন|আত্ম|স্মৃতি|রচনা|নিরাময়|চিকিৎসা|ভাষণ|সাক্ষাৎকার|চিঠি|ইতিহাস|\bmemoir|\bessays\b"), re.I)   # an author's odd book out
 
 
-def author_genres(known: Counter, n: int) -> set[str]:
-    return {g for g in AUTHOR_GENRES if n >= AUTHOR_MIN and known[g] >= AUTHOR_SHARE * n}
+# A poet, novelist or playwright also translates and writes prose: nearly all of their books, and no word of another form in the title.
+FORMS, FORM_MIN, FORM_SHARE = {"poetry", "novel", "drama"}, 8, 0.97
+OTHER_THAN_FORM = re.compile(nukta(r"গল্প|গদ্য|অভিধান|নোটবুক|রঙ্গমঞ্চ|মিথ|পথে পথে|ম্যানেজমেন্ট|সৃষ্টি|ফিনান|chronicles|management"), re.I)
+
+
+def author_genres(known: Counter, n: int, title: str | None = None) -> set[str]:
+    out = {g for g in AUTHOR_GENRES if n >= AUTHOR_MIN and known[g] >= AUTHOR_SHARE * n}
+    return {g for g in out if g not in FORMS or (n >= FORM_MIN and known[g] >= FORM_SHARE * n and not OTHER_THAN_FORM.search(nukta(title or "")))}
 
 
 # ───────────── the editions' votes ─────────────
@@ -263,7 +275,7 @@ def signals(works: list[dict], parents: dict) -> list[tuple[dict, str, str]]:
     for w in works:
         got: dict[str, str] = {}
         if not w["known"]:
-            for g in lc_genres(w["lc"]):
+            for g in lc_genres(w["lc"]) - ({"history"} if DIRECTORY.search(nukta(w["title"] or "")) else set()):
                 got.setdefault(g, "lc")
         t = title_genres(w["title"], w["rom"])
         if w["known"] & {"novel", "short-stories", "drama"}:
@@ -273,7 +285,7 @@ def signals(works: list[dict], parents: dict) -> list[tuple[dict, str, str]]:
             if not (g in SUBJECT and made_up):
                 got.setdefault(g, "title")
         if not w["known"] and not got and len(w["aids"]) == 1 and not OTHER_FORM.search(nukta(w["title"] or "")):
-            for g in author_genres(by[w["aids"][0]], n[w["aids"][0]]):
+            for g in author_genres(by[w["aids"][0]], n[w["aids"][0]], w["title"]):
                 got.setdefault(g, "author")
         for g in list(got):
             if parents.get(g) in got:
