@@ -238,6 +238,28 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
   "(সাংবাদিক)", "(রহ)"), not the name. Every spelling stays an alias.
 - **The author credited as translator** of their own book (THE OLD MAN AND THE SEA / Ernest Hemingway) loses that credit; the edition still counts as a translation with an unknown translator.
 
+### Near-misspelt names: the scorer (D-099)
+
+`name-score` (`name_score.py`, `name_score_run.py`, `name_score_test.py`) opens the database read-only and joins nobody itself: joins go through `curate apply`, under a run that can be undone.
+
+- **Which pairs:** two people whose sound keys (`text.name_keys`) are equal or one letter apart.
+- **Score:** a logistic regression over signals a person can read: likeness of the whole name and of its least alike word, initials, how
+  rare the name is and how many hold it, a shared ISBN, book, title or original title, colleagues, publisher, Wikidata item, life years,
+  years of activity, field. Every score can be printed as its reasons.
+- **What always wins over the score:** a `not_same_person` decision; two Wikidata items; birth or death years more than one apart; all of
+  one's books before the other could write; two entries **in one script** in one source record (the registry writes one author in both
+  scripts: that is one entry).
+- **Never without a reader:** a pair with nothing but the name, a publisher or a colleague in common; a book shared in different roles
+  (author and translator); a name more than two people hold; a pair whose group does not fit together (A = B, B = C, but not A = C).
+- **Labels:** past decisions, measured in the dump taken before the build that joined the two (after it they are one person), and random
+  near pairs that two blind readers called the same way. The past ones count for a tenth: they were picked from hard cases.
+- **Tests:** people and names the model has not seen, and four namesake families it is never trained on (Rafiqul Islam, Aminul Islam,
+  Shawkat Osman, Ashutosh Mukhopadhyay). One wrong join there fails it.
+- **Two readers agreeing is not enough either.** They join too easily on a rare name with the same kind of book. `collect` calls a pair
+  `ready` only with a shared book, ISBN, original title, Wikidata item or life years behind it. The rest is `likely`: it joins only when a
+  third reader names a link besides the name that decoys do not pass (`LINK_HOLDERS`), or a web page ties both sides to one person.
+  Any mention of a mixed record holds its whole group. The steps: `CATALOGING.md` 6a.
+
 ## Publishers
 
 Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (merges), the edition loop (each edition's publisher status) and the publisher rows (profile). Measured numbers: README "Publishers".

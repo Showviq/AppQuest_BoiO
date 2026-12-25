@@ -142,6 +142,45 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
   `enrich apply`, `ref link`, `ref books --apply`; then look whether what was meant to change did.
 - Say what was not done, what failed and what is uncertain. A number in a report is one that was counted.
 
+## 6a. One writer under two spellings: the process
+
+The scorer finds the pairs, readers decide, the web settles what the records cannot, a person says yes. Rules: RULES.md
+"Near-misspelt names" (D-099). All steps are `python -m boio_catalog name-score …`; none of them writes to the database.
+
+1. **Before.** No catalog build running. After a build start again from `people`: ids and books have moved.
+2. **Score.** `people`, `pairs`, `train`. Never tune the scorer on pairs that were read to test it.
+3. **Deal.** `queue --backed --folder queue-N`. Records that chain together are one card. Only groups with something besides the
+   name: reading the rest costs much and may join nobody. Pairs we already know are two people are hidden among them (controls),
+   never alone in a file.
+4. **Read.** Two readers per part, each in a folder of their own, in an order of their own. They see no score and are not told about
+   the controls. An answer names who is the same, who is unsure, and which record already mixes several people.
+5. **Collect.** `collect` compares the two and sorts what both call the same:
+   - `ready`: a shared book, ISBN, original title, Wikidata item or life years stands behind it;
+   - `likely`: only a publisher, a colleague, or a rare name with the same kind of book. **Not joined**: a name alone never joins;
+   - `bodies`: organisations and yearly events, not writers. The 8th and the 9th exhibition are two;
+   - held back: a group that does not fit together (A = B, B = C, not A = C), a mixed record, a past decision, a contradiction.
+6. **Gate.** Read every control a reader joined, after each wave, before the next. The fault may be the reader's, the old decision's,
+   or the question's. Wave 1 (2026-12-25): both readers joined 3 of 40: a rare pen name with "both poetry" (readers), a decision
+   about a record since repaired, an exhibition. Readers join too easily on rare names; that is why `likely` is kept apart.
+7. **Web check** for what stays unclear, rare names first. "Same" or "different" needs a page that ties the person to the books, and
+   the link is kept. Nothing found = unclear. A common name is rarely settled this way
+   (7 of 69 settled, 2026-12-25). A shop's author page without a biography is no proof: shops merge namesakes too.
+8. **Third reading.** One sceptical reader goes through all that both called the same, `ready` and `likely`, sees how many people hold the
+   name and how small the shared publisher is, and must name the link BESIDES the name. Hidden among them: known pairs of two people, and
+   **decoys** (a real card whose second half carries a stranger's books). What a link is worth is what it does on the decoys. 2026-12-25,
+   179 decoys: "same subject" and "same book" signed 2 each, "colleague" 0, "known author" 14, "same publisher" 29, only the name 43.
+9. **Join list.** `joins` applies `LINK_HOLDERS`: a book, colleague, life years or narrow subject for a name up to five people hold; a known
+   author up to three; a publisher only under 100 writers and for a name two hold. A link of "none" never joins. A reader's word of a stray
+   or mixed record holds the pair. A whole writer is held when any two of their records were called two people.
+10. **Last look.** Fresh readers with the web try to break a random 100. Two or more wrong: find the cause, fix it, draw another 100.
+    What they cannot prove goes to `held.jsonl`. 2026-12-25: 0 wrong, 11 not proven.
+11. **Apply,** with the owner's yes for this run. Back up the decision tables, `curate run start`, `curate apply joins.jsonl --run N --dry-run`, read it, apply. `curate revoke
+    --run N` undoes it all. It shows after the next build.
+12. **Web for the rest** (`wanting.jsonl`), a few searchers at a time: a page with a biography beside books of both sides joins; a shop's
+    list without one does not. About one pair in five is settled.
+13. **Mistakes met on the way** (books on the wrong writer, mixed records) go on a list of their own: they are fixed before that
+    writer is joined to anyone.
+
 ## 7. Keeping it up
 
 | When | What |
