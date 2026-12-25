@@ -514,6 +514,30 @@ def one_person_two_roles(c: "Cand", moved: Counter) -> None:
         moved["author repeated as translator"] += 1
 
 
+_MEMORIAL = re.compile(r"[‘’'“”\s–-]*(?:স্মারক|স্মরণ|সম্মাননা|সংবর্ধনা|সম্বর্ধনা)\s?-?\s?গ্রন্থ(?!মালা|\))")
+_SAMPA = re.compile(r"^(?:সম্পা(?:দক|দনা|দিত)?[.:ঃ]?|Edited by|Editor)\s+|\s+Editor$")
+
+
+def memorial_volume(c: "Cand", moved: Counter) -> None:
+    """A volume in someone's memory or honour (মতিউর রহমান স্মারকগ্রন্থ) is written by many: the person in the
+    author field put it together, so they are its editor; the person it is about is no author (RULES.md "Merging
+    people"). A bare "স্মারক গ্রন্থ" says nothing about who the name is: left alone."""
+    m = _MEMORIAL.search(c.title or "")
+    about = (c.title or "")[:m.start()].strip(" :–-") if m else ""
+    if len(about) < 4 or not c.authors:
+        return
+    title, editors = set(re.findall(r"[\u0980-\u09ff]{3,}", about)), []
+    for n in c.authors:
+        n = _SAMPA.sub("", n)
+        words = re.findall(r"[\u0980-\u09ff]{3,}", person_key_text(n))
+        subject = (words and len(set(words) & title) >= max(1, len(words) - (len(words) > 2))) or names_compatible(n, about)
+        if not subject and n not in c.editors:
+            editors.append(n)
+    c.editors = c.editors + editors
+    c.authors = []
+    moved["editor or subject of a memorial volume taken out of the authors"] += 1
+
+
 def _fix_credits(c: "Cand", moved: Counter) -> None:
     """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
     translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
@@ -592,6 +616,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
             setattr(c, role, flipped)
             moved["inverted name turned"] += 1
     one_person_two_roles(c, moved)
+    memorial_volume(c, moved)
 
 
 def clean_record(c: Cand, moved: Counter) -> bool:
