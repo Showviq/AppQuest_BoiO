@@ -451,6 +451,21 @@ def fetch_details(conn, m: WorkMatcher, matches: dict) -> dict:
             "free_images": sum(1 for x in images.values() if x.get("free"))}
 
 
+def fetch_decided(conn) -> dict:
+    """The items people or readers tied to a work (work_wikidata decisions) and this database does not have yet: the
+    build takes a work's original title and language from them. `works` stays empty: the decision makes the link."""
+    qids = [q for (q,) in conn.execute(
+        """SELECT DISTINCT d.data->>'qid' FROM catalog.decision d WHERE d.kind = 'work_wikidata' AND d.revoked_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM raw.record r WHERE r.source = %s AND r.source_id = d.data->>'qid')""",
+        (SRC_WORK,)).fetchall()]
+    m = WorkMatcher(conn, Client())
+    res = fetch_details(conn, m, {q: {"qid": q, "confidence": "high", "reason": "chosen by a decision", "ref": {}} for q in qids})
+    conn.execute("UPDATE raw.record SET data = jsonb_set(data, '{works}', '[]') WHERE source = %s AND source_id = ANY(%s)",
+                 (SRC_WORK, qids))
+    conn.commit()
+    return res
+
+
 # ───────────────────────── run ─────────────────────────
 
 

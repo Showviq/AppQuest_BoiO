@@ -506,12 +506,13 @@ def fetch_work_facts(conn, client, qids: list[str]) -> tuple[list, set]:
 
 
 def fetch_missing_facts(conn) -> dict:
-    """Facts of every work with a Wikidata item that has none yet: its first publication reaches
+    """Facts of every work with a Wikidata item (held or chosen by a decision) that has none yet: its first publication reaches
     work.first_year at the next build (build.first_year)."""
     from .sources.wikipedia import Client
     qids = [q for (q,) in conn.execute(
-        """SELECT DISTINCT i.value FROM catalog.identifier i WHERE i.entity_type = 'work' AND i.scheme = 'wikidata'
-           AND NOT EXISTS (SELECT 1 FROM raw.record r WHERE r.source = 'wikidata_work_facts' AND r.source_id = i.value)
+        """SELECT q FROM (SELECT value FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
+                          UNION SELECT data->>'qid' FROM catalog.decision WHERE kind = 'work_wikidata' AND revoked_at IS NULL) x(q)
+           WHERE NOT EXISTS (SELECT 1 FROM raw.record r WHERE r.source = 'wikidata_work_facts' AND r.source_id = q)
            ORDER BY 1""").fetchall()]
     rows, _ = fetch_work_facts(conn, Client(), qids)
     res = {"items": len(rows), "with a publication date": sum(1 for _q, d in rows if d["published"])}

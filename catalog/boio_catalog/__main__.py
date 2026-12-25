@@ -56,6 +56,7 @@ def main(argv=None) -> None:
     s.add_argument("--cap", type=int, default=5000, help="total works incl. translated / foreign ones")
     s.add_argument("--limit", type=int, help="stop after N works this run")
     s.add_argument("--no-details", action="store_true", help="skip the batch re-fetch of matched items")
+    s.add_argument("--decided", action="store_true", help="only the items chosen by decisions (work_wikidata) and not held yet")
     s.add_argument("--quiet", action="store_true", help="progress lines only")
     s = sub.add_parser("wd-authors", help="author spellings in clean.record ↔ Wikidata persons, with evidence (D-046; resumable)")
     s.add_argument("step", choices=["lookup", "fuzzy", "entities", "works", "wiki", "match", "all"])
@@ -215,7 +216,10 @@ def main(argv=None) -> None:
         wikipedia.fetch(conn, a.top, a.limit, not a.quiet)
     elif a.cmd == "wikidata-fetch":
         from .sources import wikidata
-        wikidata.fetch(conn, a.top, a.cap, a.limit, not a.quiet, not a.no_details)
+        if a.decided:
+            print(wikidata.fetch_decided(conn))
+        else:
+            wikidata.fetch(conn, a.top, a.cap, a.limit, not a.quiet, not a.no_details)
     elif a.cmd == "wd-authors":
         from pathlib import Path
         from .sources import wd_authors as w
