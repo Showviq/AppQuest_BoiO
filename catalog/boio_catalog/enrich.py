@@ -1242,6 +1242,23 @@ CREDITED = """SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id)) coalesce(r.ne
               ORDER BY coalesce(r.new_id, e.entity_id), e.created_at DESC"""
 
 
+# Fact sources that name the author themselves: a publisher's author page (RULES.md "Publisher author pages").
+AUTHOR_PAGES = ("kathaprokash",)
+# People whose live bio rests on such a page
+OWN_PAGE_BIOS = """SELECT id FROM (SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id), e.lang)
+                                           coalesce(r.new_id, e.entity_id)::text AS id, e.facts
+                                    FROM catalog.enrichment e LEFT JOIN catalog.redirect r ON r.old_id = e.entity_id
+                                    WHERE e.revoked_at IS NULL AND e.tier = 1 AND e.entity_type = 'person' AND e.field = 'bio'
+                                    ORDER BY coalesce(r.new_id, e.entity_id), e.lang, e.created_at DESC) b
+                   WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(b.facts) f WHERE f->>'src' = ANY(%s))"""
+
+
+def row_shown(pid: str, field: str, linked: set, own_page: set) -> bool:
+    """A facts box, a photo or a bio written from a Wikidata item goes when the link to that item goes.
+    A bio written from the author's page at their publisher never rested on the link."""
+    return pid in linked or (field == "bio" and pid in own_page)
+
+
 def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
     """Live tier-1/2 enrichment → `schema`.person (bio_bn, bio_en, bio_source, profile) and
     `schema`.work (description, description_en, description_source 'boio' where the pipeline shows
@@ -1264,10 +1281,11 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
     rows = conn.execute(LIVE, ("person",)).fetchall()
     box_qid = {str(pid): value.get("qid") for pid, field, _l, value in rows if field == "facts"}
     keep = {str(pid) for pid, *_ in rows if cur.get(str(pid)) and box_qid.get(str(pid), cur.get(str(pid))) == cur.get(str(pid))}
-    n["person rows without their QID (skipped)"] = len({str(pid) for pid, *_ in rows} - keep)
+    own_page = {i for i, in conn.execute(OWN_PAGE_BIOS, (list(AUTHOR_PAGES),))}
+    n["person rows without their QID (skipped)"] = len({str(pid) for pid, field, *_ in rows if not row_shown(str(pid), field, keep, own_page)})
     bios: dict = defaultdict(dict)
     for pid, field, lang, value in rows:
-        if str(pid) not in keep:
+        if not row_shown(str(pid), field, keep, own_page):
             continue
         if field == "bio" and lang in ("bn", "en"):
             bios[pid][lang] = value.get("text")

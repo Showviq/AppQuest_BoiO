@@ -550,7 +550,14 @@ Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (REA
 - **Stored internally only**: `catalog.enrichment` field `notes`, tier 3, tag `ai:notes-<n>`. Never shown, never copied into a page or the snapshot.
 - **A summary rests only on facts both readers state** with high confidence: the writer cites each with `src: "notes"`, `quote` from reader A and `quote_b` from reader B, and `enrich quotes` withholds it unless both quotes are word for word in those notes. A book only one reader knows, or one where they disagree on what it is, gets nothing.
 - Readers say "no" when the title is common or they cannot place this author's book; a guess is a no.
-- Then the usual independent check, and a sample read of 30 against the notes. Work descriptions only for now; bios still need a Wikidata link.
+- Then the usual independent check, and a sample read of 30 against the notes. Work descriptions only for now; bios need a Wikidata link or a publisher's author page (next).
+
+**Publisher author pages (D-100).** A bio may rest on the author page of a publisher of that author, with no Wikidata link:
+- The page's name matches exactly one person in our catalog who has a book at that publisher, and the page describes the writer of the titles we hold. A page that fits another namesake, or a record holding two writers' books, gets nothing.
+- Every fact has a word-for-word quote from the page (checked by program), `src` the publisher's name in `enrich.AUTHOR_PAGES`: only those bios show without a Wikidata link. The text is ours, never the page's phrases, and names no source.
+- Everyone counts as living unless a fact says they died: the rules for living people apply. The 1971 Liberation War may be named as taken part in; nothing else political.
+- Pages are often years old. Nothing they call current is repeated ("is a professor at", "এখন"): say what the person has worked as.
+- A writer who thinks the person has since died marks it, and the text makes no claim either way.
 
 **Shape check at load.** The checker only deletes, so a deletion can leave a broken text. `enrich load` holds back any text with fewer than two sentences in either language, a sentence that lost its start, a library romanization, or Bangla script in the English text. When Wikidata gives a death date but a Wikipedia lead gives a birth date only, the person is "living or dead: uncertain": the rules for the living apply (no birthplace, no photo) and the bio states neither (no "is", no "was", no present roles). Wikidata's Grammy years are recording years, so they are not stated.
 

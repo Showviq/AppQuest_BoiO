@@ -128,6 +128,7 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
 **About texts** (RULES.md "Author profiles and AI summaries"):
 - 2–3 plain sentences, Bangla and English, from a list of facts. Fiction: the premise, never the ending. No praise.
 - Facts come from Wikipedia, Wikidata, Open Library, or from two blind readers who both state them with high confidence.
+  For an author, also from the author page of one of their publishers (RULES.md "Publisher author pages").
 - Never copied or closely reworded from Rokomari, a publisher or Wikipedia.
 - An independent checker sees only facts and text. Then a random 30 are read: one wrong fact stops the load.
 - When nothing is known for sure, the book gets no text.
