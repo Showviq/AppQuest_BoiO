@@ -9,7 +9,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { RequestBookLink } from "@/components/catalog/book-request";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
-import { BundleNotice, KindBadges, SeriesSection, SeriesStack, seriesCount, workHref } from "@/components/catalog/parts";
+import { BundleNotice, KindBadges, NoBanglaBadge, SeriesSection, SeriesStack, seriesCount, workHref } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
 import { useShelves } from "@/components/library/shelves-store";
 import { FollowButton } from "@/components/social/follow-button";
@@ -444,10 +444,11 @@ function SearchInner() {
                             <p className="break-words text-sm text-ink-soft">
                               {[b.title_rom, b.authors].filter(Boolean).join(" · ")}
                             </p>
-                            {(b.year || (b.kind && b.kind !== "single")) && (
+                            {(b.year || b.no_bangla || (b.kind && b.kind !== "single")) && (
                               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
                                 {b.year ? <span>{n(b.year)}</span> : null}
                                 <KindBadges h={b} />
+                                <NoBanglaBadge h={b} />
                               </p>
                             )}
                           </Row>
