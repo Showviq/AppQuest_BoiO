@@ -68,7 +68,7 @@ from .sets import keep_set
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, is_bangla, is_reference, is_report,
                    is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
-                   strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
+                   strip_sales_text, strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
 # NANL (the national ISBN registry) is the primary source; a work with any NANL edition is
@@ -489,6 +489,31 @@ def _from_ol(sid: str, d: dict, fetched, works: dict, authors: dict) -> Cand:
     )
 
 
+_TRANSLATED_BY = re.compile(r"[\s(,;:-]*\b(?:translat(?:ed|ion|or)(?:\s+by)?|অনুবাদ(?:ক)?)\b[\s):-]*", re.I)
+
+
+def one_person_two_roles(c: "Cand", moved: Counter) -> None:
+    """The ISBN registry's form asks for author and translator, and many publishers fill in one person twice,
+    often once in each script (RULES.md "Merging people"). The person is the author, unless the author credit
+    itself says "translated by": then they are the translator, and a name before those words is the author
+    ("Jules Verne Translated by Kamrul Huda"). One of several authors repeated alone: left as written."""
+    if c.source != "nanl" or not c.authors or not c.translators:
+        return
+
+    def same(a: str, b: str) -> bool:
+        return a == b or bool(set(name_keys(a)) & set(name_keys(b))) or names_compatible(a, b)
+    said = [a for a in c.authors if _TRANSLATED_BY.search(a)]
+    if said:
+        before = [x for a in said if (x := _TRANSLATED_BY.split(a)[0].strip()) and len(_TRANSLATED_BY.split(a)[-1].strip()) > 2]
+        c.authors = [a for a in c.authors if a not in said] + [x for x in before if not any(same(x, t) for t in c.translators)]
+        moved["translator repeated as author"] += 1
+        return
+    twice = [a for a in c.authors if any(same(a, t) for t in c.translators)]
+    if twice and (len(twice) == len(c.authors) or len(twice) > 1):
+        c.translators = [t for t in c.translators if not any(same(a, t) for a in twice)]
+        moved["author repeated as translator"] += 1
+
+
 def _fix_credits(c: "Cand", moved: Counter) -> None:
     """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
     translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
@@ -566,6 +591,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
         if flipped != names:
             setattr(c, role, flipped)
             moved["inverted name turned"] += 1
+    one_person_two_roles(c, moved)
 
 
 def clean_record(c: Cand, moved: Counter) -> bool:
@@ -574,6 +600,12 @@ def clean_record(c: Cand, moved: Counter) -> bool:
     if not c.title:
         return False
     _fix_credits(c, moved)
+    if c.source == "rokomari":
+        title, rom = strip_sales_text(c.title), strip_sales_text(c.title_rom, latin_name=True)
+        if (title, rom) != (c.title, c.title_rom):
+            c.title, c.title_rom = title, rom
+            c.aliases = [strip_sales_text(x, latin_name=True) for x in c.aliases]
+            moved["sales words taken out of a title"] += 1
     if c.publisher:   # "X : paribeśaka Y": the publisher is X (RULES.md "Publishers")
         pn = pubs.parse_name(c.publisher)
         if pn.distributor:
@@ -1630,9 +1662,13 @@ def _translated_authors(ed_meta: list) -> set:
     return {p for p, n in au_bn.items() if au_tr[p] * 10 >= n * 3}
 
 
+_PAPER = re.compile(r"\s*\(\s*(?:সাদা|নিউজ|অফসেট|নিউজপ্রিন্ট|হোয়াইট ?প্রিন্ট|white ?print|news ?print|offset)\s*\)\s*$", re.I)
+
+
 def _work_title(metas: list) -> str:
-    """Display title: the most common Bangla edition title, else the most common title."""
-    titles = Counter(m[7] for m in metas if m[7])
+    """Display title: the most common Bangla edition title, else the most common title. The paper a printing is on
+    ("(সাদা)") belongs to the edition, not to the book."""
+    titles = Counter(_PAPER.sub("", m[7]) or m[7] for m in metas if m[7])
     bn_titles = Counter({t: n for t, n in titles.items() if is_bangla(t)})
     return (bn_titles or titles).most_common(1)[0][0]
 

@@ -228,6 +228,9 @@ def cmd_books_export(conn, a):
                      WHERE e.work_id = b.work_id AND c.role = 'translator' GROUP BY 1) y)
            FROM ref.book b WHERE b.grade = 'confirmed'
              AND NOT EXISTS (SELECT 1 FROM ref.book_check c WHERE c.work_id = b.work_id AND c.seen = b.seen AND c.revoked_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM catalog.curation_action x WHERE x.entity_type = 'work' AND x.entity_id = b.work_id
+                             AND x.revoked_at IS NULL AND x.at > (SELECT max(last_vacuum) FROM pg_stat_user_tables
+                                         WHERE schemaname = 'catalog' AND relname = 'work'))   -- the build vacuums last; a fix waits for the build
            ORDER BY b.popularity DESC NULLS LAST, b.work_id LIMIT %s""", (list(READ), a.n)).fetchall()
     for i in range(0, len(rows), a.batch):
         with open(out / f"books-{i // a.batch:03d}.jsonl", "w", encoding="utf-8", newline="\n") as f:

@@ -554,6 +554,29 @@ def strip_subtitle_tag(title: str | None) -> str | None:
     return m.group(1).rstrip(" :|-–—,.") if m else t
 
 
+# What a shop adds to a title to sell the book: a prize or "bestseller" in a last bracket, and the same at the
+# end of its Latin name, where the brackets are gone ("occupy the streets award winning authors books").
+_SALES_BRACKET = re.compile(r"\s*[(\[][^()\[\]]*(?:পুরস্কার|পুরষ্কার|বেস্ট\s?সেলার|\baward|\bprize\b|best\s?sell|copies sold)[^()\[\]]*[)\]]\s*$", re.I)
+_SALES_TAIL = re.compile(
+    r"\s+(?:(?:the\s+)?(?:international|antorjatik)\s+(?:award\s+winning|best\s?seller)|award\s+winning(?:\s+authors?\s+books?)"
+    r"|(?:rabindhra|rabindra)\s+award|(?:robindro|rabindra|bongkim|bonkim)\s+(?:sahitto\s+)?puros[kh]ar(?:\s?(?:prapto|bijoyi))?"
+    r"|nobel\s+prize\s+winner(?:\s+s)?|(?:man\s+)?booker\s+prize(?:\s+winner)?(?:\s+(?:19|20)\d\d)?|pulitzer\s+prize\s+(?:19|20)\d\d"
+    r"|commonwealth\s+writers\s+prize\s+\d{4}|(?:kali\s+o\s+kalam|anando|bongkim|jemkon|alaol|ganpith|ghanpith)\s+literary\s+award(?:\s+\d{4})?"
+    r"|paperback|hardcover)\s*$", re.I)
+
+
+def strip_sales_text(title: str | None, latin_name: bool = False) -> str | None:
+    """A title without the shop's prize or bestseller words; latin_name: the shop's own Latin name, which has no
+    brackets. A title that is nothing else ("Nobel Prize Winners") stays."""
+    if not title:
+        return title
+    t = _SALES_BRACKET.sub("", title)
+    if latin_name:
+        t = _SALES_TAIL.sub("", t)
+    t = re.sub(r"\s+", " ", t).strip(" -–—:|")
+    return t if len(t) >= 2 and t != title.strip() else title
+
+
 def strip_title_tags(title: str | None) -> str | None:
     """Title minus marketing/edition parentheses and a novel tag: "The Alchemist (About 65 Million
     Copies Sold)" → "The Alchemist"."""
