@@ -71,7 +71,7 @@ an author readers here already know (their books are held in Bangla). At most 30
   - With a claimed ISBN, that ISBN must be shown wrong: **registered to another book** in NANL, or in **another publisher's registrant block** (`RegistrantBlocks`: the longest 978-984 prefix, 8–11 digits, with 3+ registry ISBNs 80%+ of one publisher; leave-one-out 2026-12-10: right 4,913 of 4,913). In the record's **own** publisher's block and unregistered, it may be another printing's or format's own ISBN: kept apart. Block unknown, or no ISBN at all: the years must be within one.
   - The claimed ISBN stays on the edition as `isbn_claimed` (an ISBN scan still offers it); the record's `isbn_conflict` item is dropped (settled). Counted in `build:` stats `registry_edition_match`.
   - Measured 2026-12-10 (dry run over raw): 209 split-off records (206 groups; 126 claimed ISBNs registered to another book, 11 in another publisher's block, 69 same year) and 1,385 ISBN-less ones moved, 1,592 Rokomari offers with them; 182 of 6,721 `isbn_conflict` items settled. Three samples of 30 (two on the final rule) and every case where it disagreed with the title+publisher attach: 0 wrong. Kept apart: publisher differs (another house's edition, 218 + 223 cases), registry author or publisher missing, several editions (8 + 37).
-- **ISBN-less attach** (`build.isbnless_attach_ok`): what is left attaches by exact title + publisher when one ISBN edition has both, **and** a credited person (author, translator or editor) agrees; without a shared person only when the title is not generic or a selection and the years match (same year when both sides credit different people, within one when one side credits nobody). Title + publisher alone joined different writers' books of one series or genre title (Humayun Ahmed's and Nasrin Jahan's নির্বাচিত গল্প on another writer's registry edition, two দণ্ডবিধি law books). Checked 2026-12-10 over all 1,396 Rokomari records the old rule had put on registry editions: every wrong pair found (18) is now kept apart, about 8 right ones are missed, the 16 that pass on year alone are all right.
+- **ISBN-less attach** (`build.isbnless_attach_ok`): what is left attaches by exact title + publisher when one ISBN edition has both, **and** a credited person (author, translator or editor) agrees; on a generic title two different authors stay apart even with one translator; without a shared person only when the title is not generic or a selection and the years match (same year when both sides credit different people, within one when one side credits nobody). Title + publisher alone joined different writers' books of one series or genre title (Humayun Ahmed's and Nasrin Jahan's নির্বাচিত গল্প on another writer's registry edition, two দণ্ডবিধি law books). Checked 2026-12-10 over all 1,396 Rokomari records the old rule had put on registry editions: every wrong pair found (18) is now kept apart, about 8 right ones are missed, the 16 that pass on year alone are all right.
 
 ## Merging works
 
@@ -204,7 +204,8 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
   - Open Library alternate names.
 - **Our own lines' checked person** (`build.link_person_hints`): a purok line's `person_id` joins its spelling to that person when no
   other source uses the spelling and no two lines with it were checked against different people; a not_same_person decision wins. A
-  line's `person_tag` sets it apart from its namesakes, as a clean.patch tag does. Measured 2026-12-25: without it 3,184 new books
+  line's `person_tag` sets it apart from its namesakes, as a clean.patch tag does. A tag `p-<person>` lapses when a `same_person` decision
+  joins that person to the holder of the plain name (161 lines, 37 people, 2026-12-25: the tag had vetoed the decision). Measured 2026-12-25: without it 3,184 new books
   of 916 writers stood on second person pages; 98 of those spellings were also used by other sources and were read one by one.
 - **Across scripts by sound:** the name keys match **and** both are credited on the same title. Common or short names need 2+ titles. Matching several Bangla-named people → review.
 - **Wikidata labels and aliases** link only people credited on editions of the matched work, never by label alone.
@@ -532,6 +533,7 @@ Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (REA
 what the sources wrote about the author (Dr / Md, field, dates), publishers, subjects and years together, never
 the spelling alone. `curate person-groups --person P` gathers it; `split_person {person, works, label}` with
 high confidence moves the smaller group out; the largest group stays on the record (and its Wikidata item).
+The credit moved out also stays apart from every other spelling of the person it left (`build.split_siblings`).
 
 **Mixed records.** A writer that finds a person record holding a namesake's books (or a Wikidata item that fits none of them) skips it and reports it; that person's facts box, photo, intro and bio are revoked (`ai-enricher:flagged-mixed-or-wrong-qid`) until curation splits the record or unsets the QID. `enrich select --new` skips people and books that already have a live AI text (a build clears `bio_source` until `enrich apply`), award winners included.
 

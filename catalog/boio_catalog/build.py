@@ -976,6 +976,7 @@ def isbnless_attach_ok(rs: list[Cand], ts: list[Cand], norm) -> str:
     Same title at the same publisher is not enough: a publisher reuses series and genre titles
     (নির্বাচিত গল্প, শ্রেষ্ঠ গল্প, দণ্ডবিধি) for different authors' books, and reprints a title
     years later as a new edition. So:
+      - generic title, both name an author and the authors differ → apart, whoever translated;
       - a credited person (author, translator or editor) agrees → join;
       - nobody credited on one side → years within one, title not generic / a selection;
       - people differ (often only the script or a translator-for-author credit) → the same
@@ -983,11 +984,17 @@ def isbnless_attach_ok(rs: list[Cand], ts: list[Cand], norm) -> str:
     Returns 'ok: …' or why it is kept apart."""
     def people(cs):
         return [n for c in cs for n in c.authors + c.translators + c.editors if n]
-    rp, tp = people(rs), people(ts)
-    if rp and tp and any((norm(x) and norm(x) == norm(y)) or names_compatible(x, y, loose=True)
-                         or title_rom_close(x, y) for x in rp for y in tp):
-        return "ok: same person"
+    def agree(xs, ys):
+        return any((norm(x) and norm(x) == norm(y)) or names_compatible(x, y, loose=True) or title_rom_close(x, y)
+                   for x in xs for y in ys)
     title = next((c.title for c in ts + rs if c.title), None)
+    ra, ta = [n for c in rs for n in c.authors if n], [n for c in ts for n in c.authors if n]
+    if (is_generic_title(title) or is_selection_title(title)) and ra and ta and not agree(ra, ta) \
+            and len({is_bangla(n) for n in ra + ta}) == 1:
+        return "kept apart: generic or selection title, other author"   # one translator, two writers
+    rp, tp = people(rs), people(ts)
+    if agree(rp, tp):
+        return "ok: same person"
     if is_generic_title(title) or is_selection_title(title):
         return "kept apart: generic or selection title, no shared person"
     ry = {c.year for c in rs if c.year}
@@ -1255,12 +1262,35 @@ def person_hints(conn) -> tuple[dict[str, list[str]], dict[str, str]]:
     return {s: sorted(keys[i]) for s, i in now.items() if keys.get(i)}, {s: r for s, _i, r in rows}
 
 
-def own_tags(conn, tags: dict) -> None:
+def own_tags(conn, tags: dict, norm=None) -> None:
     """`person_tag` {"name", "tag"} on one of our own lines: this credit is not the person of that name other
-    records hold, but the one of the same tag (the poet শহীদুল্লাহ, not Dr. Muhammad Shahidullah). A clean.patch wins."""
+    records hold, but the one of the same tag (the poet শহীদুল্লাহ, not Dr. Muhammad Shahidullah). A clean.patch wins.
+    A tag "p-<person>" lapses when a same_person decision makes that person the one who holds the plain name:
+    the tag would veto the decision (সুনীল গঙ্গোপাধ্যায় stood twice, 2026-12-25)."""
+    held = dict(conn.execute("SELECT natural_key, left(id::text, 8) FROM catalog.key_map WHERE entity_type = 'person' AND natural_key LIKE 'n:%'"))
+    same = DSU()
+    for a, b in conn.execute("""SELECT left(subject_id::text, 8), left(object_id::text, 8) FROM catalog.decision
+                                WHERE kind = 'same_person' AND revoked_at IS NULL"""):
+        same.union(a, b)
+    norm, lapsed = norm or Normalizer(conn), 0
     for sid, t in conn.execute("SELECT source_id, data->'person_tag' FROM raw.record WHERE source = 'purok' AND data ? 'person_tag'"):
         if t and t.get("name") and t.get("tag"):
+            who, holder = t["tag"].removeprefix("p-"), held.get(f"n:{node_name_key(norm, t['name'])}")
+            if who != t["tag"] and holder and who in same.p and same.find(who) == same.find(holder):
+                lapsed += 1
+                continue
             tags.setdefault(("purok", sid, t["name"]), t["tag"])
+    print(f"people: {lapsed} tags of our own lines lapsed (a decision joins the two)")
+
+
+def split_siblings(conn, tagged: list[str], known) -> dict[str, list[str]]:
+    """tagged name node → the untagged nodes that last stood with its plain spelling, on the person it was split from."""
+    held, nodes = {}, defaultdict(list)
+    for k, i in conn.execute("SELECT natural_key, id FROM catalog.key_map WHERE entity_type = 'person' AND natural_key LIKE 'n:%'"):
+        held[k] = i
+        if "#" not in k and k in known:
+            nodes[i].append(k)
+    return {n: nodes.get(held.get(n.split("#", 1)[0]), []) for n in tagged}
 
 
 def link_person_hints(dsu: DSU, hints: dict[str, list[str]], credited: list[tuple[str, str]], firm: set) -> Counter:
@@ -2199,9 +2229,13 @@ def build(conn, refresh: bool = True) -> dict:
     # a tagged credit (clean.patch tag) is a person apart from the same spelling untagged or tagged otherwise:
     # cannot-link, so no name, sound, Wikidata or decision rule joins them back
     tagged = [n for n in pdsu.p if "#" in n]
+    # split_person labels ("#son"): apart from every spelling of the person the credit was split from, or the
+    # sound of "Stephen R. Covey" brings the son's book back to the father
+    split_from = split_siblings(conn, [n for n in tagged if "#p-" not in n], pdsu.p)
     for n in tagged:
         base = n.split("#", 1)[0]
         others = [x for x in [base, *tagged] if x != n and x.split("#", 1)[0] == base and x in pdsu.p]
+        others += [x for x in split_from.get(n, ()) if x not in others]
         if others:
             pdsu.forbid(("tag", n), [n], others)
     if tagged:
