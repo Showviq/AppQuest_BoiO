@@ -1,6 +1,6 @@
 # Catalog rules
 
-These are the rules to follow when changing how the catalog merges, splits, lists or hides works. [`README.md`](README.md) explains how each rule is implemented. [`docs/07-catalog-plan.md`](../docs/07-catalog-plan.md) is the plan.
+How the work is done, from intake to our own database: [`CATALOGING.md`](CATALOGING.md). These are the rules to follow when changing how the catalog merges, splits, lists or hides works. [`README.md`](README.md) explains how each rule is implemented. [`docs/07-catalog-plan.md`](../docs/07-catalog-plan.md) is the plan.
 
 ## What is a catalog entry
 

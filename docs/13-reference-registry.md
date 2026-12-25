@@ -58,6 +58,29 @@ Origins and groups (two origins in one group corroborate; two groups confirm):
 - **The registry does not write the catalog.** `verify` writes a report; a fix goes through the usual paths
   (clean patches, decisions, curation) with the registry claim as its evidence.
 
+## Books: our own database (D-096)
+
+The long-term aim is a database of our own where every entry is clean, checked and rich. It grows here, beside the
+catalog, one verified book at a time.
+
+```
+ref.book         a listed work that two or more independent groups hold: grade, groups, how many wanted facts it has
+ref.book_fact    each fact, its status and who says it, in their own words
+ref.book_check   one reader's verdict on one book (two AI readers who do not see each other, or staff)
+ref.book_verified   view: graded confirmed, and every reader of its present facts found nothing wrong
+```
+
+- **Group = who wrote the record**, not the site it came through: a book from a publisher's shop is `publisher`, a record of
+  ours from Wikidata is `wikimedia`, from Open Library or a digital library `library`. Our own lists and gap fills count for nothing.
+- **Grade.** Confirmed: the title and every author are named by two groups. Disputed: two groups name authors and share none
+  (usually a translator standing as author, or one person under two spellings). Partial: the rest.
+- **Fact status**: confirmed (two groups), single (one), disputed, unsourced (the catalog shows it, no source is recorded for it).
+- **A check belongs to the facts it saw** (`seen`). When a title, author, translator or original title changes, the old check stops
+  counting and the book is read again.
+- **Rich** = `filled` of `wanted`: title in Bangla and Latin, author, publisher, year, ISBN, pages, genre, about, cover; a translation
+  also needs its translator and original title.
+- `ref books --apply` rebuilds everything but the checks (half a minute, after each build); `books-export`, `books-load`, `books-stats`.
+
 ## Commands
 
 ```
