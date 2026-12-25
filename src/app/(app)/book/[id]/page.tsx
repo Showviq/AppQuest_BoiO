@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { WorkView } from "@/components/catalog/work-view";
 import { MOCK_WORKS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
 import { type AuthorAbout, authorsAbout, getWork, isCatalogUnavailable, workTrivia } from "@/server/catalog/db";
+import { catalogMeta } from "@/server/catalog/page-meta";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -11,6 +13,10 @@ import { workEditable } from "@/server/catalog/review";
 import { type WorkStats, workStats } from "@/server/reader/library";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  return catalogMeta("work", (await params).id);
+}
 
 /** The one page per book: /book/<slug>. Slugs, work ids and old demo ids redirect here. */
 export default async function BookPage({

@@ -115,5 +115,17 @@ class Living(unittest.TestCase):
         assert box["living"] is False and box["died"] == {"year": 2003}
 
 
+class RowShown(unittest.TestCase):
+    def test_a_lost_wikidata_link_hides_what_rested_on_it(self):
+        self.assertTrue(E.row_shown("a", "facts", {"a"}, set()))
+        for field in ("facts", "photo", "bio"):
+            self.assertFalse(E.row_shown("a", field, set(), set()))
+
+    def test_a_bio_from_the_publishers_page_needs_no_link(self):
+        self.assertTrue(E.row_shown("a", "bio", set(), {"a"}))
+        for field in ("facts", "photo"):
+            self.assertFalse(E.row_shown("a", field, set(), {"a"}))
+
+
 if __name__ == "__main__":
     unittest.main()

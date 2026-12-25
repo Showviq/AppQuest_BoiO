@@ -1,11 +1,17 @@
+import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { PieceView } from "@/components/catalog/piece-ui";
 import { PieceText, safePieceHtml } from "@/components/catalog/piece-text";
 import { bookHref, pieceHref } from "@/lib/links";
 import { getPiece, isCatalogUnavailable } from "@/server/catalog/db";
+import { catalogMeta } from "@/server/catalog/page-meta";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  return catalogMeta("piece", (await params).id);
+}
 
 const decode = (s: string) => {
   try {

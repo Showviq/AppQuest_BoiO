@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AuthorView } from "@/components/catalog/author-view";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
@@ -5,6 +6,7 @@ import { filterQuery, parseFilters, parsePage } from "@/lib/catalog-params";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
 import { authorPieces, authorSets, booksAbout, getPerson, isCatalogUnavailable, listWorksPage } from "@/server/catalog/db";
+import { catalogMeta } from "@/server/catalog/page-meta";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
@@ -12,6 +14,10 @@ import { pageClaim } from "@/server/catalog/review";
 import { followerCount, listPosts } from "@/server/reader/posts";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  return catalogMeta("person", (await params).id);
+}
 
 /** The one page per author: /author/<slug>. Person ids and old demo author ids redirect here. */
 export default async function AuthorPage({

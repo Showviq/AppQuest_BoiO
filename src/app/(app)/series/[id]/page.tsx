@@ -1,11 +1,17 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { SeriesView } from "@/components/catalog/series-view";
 import { getStaff } from "@/server/auth/roles";
 import { canonicalId } from "@/server/catalog/canonical";
 import { getSeries, isCatalogUnavailable } from "@/server/catalog/db";
+import { catalogMeta } from "@/server/catalog/page-meta";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  return catalogMeta("series", (await params).id);
+}
 
 /** The one page per series: /series/<slug>. Series ids redirect here. */
 export default async function SeriesPage({ params }: { params: Promise<{ id: string }> }) {
