@@ -509,12 +509,13 @@ def main(argv=None) -> None:
     s.add_argument("--folder", default="queue", help="queue, queue-2 …: a wave of its own")
     s.add_argument("--backed", action="store_true", help="only groups with something besides the name")
     sub.add_parser("collect")
+    sub.add_parser("third", help="deal ready + likely to a third reader, with known pairs and decoys")
     sub.add_parser("joins", help="after the third reading: joins.jsonl for `curate apply`, wanting.jsonl for the web")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
-    if a.cmd in ("queue", "collect", "joins"):
+    if a.cmd in ("queue", "collect", "third", "joins"):
         from . import name_score_queue as t
-        return t.cmd_queue(a.at, a.folder, a.backed) if a.cmd == "queue" else t.cmd_joins() if a.cmd == "joins" else t.cmd_collect()
+        return t.cmd_queue(a.at, a.folder, a.backed) if a.cmd == "queue" else t.cmd_third() if a.cmd == "third" else t.cmd_joins() if a.cmd == "joins" else t.cmd_collect()
     if a.cmd in ("train", "check", "report"):
         from . import name_score_test as t
         return {"train": t.main_train, "check": t.cmd_check, "report": t.main_report}[a.cmd]()

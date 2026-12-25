@@ -165,7 +165,7 @@ The scorer finds the pairs, readers decide, the web settles what the records can
 7. **Web check** for what stays unclear, rare names first. "Same" or "different" needs a page that ties the person to the books, and
    the link is kept. Nothing found = unclear. A common name is rarely settled this way
    (7 of 69 settled, 2026-12-25). A shop's author page without a biography is no proof: shops merge namesakes too.
-8. **Third reading.** One sceptical reader goes through all that both called the same, `ready` and `likely`, sees how many people hold the
+8. **Third reading.** `third` deals: one sceptical reader goes through all that both called the same, `ready` and `likely`, sees how many people hold the
    name and how small the shared publisher is, and must name the link BESIDES the name. Hidden among them: known pairs of two people, and
    **decoys** (a real card whose second half carries a stranger's books). What a link is worth is what it does on the decoys. 2026-12-25,
    179 decoys: "same subject" and "same book" signed 2 each, "colleague" 0, "known author" 14, "same publisher" 29, only the name 43.
@@ -177,7 +177,8 @@ The scorer finds the pairs, readers decide, the web settles what the records can
 11. **Apply,** with the owner's yes for this run. Back up the decision tables, `curate run start`, `curate apply joins.jsonl --run N --dry-run`, read it, apply. `curate revoke
     --run N` undoes it all. It shows after the next build.
 12. **Web for the rest** (`wanting.jsonl`), a few searchers at a time: a page with a biography beside books of both sides joins; a shop's
-    list without one does not. About one pair in five is settled.
+    list without one does not. 2026-12-25: 20 of 100, then under a stricter rule 5 of 143:
+    dear for what it gives, and a session has 1,000 searches. Best kept for writers with many readers.
 13. **Mistakes met on the way** (books on the wrong writer, mixed records) go on a list of their own: they are fixed before that
     writer is joined to anyone.
 

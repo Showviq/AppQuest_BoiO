@@ -14,7 +14,7 @@ from itertools import combinations
 from pathlib import Path
 
 from .name_score import blockers, features, groups, outside_evidence
-from .name_score_run import OUT, Cards, load, reader
+from .name_score_run import OUT, Cards, cards, load, reader
 from .small_people import kind_of_name
 
 DIR = OUT / "queue"
@@ -223,6 +223,50 @@ def may_join(link: str, holders: int, house: int | None, why: str) -> bool:
     return link != "house" or (house or 10**9) <= SMALL_HOUSE
 
 
+def cmd_third(decoys: int = 90, known: int = 110, part: int = 100, seed: int = 311) -> None:
+    """ready + likely for the third reader, with known pairs of two people and decoys (B's name over a stranger's books) hidden among them."""
+    people, *_ = load("people.pkl")
+    rd = random.Random(seed)
+    size, by_house = Counter(h for p in people.values() for h in p.publishers), defaultdict(list)
+    for p in people.values():
+        for h in p.publishers:
+            by_house[h].append(p.id)
+    rows = {n: [json.loads(x) for x in (OUT / f"{n}.jsonl").read_text(encoding="utf-8").splitlines()] for n in ("ready", "likely")}
+    items = [{"pair": r["pair"], "from": n, "tier": r["behind it"], "holders": r["holders"]} for n in rows for r in rows[n]]
+    two = [r for r in load("model.pkl")["routed"] if r["apart"] and r["p"] >= 0.4]
+    items += [{"pair": list(r["pair"]), "from": "control", "tier": "control", "holders": r["f"]["holders"]} for r in rd.sample(two, min(known, len(two)))]
+    everyone = [p.id for p in people.values() if p.works]
+    for t in ("name only", "house or colleague"):
+        pool = [r for r in rows["likely"] if r["behind it"] == t and (t == "name only" or people[r["pair"][0]].publishers & people[r["pair"][1]].publishers)]
+        for r in rd.sample(pool, min(decoys, len(pool))):
+            a, b = (people[i] for i in r["pair"])
+            shared = a.publishers & b.publishers
+            near = by_house[min(shared, key=lambda h: size[h])] if shared else everyone
+            near = [i for i in rd.sample(near, min(4000, len(near))) if i not in (a.id, b.id) and (len(people[i].works) > 3) == (len(b.works) > 3)
+                    and set(people[i].works).isdisjoint(a.works)]
+            field = [i for i in near if set(people[i].genres) & set(a.genres)]
+            if near:                                  # half of them write in the same field: the hard ones
+                items.append({"pair": [a.id, rd.choice(field if field and rd.random() < 0.5 else near)], "as": b.id, "from": "decoy", "tier": t, "holders": r["holders"]})
+    rd.shuffle(items)
+    made = cards([tuple(x["pair"]) for x in items], people, reader())
+    d = OUT / "third-all"
+    if any(d.glob("answers-*.jsonl")):
+        raise SystemExit(f"{d} holds answers: move them away first")
+    d.mkdir(exist_ok=True)
+    for x, c in zip(items, made):
+        if "as" in x:
+            c["b"]["names"] = people[x["as"]].names[:6]
+            c["b"].pop("life", None)
+        c["people in the catalog with this name or nearly"] = x["holders"]
+        if shared := people[x["pair"][0]].publishers & people[x["pair"][1]].publishers:
+            c["writers the smallest shared house has"] = min(size[h] for h in shared)
+    (d / "key.json").write_text(json.dumps(items), encoding="utf-8")
+    parts = -(-len(items) // part)
+    for n in range(parts):
+        (d / f"part-{n + 1:02}.jsonl").write_text("".join(json.dumps({"n": i, **made[i]}, ensure_ascii=False) + "\n" for i in range(len(items))[n::parts]), encoding="utf-8")
+    print(len(items), "pairs in", parts, "parts", dict(Counter(x["from"] for x in items)))
+
+
 def cmd_joins() -> None:
     """third-all/ (key, answers) + third/ → joins.jsonl for `curate apply`, wanting.jsonl for a web check. Writes no database."""
     people, *_ = load("people.pkl")
@@ -230,7 +274,7 @@ def cmd_joins() -> None:
     size = Counter(h for p in people.values() for h in p.publishers)
     rows = {n: {tuple(r["pair"]): r for r in map(json.loads, (OUT / f"{n}.jsonl").read_text(encoding="utf-8").splitlines())} for n in ("ready", "likely", "different")}
     signed, tally, wanting = {}, Counter(), []
-    first = json.loads((OUT / "third" / "key.json").read_text(encoding="utf-8"))
+    first = json.loads((OUT / "third" / "key.json").read_text(encoding="utf-8")) if (OUT / "third" / "key.json").exists() else []
     for n, d in _lines(OUT / "third").items():
         pair = tuple(sorted(first[n]["pair"]))
         if pair in rows["ready"] and d["verdict"] == "same":
