@@ -668,6 +668,7 @@ def extract(conn, raw: bool = False) -> tuple[list[Cand], dict]:
             moved.update(cleaning.state_stats(conn, src))
         PERSON_TAGS.clear()
         source_cands = [cleaning.read(conn, src, moved, PERSON_TAGS) for src in cleaning.SOURCES]
+        own_tags(conn, PERSON_TAGS)
     cands: list[Cand] = []
     for cs in source_cands:
         for c in cs:
@@ -1229,6 +1230,54 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
         review.append(("publisher_dup", f"publisher_dup:{min(ka, kb)}|{max(ka, kb)}", payload))
     done.update({k: v for k, v in st.items() if k.startswith(("review", "refused"))})
     return done
+
+
+def person_hints(conn) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """purok source_id → the name nodes of the person the line was checked against (`person_id`: the same
+    Wikidata item, shared books or life years; CATALOGING.md), as catalog.key_map holds them now; and
+    source_id → the credit it speaks of (`person_role`: on a writer's translations the translator)."""
+    from .decisions import follow
+    rows = conn.execute("""SELECT source_id, data->>'person_id', coalesce(data->>'person_role', 'authors') FROM raw.record
+                           WHERE source = 'purok' AND data->>'person_id' IS NOT NULL AND NOT data ? 'retired'""").fetchall()
+    want = {s: i for s, i, _r in rows}
+    redirect = dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect WHERE entity_type = 'person'").fetchall())
+    now = {s: follow(redirect, i) for s, i in want.items()}
+    keys: dict[str, list[str]] = defaultdict(list)
+    for k, i in conn.execute("SELECT natural_key, id::text FROM catalog.key_map WHERE entity_type = 'person' AND id = ANY(%s::uuid[])",
+                             (sorted(set(now.values())),)):
+        keys[i].append(k)
+    return {s: sorted(keys[i]) for s, i in now.items() if keys.get(i)}, {s: r for s, _i, r in rows}
+
+
+def own_tags(conn, tags: dict) -> None:
+    """`person_tag` {"name", "tag"} on one of our own lines: this credit is not the person of that name other
+    records hold, but the one of the same tag (the poet শহীদুল্লাহ, not Dr. Muhammad Shahidullah). A clean.patch wins."""
+    for sid, t in conn.execute("SELECT source_id, data->'person_tag' FROM raw.record WHERE source = 'purok' AND data ? 'person_tag'"):
+        if t and t.get("name") and t.get("tag"):
+            tags.setdefault(("purok", sid, t["name"]), t["tag"])
+
+
+def link_person_hints(dsu: DSU, hints: dict[str, list[str]], credited: list[tuple[str, str]], firm: set) -> Counter:
+    """A writer held only under a registry spelling ("Golam Azam") shares no name node with our own Bangla line
+    (গোলাম আযম): the line's checked person joins them. Only for a spelling no other source uses (`firm`: there the
+    name may be a namesake's), and only when every line with that spelling was checked against one person.
+    credited: (source_id, name node) of the purok records with a single name in the credit the hint speaks of."""
+    by_node: dict[str, set] = defaultdict(set)
+    for sid, node in credited:
+        ks = [k for k in hints.get(sid, ()) if k in dsu.p]
+        by_node[node].add(dsu.find(ks[0]) if ks else None)
+    st: Counter = Counter()
+    for node, roots in sorted(by_node.items()):
+        r = next(iter(roots))
+        if r is None and len(roots) == 1 or r is not None and dsu.find(node) == dsu.find(r):
+            continue
+        if len(roots) > 1:
+            st["lines disagree or have no checked person"] += 1
+        elif node in firm:
+            st["spelling used by another source"] += 1
+        else:
+            st["joined" if dsu.union(r, node) is not None else "refused by a decision"] += 1
+    return st
 
 
 def _link_scripts(pdsu: DSU, review: list, ed_groups: list, cands: list, norm, tkey,
@@ -2126,6 +2175,12 @@ def build(conn, refresh: bool = True) -> dict:
         return ok
     # same_person / not_same_person decisions: vetoes hold for every rule below (names, sound, Wikidata)
     print(f"people: decisions {decisions.link_decisions(pdsu, dec.not_same['person'], dec.same['person'])}")
+    hints, hint_role = person_hints(conn)
+    own_lines = [(c.source_id, "n:" + k) for c in cands if c.source == "purok"
+                 for names in [getattr(c, hint_role.get(c.source_id, "authors"), [])]
+                 if len(names) == 1 and (k := pkey(norm, names[0], c))]
+    print(f"people: our own lines' checked persons {dict(link_person_hints(pdsu, hints, own_lines, p_firm))}")
+    del hints, hint_role, own_lines
     _link_names(pdsu, review, p_bn, edges, "person_link", p_display, names_ok)
     p_known = {n for n in p_firm if p_bn.get(n)}
     p_text = lambda n: person_key_text(p_counts[n].most_common(1)[0][0])
