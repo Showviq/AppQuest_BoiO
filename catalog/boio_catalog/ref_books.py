@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import unicodedata
 from collections import Counter, defaultdict
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from .db import SQL_DIR
@@ -35,17 +38,59 @@ def group_of(source: str, source_id: str) -> str | None:
     return GROUP.get(source)
 
 
+# ALA-LC, the libraries' romanization of Bangla, without its marks: one letter, one form, every inherent a written
+_ALA_CONS = dict(zip("কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ", "k kh g gh n c ch j jh n t th d dh n t th d dh n p ph b bh m y r l s s s h".split()))
+_ALA_VOWEL = dict(zip("অআইঈউঊঋএঐওঔ", "a a i i u u r e ai o au".split()))
+_ALA_SIGN = dict(zip("ািীুূৃেৈোৌ", "a i i u u r e ai o au".split()))
+_ALA_OTHER = {"ং": "m", "ঃ": "h", "ঁ": "n", "ৎ": "t", **{chr(0x9E6 + i): str(i) for i in range(10)}}
+_VOLUME = re.compile(r"খণ্ড|খন্ড|পর্ব|ভাগ|ভলিউম|volume|\bvol\b|\bpart\b|khanda", re.I)
+_SUBTITLE = re.compile(r"\s*[:;(\[–—]\s*|\s+-+\s+")
+
+
+def ala_plain(title: str) -> str:
+    """A title as a library romanizes it, in plain letters: 'বাংলার মাটি' and 'Bāṃlāra māṭi' both give 'bamlara mati'."""
+    s = unicodedata.normalize("NFC", title).replace("\u200c", "").replace("\u200d", "")
+    for dotted, mark in (("\u09a1\u09bc", "\x01"), ("\u09a2\u09bc", "\x02"), ("\u09af\u09bc", "\x03")):   # NFC keeps the dot apart
+        s = s.replace(dotted, mark)
+    out = []
+    for i, ch in enumerate(s):
+        cons = _ALA_CONS.get(ch) or {"\x01": "r", "\x02": "rh", "\x03": "y"}.get(ch)
+        if cons:
+            after = s[i + 1:i + 2]
+            out.append(cons + ("" if after == "্" or after in _ALA_SIGN else "a"))
+        elif ch != "্":
+            out.append(_ALA_VOWEL.get(ch) or _ALA_SIGN.get(ch) or _ALA_OTHER.get(ch) or ch)
+    plain = "".join(c for c in unicodedata.normalize("NFD", "".join(out).lower()) if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[a-z0-9]+", plain.replace("ʼ", "").replace("'", "").replace("v", "b")))   # ব is v in স্বাদ
+
+
 def same_title(a: str | None, b: str | None) -> bool:
-    """The same words in either script; numbers must agree (১ম খণ্ড is not ২য় খণ্ড)."""
+    """The same words in either script; numbers must agree (১ম খণ্ড is not ২য় খণ্ড). A subtitle that only one side gives
+    is no difference; two unlike subtitles are."""
     if not a or not b:
         return False
+    if _same_words(a, b):
+        return True
+    (ma, *sa), (mb, *sb) = (_SUBTITLE.split(x.strip(), maxsplit=1) for x in (a, b))
+    sub = "".join(sa + sb)
+    if bool(sa) == bool(sb) or _VOLUME.search(sub) or any(c.isdigit() for c in sub):
+        return False
+    return len(ma) >= 5 and len(mb) >= 5 and _same_words(ma, mb)
+
+
+def _same_words(a: str, b: str) -> bool:
     from .ref import title_key
     ka, kb = title_key(a), title_key(b)
     if ka and ka == kb:
         return True
     if [c for c in ka if c.isdigit()] != [c for c in kb if c.isdigit()]:
         return False
-    return bool(set(title_phon_keys(a)) & set(title_phon_keys(b))) or title_rom_close(a, b)
+    if set(title_phon_keys(a)) & set(title_phon_keys(b)) or title_rom_close(a, b):
+        return True
+    if _bn(a) == _bn(b):
+        return False
+    x, y = ala_plain(a), ala_plain(b)
+    return len(x) >= 6 and SequenceMatcher(None, x, y).ratio() >= 0.93
 
 
 def fact_status(groups: set[str], disputed: bool = False) -> str:

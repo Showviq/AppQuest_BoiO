@@ -1,6 +1,6 @@
 import unittest
 
-from boio_catalog.ref_books import authors_disputed, fact_status, grade, group_of, language_said, same_title, seen_hash, year_said
+from boio_catalog.ref_books import ala_plain, authors_disputed, fact_status, grade, group_of, language_said, same_title, seen_hash, year_said
 
 
 class RefBooks(unittest.TestCase):
@@ -14,6 +14,19 @@ class RefBooks(unittest.TestCase):
         self.assertTrue(same_title("পথের পাঁচালী", "Pather Panchali"))
         self.assertFalse(same_title("গল্পগুচ্ছ ১", "গল্পগুচ্ছ ২"))
         self.assertFalse(same_title("পথের পাঁচালী", None))
+
+    def test_same_title_in_library_letters(self):
+        self.assertEqual(ala_plain("বাংলার মেয়ে"), ala_plain("Bāṃlāra meẏe"))
+        for bn, ala in (("বাংলার মাটি বাংলার জল", "Bāṃlāra māṭi Bāṃlāra jala"), ("অমৃতের স্বাদ", "Amr̥tera svāda"),
+                        ("বাঙালি সংস্কৃতির রূপ", "Bāṅālī saṃskr̥tira rūpa"), ("ভারত বাংলাদেশ ২০০০", "Bhārata-Bāṃlādeśa 2000")):
+            self.assertTrue(same_title(bn, ala), bn)
+        self.assertFalse(same_title("বাংলার মাটি", "Bāṃlāra māẏā"))
+
+    def test_a_subtitle_on_one_side_only(self):
+        self.assertTrue(same_title("The Politics of Land Law", "The Politics of Land Law: Poverty and Land Legislation in Bangladesh"))
+        self.assertTrue(same_title("গণেশ পাইন : ছবিতে কথায়", "Gaṇeśa Pāina"))
+        self.assertFalse(same_title("কায়রো ট্রিলজি : প্যালেস ওয়াক", "কায়রো ট্রিলজি : সুগার স্ট্রিট"))
+        self.assertFalse(same_title("জাহানে কারবালা", "জাহানে কারবালা - দ্বিতীয় খণ্ড"))
 
     def test_status_needs_two_groups(self):
         self.assertEqual(fact_status(set()), "unsourced")
