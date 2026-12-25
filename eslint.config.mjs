@@ -20,6 +20,7 @@ const eslintConfig = [
       "next-env.d.ts",
       ".claude/**",
       ".next-check/**",
+      ".data/**", // source data and covers: hundreds of thousands of files to walk, no code
       "catalog/**",
     ],
   },
