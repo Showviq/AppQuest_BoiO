@@ -51,6 +51,19 @@ def clean(s: object) -> str | None:
     return s or None
 
 
+_DOUBLE_SIGN = re.compile("([\u09be-\u09cc])\\1+")
+
+
+def fix_typing(s: str | None) -> str | None:
+    """Letter sequences that are never Bangla, only slips of the keyboard: a vowel sign typed twice (জীবনমুুখী), ৌ made
+    of ে and ী (কেীশল), চট্র/ভট্রাচার্য for চট্ট/ভট্টাচার্য. Others (উঠােনে, পাহােড়) have more than one reading: a person or
+    a patch decides."""
+    if not s:
+        return s
+    s = _DOUBLE_SIGN.sub(r"\1", s).replace("\u09c7\u09c0", "\u09cc")
+    return s.replace("চট্র", "চট্ট").replace("ভট্রা", "ভট্টা")
+
+
 _HONORIFICS = re.compile(
     r"^(?:(?:dr|prof|professor|md|mohammad|muhammad|mr|mrs|ms|engr|sheikh|shaikh)\.?\s+)+", re.I
 )

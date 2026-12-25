@@ -66,7 +66,7 @@ from .series import compute as series_compute
 from .series import write as series_write
 from .sets import keep_set
 from .sources.rokomari import clean_description
-from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, is_bangla, is_reference, is_report,
+from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, fix_typing, is_bangla, is_reference, is_report,
                    is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_sales_text, strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
@@ -624,6 +624,12 @@ def clean_record(c: Cand, moved: Counter) -> bool:
     name no person, a distributor in the publisher field, the bundle flag. False: no title, not kept."""
     if not c.title:
         return False
+    fixed = {f: [fix_typing(n) for n in getattr(c, f)] for f in ("authors", "translators", "editors")}
+    fixed |= {f: fix_typing(getattr(c, f)) for f in ("title", "publisher")}
+    if any(getattr(c, f) != v for f, v in fixed.items()):
+        for f, v in fixed.items():
+            setattr(c, f, v)
+        moved["impossible letter sequence set right"] += 1
     _fix_credits(c, moved)
     if c.source == "rokomari":
         title, rom = strip_sales_text(c.title), strip_sales_text(c.title_rom, latin_name=True)
@@ -1747,6 +1753,17 @@ def _work_title(metas: list) -> str:
     titles = Counter(_PAPER.sub("", m[7]) or m[7] for m in metas if m[7])
     bn_titles = Counter({t: n for t, n in titles.items() if is_bangla(t)})
     return (bn_titles or titles).most_common(1)[0][0]
+
+
+def same_original(title: str, orig_title: str | None, orig_lang: str | None) -> str | None:
+    """A Bangla book's original title in Bangla that is the shown title again, misspelt or with a series tag
+    (চলে এসা এক কাপড়ে, গোঁসাইবাগানের ভূত ( অদ্ভুতুড়ে সিরিজ ১ )): the shown title. Another title stays."""
+    if orig_lang != "bn" or not orig_title or not is_bangla(orig_title) or not is_bangla(title) or orig_title == title:
+        return orig_title
+    a, b = (re.sub(r"[^\w\u0980-\u09ff]", "", x) for x in (title, orig_title))
+    if a.startswith(b) or b.startswith(a) or SequenceMatcher(None, a, b).ratio() >= 0.8:
+        return title
+    return orig_title
 
 
 def _work_original(metas: list, g: list, title: str, translated_author: set, ed_wd: dict, wd: dict,
@@ -2969,6 +2986,7 @@ def build(conn, refresh: bool = True) -> dict:
                 orig_title, orig_lang = o[0] or (orig_title if orig_lang == o[1] else None), o[1]
         if wq in rej:   # an edition that joined after the decision still carried the item
             wq = None
+        orig_title = same_original(title, orig_title, orig_lang)
         if orig_lang is None:   # the only author writes in one language, not Bangla (RULES.md "Translated")
             au = {p for m in metas for p in m[11] or ()}
             if len(au) == 1:
