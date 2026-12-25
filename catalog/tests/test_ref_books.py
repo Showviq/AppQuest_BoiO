@@ -44,6 +44,8 @@ class RefBooks(unittest.TestCase):
         self.assertEqual(grade("confirmed", ["confirmed", "single"]), "partial")
         self.assertEqual(grade("confirmed", []), "partial")
         self.assertEqual(grade("confirmed", ["disputed"]), "disputed")
+        self.assertEqual(grade("confirmed", [], ["single", "confirmed"]), "confirmed")     # an anthology and its editor
+        self.assertEqual(grade("confirmed", ["single"], ["confirmed"]), "partial")
 
     def test_first_year_needs_a_named_source(self):
         wiki = ("wikimedia", "wikipedia_bn", "x", "নন্দিত নরকে (১৯৭২)", 1972)

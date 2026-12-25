@@ -103,7 +103,7 @@ Count **independent groups**, not sites:
 ## 4. Verified books (our own database)
 
 `ref.book` holds every book two independent groups know (docs/13 "Books"). A book is **verified** when its title and every
-author are confirmed **and** two AI readers, who do not see each other's answers, find nothing wrong with what is shown, or a
+author (of an edited volume: its editor) are confirmed **and** two AI readers, who do not see each other's answers, find nothing wrong with what is shown, or a
 person on staff says so. When a shown fact changes, the check lapses and the book is read again.
 
 What the readers find, by kind:

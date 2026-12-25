@@ -72,7 +72,8 @@ ref.book_verified   view: graded confirmed, and every reader of its present fact
 
 - **Group = who wrote the record**, not the site it came through: a book from a publisher's shop is `publisher`, a record of
   ours from Wikidata is `wikimedia`, from Open Library or a digital library `library`. Our own lists and gap fills count for nothing.
-- **Grade.** Confirmed: the title and every author are named by two groups. Disputed: two groups name authors and share none
+- **Grade.** Confirmed: the title and every author are named by two groups; a collected volume without an author needs its
+  title and one editor. A library's romanized title and a subtitle that only one side gives are the same title. Disputed: two groups name authors and share none
   (usually a translator standing as author, or one person under two spellings). Partial: the rest.
 - **Fact status**: confirmed (two groups), single (one), disputed, unsourced (the catalog shows it, no source is recorded for it).
 - **A check belongs to the facts it saw** (`seen`). When a title, author, translator or original title changes, the old check stops

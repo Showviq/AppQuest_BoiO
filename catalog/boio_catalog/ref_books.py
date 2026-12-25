@@ -103,11 +103,13 @@ def authors_disputed(by_group: dict[str, set[str]]) -> bool:
     return any(not (a & b) for i, a in enumerate(sets) for b in sets[i + 1:])
 
 
-def grade(title: str, authors: list[str]) -> str:
-    """Of the title's status and the authors' statuses: confirmed needs the title and every author."""
+def grade(title: str, authors: list[str], editors: list[str] = ()) -> str:
+    """Of the title's status and the authors' statuses: confirmed needs the title and every author. A collected volume
+    without an author needs one confirmed editor (a classic's many editors are never all on two records)."""
     if "disputed" in (title, *authors):
         return "disputed"
-    return "confirmed" if title == "confirmed" and authors and all(a == "confirmed" for a in authors) else "partial"
+    who = all(a == "confirmed" for a in authors) if authors else "confirmed" in editors
+    return "confirmed" if title == "confirmed" and who else "partial"
 
 
 def year_said(shown: int, sources: list[tuple]) -> tuple[list[tuple], bool]:
@@ -241,7 +243,7 @@ def cmd_books(conn, a):
         have = {m[0] for m in mine} | {k for k, v in (("cover", cover), ("about", about), ("pages", pages), ("isbn", isbn),
                ("publisher", any(r[5] for r in recs[wid])), ("year", any(r[6] for r in recs[wid]))) if v}
         want = WANTED_TRANSLATION if olang and olang != "bn" and _bn(title) else WANTED
-        g = grade(mine[0][2], [m[2] for m in mine if m[0] == "author"])
+        g = grade(mine[0][2], *([m[2] for m in mine if m[0] == role] for role in ("author", "editor")))
         n[g] += 1
         books.append((wid, title, g, sorted(groups[wid]), len(have & set(want)), len(want), pop,
                       seen_hash([(m[0], m[1]) for m in mine])))
