@@ -137,7 +137,12 @@ export async function readerSnapshot(viewerId: string | null): Promise<ReaderSna
         AND NOT EXISTS (SELECT 1 FROM social.block b
                         WHERE (b.blocker_id = u.id AND b.blocked_id = ${viewer}::uuid)
                            OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = u.id))
-      ORDER BY u.updated_at DESC
+      -- Readers whose reviews or highlights this viewer may read come first: by date alone, new accounts
+      -- with nothing to show push them past the limit and Home has no highlights.
+      ORDER BY (social.can_view(${viewer}::uuid, u.id) AND (
+                 EXISTS (SELECT 1 FROM library.highlight h WHERE h.user_id = u.id AND h.visibility = 'public' AND h.deleted_at IS NULL AND h.hidden_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM library.log l WHERE l.user_id = u.id AND l.review IS NOT NULL AND l.deleted_at IS NULL AND l.hidden_at IS NULL)
+               )) DESC, u.updated_at DESC
       LIMIT ${MAX_READERS}`.execute(db)
   ).rows;
 
