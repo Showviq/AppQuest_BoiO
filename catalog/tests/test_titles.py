@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog.build import _original  # noqa: E402
 from boio_catalog.text import (adaptation, name_keys, names_compatible, number_words,  # noqa: E402
-                               self_subtitle_main, strip_title_tags, title_phon_keys, title_words)
+                               digits_lost, self_subtitle_main, strip_title_tags, title_phon_keys, title_words)
 
 # Same title in two spellings/scripts: phonetic keys must share one.
 SAME_TITLE = [
@@ -57,6 +57,11 @@ class TitleTest(unittest.TestCase):
     def test_phonetic_different(self):
         for a, b in DIFFERENT_TITLE:
             assert not set(title_phon_keys(a)) & set(title_phon_keys(b)), (a, b)
+
+    def test_volume_numbers(self):
+        assert not set(title_phon_keys("স্বরবিতান ২২")) & set(title_phon_keys("স্বরবিতান ২"))
+        assert digits_lost("কিরীটী অমনিবাস ৪", "Kiriti Omnibus")
+        assert not digits_lost("কিরীটী অমনিবাস ৪", "Kiriti Omnibus 4") and not digits_lost("কিরীটী", "Kiriti")
 
     def test_phonetic_short(self):
         assert title_phon_keys("Mother") == [] and title_phon_keys("নাইট") == []  # too short to trust

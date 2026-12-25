@@ -68,7 +68,7 @@ from .sets import keep_set
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, fix_typing, is_bangla, is_reference, is_report,
                    is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
-                   strip_sales_text, strip_title_tags, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
+                   strip_sales_text, strip_title_tags, digits_lost, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
 # NANL (the national ISBN registry) is the primary source; a work with any NANL edition is
@@ -2699,8 +2699,10 @@ def build(conn, refresh: bool = True) -> dict:
         if m[15] or not m[1] or not m[11] or is_generic(m[1]):
             continue
         latin = not is_bangla(m[7])
-        # a Latin title's romanized form is itself (or a truncated store slug): not evidence
-        for k in set(title_phon_keys(m[7])) | (set() if latin else set(title_phon_keys(m[8]))):
+        # a Latin title's romanized form is itself (or a truncated store slug): not evidence. Nor is a
+        # romanized title that lost the Bangla title's number (কিরীটী ৪ = "Kiriti"): all volumes would join.
+        rom = None if latin or digits_lost(m[7], m[8]) else m[8]
+        for k in set(title_phon_keys(m[7])) | set(title_phon_keys(rom)):
             for pid in m[11]:
                 ph_rows.append((k, str(pid), latin, idx))
     ph_rows.sort()

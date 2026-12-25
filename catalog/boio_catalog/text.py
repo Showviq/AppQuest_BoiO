@@ -626,6 +626,12 @@ def title_rom_close(a: str | None, b: str | None) -> bool:
     return len(x) >= 4 and len(y) >= 4 and SequenceMatcher(None, x, y).ratio() >= 0.85
 
 
+def digits_lost(title: str | None, title_rom: str | None) -> bool:
+    """The title states a number in digits (a volume), its romanized form states none."""
+    has = re.compile(r"\d").search
+    return bool(title and title_rom and has(title) and not has(title_rom))
+
+
 def title_phon_keys(title: str | None, min_len: int = TITLE_PHON_MIN) -> list[str]:
     """Phonetic keys of a title (main key first, a ch=k variant for Latin titles with 'ch');
     empty when the skeleton is shorter than min_len (TITLE_PHON_MIN). Digits are kept (volume
@@ -655,7 +661,7 @@ def title_phon_keys(title: str | None, min_len: int = TITLE_PHON_MIN) -> list[st
                     tok = re.sub(r"(?<=.)gh", "", tok)                     # night = নাইট
                     tok = re.sub(r"^kn", "n", tok)                         # know = নো
                 parts.append(_fold_word(tok, not bn and not ala, ch_k).replace("d", "t"))
-        key = re.sub(r"(.)\1+", r"\1", "".join(parts))
+        key = re.sub(r"(\D)\1+", r"\1", "".join(parts))  # letters only: volume 22 is not volume 2
         if len(key) >= min_len and key not in out:
             out.append(key)
     return out
