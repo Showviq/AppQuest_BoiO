@@ -96,6 +96,15 @@ class Readers(unittest.TestCase):
         b = S.oitijjhya(t("বিস্তারিত", "লেখক", "আলোচনা ও রেটিং"), {"author": "বদিউর রহমান"})
         self.assertEqual((b["authors"], b["editors"]), (["বদিউর রহমান"], []))
 
+    def test_a_script_page_is_told_apart_by_its_query(self):
+        self.assertEqual(S.ident_of("https://applbooks.com/book-details.php?id=12"), "book-details-12")
+        self.assertEqual(S.ident_of("https://annesha.com.bd/book-details/x"), "x")
+        self.assertEqual(S.ident_of("https://adarsha.bd/16csf4/boi"), "16csf4-boi")
+
+    def test_roles_typed_into_names(self):
+        r = S.tidy({"title": "মাটির ঘর (রঙিন)", "authors": ["ক খান সম্পাদিত", "অনু:গ ঘোষ", "undefined", "ভূমিকা : চ দাস", "মুল: ট রায়", "(ঠ সেন অনূদিত)"]})
+        self.assertEqual((r["title"], r["authors"], r["translators"], r["editors"]), ("মাটির ঘর", ["ট রায়"], ["গ ঘোষ", "ঠ সেন"], ["ক খান"]))
+
     def test_tidy_roles_and_printing_year(self):
         b = S.tidy({"title": "আকবর", "authors": ["অনুবাদ শিশির কুমার দাশ", "মূল লরেন বিনিয়ান"]})
         self.assertEqual((b["authors"], b["translators"]), (["লরেন বিনিয়ান"], ["শিশির কুমার দাশ"]))

@@ -694,9 +694,12 @@ def fetch(site: str, limit: int | None = None) -> None:
 
 def ident_of(url: str) -> str:
     """A page's own name on its site: the last part of its address, with the book's number where the site puts that before
-    a name several books share (adarsha.bd/16csf4/boi, adornbooks.com/books/722/None/)."""
+    a name several books share (adarsha.bd/16csf4/boi, adornbooks.com/books/722/None/). A script that shows every book
+    (applbooks.com/book-details.php?id=12) is told apart by its query."""
     u = urllib.parse.urlsplit(url)
     parts = urllib.parse.unquote(u.path).strip("/").split("/")
+    if parts[-1].endswith(".php") and u.query:
+        return "-".join([parts[-1].removesuffix(".php"), *(v for _, v in urllib.parse.parse_qsl(u.query))])
     return "-".join(parts[-2:]) if u.netloc in ("adarsha.bd", "adornbooks.com") else parts[-1]
 
 
@@ -987,10 +990,35 @@ def plan(conn, site: str, matches: dict[str, dict], fixes: dict[str, dict] | Non
     return out, st, look, wait
 
 
+_NFC = lambda p: re.compile(unicodedata.normalize("NFC", p), re.I)
+_ROLE_BEFORE = _NFC(r"(?:(অনুবাদক?|ভাবানুবাদক?|অনু|ভাষান্তর|রূপান্তর|translator)|(সম্পাদনায়?|সম্পাদক|সংকলন|সংকলক)|(মূল|মুল))\s*[:ঃ]\s*(.{3,})$")
+_ROLE_AFTER = _NFC(r"(.{3,}?)\s+(?:(অনূদিত|অনুদিত)|(সম্পাদিত|সংকলিত))$")
+_NOBODY = _NFC(r"(?:undefined|null|ভূমিকা|পরিশিষ্ট|গ্রন্থপঞ্জি|সংকলন(?: ও)?)(?:\s*[:ঃ].*)?$")   # the site's empty field, who wrote the foreword
+
+
+def roles_in_names(b: dict) -> dict:
+    """The shops type what a person did into the name: "ক খান সম্পাদিত", "অনু:ক খান", "(ক খান অনূদিত)"."""
+    b = {**b, **{f: list(b.get(f) or []) for f in ("authors", "translators", "editors")}}
+    for f in ("authors", "translators", "editors"):
+        for n in b[f][:]:
+            v = re.sub(r"^\((.*)\)$", r"\1", unicodedata.normalize("NFC", n)).strip()
+            to = name = None
+            if m := _ROLE_BEFORE.match(v):
+                to, name = "translators" if m.group(1) else "editors" if m.group(2) else "authors", m.group(4)
+            elif m := _ROLE_AFTER.match(v):
+                to, name = "translators" if m.group(2) else "editors", m.group(1)
+            if to or _NOBODY.match(v):
+                b[f].remove(n)
+                if to and name not in b[to]:
+                    b[to].append(name)
+    return b
+
+
 def tidy(b: dict) -> dict:
     """What every site does now and then: the translator or editor given as the author too, the author after the title."""
     b = {**b, "title": re.sub(r"^([ঀ-৿].*?)\s*/\s*[A-Za-z][^ঀ-৿]*$", r"\1", b["title"])}   # "স্বপ্নের রং / Swapner Rong"
-    b = dict(b)
+    b = roles_in_names(b)
+    b["title"] = re.sub(r"\s*\((?:রঙিন|colou?r)\)$", "", b["title"], flags=re.I)   # printed in colour: not in the name
     for f in ("authors", "translators", "editors"):
         b[f] = [n for n in b.get(f) or [] if not re.fullmatch(r"(?:পিএইচ\.?\s*ডি|এমবিবিএস|এফসিএ|ph\.?\s*d|mbbs|fca|অন্যান্য|others)\.?", n, re.I)]   # a degree after a comma
     for n in b["authors"][:]:   # "অনুবাদ শিশির কুমার দাশ", "মূল লরেন বিনিয়ান" typed into the author field
