@@ -24,6 +24,9 @@ export async function post(url: string, body: unknown): Promise<string | null> {
   }
 }
 
+/** The button's id: "Know one?" in the book page's header opens the same sheet (work-view.tsx). */
+export const SUGGEST_EDIT_ID = "suggest-edit";
+
 /**
  * Footer of a book / author / publisher page: "Suggest an edit", "Claim this page" (authors,
  * publishers), "Report the cover" (books with one, D-078) and, for a verified owner of this book, "Edit"
@@ -60,7 +63,7 @@ export function CatalogPageActions({
           <PenLine size={16} aria-hidden /> {t("Edit", "সম্পাদনা")}
         </Button>
       )}
-      <Button variant="ghost" size="sm" className="text-ink-soft" onClick={() => guestMay("social") && setOpen("report")}>
+      <Button id={SUGGEST_EDIT_ID} variant="ghost" size="sm" className="text-ink-soft" onClick={() => guestMay("social") && setOpen("report")}>
         <Flag size={16} aria-hidden /> {t("Suggest an edit", "সংশোধনের প্রস্তাব")}
       </Button>
       {!!covers.length && (

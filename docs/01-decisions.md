@@ -4,9 +4,10 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-098 | 2026-12-25 | A "Verified" mark on a book waits: it will mean the facts, every edition we show and a real cover (the publisher's, never a Rokomari copy) are all checked. Until enough books meet it, verification stays internal | Accepted |
 | D-097 | 2026-12-25 | "First published" is shown only when the year can be the first: not the year of a Bangla translation, and not a printing long after the writer's death, unless a source states it (narrows D-063) | Proposed |
 | D-096 | 2026-12-25 | Our own book database starts in the reference registry: books two independent source groups hold, every fact with who says it, verified by two readers who do not see each other | Proposed |
-| D-095 | 2026-12-25 | What the catalog takes in, Bangla first: Bangla originals, foreign books with a Bangla translation, popular English originals, popular books in English translation; a book with no Bangla edition says so; how-to books are listed, study material is not; a new writer enters with their books | Proposed |
+| D-095 | 2026-12-25 | What the catalog takes in, Bangla first: Bangla originals, foreign books with a Bangla translation, popular English originals, popular books in English translation; a book with no Bangla edition says so; how-to books are listed, study material is not; a new writer enters with their books | Accepted |
 | D-094 | 2026-12-25 | Community › Reviews and Highlights come from the server in pages too (`GET /api/browse`), ordered and filtered there, and load more on scroll; the book filter asks for its books when it opens. Every public review and highlight is reachable (the shared readers request is capped and left some out). Signed out, Highlights shows real public highlights instead of invented ones | Accepted |
 | D-093 | 2026-12-24 | Activity › Following is one list made by the server (`GET /api/activity`), 20 items at a time with the names and books their cards show, and loads more as the reader scrolls. The browser no longer builds it from five requests, so it is drawn once and reaches back to the first item. A book finished earlier and noted today sits on the day it was finished. A real review or highlight always shows its real heart count, signed in or not | Accepted |
 | D-092 | 2026-12-24 | One reading model: a book has one status, a diary that writes itself, and one review (stars, words or both). The reader only updates and reviews; "log" and "session" leave the screens, and + is Update · Review · Highlight. A re-read is Reading on a book read before, not a status. A review can be written while reading or on a book left unfinished, and says so. Every change has Undo; what would lose something asks first; dates and minutes are never made up. Older second reviews stay as "Earlier review". Replaces "a review is a log with text" (D-018) and the four + tabs (D-088). Rules, every scenario and their tests: [14-reading-model.md](14-reading-model.md) | Accepted |
@@ -104,6 +105,17 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ---
 
+### D-098 · What "Verified" will mean to readers (2026-12-25, Accepted)
+
+User: no mark yet; it should cover the covers and perhaps all editions; a cover has to be the real one, not Rokomari's distorted copy.
+
+- **A book is Verified when** its title and author are verified (D-096), it shows a real cover, and every edition on its page has two
+  sources, a year and a publisher. A Rokomari cover never counts.
+- **All editions, not all editions' covers.** An old edition often has no cover anywhere; asking for one would shut out the classics:
+  of the 6,211 books that meet that stricter rule, only 16 have more than one edition. An edition without a real cover shows without one.
+- **Measured 2026-12-25:** 28,089 books have verified facts; 8,666 of them have a real cover; 6,246 also have every edition checked.
+- **To get there:** publishers' own covers for verified books first, most read first.
+
 ### D-096 · Our own book database: verified book by book (2026-12-25, Proposed)
 
 User: long term, our own database where everything is clean, every entry checked by AI, and very rich.
@@ -115,10 +127,10 @@ User: long term, our own database where everything is clean, every entry checked
 - **Next:** reading on by popularity; sources for first year, original title and original language, which mostly have none
   recorded; then a "verified" mark in the app, if wanted.
 
-### D-095 · What the catalog takes in, Bangla first (2026-12-25, Proposed)
+### D-095 · What the catalog takes in, Bangla first (2026-12-25, Accepted)
 
 User: Bangla first, English books in addition; keep track of books that have no Bangla edition; proper rules for what
-to include (cooking, health, self-help). The rules: catalog/RULES.md "What we take in (proposed)".
+to include (cooking, health, self-help). The rules: catalog/RULES.md "What we take in".
 
 - **Order of work:** 1. Bangla originals, 2. foreign books that have a Bangla translation, 3. popular English
   originals, 4. popular books of other languages that have an English translation. A lower tier never waits for the
@@ -129,7 +141,9 @@ to include (cooking, health, self-help). The rules: catalog/RULES.md "What we ta
 - **Listed or not** goes by one question: do people choose to read it, or must they study it?
 - **A writer we cannot match** is checked before their books enter: other spellings first; a writer with several works,
   or a known identity, enters together with those works.
-- **Open:** the app parts (label, tag, button) are not built; they wait for the user's review of this entry.
+- **Built (user, 2026-12-25):** the line and "Know one?" on the book page, the tag in search and lists. A book is left unmarked
+  while its author has a Bangla translation we have not matched to an original.
+- **Later:** "Want it in Bangla" (needs a table for readers' wishes) and Bangla editions first in search.
 
 ### D-089 · A publisher's own page (2026-12-24)
 

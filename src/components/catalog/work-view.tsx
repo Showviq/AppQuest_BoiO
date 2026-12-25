@@ -10,6 +10,7 @@ import { CatalogCover, clothFor } from "@/components/catalog/catalog-cover";
 import { ExternalImg } from "@/components/external-media";
 import { coverSrc } from "@/lib/cover-src";
 
+import { SUGGEST_EDIT_ID } from "@/components/catalog/page-actions";
 import { KindBadge, SeriesLines, WorkStructure } from "@/components/catalog/work-structure";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
@@ -23,7 +24,7 @@ import { Accordion, BackButton, Badge, Card, motionOK, searchField } from "@/com
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { GenreChips } from "@/components/catalog/genre-ui";
-import { bookGenres } from "@/lib/genres";
+import { bookGenres, NO_BANGLA_MARK } from "@/lib/genres";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
 import { audiobooksFor } from "@/lib/mock/audio";
 import { AudioRow } from "@/components/audio/audio-row";
@@ -284,6 +285,19 @@ export function WorkView({
                 <span className="italic text-ink">{work.orig_title}</span>
               </p>
             )
+          )}
+          {work.subjects.includes(NO_BANGLA_MARK) && (
+            <p className="text-sm text-ink-soft">
+              {t("No Bangla edition found", "বাংলা সংস্করণ পাওয়া যায়নি")}
+              {" · "}
+              <button
+                type="button"
+                onClick={() => document.getElementById(SUGGEST_EDIT_ID)?.click()}
+                className="inline-flex min-h-9 items-center font-medium text-forest underline-offset-4 hover:underline"
+              >
+                {t("Know one?", "আপনি জানেন?")}
+              </button>
+            </p>
           )}
           <p className="mt-1 font-medium text-forest">
             {!authors.length && !editors.length ? (

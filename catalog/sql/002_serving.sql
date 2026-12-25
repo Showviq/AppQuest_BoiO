@@ -205,6 +205,17 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
                           AND s.subject ~* '\m(bangla|bengali)\M' AND s.subject !~* 'translat')
           AND EXISTS (SELECT 1 FROM wa JOIN ta ON ta.person_id = wa.person_id WHERE wa.work_id = w.id AND wa.main))
     )
+), lt AS (    -- authors with a Bangla translation whose original we do not know: it may be any of their books
+  SELECT DISTINCT wa.person_id
+  FROM wa JOIN catalog.work w ON w.id = wa.work_id
+  WHERE wa.main AND w.title ~ '[ঀ-৿]' AND w.orig_lang IS DISTINCT FROM 'bn'
+    AND (w.orig_title IS NULL OR w.orig_title ~ '[ঀ-৿]')
+), nb AS (    -- D-095 "No Bangla edition found": a foreign book we hold in no Bangla edition (catalog/RULES.md)
+  SELECT w.id AS work_id
+  FROM catalog.work w
+  WHERE w.visibility = 'listed' AND w.orig_lang NOT IN ('bn', 'und', 'mul') AND w.title !~ '[ঀ-৿]'
+    AND NOT EXISTS (SELECT 1 FROM catalog.edition e WHERE e.work_id = w.id AND (e.lang = 'bn' OR e.title ~ '[ঀ-৿]'))
+    AND NOT EXISTS (SELECT 1 FROM wa JOIN lt ON lt.person_id = wa.person_id WHERE wa.work_id = w.id AND wa.main)
 ), wg AS (    -- genres added to a work and categories taken off it (catalog.work_genre), merges followed
   SELECT DISTINCT coalesce(r.new_id, g.work_id) AS work_id, g.action, g.subject
   FROM catalog.work_genre g LEFT JOIN catalog.redirect r ON r.old_id = g.work_id
@@ -214,6 +225,7 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   FROM (SELECT s.work_id, s.subject FROM catalog.subject s
         WHERE NOT EXISTS (SELECT 1 FROM wg WHERE wg.work_id = s.work_id AND wg.action = 'drop' AND wg.subject = s.subject)
         UNION ALL SELECT work_id, 'Boi-O: translated into Bangla' FROM tr
+        UNION ALL SELECT work_id, 'Boi-O: no Bangla edition found' FROM nb
         UNION ALL SELECT work_id, subject FROM wg WHERE action = 'add') x
   GROUP BY work_id
 ), au AS (    -- main authors, most-credited first (serving.work_author)
