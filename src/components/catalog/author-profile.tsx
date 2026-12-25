@@ -1,7 +1,7 @@
 "use client";
 
 import { ExternalImg } from "@/components/external-media";
-import { portraitClass } from "@/components/ui";
+import { Avatar, portraitClass, portraitFrame, PortraitLetter } from "@/components/ui";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 
 // An author's bio and facts box (catalog/RULES.md "Author profiles and AI summaries"), used by
@@ -176,28 +176,30 @@ export function AuthorFacts({ person }: { person: Person }) {
  * small © linking to its Commons page (photographer and licence there and in the tooltip; CC BY 4.0 §3(a)(2)).
  * `href` makes the photo a link, out of the tab order: the author's name beside it is the same link. Pass it
  * instead of wrapping AuthorPhoto in a Link: the © is a link too, and links cannot nest.
+ * `portrait`: the large rounded rectangle of the author's own page (`size` is then its widest, 144).
  */
-export function AuthorPhoto({ person, size = 80, href }: { person: Person; size?: number; href?: string }) {
+export function AuthorPhoto({ person, size = 80, href, portrait }: { person: Person; size?: number; href?: string; portrait?: boolean }) {
   const t = useT();
   const ph = person.profile?.photo;
   if (!ph?.url) return null;
   const name = person.name_bn ?? person.name_rom ?? "";
   const img = (
-    // a photo that fails to load is reported and simply not shown
+    // a photo that fails to load is reported; the initial takes its place
     <ExternalImg
       src={ph.copy ? coverSrc(ph.copy, size > 64 ? 256 : 128) : ph.url}
       srcSet={ph.copy ? coverSrcSet(ph.copy) : undefined}
       sizes={`${size}px`}
       decoding="async"
       kind="photo"
+      fallback={portrait ? <PortraitLetter name={person.name_rom ?? name} /> : <Avatar name={person.name_rom ?? name} size="lg" />}
       entity={{ type: "person", id: person.id }}
       alt={t(`Photo of ${person.name_rom ?? name}`, `${name}-এর ছবি`)}
       title={ph.license ?? undefined}
       width={size}
-      height={size}
-      loading="lazy"
-      className={portraitClass}
-      style={{ width: size, height: size }}
+      height={portrait ? size * 1.25 : size}
+      loading={portrait ? "eager" : "lazy"}
+      className={portrait ? `block bg-surface-2 object-cover object-top ${portraitFrame}` : portraitClass}
+      style={portrait ? undefined : { width: size, height: size }}
     />
   );
   const photo = href ? (
@@ -210,7 +212,7 @@ export function AuthorPhoto({ person, size = 80, href }: { person: Person; size?
   if (!ph.credit || !ph.page) return photo;
   const credit = t(`Photo: ${ph.artist ?? "Wikimedia Commons"} · ${ph.license ?? ""}`, `ছবি: ${ph.artist ?? "উইকিমিডিয়া কমন্স"} · ${ph.license ?? ""}`);
   return (
-    <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
+    <span className="relative inline-block shrink-0" style={portrait ? undefined : { width: size, height: size }}>
       {photo}
       <a
         href={ph.page}
@@ -218,7 +220,7 @@ export function AuthorPhoto({ person, size = 80, href }: { person: Person; size?
         rel="noopener noreferrer license"
         title={credit}
         aria-label={credit}
-        className="absolute bottom-0 right-0 grid size-4 place-items-center rounded-full bg-surface text-[9px] leading-none text-ink-soft/70 ring-1 ring-line hover:text-ink"
+        className={`absolute grid ${portrait ? "bottom-1.5 right-1.5" : "bottom-0 right-0"} size-4 place-items-center rounded-full bg-surface text-[9px] leading-none text-ink-soft/70 ring-1 ring-line hover:text-ink`}
       >
         ©
       </a>

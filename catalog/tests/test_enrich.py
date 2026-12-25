@@ -65,6 +65,8 @@ class Photos(unittest.TestCase):
     def test_thumb_other_types(self):
         u = "https://upload.wikimedia.org/wikipedia/commons/a/ab/X.svg"
         assert E.thumb(u) == u
+        t = "https://upload.wikimedia.org/wikipedia/commons/a/ab/X.tif"
+        assert E.thumb(t).endswith("/thumb/a/ab/X.tif/lossy-page1-330px-X.tif.jpg")   # no browser shows a TIFF
 
 
 class Living(unittest.TestCase):

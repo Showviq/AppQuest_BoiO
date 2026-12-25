@@ -89,8 +89,8 @@ export function AddSheetBody({ open, start, onClose }: { open: boolean; start: {
       onClose={() => ask(typed, close)}
       title={t("Add", "যোগ করুন")}
       action={
-        // Rose: the colour of pieces in the feed (author-posts.tsx).
-        <Link href="/studio" onClick={(e) => leaveTo(e, "/studio")} className={buttonClass("primary", "sm", "bg-(--rose) text-surface")}>
+        // Gold: the colour of pieces in the feed (author-posts.tsx).
+        <Link href="/studio" onClick={(e) => leaveTo(e, "/studio")} className={buttonClass("primary", "sm", "bg-(--piece-fill) text-[#18242c]")}>
           <Feather size={15} className="shrink-0" aria-hidden /> {t("Write a piece", "রচনা লিখুন")}
         </Link>
       }

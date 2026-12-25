@@ -33,6 +33,7 @@ from pathlib import Path
 import httpx
 
 from .db import DATA_DIR, SQL_DIR, connect
+from .sources.wikipedia import CONTACT_ENV, DEFAULT_CONTACT
 
 COVER_DIR = Path(os.environ.get("COVER_DIR") or DATA_DIR.parent / "covers")
 # Rokomari covers with the watermark removed, under Rokomari's permission (D-061, 2026-12-21): same names as
@@ -44,7 +45,8 @@ WIDTHS = (128, 256)            # sm (rails, 2x of ~64 px) and md (book page, 2x 
 QUALITY = 70
 MIN_SIDE = 80                  # smaller sources are icons or placeholders, not covers
 PLACEHOLDER_WORKS = 5          # one image on this many different works = a "no cover" placeholder
-USER_AGENT = "book-cover-thumbnails/1.0 (low-resolution covers" + (f"; {os.environ['WIKIMEDIA_CONTACT']})" if os.environ.get("WIKIMEDIA_CONTACT") else ")")
+# Wikimedia refuses (403) a client that names no contact: the public repository (D-069).
+USER_AGENT = f"book-cover-thumbnails/1.0 (low-resolution covers; {(os.environ.get(CONTACT_ENV) or '').strip() or DEFAULT_CONTACT})"
 # Publishers' own shops: seconds between covers, one at a time. The first refusal (403, 429) ends that shop for the run.
 SHOPS = {"esales.banglaacademy.gov.bd": 0.5, "uplbooks.com": 0.5, "www.uplbooks.com": 0.5, "oitijjhya.com": 0.5,
          "assets.professorsprokashon.com": 0.5, "www.prothoma.com": 5.0,
@@ -345,6 +347,28 @@ def blocked_keys(conn) -> set[str]:
     return {k for (k,) in conn.execute(f"SELECT DISTINCT d.data->>'file' FROM catalog.decision d WHERE {_BLOCKED} AND d.data->>'file' IS NOT NULL")}
 
 
+def apply_photos(conn) -> tuple[int, int]:
+    """Author photos in catalog.person.profile: the publishers' ones, then the key of our stored copy, which is what lists
+    show. `enrich apply` writes profiles anew, so it calls this too (no commit). Returns (publisher photos, copies set)."""
+    # publishers' author photos: for people with no other photo (a Wikidata one stays). Shown for living
+    # authors too: the publisher shows them publicly as its author (D-061)
+    pph_n = conn.execute("""
+      UPDATE catalog.person p SET profile = p.profile || jsonb_build_object('photo',
+               jsonb_build_object('url', m.url, 'page', m.page, 'license', NULL, 'artist', NULL, 'source', 'publisher'))
+      FROM (SELECT DISTINCT ON (entity_id) entity_id, url, page FROM clean.publisher_media
+            WHERE kind = 'photo' ORDER BY entity_id, site) m
+      WHERE p.id = m.entity_id AND (NOT p.profile ? 'photo' OR p.profile->'photo'->>'source' = 'publisher')
+        AND p.profile->'photo'->>'url' IS DISTINCT FROM m.url""").rowcount
+    # author photos: profile.photo.copy = our copy (the app shows the outside URL until it exists;
+    # photo.file is the Commons file name)
+    photo_n = conn.execute("""
+      UPDATE catalog.person p SET profile = jsonb_set(p.profile, '{photo,copy}', to_jsonb(f.key))
+      FROM clean.cover_file f
+      WHERE f.url = p.profile->'photo'->>'url' AND f.status = 'ok'
+        AND p.profile->'photo'->>'copy' IS DISTINCT FROM f.key""").rowcount
+    return pph_n, photo_n
+
+
 def apply(conn, refresh: bool = True) -> dict:
     """catalog.cover.file from clean.cover_file; a cover found to be a placeholder or broken is dropped
     (it is not a cover). Run by build after the swap, and after each mirror run."""
@@ -362,15 +386,6 @@ def apply(conn, refresh: bool = True) -> dict:
           FROM clean.publisher_media m JOIN catalog.edition e ON e.id = m.entity_id
           WHERE m.kind = 'cover' ORDER BY m.entity_id, m.site ON CONFLICT DO NOTHING""").rowcount
         gone_n = enforce_takedowns(conn)
-        # publishers' author photos: for people with no other photo (a Wikidata one stays). Shown for living
-        # authors too: the publisher shows them publicly as its author (D-061)
-        pph_n = conn.execute("""
-          UPDATE catalog.person p SET profile = p.profile || jsonb_build_object('photo',
-                   jsonb_build_object('url', m.url, 'page', m.page, 'license', NULL, 'artist', NULL, 'source', 'publisher'))
-          FROM (SELECT DISTINCT ON (entity_id) entity_id, url, page FROM clean.publisher_media
-                WHERE kind = 'photo' ORDER BY entity_id, site) m
-          WHERE p.id = m.entity_id AND (NOT p.profile ? 'photo' OR p.profile->'photo'->>'source' = 'publisher')
-            AND p.profile->'photo'->>'url' IS DISTINCT FROM m.url""").rowcount
         set_n = conn.execute("""
           UPDATE catalog.cover c SET file = f.key FROM clean.cover_file f
           WHERE f.url = c.url AND f.status = 'ok' AND c.file IS DISTINCT FROM f.key""").rowcount
@@ -382,13 +397,7 @@ def apply(conn, refresh: bool = True) -> dict:
           DELETE FROM catalog.cover c USING clean.cover_file f
           WHERE f.url = c.url AND f.status IN ('placeholder', 'broken', 'rejected')""").rowcount
         block_n = drop_blocked(conn)
-        # author photos: profile.photo.copy = our copy (the app shows the outside URL until it exists;
-        # photo.file is the Commons file name)
-        photo_n = conn.execute("""
-          UPDATE catalog.person p SET profile = jsonb_set(p.profile, '{photo,copy}', to_jsonb(f.key))
-          FROM clean.cover_file f
-          WHERE f.url = p.profile->'photo'->>'url' AND f.status = 'ok'
-            AND p.profile->'photo'->>'copy' IS DISTINCT FROM f.key""").rowcount
+        pph_n, photo_n = apply_photos(conn)
     conn.commit()
     delete_unused_files(conn)
     st = {"publisher covers": pub_n, "taken down": gone_n + block_n, "publisher photos": pph_n, "file set": set_n, "file cleared": clear_n,

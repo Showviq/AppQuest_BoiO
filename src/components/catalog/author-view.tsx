@@ -183,7 +183,7 @@ export function AuthorView({
       list={list}
       sets={sets}
       layer={{
-        avatar: person.profile?.photo ? <AuthorPhoto person={person} size={80} /> : undefined,
+        avatar: person.profile?.photo ? <AuthorPhoto person={person} size={144} portrait /> : undefined,
         badge: verified && <BadgeCheck size={20} className="shrink-0 text-forest" role="img" aria-label={t("Verified author", "যাচাই করা লেখক")} />,
         extra,
         tabs,

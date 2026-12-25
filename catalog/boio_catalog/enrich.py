@@ -766,8 +766,10 @@ THUMB_WIDTH = 330
 
 
 def thumb(url: str, width: int = THUMB_WIDTH) -> str:
-    """A Commons file URL → its standard-width thumbnail (jpg/png/gif); other types keep the original."""
+    """A Commons file URL → its standard-width thumbnail (jpg/png/gif/tiff); other types keep the original."""
     m = re.match(r"^(https://upload\.wikimedia\.org/wikipedia/commons)/([0-9a-f])/([0-9a-f]{2})/([^/]+)$", url or "")
+    if m and re.search(r"\.tiff?$", m.group(4), re.I):   # browsers show no TIFF: Commons' own JPEG of it
+        return f"{m.group(1)}/thumb/{m.group(2)}/{m.group(3)}/{m.group(4)}/lossy-page1-{width}px-{m.group(4)}.jpg"
     if not m or not re.search(r"\.(?:jpe?g|png|gif)$", m.group(4), re.I):
         return url
     return f"{m.group(1)}/thumb/{m.group(2)}/{m.group(3)}/{m.group(4)}/{width}px-{m.group(4)}"
@@ -1328,7 +1330,10 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
         n["description"] += r.rowcount
     if schema == "catalog":
         from .build import apply_overrides
+        from .covers import apply_photos, ensure as ensure_covers
         n["overrides re-applied"] = apply_overrides(conn, schema)
+        ensure_covers(conn)
+        n["publisher photos"], n["photo copies"] = apply_photos(conn)   # profiles were written anew above
     conn.commit()
     if verbose:
         print(f"enrich apply ({schema}):", dict(n))

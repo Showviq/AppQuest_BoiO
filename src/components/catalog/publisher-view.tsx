@@ -17,7 +17,7 @@ import { type CatalogFilters } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
 import { AuthorFollowButton, AuthorPostList } from "@/components/social/author-posts";
 import { LookPreview } from "@/components/catalog/look-preview";
-import { PublisherBand, PublisherCover, PublisherLogo, PublisherSections } from "@/components/catalog/publisher-home";
+import { PublisherBand, PublisherCover, PublisherLogo, PublisherSections, PublisherTexture } from "@/components/catalog/publisher-home";
 import { TeamInvite } from "@/components/catalog/team-invite";
 import { type Colours, type PublisherLook, type ShownSection, themeVars } from "@/lib/publisher-page";
 import type { PostList, PublisherRole } from "@/lib/reader-data";
@@ -28,7 +28,7 @@ import { getBook } from "@/lib/mock-data";
 import type { Publisher, WorkPage } from "@/server/catalog/db";
 
 /** Fills the whole column (its padding in (app)/layout.tsx), to the bottom of the screen. */
-const GROUND = "pub-ground -mx-4 -mb-28 -mt-4 min-h-dvh px-4 pb-28 pt-4 lg:-mx-8 lg:-mb-12 lg:px-8 lg:pb-12";
+const GROUND = "pub-ground relative -mx-4 -mb-28 -mt-4 min-h-dvh px-4 pb-28 pt-4 lg:-mx-8 lg:-mb-12 lg:px-8 lg:pb-12";
 
 // The team's tools: readers never load them.
 const PublisherManage = dynamic(() => import("@/components/catalog/publisher-manage").then((m) => m.PublisherManage), { loading: () => <SkeletonList rows={3} /> });
@@ -100,8 +100,11 @@ export function PublisherView({
   const themed = (view: React.ReactNode) => (
     <LookPreview.Provider value={setTried}>
       <div className={look.colours ? `pub-theme ${look.colours.background ? GROUND : ""}` : undefined} style={look.colours && (themeVars(look.colours) as React.CSSProperties)}>
-        {view}
-        {footer}
+        {look.colours?.background && <PublisherTexture colours={look.colours} />}
+        <div className="relative">
+          {view}
+          {footer}
+        </div>
       </div>
     </LookPreview.Provider>
   );

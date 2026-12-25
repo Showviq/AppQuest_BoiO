@@ -45,10 +45,10 @@ export const pieceFormLabel: Record<PieceForm, [string, string]> = {
 export const postLabel = (p: AuthorPost) => (p.kind === "piece" && p.form ? pieceFormLabel[p.form] : kindLabel[p.kind]);
 /** One colour for every piece, and a quieter card in another for an author's posts; the mark tells the kind. A publisher's update takes the publisher's own colours. */
 const TONE: Record<PieceForm | AuthorPostKind, [colour: string, icon: LucideIcon]> = {
-  poem: ["var(--rose)", Feather],
-  story: ["var(--rose)", BookOpenText],
-  essay: ["var(--rose)", ScrollText],
-  piece: ["var(--rose)", Feather],
+  poem: ["var(--piece)", Feather],
+  story: ["var(--piece)", BookOpenText],
+  essay: ["var(--piece)", ScrollText],
+  piece: ["var(--piece)", Feather],
   excerpt: ["var(--teal)", Quote],
   note: ["var(--teal)", MessageSquareText],
   update: ["var(--teal)", Megaphone],

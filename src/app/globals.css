@@ -32,6 +32,8 @@
   --lime: #d2bc4a;
   --on-lime: #18242c;
   --rose: #b4235a;
+  --piece: #866300;
+  --piece-fill: #f0c62e;
   --marigold: #8f5d00;
   --teal: #0f766e;
   --danger: #b3261e;
@@ -61,6 +63,8 @@
     --lime: #dccb68;
     --on-lime: #0e161d;
     --rose: #ff7aa2;
+    --piece: #ffd54a;
+    --piece-fill: #ffd54a;
     --marigold: #ffc24b;
     --teal: #4fd8c4;
     --danger: #ff8a80;
@@ -88,6 +92,8 @@
   --lime: #dccb68;
   --on-lime: #0e161d;
   --rose: #ff7aa2;
+  --piece: #ffd54a;
+  --piece-fill: #ffd54a;
   --marigold: #ffc24b;
   --teal: #4fd8c4;
   --danger: #ff8a80;
@@ -128,12 +134,19 @@
   --gold: var(--pub-l-gold);
   --gold-soft: var(--pub-l-gold-soft);
   --rose: var(--pub-l-rose);
+  --piece: var(--pub-l-piece);
+  --glow: var(--pub-l-glow);
+  --glow-2: var(--pub-l-glow-2);
   --marigold: var(--pub-l-marigold);
   --teal: var(--pub-l-teal);
   --danger: var(--pub-l-danger);
   --danger-soft: var(--pub-l-danger-soft);
   color-scheme: var(--pub-l-scheme);
-  background: var(--bg);
+  /* Its two colours as light falling on the page (pageOn keeps every text readable on them). */
+  background:
+    radial-gradient(52rem 30rem at 88% -4rem, var(--glow), transparent 72%),
+    radial-gradient(46rem 38rem at -8% 46rem, var(--glow-2), transparent 70%),
+    var(--bg);
   color: var(--ink);
 }
 @media (prefers-color-scheme: dark) {
@@ -148,6 +161,9 @@
     --gold: var(--pub-d-gold);
     --gold-soft: var(--pub-d-gold-soft);
     --rose: var(--pub-d-rose);
+    --piece: var(--pub-d-piece);
+    --glow: var(--pub-d-glow);
+    --glow-2: var(--pub-d-glow-2);
     --marigold: var(--pub-d-marigold);
     --teal: var(--pub-d-teal);
     --danger: var(--pub-d-danger);
@@ -166,6 +182,9 @@
   --gold: var(--pub-d-gold);
   --gold-soft: var(--pub-d-gold-soft);
   --rose: var(--pub-d-rose);
+  --piece: var(--pub-d-piece);
+  --glow: var(--pub-d-glow);
+  --glow-2: var(--pub-d-glow-2);
   --marigold: var(--pub-d-marigold);
   --teal: var(--pub-d-teal);
   --danger: var(--pub-d-danger);
@@ -178,7 +197,7 @@
   --ink: var(--pub-ink);
   --ink-soft: var(--pub-ink);
   --forest: var(--pub-ink);
-  background: var(--pub-main);
+  background: radial-gradient(120% 160% at 100% 0%, var(--pub-main-2), transparent 62%), var(--pub-main);
   color: var(--pub-ink);
 }
 .pub-accent h2::before {

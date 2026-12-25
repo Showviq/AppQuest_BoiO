@@ -708,6 +708,20 @@ const avatarPx = { xs: 20, sm: 36, md: 48, lg: 80 };
 /** Portraits are taller than the circle: show their top (the head), cut only where the photo itself is. */
 export const portraitClass = "shrink-0 rounded-full bg-surface-2 object-cover object-top";
 
+/** The large portrait of an author's own page: a rounded rectangle, 4:5. */
+export const portraitFrame = "aspect-[4/5] w-28 shrink-0 rounded-2xl sm:w-36";
+
+const tintOf = (name: string) => avatarTints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % avatarTints.length];
+
+/** The author page's portrait without a photo: the initial in the same frame. */
+export function PortraitLetter({ name }: { name: string }) {
+  return (
+    <span aria-hidden className={`grid place-items-center font-serif text-5xl text-[#f3eedd] ${portraitFrame}`} style={{ background: tintOf(name) }}>
+      {[...name][0]?.toUpperCase()}
+    </span>
+  );
+}
+
 /**
  * Initial-letter avatar with a stable tint per name; the picture instead when `src` is given, or `photo`
  * (an author photo's stored copy, D-061).
@@ -723,7 +737,7 @@ export function Avatar({
   src?: string | null;
   photo?: string | null;
 }) {
-  const tint = avatarTints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % avatarTints.length];
+  const tint = tintOf(name);
   if (photo)
     return (
       // eslint-disable-next-line @next/next/no-img-element -- small, already resized, served with cache headers

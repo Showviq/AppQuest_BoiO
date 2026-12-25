@@ -7,7 +7,7 @@ import { SeriesCard, SkeletonWorkRows } from "@/components/catalog/parts";
 import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
-import { Avatar, BackButton, Button, Card, Chip, EmptyState, Rail, Spinner, Stat, Tabs } from "@/components/ui";
+import { BackButton, Button, Card, Chip, EmptyState, PortraitLetter, Rail, Spinner, Stat, Tabs } from "@/components/ui";
 import { type CatalogFilters, filterQuery, pageHref } from "@/lib/catalog-params";
 import type { Person, Publisher, SeriesHit, WorkPage } from "@/server/catalog/db";
 import { groupNum } from "@/lib/dates";
@@ -22,8 +22,8 @@ const ROLE: Record<string, [string, string]> = {
   illustrator: ["Illustrated", "চিত্রিত"],
 };
 
-/** Works from which a page offers "Search these books". */
-const SEARCH_FROM = 70;
+/** Works from which a page offers "Search these books": a publisher's readers come to find a book, an author's list is read. */
+const SEARCH_FROM = { author: 70, publisher: 1 };
 
 /** Boi-O layer on an author / publisher page (verified profile, storefront …). All optional. */
 export type EntityLayer = {
@@ -98,7 +98,7 @@ export function EntityView(
   const q = filters.q ?? "";
   const sort = filters.sort ?? (q ? "relevance" : "popular");
   const total = props.kind === "author" ? Math.max(0, ...props.person.roles.map((r) => r.works)) : props.publisher.works;
-  const searchable = total >= SEARCH_FROM || Boolean(q);
+  const searchable = total >= SEARCH_FROM[props.kind] || Boolean(q);
   const [term, setTerm] = useState(q);
   // Follow the URL when it changes from outside (Back), not when it catches up with typing.
   const sent = useRef(q);
@@ -143,7 +143,7 @@ export function EntityView(
         {layer?.avatar ? (
           layer.avatar
         ) : props.kind === "author" ? (
-          <Avatar name={alt ?? name} size="lg" />
+          <PortraitLetter name={alt ?? name} />
         ) : (
           <span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-2xl bg-forest-soft font-serif text-3xl text-forest">
             {[...name][0]}
@@ -195,14 +195,10 @@ export function EntityView(
           />
         </div>
       ) : null}
-      {tab === "home" && layer?.home}
-      {tab !== "books" && layer?.tabs?.find((x) => x.id === tab)?.content}
-
-      <div id="books" hidden={tab !== "books"} className={`scroll-mt-20 ${hasTabs ? "" : "mt-6"}`}>
-      {searchable && (
+      {searchable && (tab === "books" || tab === "home") && (
         <form
           role="search"
-          className="relative mb-3"
+          className={`relative mb-3 ${hasTabs ? "mt-4" : "mt-6"}`}
           onSubmit={(e) => {
             e.preventDefault();
             go(term.trim());
@@ -233,6 +229,10 @@ export function EntityView(
           </span>
         </form>
       )}
+      {tab === "home" && layer?.home}
+      {tab !== "books" && layer?.tabs?.find((x) => x.id === tab)?.content}
+
+      <div id="books" hidden={tab !== "books"} className={`scroll-mt-20 ${hasTabs || searchable ? "" : "mt-6"}`}>
       <Rail as="div" role="group" label={t("Sort", "সাজান")} className="gap-2 pb-1">
         {sorts.map((s) => (
           <Chip key={s} active={sort === s} onClick={() => go(q, s)}>

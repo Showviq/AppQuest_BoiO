@@ -36,6 +36,16 @@ export function PublisherBand({ colours }: { colours: Colours }) {
   );
 }
 
+/** The pattern again, very faint, over the top of a page that has its own background. */
+export function PublisherTexture({ colours }: { colours: Colours }) {
+  if (!colours.pattern) return null;
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[36rem] overflow-hidden" style={{ color: "var(--pub-second)" }}>
+      <PatternFill pattern={colours.pattern} className="absolute inset-0 opacity-[0.09] [mask-image:linear-gradient(200deg,black,transparent_75%)]" />
+    </span>
+  );
+}
+
 export function PublisherLogo({ look, name }: { look: PublisherLook; name: string }) {
   return look.logo ? (
     // eslint-disable-next-line @next/next/no-img-element -- cropped to size on upload, served by our own route
