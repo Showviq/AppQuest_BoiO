@@ -181,6 +181,7 @@ export function WorkRow({ h }: { h: WorkHit }) {
             {h.year ? <span>{num(h.year)}</span> : null}
             {(h.publisher_bn || h.publisher_en) && <span className="truncate">{h.publisher_bn ?? h.publisher_en}</span>}
             <KindBadges h={h} />
+            {h.no_bangla && <Badge>{t("No Bangla edition found", "বাংলা সংস্করণ পাওয়া যায়নি")}</Badge>}
             {h.edition_count > 1 && <Badge tone="forest">{t(`${num(h.edition_count)} editions`, `${num(h.edition_count)}টি সংস্করণ`)}</Badge>}
             {roles.map((r) => (
               <Badge key={r} tone="gold">

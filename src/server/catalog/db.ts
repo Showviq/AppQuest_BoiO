@@ -5,7 +5,7 @@
 import "server-only";
 import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-offers";
 import { Pool } from "pg";
-import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, type Genre, type Period } from "@/lib/genres";
+import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, NO_BANGLA_MARK, type Genre, type Period } from "@/lib/genres";
 import { type MagazineAbout, majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, bookType } from "@/lib/book-types";
 import { PAGE, pageCount } from "@/lib/catalog-params";
@@ -141,6 +141,8 @@ export type WorkHit = {
   cover_url: string | null;
   /** URL key (/book/<slug>); null on builds without catalog.slug. */
   slug: string | null;
+  /** We hold no Bangla edition of this foreign book (D-095); lists tag it. */
+  no_bangla?: boolean;
   /** Only on a person's list: their role(s) on this work, e.g. "translator". */
   role?: string | null;
   /** single | collection | part | periodical; null on builds without catalog.work.kind. */
@@ -473,6 +475,7 @@ const HIT_COLS = (cols: Set<string>) =>
   `b.work_id, b.title, b.title_rom, b.authors, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
    b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, ${COVER()} AS cover_url,
    ${slugSql(cols.has(SLUGS) ? "work" : null, "b.work_id")} AS slug,
+   ${cols.has("subjects") ? `coalesce('${NO_BANGLA_MARK}' = ANY(b.subjects), false)` : "false"} AS no_bangla,
    ${
      cols.has(KINDS)
        ? `(SELECT kw.kind FROM catalog.work kw WHERE kw.id = b.work_id) AS kind,
