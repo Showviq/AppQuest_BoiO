@@ -155,6 +155,15 @@ export function ClassicsFeature() {
   return <ClassicCard id={id} c={c} big />;
 }
 
+/** The highlights Home may show, most hearted first; Home leaves the section out when there are none. */
+export function useHighlightPool(): Highlight[] {
+  const { mine: highlights, others } = useVisibleHighlights();
+  const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && h.handle !== "me" && !getPerson(h.handle)?.private;
+  return [...new Map([...others, ...highlights].filter(ok).map((h) => [h.id, h])).values()]
+    .sort((a, b) => baseHearts("highlight", b.id) - baseHearts("highlight", a.id) || a.id.localeCompare(b.id))
+    .slice(0, POOL);
+}
+
 /**
  * From readers' highlights (D-028): public, non-spoiler highlights of other readers, most hearted
  * first, as a rail that moves one card at a time. The start rotates on every visit (after mount,
@@ -162,12 +171,7 @@ export function ClassicsFeature() {
  */
 export function ReadersHighlightsRail() {
   const t = useT();
-  const { mine: highlights, others } = useVisibleHighlights();
-  const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && h.handle !== "me" && !getPerson(h.handle)?.private;
-  const pool = [...new Map([...others, ...highlights].filter(ok).map((h) => [h.id, h])).values()]
-    .sort((a, b) => baseHearts("highlight", b.id) - baseHearts("highlight", a.id) || a.id.localeCompare(b.id))
-    .slice(0, POOL);
-  const list = useFreshPick(pool, SHOWN);
+  const list = useFreshPick(useHighlightPool(), SHOWN);
   if (list.length === 0) return <div className="page-paper h-36" aria-hidden />;
   return (
     <Rail step="card" className="gap-3 pb-2 pt-1" label={t("Readers' highlights", "পাঠকদের হাইলাইট")}>

@@ -9,7 +9,7 @@ import type { WorkHit } from "@/server/catalog/db";
 import { BookCover } from "@/components/book-cover";
 import { BOOK_OF_THE_WEEK, pickedFor, popularThisWeek } from "@/components/home/home-data";
 import { type SectionId, arrange, useHomePrefs } from "@/components/home/home-layout";
-import { ClassicsFeature, FairOrWeekend, FriendsStrip, MagazineLead, PiecesRail, ReadersHighlightsRail, ReadersReviewsRail, SeasonSlot, useFairOrWeekend } from "@/components/home/sections";
+import { ClassicsFeature, FairOrWeekend, FriendsStrip, MagazineLead, PiecesRail, ReadersHighlightsRail, ReadersReviewsRail, SeasonSlot, useFairOrWeekend, useHighlightPool } from "@/components/home/sections";
 import { exploreLinks } from "@/components/nav";
 import { ContinueRow, TodayCard } from "@/components/home/today";
 import { YearInBooksCard } from "@/components/home/year-card";
@@ -172,7 +172,8 @@ function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBook
   const t = useT();
   const toast = useToast();
   const { library } = useLibrary();
-  useReaders();
+  const { ready } = useReaders();
+  const highlights = useHighlightPool();
   const home = useHomePrefs();
   const starter = Object.keys(library).length === 0;
   const { fair, weekend } = useFairOrWeekend();
@@ -184,7 +185,7 @@ function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBook
     ...(newBooks.length >= 4 ? (["new"] as const) : []),
     "classics",
     "popular",
-    "highlight",
+    ...(!ready || highlights.length ? (["highlight"] as const) : []),
     "reviews",
     "pieces",
     ...(fair || weekend.length ? (["events"] as const) : []),
