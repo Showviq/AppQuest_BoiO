@@ -46,8 +46,12 @@ and clerks' spellings. Publisher sites leave out co-authors.
    (Wikidata, a library): add the writer and the works together, one spelling for all. One or two works: wait for a second source.
 3. **What is it?** Book, study material, reference, report, magazine, bundle. Decide from the title, publisher and subject.
 4. **What is missing stays empty.** Never fill a year, page count, translator or cover by guessing.
+   A scan or library copy dates its own printing: "৭ম সংস্করণ, ১৯৫৫" or a book printed after its writer's death is no first year.
+   Its year goes in the note, not in `year`.
 5. **Sample gate.** Someone other than the maker reads a random 40. Two or more wrong: find the cause, fix the whole file, draw
    40 others. A failed round is reported, not hidden.
+   A sample misses rare faults. Lists written by many hands (Wikipedia book lists) are read line by line: a sample of 60 found
+   none where a full reading found 36 faults in 880 (school books, unpublished works, a translator as author, 2026-12-25).
 6. **Load under its own tag**, so that all of it can be taken back in one command.
 7. **A line says who it was checked against.** Names alone do not find the person: a writer held only as "Golam Azam" gets a
    second page when গোলাম আযম arrives. So every line carries:
