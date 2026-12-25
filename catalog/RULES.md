@@ -559,15 +559,16 @@ Code: `enrich.py`, `sources/wikiprofile.py`; storage `sql/008_profiles.sql` (REA
 - Pages are often years old. Nothing they call current is repeated ("is a professor at", "এখন"): say what the person has worked as.
 - A writer who thinks the person has since died marks it, and the text makes no claim either way.
 
-**Shop descriptions (D-101, trial).** A work's About may rest on the description its Rokomari page gives (`sources/rokomari_page.py`):
+**Shop descriptions (D-101).** A work's About may rest on the description its Rokomari page gives (`shop_abouts.py`, process: CATALOGING.md 6b):
 - Fetched slowly: one page every 5 seconds, never faster; the first 429 or 403 ends the run. Readers' reviews, ratings and pictures are not kept.
+- The page's text is kept as it was in `raw.record` (source `rokomari_page`, by the shop's number), so a claim can be checked again and no page is asked for twice. Readers' verdicts are kept too (`shop_about_verdict`).
 - The text is a private source: never shown, never in the snapshot, never reworded closely. A checker compares runs of words.
 - First, is it this book? The page's title and author must be ours, and the text must describe this title: a shop also pastes another volume's, a series' or the author's text.
 - What counts as a fact: form, subject, setting, main characters, the premise. Not: praise, sales, "best", prizes, a publisher's claims about readers, years, or anything about the author.
 - An excerpt, a preface or a table of contents gives a fact only when it plainly says what the book is. A page that holds sales words only gives nothing.
 - Fiction: the premise, never the ending; a shop's text often tells it.
 - A summary that names nobody and nothing, or has emoji headings, is probably machine-written from the title: it gives nothing.
-- Every fact has a word-for-word quote (checked by program), then an independent checker, then a sample read of 30.
+- Every fact has a word-for-word quote (checked by program), then an independent checker, then a sample read of 30. Each round also holds planted texts of other books; the writers must catch them.
 
 **Shape check at load.** The checker only deletes, so a deletion can leave a broken text. `enrich load` holds back any text with fewer than two sentences in either language, a sentence that lost its start, a library romanization, or Bangla script in the English text. When Wikidata gives a death date but a Wikipedia lead gives a birth date only, the person is "living or dead: uncertain": the rules for the living apply (no birthplace, no photo) and the bio states neither (no "is", no "was", no present roles). Wikidata's Grammy years are recording years, so they are not stated.
 

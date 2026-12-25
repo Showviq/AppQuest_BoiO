@@ -129,6 +129,7 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
 - 2–3 plain sentences, Bangla and English, from a list of facts. Fiction: the premise, never the ending. No praise.
 - Facts come from Wikipedia, Wikidata, Open Library, or from two blind readers who both state them with high confidence.
   For an author, also from the author page of one of their publishers (RULES.md "Publisher author pages").
+  For a book, also from the shop's description of it (RULES.md "Shop descriptions", 6b below).
 - Never copied or closely reworded from Rokomari, a publisher or Wikipedia.
 - An independent checker sees only facts and text. Then a random 30 are read: one wrong fact stops the load.
 - When nothing is known for sure, the book gets no text.
@@ -182,6 +183,23 @@ The scorer finds the pairs, readers decide, the web settles what the records can
     dear for what it gives, and a session has 1,000 searches. Best kept for writers with many readers.
 13. **Mistakes met on the way** (books on the wrong writer, mixed records) go on a list of their own: they are fixed before that
     writer is joined to anyone.
+
+## 6b. Abouts from shop descriptions: the process
+
+Rules: RULES.md "Shop descriptions" (D-101). Commands: `python -m boio_catalog shop-abouts …`, from `catalog/`. DIR is a new folder a
+round, under `.data/`. `stats` says where things stand: pages held, texts waiting, verdicts, works still without an About.
+
+1. **Fetch** `fetch --limit N`: most popular first, 5 seconds a page (720 an hour), in the background. It never asks for a page twice, so
+   it can be stopped and started. When it stops on a 429 or 403: leave the site alone, tell the user, do not try another way.
+2. **Deal** `deal DIR --writers N` (about 60 texts a writer; `--limit` for a smaller round). It adds planted texts of other books.
+3. **Write.** One agent a folder `wN`, brief `briefs/shop-about-writer.md`. Each ends with `check DIR wN` at 0 problems.
+4. **Collect** `collect DIR --checkers N` (about 60 texts a checker): scores the planted texts, checks every quote, deals to `cN`.
+   A planted text that was written up: find out why before going on, and read that writer's texts again.
+5. **Check.** One agent a folder `cN`, brief `briefs/shop-about-checker.md`. A checker never wrote in the same round.
+6. **Read** `sample DIR`: 30 at random against their quotes, by whoever runs the round. One wrong fact stops the load: find its siblings first.
+7. **Load** `finish DIR --tag ai:enrich-N` (a new tag a round), then `enrich apply`, then refresh serving (`build.refresh_serving`). Undo: `enrich revoke --tag`.
+
+First round (2026-12-26): of 1,000 pages 46% had a text; of those, 64% gave an About.
 
 ## 7. Keeping it up
 
