@@ -36,6 +36,9 @@ Known faults: Rokomari puts editors and annotators as translators, sales text in
 the publisher type everything (1027 for 2027; 984-… reused). Open Library's title may be any translation's, its first year is off
 in 1 of 12. Wikidata labels may be another language's title. The Digital Library of India has placeholder years (1960, 2000)
 and clerks' spellings. Publisher sites leave out co-authors.
+Some publisher sites write every title in English letters. A shop's "editor" may be the poet of the book, a library's "author"
+its editor: when the same person is both, a reader decides from the book, never a rule (601 read, 2026-12-25: 311 editors,
+138 authors, the rest unclear).
 
 ## 2. How a record enters
 
@@ -46,6 +49,9 @@ and clerks' spellings. Publisher sites leave out co-authors.
    (Wikidata, a library): add the writer and the works together, one spelling for all. One or two works: wait for a second source.
 3. **What is it?** Book, study material, reference, report, magazine, bundle. Decide from the title, publisher and subject.
 4. **What is missing stays empty.** Never fill a year, page count, translator or cover by guessing.
+   **A title in English letters is not turned into Bangla by ear.** The cover of the publisher's own page has the printed title,
+   names and roles: put 12 covers on a sheet with their numbers, read them, and compare with the page (1,357 covers, 2026-12-25).
+   Letters that cannot be read leave the book out.
    A scan or library copy dates its own printing: "৭ম সংস্করণ, ১৯৫৫" or a book printed after its writer's death is no first year.
    Its year goes in the note, not in `year`.
 5. **Sample gate.** Someone other than the maker reads a random 40. Two or more wrong: find the cause, fix the whole file, draw
@@ -61,6 +67,10 @@ and clerks' spellings. Publisher sites leave out co-authors.
    - `joins`: `rokomari:<id>` when it only confirms a book one shop has: a second source, so the book comes back.
 8. **After the build, count where the lines landed**: credited person against `person_id`. Then look for doubles: today's titles
    against every other work of the same writer, spelling folded (ই/ঈ, উ/ঊ, শ/ষ/স, ণ/ন, ড/ড়), and read each pair.
+9. **Doubles between sources** (a library's record and a shop's of one book): two readers, each without the other's answer. The
+   second also gets pairs the first called different, unmarked. Join what both call the same, when the volume numbers agree.
+   The two writers are joined with it only when the name is rare: on a common name (রফিকুল ইসলাম) one shared book proves nothing
+   about the others.
 
 ## 3. When is a fact true?
 
