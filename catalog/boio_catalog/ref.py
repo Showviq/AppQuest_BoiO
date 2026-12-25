@@ -656,7 +656,8 @@ def title_key(t: str | None) -> str:
     from .text import strip_title_tags
     t = unicodedata.normalize("NFC", strip_title_tags(t) or "")
     t = t.replace("য়", "য়").replace("ড়", "ড়").replace("ঢ়", "ঢ়").translate(BN_DIGITS).lower()
-    return re.sub(r"[\W_]+", "", t)
+    # \W takes Bangla vowel signs and hasanta for punctuation (রাশা = রাশি): the block is kept whole, joiners go
+    return re.sub(r"[^\w\u0980-\u09fe]+|_+|\u09f7", "", t)
 
 
 AUTHORSHIP_SQL = """

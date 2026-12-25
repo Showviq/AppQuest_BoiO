@@ -20,7 +20,7 @@ from .db import SQL_DIR
 from .text import title_phon_keys, title_rom_close
 
 GROUP = {"nanl": "library", "ol_edition": "library", "rokomari": "trade"}
-PUROK_GROUP = {"site": "publisher", "wd": "wikimedia", "ol": "library", "dli": "library"}
+PUROK_GROUP = {"site": "publisher", "wd": "wikimedia", "ol": "library", "dli": "library", "wl": "wikimedia"}
 SCHEME = {"rokomari_id": "rokomari"}
 READ = ("title_bn", "title_latin", "author", "translator", "editor", "orig_title", "orig_language")   # what a reader is shown
 WANTED = ("title_bn", "title_latin", "author", "publisher", "year", "isbn", "pages", "genre", "about", "cover", "first_year")
