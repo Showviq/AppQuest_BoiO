@@ -242,6 +242,7 @@ def load(conn) -> tuple[list[dict], dict]:
             g = {x for s in r for x in gs[s]} - {"translated"}
             n += bool(g)
             votes.update(g)
+        w["votes"] = votes
         w["stray"] = strays(w["known"], votes, n, parents) - w["checked"] - title_genres(w["title"], w["rom"])
         w["known"] -= w["stray"]
         gone = {s for s in w["subjects"] if set(gs[s]) & w["stray"]}

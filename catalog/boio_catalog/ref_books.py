@@ -151,6 +151,8 @@ def cmd_books(conn, a):
         """SELECT source_id, data->'languages' FROM raw.record
            WHERE source = 'wikidata_profile' AND jsonb_typeof(data->'languages') = 'array'""")}
     qid_of = dict(conn.execute("SELECT id::text, wikidata_qid FROM catalog.person WHERE wikidata_qid IS NOT NULL"))
+    from .genres import load as load_genres
+    genre_of = {w["id"]: w for w in load_genres(conn)[0]}      # the app's own category rules (scripts/catalog/genre-map.mjs)
     books, facts, n = [], [], Counter()
     for (wid, title, rom, olang, otitle, fyear, pop, cover, about, genres, qid, pages, isbn) in conn.execute(WORKS_SQL, (ids,)):
         mine: list[tuple] = []           # (prop, value, status, groups, said)
@@ -188,8 +190,9 @@ def cmd_books(conn, a):
             # no named source: the earliest edition held, which says "by then", not "first"
             add("first_year" if said or bad else "earliest_edition", fyear,
                 said or ([] if bad else [(g, s, i, y) for g, s, i, _t, _r, _p, y, _l in recs[wid] if y == str(fyear)]), bad)
-        for gname in genres or ():
-            add("genre", gname.split(": ", 1)[1], [])
+        for g in sorted((genre_of.get(wid) or {}).get("known", set()) | {x.split(": ", 1)[1] for x in genres or ()}):
+            add("genre", g, [("trade" if n_votes else "ai", "categories" if n_votes else "catalog.work_genre", wid, f"{n_votes} records" if n_votes else None)
+                             for n_votes in [(genre_of.get(wid) or {"votes": {}})["votes"].get(g, 0)]])
         have = {m[0] for m in mine} | {k for k, v in (("cover", cover), ("about", about), ("pages", pages), ("isbn", isbn),
                ("publisher", any(r[5] for r in recs[wid])), ("year", any(r[6] for r in recs[wid]))) if v}
         want = WANTED_TRANSLATION if olang and olang != "bn" and _bn(title) else WANTED
@@ -219,13 +222,18 @@ def cmd_books_export(conn, a):
                   (SELECT jsonb_object_agg(prop, vals) FROM (SELECT f.prop, jsonb_agg(coalesce(f.value->'name', f.value)) vals
                      FROM ref.book_fact f WHERE f.work_id = b.work_id AND f.prop = ANY(%s) GROUP BY 1) x),
                   (SELECT (array_agg(DISTINCT s->>'words'))[1:12] FROM ref.book_fact f, jsonb_array_elements(f.said) s
-                     WHERE f.work_id = b.work_id AND f.prop IN ('title_bn', 'title_latin', 'author', 'translator'))
+                     WHERE f.work_id = b.work_id AND f.prop IN ('title_bn', 'title_latin', 'author', 'translator')),
+                  (SELECT jsonb_object_agg(nm, langs) FROM (SELECT coalesce(p.name_bn, p.name_rom) nm, array_agg(DISTINCT e.lang) langs
+                     FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id JOIN catalog.person p ON p.id = c.person_id
+                     WHERE e.work_id = b.work_id AND c.role = 'translator' GROUP BY 1) y)
            FROM ref.book b WHERE b.grade = 'confirmed'
              AND NOT EXISTS (SELECT 1 FROM ref.book_check c WHERE c.work_id = b.work_id AND c.seen = b.seen AND c.revoked_at IS NULL)
            ORDER BY b.popularity DESC NULLS LAST, b.work_id LIMIT %s""", (list(READ), a.n)).fetchall()
     for i in range(0, len(rows), a.batch):
         with open(out / f"books-{i // a.batch:03d}.jsonl", "w", encoding="utf-8", newline="\n") as f:
-            for wid, seen, title, facts, words in rows[i:i + a.batch]:
+            for wid, seen, title, facts, words, into in rows[i:i + a.batch]:
+                if into:
+                    facts["translator_editions"] = into      # an English edition of a Bangla book has a translator rightly
                 facts["editor"] = facts.get("editor", [])[:4]
                 f.write(json.dumps({"id": wid, "seen": seen, "title": title, **facts, "sources_say": words}, ensure_ascii=False) + "\n")
     print(len(rows), "books →", out)
