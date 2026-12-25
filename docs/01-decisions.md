@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-097 | 2026-12-25 | "First published" is shown only when the year can be the first: not the year of a Bangla translation, and not a printing long after the writer's death, unless a source states it (narrows D-063) | Proposed |
 | D-096 | 2026-12-25 | Our own book database starts in the reference registry: books two independent source groups hold, every fact with who says it, verified by two readers who do not see each other | Proposed |
 | D-095 | 2026-12-25 | What the catalog takes in, Bangla first: Bangla originals, foreign books with a Bangla translation, popular English originals, popular books in English translation; a book with no Bangla edition says so; how-to books are listed, study material is not; a new writer enters with their books | Proposed |
 | D-094 | 2026-12-25 | Community › Reviews and Highlights come from the server in pages too (`GET /api/browse`), ordered and filtered there, and load more on scroll; the book filter asks for its books when it opens. Every public review and highlight is reachable (the shared readers request is capped and left some out). Signed out, Highlights shows real public highlights instead of invented ones | Accepted |

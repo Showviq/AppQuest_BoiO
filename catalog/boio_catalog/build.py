@@ -1517,6 +1517,29 @@ def first_year(years: list[int], published: dict | None, stats: Counter | None =
     return low
 
 
+REPRINT_YEARS = """
+UPDATE {s}.work w SET first_year = NULL
+WHERE first_year IS NOT NULL AND id <> ALL(%s::uuid[]) AND (
+  -- a translation: the year is a Bangla edition's, and no edition in another language has it
+  (orig_lang IS NOT NULL AND orig_lang <> 'bn'
+   AND EXISTS (SELECT 1 FROM {s}.edition e WHERE e.work_id = w.id AND e.pub_year = w.first_year
+               AND (e.lang = 'bn' OR e.title ~ '[\u0980-\u09ff]'))
+   AND NOT EXISTS (SELECT 1 FROM {s}.edition e WHERE e.work_id = w.id AND e.pub_year = w.first_year
+                   AND e.lang IS DISTINCT FROM 'bn' AND e.title !~ '[\u0980-\u09ff]'))
+  -- every author was dead for more than three years; a checked list of first editions may still say so
+  OR (first_year > (SELECT CASE WHEN bool_and(p.died IS NOT NULL) THEN max(p.died) END + 3
+                    FROM {s}.edition e JOIN {s}.contribution k ON k.edition_id = e.id AND k.role = 'author'
+                    JOIN {s}.person p ON p.id = k.person_id WHERE e.work_id = w.id)
+      AND NOT EXISTS (SELECT 1 FROM {s}.edition e JOIN {s}.identifier i ON i.entity_id = e.id AND i.scheme = 'purok'
+                      AND i.value LIKE 'wl:%%' WHERE e.work_id = w.id AND e.pub_year = w.first_year)))"""
+
+
+def drop_reprint_years(conn, stated: list, schema: str = "catalog") -> int:
+    """The earliest edition held is not always the first: a year that cannot be the first publication
+    (RULES.md "First published") is no first year. `stated`: works whose year Wikidata states."""
+    return conn.execute(REPRINT_YEARS.format(s=schema), (stated,)).rowcount
+
+
 def best_ol_author(keys: set[str], authors: dict, qid: str | None) -> str | None:
     """Of the Open Library author records joined in one person, the one that speaks for them: tied to the
     person's Wikidata item, else to any, else with life years. Open Library often holds a writer twice, and
@@ -2951,6 +2974,7 @@ def build(conn, refresh: bool = True) -> dict:
         "SELECT source_id, data->'published' FROM raw.record WHERE source = 'wikidata_work_facts'") if d}
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
+    stated_first: list = []   # works whose first year Wikidata states
     type_stats: Counter = Counter()   # book types (RULES.md "Book types")
     for w_id, entry in wd["ambiguous"].items():
         review.append(("wikidata_match", f"wikidata_match:{w_id}", {
@@ -3065,8 +3089,10 @@ def build(conn, refresh: bool = True) -> dict:
             if src_rom and src_rom != en_title:
                 aliases.append(("work", wid, src_rom, "romanized"))   # search still finds the source's spelling
         work_q = wq or (wk or {}).get("qid")   # the item stored as its wikidata identifier above
-        works.append((wid, title, en_title or src_rom, subtitle,
-                      first_year(years, published.get(work_q), wd_stats), *(desc or (None, None, None)), orig_title, orig_lang,
+        fyear = first_year(years, published.get(work_q), wd_stats)
+        if fyear and fyear == (published.get(work_q) or {}).get("year"):
+            stated_first.append(wid)
+        works.append((wid, title, en_title or src_rom, subtitle, fyear, *(desc or (None, None, None)), orig_title, orig_lang,
                       vis, btype))
         for src, s in {x for m in metas for x in m[10]}:
             subjects_rows.append((wid, s[:300], "openlibrary" if src == "ol_edition" else src))
@@ -3258,6 +3284,12 @@ def build(conn, refresh: bool = True) -> dict:
     # so people's edits (an owner's own bio) win
     from .enrich import apply as enrich_apply, review_items as enrich_review
     enrich_stats = enrich_apply(conn, "build_stage")
+    # before the overrides too: a year a person or a reader set stays
+    conn.execute("CREATE INDEX ON build_stage.edition (work_id)")
+    conn.execute("CREATE INDEX ON build_stage.contribution (edition_id)")
+    conn.execute("CREATE INDEX ON build_stage.identifier (entity_id)")
+    conn.execute("ANALYZE build_stage.contribution, build_stage.identifier")
+    counts["reprint_years_dropped"] = drop_reprint_years(conn, stated_first, "build_stage")
     applied = apply_overrides(conn, "build_stage")
     conn.commit()
     print(f"write: {applied} edits by people applied")

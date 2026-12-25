@@ -118,6 +118,11 @@ the publication date (P577) of the work's Wikidata item when that is earlier (a 
 Devdas 1917, not the 1992 edition held). Only a Gregorian date to the year or finer. A Wikidata year later than an
 edition held is left alone and counted (`works: wikidata` in the build log): either side may be wrong (হাজার চুরাশির
 মা: an Open Library 1970 vs Wikidata 1974).
+**A printing is not a first publication** (`build.drop_reprint_years`, D-097): no first year is shown when the
+earliest year held is only a Bangla edition's of a book written in another language, or when every author had been dead
+for more than three years (শরৎচন্দ্র's আগামীকাল "first published 2018"). A year Wikidata states, a year from a checked
+list of first editions (`wl:`) and a year a person set all stay. The edition keeps its year, and lists still sort by it.
+A true posthumous first edition loses its line until a source states it.
 
 ## Collections, volumes and series
 
