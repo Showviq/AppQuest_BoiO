@@ -164,7 +164,7 @@ def problems(draft: dict, source: dict | None) -> list[str]:
                 out.append("quote not in source: " + q[:50])
         elif f.get("id") not in ids:
             out.append(f"unknown fact {f}")
-    if c := _runs(draft["bn"]) & _runs(shop):
+    if c := (_runs(draft["bn"]) | _runs(draft["en"])) & _runs(shop):
         out.append("copied words: " + sorted(c)[0])
     given = _years(" ".join([f.get("quote", "") for f in draft["facts"]] + [source["title"] or ""]))
     if _years(draft["bn"]) != _years(draft["en"]):

@@ -41,6 +41,11 @@ class Problems(unittest.TestCase):
         self.has(draft(bn="১৯৭১ সালের গল্প এটি। এক জেলে মাছ দেখে।", en="A story of 1971. A fisherman sees a fish."), "year without a fact")
         self.assertEqual(S.problems(draft(id="other"), None), ["unknown id"])
 
+    def test_an_english_source_copied_into_the_english_text(self):
+        src = S.item("w1", "মাছ", "ক খ", {}, "A fisherman sees a coloured fish at sea and his life starts to change")
+        got = S.problems(draft(en="A fisherman sees a coloured fish at sea. It is a novel.", facts=[{"id": "f1"}]), src)
+        self.assertTrue(any("copied words" in p for p in got), got)
+
 
 class Plant(unittest.TestCase):
     def test_same_shelf_other_author_no_trace(self):
