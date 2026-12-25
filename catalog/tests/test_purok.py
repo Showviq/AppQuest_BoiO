@@ -77,6 +77,21 @@ class Attach(unittest.TestCase):
         self.assertEqual(n, 0)
 
 
+    def test_other_translator_is_another_edition(self):
+        shop, mine = c("rokomari", "1", "অলিভার টুইস্ট", ["চার্লস ডিকেন্স"]), c("purok", "wl:1", "অলিভার টুইস্ট", ["চার্লস ডিকেন্স"])
+        mine.translators = ["দীনেশ গঙ্গোপাধ্যায়"]
+        for named, want in (([], 1), (["আসিফ মাহতাব"], 0), (["দীনেশ গঙ্গোপাধ্যায়"], 1), (["Dinesh Gangopadhyay"], 1)):
+            shop.translators = named
+            self.assertEqual(self.join([shop, mine])[0], want, named)
+
+    def test_an_old_printing_is_not_a_late_registration(self):
+        reg, mine = c("nanl", "1", "রুবাইয়াত", ["ওমর খৈয়াম"]), c("purok", "wl:1", "রুবাইয়াত", ["ওমর খৈয়াম"])
+        reg.year = 2026
+        for year, want in ((1942, 0), (2024, 1), (None, 1)):
+            mine.year = year
+            self.assertEqual(self.join([reg, mine])[0], want, year)
+
+
 class SiteRecords(unittest.TestCase):
     """A publisher's own page: matched with a record we hold, or the same printing by title."""
 

@@ -255,6 +255,24 @@ def same_printing(mine: list, theirs: list) -> bool:
     return not (ya and yb) or min(abs(x - y) for x in ya for y in yb) <= 1
 
 
+def other_edition(mine: list, theirs: list) -> bool:
+    """A line of ours about another translator's book, or about a printing long before the edition's registration:
+    another edition of the work (Dinesh Gangopadhyay's অলিভার টুইস্ট is not Asif Mahtab's of 2014; a 1942 রুবাইয়াত
+    is not the one registered in 2026). A publisher's own page is not asked: it speaks of its own edition."""
+    from .build import person_key_text
+    if any(map(is_site, mine)):
+        return False
+    tr = [n for c in mine for n in c.translators if n]
+    held = [n for c in theirs for n in c.translators if n]
+    # the edition's authors and editors too: a shop often puts the translator there
+    known = held + [n for c in theirs for n in (*c.authors, *c.editors) if n]
+    if tr and held and not any(same_name(a, b) or names_compatible(person_key_text(a), person_key_text(b), loose=True)
+                               for a in tr for b in known):
+        return True
+    ours, reg = [c.year for c in mine if c.year], [c.year for c in theirs if c.year and c.source == "nanl"]
+    return bool(ours and reg) and min(reg) - max(ours) > 5
+
+
 def is_site(c) -> bool:
     """A record read from the publisher's own page (sources/site_books.py)."""
     return c.source == SOURCE and c.source_id.startswith("site:")
@@ -373,6 +391,7 @@ def _attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
             for m in want.get((tkey(t), v), ()):
                 if id(m) not in gone and who(cands[m[0]]) & who(c) and not other_house(cands[m[0]], c) \
                         and not other_people(cands[m[0]], c) \
+                        and not other_edition([cands[i] for i in m], [cands[i] for i in g]) \
                         and same_printing([cands[i] for i in m], [cands[i] for i in g]):
                     g.extend(m)
                     gone.add(id(m))

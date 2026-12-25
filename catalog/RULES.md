@@ -712,6 +712,9 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   - sites whose rules (robots.txt) refuse AI readers by name are not read, under any client name.
   - a new book needs someone named; the same short title with other names, a package or a whole set is skipped, not guessed.
   - A book we held and left out (one shop only) is listed then: its publisher is the second source.
+- **A line of ours from a list or a scan** (`purok.other_edition`) joins an edition of the same book only when it can be that
+  edition: another named translator, or a printing more than five years before the ISBN's registration, is another edition of the
+  same work, with its own translator (Dinesh Gangopadhyay's অলিভার টুইস্ট beside Asif Mahtab's).
   - one edition of ours, one page: when two pages match it the title nearest ours keeps it, the same book again is left
     out, another book stands alone. Annuals of two years ("একুশের প্রবন্ধ ২০২১", "২০২২") are two books. An edition of
     ours without a publisher is joined only when its number or year agrees.
