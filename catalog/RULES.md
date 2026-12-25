@@ -196,7 +196,7 @@ Code: `series.py` (run by `build`, or alone with `series`). Ratings stay per wor
   - two or more shared ISBNs; or
   - Open Library alternate names.
 - **Our own lines' checked person** (`build.link_person_hints`): a purok line's `person_id` joins its spelling to that person when no
-  other source uses the spelling and every line with it was checked against the same person; a not_same_person decision wins. A
+  other source uses the spelling and no two lines with it were checked against different people; a not_same_person decision wins. A
   line's `person_tag` sets it apart from its namesakes, as a clean.patch tag does. Measured 2026-12-25: without it 3,184 new books
   of 916 writers stood on second person pages; 98 of those spellings were also used by other sources and were read one by one.
 - **Across scripts by sound:** the name keys match **and** both are credited on the same title. Common or short names need 2+ titles. Matching several Bangla-named people → review.

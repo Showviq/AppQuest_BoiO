@@ -1260,19 +1260,21 @@ def own_tags(conn, tags: dict) -> None:
 def link_person_hints(dsu: DSU, hints: dict[str, list[str]], credited: list[tuple[str, str]], firm: set) -> Counter:
     """A writer held only under a registry spelling ("Golam Azam") shares no name node with our own Bangla line
     (গোলাম আযম): the line's checked person joins them. Only for a spelling no other source uses (`firm`: there the
-    name may be a namesake's), and only when every line with that spelling was checked against one person.
+    name may be a namesake's), and only when no two lines with that spelling were checked against different people;
+    a line with no checked person says nothing: it stands on the same page either way.
     credited: (source_id, name node) of the purok records with a single name in the credit the hint speaks of."""
     by_node: dict[str, set] = defaultdict(set)
     for sid, node in credited:
         ks = [k for k in hints.get(sid, ()) if k in dsu.p]
-        by_node[node].add(dsu.find(ks[0]) if ks else None)
+        if ks:
+            by_node[node].add(dsu.find(ks[0]))
     st: Counter = Counter()
     for node, roots in sorted(by_node.items()):
         r = next(iter(roots))
-        if r is None and len(roots) == 1 or r is not None and dsu.find(node) == dsu.find(r):
+        if len(roots) == 1 and dsu.find(node) == dsu.find(r):
             continue
         if len(roots) > 1:
-            st["lines disagree or have no checked person"] += 1
+            st["lines checked against different people"] += 1
         elif node in firm:
             st["spelling used by another source"] += 1
         else:
