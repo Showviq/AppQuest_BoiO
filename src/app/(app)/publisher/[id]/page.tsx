@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { PublisherView } from "@/components/catalog/publisher-view";
@@ -5,6 +6,7 @@ import { filterQuery, parseFilters, parsePage } from "@/lib/catalog-params";
 import { MOCK_PUBLISHERS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
 import { atPublisherEdition, getPublisher, getWorkHits, isCatalogUnavailable, listWorksPage } from "@/server/catalog/db";
+import { catalogMeta } from "@/server/catalog/page-meta";
 import { picksFor } from "@/lib/mock/staff-picks";
 import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
@@ -15,6 +17,10 @@ import { publisherPage } from "@/server/reader/publisher-page";
 import { teamInvite, teamRole } from "@/server/reader/teams";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  return catalogMeta("publisher", (await params).id);
+}
 
 /** The one page per publisher: /publisher/<slug>. Publisher ids and old demo ids redirect here. */
 export default async function PublisherPage({
