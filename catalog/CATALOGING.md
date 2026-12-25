@@ -49,6 +49,14 @@ and clerks' spellings. Publisher sites leave out co-authors.
 5. **Sample gate.** Someone other than the maker reads a random 40. Two or more wrong: find the cause, fix the whole file, draw
    40 others. A failed round is reported, not hidden.
 6. **Load under its own tag**, so that all of it can be taken back in one command.
+7. **A line says who it was checked against.** Names alone do not find the person: a writer held only as "Golam Azam" gets a
+   second page when গোলাম আযম arrives. So every line carries:
+   - `person_id`: the held person it was matched to, with the proof in `person_basis`; the build joins them (RULES.md "Linking people").
+   - `person_role`: `translators` or `editors` when that person is not the author of this book.
+   - `person_tag` {name, tag}: when the name belongs to someone else in the catalog. One tag per real person.
+   - `joins`: `rokomari:<id>` when it only confirms a book one shop has: a second source, so the book comes back.
+8. **After the build, count where the lines landed**: credited person against `person_id`. Then look for doubles: today's titles
+   against every other work of the same writer, spelling folded (ই/ঈ, উ/ঊ, শ/ষ/স, ণ/ন, ড/ড়), and read each pair.
 
 ## 3. When is a fact true?
 
