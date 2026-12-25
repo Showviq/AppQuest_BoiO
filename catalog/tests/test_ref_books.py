@@ -1,6 +1,6 @@
 import unittest
 
-from boio_catalog.ref_books import authors_disputed, fact_status, grade, group_of, same_title, seen_hash
+from boio_catalog.ref_books import authors_disputed, fact_status, grade, group_of, language_said, same_title, seen_hash, year_said
 
 
 class RefBooks(unittest.TestCase):
@@ -31,6 +31,20 @@ class RefBooks(unittest.TestCase):
         self.assertEqual(grade("confirmed", ["confirmed", "single"]), "partial")
         self.assertEqual(grade("confirmed", []), "partial")
         self.assertEqual(grade("confirmed", ["disputed"]), "disputed")
+
+    def test_first_year_needs_a_named_source(self):
+        wiki = ("wikimedia", "wikipedia_bn", "x", "নন্দিত নরকে (১৯৭২)", 1972)
+        self.assertEqual(year_said(1972, [wiki]), ([wiki[:4]], False))
+        self.assertEqual(year_said(1973, [wiki]), ([wiki[:4]], False))      # one year apart: the same book
+        self.assertEqual(year_said(1990, [wiki]), ([], True))
+        self.assertEqual(year_said(1950, [wiki]), ([], False))              # a later year is another edition's
+        self.assertEqual(year_said(1972, []), ([], False))
+
+    def test_language(self):
+        ed = [("trade", "rokomari", "1", "bn"), ("library", "nanl", "2", "bn"), ("library", "ol_edition", "3", "en")]
+        self.assertEqual({s[0] for s in language_said("bn", ed, False, [])}, {"trade", "library"})
+        self.assertEqual(language_said("bn", ed, True, []), [])             # someone translated it: the records say nothing
+        self.assertEqual(language_said("bn", ed, True, [("wikimedia", "wikidata", "Q1", "bn")]), [("wikimedia", "wikidata", "Q1", "bn")])
 
     def test_seen_changes_with_what_is_shown(self):
         a = [("title_bn", "ক"), ("author", {"name": "খ"})]

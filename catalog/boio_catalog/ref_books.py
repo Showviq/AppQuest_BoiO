@@ -23,7 +23,7 @@ GROUP = {"nanl": "library", "ol_edition": "library", "rokomari": "trade"}
 PUROK_GROUP = {"site": "publisher", "wd": "wikimedia", "ol": "library", "dli": "library"}
 SCHEME = {"rokomari_id": "rokomari"}
 READ = ("title_bn", "title_latin", "author", "translator", "editor", "orig_title", "orig_language")   # what a reader is shown
-WANTED = ("title_bn", "title_latin", "author", "publisher", "year", "isbn", "pages", "genre", "about", "cover")
+WANTED = ("title_bn", "title_latin", "author", "publisher", "year", "isbn", "pages", "genre", "about", "cover", "first_year")
 WANTED_TRANSLATION = WANTED + ("translator", "orig_title")
 
 
@@ -65,6 +65,21 @@ def grade(title: str, authors: list[str]) -> str:
     return "confirmed" if title == "confirmed" and authors and all(a == "confirmed" for a in authors) else "partial"
 
 
+def year_said(shown: int, sources: list[tuple]) -> tuple[list[tuple], bool]:
+    """(who says the shown first year, disputed). sources: (group, source, id, words, year). A named source that gives an
+    earlier year disputes it; one year apart is the same book announced and printed."""
+    named = [s for s in sources if s[4]]
+    return [s[:4] for s in named if abs(s[4] - shown) <= 1], any(s[4] < shown - 1 for s in named)
+
+
+def language_said(shown: str, editions: list[tuple], translated: bool, author: list[tuple]) -> list[tuple]:
+    """Who says the original language. editions: (group, source, id, lang); a record's language counts only for a work nobody
+    credits a translator on (a missing translator is the usual fault of a shop). author: the same shape, the languages of
+    the only author's Wikidata profile."""
+    said = [] if translated else [(g, s, i, lang) for g, s, i, lang in editions if lang == shown]
+    return said + [(g, s, i, lang) for g, s, i, lang in author if lang == shown]
+
+
 def seen_hash(facts: list[tuple[str, object]]) -> str:
     shown = sorted(json.dumps([p, v], ensure_ascii=False, sort_keys=True) for p, v in facts if p in READ)
     return hashlib.md5("\n".join(shown).encode()).hexdigest()
@@ -73,7 +88,8 @@ def seen_hash(facts: list[tuple[str, object]]) -> str:
 # ---------------------------------------------------------------- database
 
 RECORDS_SQL = """
-SELECT e.work_id::text, r.source, r.source_id, r.data->>'title', r.data->>'title_rom', r.data->>'publisher', r.data->>'year'
+SELECT e.work_id::text, r.source, r.source_id, r.data->>'title', r.data->>'title_rom', r.data->>'publisher', r.data->>'year',
+       r.data->>'lang'
 FROM catalog.identifier i
 JOIN catalog.edition e ON e.id = i.entity_id
 JOIN catalog.work w ON w.id = e.work_id AND w.visibility = 'listed'
@@ -91,7 +107,7 @@ SELECT w.id::text, w.title, w.title_rom, w.orig_lang, w.orig_title, w.first_year
        b.cover_url IS NOT NULL,
        w.description IS NOT NULL OR EXISTS (SELECT 1 FROM catalog.description d WHERE d.work_id = w.id)
          OR EXISTS (SELECT 1 FROM catalog.enrichment x WHERE x.entity_type = 'work' AND x.entity_id = w.id
-                    AND x.field = 'description' AND x.revoked_at IS NULL),
+                    AND x.field = 'description' AND x.tier < 3 AND x.revoked_at IS NULL),
        (SELECT array_agg(s) FROM unnest(b.subjects) s WHERE s LIKE 'Boi-O genre: %%'),
        (SELECT min(i.value) FROM catalog.identifier i WHERE i.entity_type = 'work' AND i.entity_id = w.id AND i.scheme = 'wikidata'),
        ed.pages, ed.isbn
@@ -122,6 +138,19 @@ def cmd_books(conn, a):
         g = group_of(src, sid)
         if g:
             credits[wid][(role, pid, shown)].append((g, src, sid, name))
+    years: dict[str, list] = defaultdict(list)       # named sources of a first year
+    for wid, src, origin, grp, quote, y in conn.execute(
+            """SELECT x.value, s.id, s.origin, s.grp, c.quote, (c.value #>> '{}')::int
+               FROM ref.claim c JOIN ref.source s ON s.id = c.source_id JOIN ref.external x ON x.entity_id = c.entity_id AND x.scheme = 'catalog_work'
+               WHERE c.prop = 'first_pub_year' AND c.revoked_at IS NULL"""):
+        years[wid].append((grp, origin, src, quote, y))
+    wd_item = {q: (y, langs) for q, y, langs in conn.execute(
+        "SELECT source_id, (data->>'pub_year')::int, data->'langs' FROM raw.record WHERE source = 'wikidata_work'")}
+    from .sources.wikidata import LANG_CODE
+    wrote = {q: [LANG_CODE[x] for x in langs if x in LANG_CODE] for q, langs in conn.execute(
+        """SELECT source_id, data->'languages' FROM raw.record
+           WHERE source = 'wikidata_profile' AND jsonb_typeof(data->'languages') = 'array'""")}
+    qid_of = dict(conn.execute("SELECT id::text, wikidata_qid FROM catalog.person WHERE wikidata_qid IS NOT NULL"))
     books, facts, n = [], [], Counter()
     for (wid, title, rom, olang, otitle, fyear, pop, cover, about, genres, qid, pages, isbn) in conn.execute(WORKS_SQL, (ids,)):
         mine: list[tuple] = []           # (prop, value, status, groups, said)
@@ -130,11 +159,11 @@ def cmd_books(conn, a):
             gs = {s[0] for s in said}
             mine.append((prop, value, fact_status(gs, disputed), sorted(gs),
                          [{"source": s[1], "id": s[2], "words": s[3]} for s in said][:12]))
-        said = [(g, s, i, t if same_title(title, t) else r) for g, s, i, t, r, _p, _y in recs[wid]
+        said = [(g, s, i, t if same_title(title, t) else r) for g, s, i, t, r, _p, _y, _l in recs[wid]
                 if same_title(title, t) or same_title(title, r)]
         add("title_bn" if _bn(title) else "title_latin", title, said)
         if rom and _bn(title):
-            add("title_latin", rom, [(g, s, i, r) for g, s, i, _t, r, _p, _y in recs[wid] if same_title(rom, r)])
+            add("title_latin", rom, [(g, s, i, r) for g, s, i, _t, r, _p, _y, _l in recs[wid] if same_title(rom, r)])
         by_group: dict[str, set] = defaultdict(set)
         for (role, pid, _n), ss in credits[wid].items():
             if role == "author":
@@ -144,9 +173,21 @@ def cmd_books(conn, a):
         for (role, pid, shown), ss in credits[wid].items():
             add(role, {"person": pid, "name": shown}, ss, clash and role == "author")
         wd = [("wikimedia", "wikidata", qid, None)] if qid else []
-        for prop, v in (("orig_language", olang), ("orig_title", otitle), ("first_year", fyear)):
-            if v:
-                add(prop, v, wd)
+        wy, wl = wd_item.get(qid) or (None, None)
+        if olang:
+            au = {pid for role, pid, _n in credits[wid] if role == "author"}
+            aq = qid_of.get(next(iter(au))) if len(au) == 1 else None
+            said = language_said(olang, [(g, s, i, lg) for g, s, i, _t, _r, _p, _y, lg in recs[wid]],
+                                 any(role == "translator" for role, _p, _n in credits[wid]),
+                                 [("wikimedia", "wikidata", aq, x) for x in wrote.get(aq, ())])
+            add("orig_language", olang, said + ([("wikimedia", "wikidata", qid, olang)] if olang in (wl or ()) else []))
+        if otitle:
+            add("orig_title", otitle, wd + [(g, s, i, t) for g, s, i, t, _r, _p, _y, lg in recs[wid] if lg == olang and same_title(otitle, t)])
+        if fyear:
+            said, bad = year_said(fyear, years[wid] + ([("wikimedia", "wikidata", qid, None, wy)] if wy else []))
+            # no named source: the earliest edition held, which says "by then", not "first"
+            add("first_year" if said or bad else "earliest_edition", fyear,
+                said or ([] if bad else [(g, s, i, y) for g, s, i, _t, _r, _p, y, _l in recs[wid] if y == str(fyear)]), bad)
         for gname in genres or ():
             add("genre", gname.split(": ", 1)[1], [])
         have = {m[0] for m in mine} | {k for k, v in (("cover", cover), ("about", about), ("pages", pages), ("isbn", isbn),
