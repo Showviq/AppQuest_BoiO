@@ -29,6 +29,7 @@
     "smoke:tips": "node scripts/smoke/tips.mjs",
     "smoke:series": "node scripts/smoke/series.mjs",
     "db:seed-demo": "tsx scripts/db/seed-demo.mts",
+    "db:demo-pages": "node scripts/db/demo-pages.mjs",
     "test-accounts": "node scripts/db/test-accounts.mjs",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""
   },

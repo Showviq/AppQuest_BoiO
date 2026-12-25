@@ -35,7 +35,15 @@ const TYPES = {
 const HIDDEN = " AND e.visibility <> 'hidden'";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const notFound = (req: NextRequest) => NextResponse.rewrite(new URL("/_unknown-entity", req.url), { status: 404 });
+/**
+ * Always over plain http: behind the proxy req.url reads https://localhost:3000 while the server listens on
+ * 127.0.0.1, so Next takes the rewrite for another site and calls it. With https that call fails (a 500).
+ */
+function notFound(req: NextRequest) {
+  const url = new URL("/_unknown-entity", req.url);
+  url.protocol = "http:";
+  return NextResponse.rewrite(url, { status: 404 });
+}
 
 /** Catalog staff? The page checks again (getStaff); this only gives everyone else a 404 status. */
 async function isStaff(req: NextRequest) {
