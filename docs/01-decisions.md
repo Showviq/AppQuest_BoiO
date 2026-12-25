@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-099 | 2026-12-25 | Near-misspelt names of people get a score made of readable signals, learnt from our own decisions and from random pairs two blind readers label. A name alone never joins; contradictions and past "not the same" decisions always win; a name held by three or more people goes to a reader. Joins come only from readers, never from the score: two blind ones, a third who must name a link besides the name (measured on decoys), and a random 100 checked with the web; they go in as decisions under one curation run (498, 2026-12-25) | Accepted |
 | D-098 | 2026-12-25 | A "Verified" mark on a book waits: it will mean the facts, every edition we show and a real cover (the publisher's, never a Rokomari copy) are all checked. Until enough books meet it, verification stays internal | Accepted |
 | D-097 | 2026-12-25 | "First published" is shown only when the year can be the first: not the year of a Bangla translation, and not a printing long after the writer's death, unless a source states it (narrows D-063) | Proposed |
 | D-096 | 2026-12-25 | Our own book database starts in the reference registry: books two independent source groups hold, every fact with who says it, verified by two readers who do not see each other | Proposed |

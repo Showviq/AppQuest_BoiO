@@ -94,6 +94,8 @@ def main(argv=None) -> None:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("links", add_help=False, help="external links: check reported, sweep stored (links --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("name-score", add_help=False, help="near-misspelt names of people: a read-only report (name-score --help)")
+    s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("snapshot", add_help=False, help="production snapshots: export / load / rollback / pull (snapshot --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     argv = sys.argv[1:] if argv is None else argv
@@ -148,6 +150,10 @@ def main(argv=None) -> None:
     if argv[:1] == ["purok"]:   # our own raw source for missing entries (purok.py, RULES.md "purok")
         from .purok import main as purok_main
         purok_main(argv[1:])
+        return
+    if argv[:1] == ["name-score"]:   # near-misspelt names of people, a read-only report (name_score_run.py, RULES.md)
+        from .name_score_run import main as name_score_main
+        name_score_main(argv[1:])
         return
     if argv[:1] == ["genres"]:   # genres beyond the categories (genres.py, RULES.md "Genres")
         from .genres import main as genres_main
