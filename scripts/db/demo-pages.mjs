@@ -67,6 +67,7 @@ async function clear() {
   await q("DELETE FROM catalog.edition WHERE work_id = ANY($1)", [works]);
   await q("DELETE FROM catalog.work WHERE id = ANY($1)", [works]);
   await q("DELETE FROM catalog.slug WHERE entity_id = ANY($1)", [[...works, ...pages]]);
+  await q("DELETE FROM catalog.alias WHERE entity_id = ANY($1)", [pages]);
   await q("DELETE FROM catalog.owner WHERE entity_id = ANY($1)", [pages]);
   await q("DELETE FROM catalog.person WHERE id = ANY($1)", [pages]);
   await q("DELETE FROM catalog.publisher WHERE id = ANY($1)", [pages]);
@@ -82,6 +83,14 @@ async function own(type, page) {
 }
 const slug = (type, key, entity) => q("INSERT INTO catalog.slug (entity_type, slug, entity_id) VALUES ($1, $2, $3)", [type, key, entity]);
 
+/** The spellings search looks names up by: a page without them opens only by its address. */
+const alias = (type, page) =>
+  q("INSERT INTO catalog.alias (entity_type, entity_id, text, norm) SELECT $1, $2::uuid, t, catalog.norm(t) FROM unnest($3::text[]) t ON CONFLICT DO NOTHING", [
+    type,
+    page.id,
+    [page.bn, page.en],
+  ]);
+
 async function make() {
   for (const p of PEOPLE) {
     await q(
@@ -89,12 +98,14 @@ async function make() {
       [p.id, p.bn, p.en, p.bioBn, p.bioEn],
     );
     await slug("person", p.slug, p.id);
+    await alias("person", p);
     await own("person", p);
   }
   for (const p of PUBLISHERS) {
     const n = BOOKS.filter((b) => b.publisher === p.id).length;
     await q("INSERT INTO catalog.publisher (id, name_bn, name_en, works, listed_works, editions) VALUES ($1, $2, $3, $4, $4, $4)", [p.id, p.bn, p.en, n]);
     await slug("publisher", p.slug, p.id);
+    await alias("publisher", p);
     await own("publisher", p);
   }
   for (const b of BOOKS) {
