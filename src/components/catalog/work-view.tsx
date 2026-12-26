@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BookActions } from "@/components/book-actions";
 import { CatalogCover, clothFor } from "@/components/catalog/catalog-cover";
 import { ExternalImg } from "@/components/external-media";
+import type { CastPerson } from "@/lib/characters";
 import { coverSrc } from "@/lib/cover-src";
 
 import { SUGGEST_EDIT_ID } from "@/components/catalog/page-actions";
@@ -153,8 +154,9 @@ export function WorkView({
   about = [],
   trivia = [],
   cast = [],
+  people = [],
   stats,
-}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; /** Ids of its characters. */ cast?: string[]; stats?: WorkStats }) {
+}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; /** Ids of its characters. */ cast?: string[]; people?: CastPerson[]; stats?: WorkStats }) {
   const t = useT();
   const num = useNum();
   // Ratings and "reading now" are the stored counters (library.work_stats), not demo enrichment.
@@ -461,7 +463,7 @@ export function WorkView({
 
       )}
 
-      <BookCast ids={cast} />
+      <BookCast ids={cast} people={people} />
 
       <AboutAuthor authors={about} editors={work.anthology} />
 

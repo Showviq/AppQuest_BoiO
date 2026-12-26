@@ -130,7 +130,7 @@ erDiagram
 | Author posts with likes | `partner.post` + `partner.post_reaction` (+1 / −1). Likes are public; dislikes are counted but shown only to the author (D-027) |
 | Marketplace "party" was a name or a handle | Every party is a user id; names are joined when shown |
 | Event / meeting host as free text | `host_type` + `host_id` (publisher, person, group, club, user) |
-| Two character types | One list in `src/lib/characters.ts` (D-104); readers' hearts and traits in `library.character_heart`, `library.character_trait` |
+| Two character types | One list in `src/lib/characters.ts` (D-105); readers' hearts and traits in `library.character_heart`, `library.character_trait`. The latest quiz result (D-110) is `library.which_character`, one row per reader. More characters (D-108) are rows: `library.book_character`, and `library.book_character_in` for their works and series |
 | Genres per book (moods removed, D-027) | `content.work_tag`, with source `editorial`, `subject_map` (from catalog subjects) or `crowd` |
 | Not finished (D-027) | Status `not_finished`. The app prompts "Still reading?" at 30 days without progress; a nightly job moves `reading` rows whose `last_progress_at` is older than 60 days and sends a notification with undo. Not counted in `reading_now` |
 | Highlights (D-027) | `library.highlight`, with `visibility` public (default) or private: private rows never reach Activity, Browse or the book page, and `work_stats.highlight_count` counts public ones only. Limits: ≤ 400 characters and ≤ 60 words (database CHECK); ≤ 50 per reader per book (app + nightly audit); source `typed` or `scan` (on-device text recognition, image never uploaded) |

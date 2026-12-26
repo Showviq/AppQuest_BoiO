@@ -80,7 +80,7 @@ if ! cmp -s package-lock.json "$NEW/package-lock.json" || [ ! -d node_modules ];
   SWAP+=(node_modules)
 fi
 ln -s ../.env.production "$NEW/.env.production"
-(cd "$NEW" && node scripts/db/migrate.mjs < /dev/null)
+(cd "$NEW" && node scripts/db/migrate.mjs < /dev/null && node scripts/db/characters.mjs < /dev/null)
 rm "$NEW/.env.production"
 
 healthy() {

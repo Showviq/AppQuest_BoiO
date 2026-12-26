@@ -2,20 +2,15 @@
 
 import { useEffect, useState } from "react";
 
-/** True when the OS asks for reduced motion or the app setting sets <html data-motion="reduce">. */
+/** True when things should not move (<html data-motion>, settings/a11y.ts). */
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const read = () => setReduced(mq.matches || document.documentElement.dataset.motion === "reduce");
+    const read = () => setReduced(document.documentElement.dataset.motion !== "full");
     read();
-    mq.addEventListener("change", read);
     const obs = new MutationObserver(read);
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
-    return () => {
-      mq.removeEventListener("change", read);
-      obs.disconnect();
-    };
+    return () => obs.disconnect();
   }, []);
   return reduced;
 }

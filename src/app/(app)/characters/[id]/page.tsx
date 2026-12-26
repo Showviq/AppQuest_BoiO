@@ -2,17 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
 import { CharacterView } from "@/components/characters/character-view";
-import { getCharacter } from "@/lib/characters";
+import { characterHref, getCharacter } from "@/lib/characters";
 import { getSessionUserId } from "@/server/auth/session";
 import { CAST } from "@/server/characters/cast";
 import { characterPage, characterSocial } from "@/server/characters";
+import { characterLink } from "@/server/characters/link";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = getCharacter((await params).id);
-  return c ? { title: `${c.bn} · ${c.en}`, description: CAST[c.id].line[1] } : {};
+  return c ? characterLink(c, characterHref(c.id), `${c.bn} · ${c.en}`, CAST[c.id].line[1]) : {};
 }
 
 export default async function CharacterPage({ params }: Props) {

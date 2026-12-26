@@ -4,8 +4,11 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
-| D-105 | 2026-12-26 | Polls: one system for groups (a thread with 2 to 6 options, its title the question) and for Boi-O (asked by staff in both languages, when there is something worth asking; no weekly slot). One answer, changeable; the split shows only after answering; who chose what is never shown | Accepted |
-| D-104 | 2026-12-26 | Characters are people you meet through your reading: books marked read fill "Characters I've met"; hearts, and up to three traits per reader; most hearted on Home. Trial of ten on real data | Accepted (trial) |
+| D-110 | 2026-12-26 | "Which character are you?": 15 plainer questions, 36 characters, a short description in the result, and the latest result kept on the profile beside the characters a reader loves. Animations can be turned on where the system turned them off | Accepted |
+| D-109 | 2026-12-26 | Characters with a page: 90 (27 more, judged by how widely they are known and read). "Which character are you?" gets ten new questions, and a card to share as a picture or a link; the 11 best known through someone else or in pairs have a page but are never its answer | Accepted |
+| D-108 | 2026-12-26 | More characters: everyone else worth remembering in a well-known book or series, with a name, one line and a heart; no drawing, no page, not in the quiz. On their book's or series' page and in search. `/characters/all` lists everyone, these and those with a page (D-105), book by book. Only people a source confirms; not revered religious figures or real people from history. No limit on how many; hearts help decide who gets a page | Accepted |
+| D-106 | 2026-12-26 | Polls: one system for groups (a thread with 2 to 6 options, its title the question) and for Boi-O (asked by staff in both languages, when there is something worth asking; no weekly slot). One answer, changeable; the split shows only after answering; who chose what is never shown | Accepted |
+| D-105 | 2026-12-26 | Characters are people you meet through your reading: books marked read fill "Characters I've met"; hearts, and up to three traits per reader; most hearted on Home. Trial of ten on real data | Accepted (trial) |
 | D-103 | 2026-12-26 | Deploys build on the developer's PC, in a Linux container, not on the server: its 1 GB is shared with PostgreSQL and a build there kept the site offline for about 8 minutes. The finished build is tried out before it is sent; the server swaps folders and restarts, and puts the old version back if the new one does not answer. Docker Desktop must be running | Accepted |
 | D-102 | 2026-12-26 | On the live demo site the test accounts manage invented pages (Demo Author, Demo Poet, Demo Publisher, Demo Book House, with seven invented books), never a real writer's or publisher's (D-080). Names, bios and titles say Demo; the books stay out of Discover. `npm run db:demo-pages` on the server puts them back after each catalog load | Accepted |
 | D-101 | 2026-12-26 | Rokomari's book pages as a private source of facts for a book's About. Most popular books without one first (1,000 to begin with), a page every 5 seconds, the first 429 or 403 ends it. Facts only, in our own words; the shop's text is never shown or closely reworded, readers' reviews are not kept. The pages' texts are kept privately (`raw.record`), so a claim can be checked again and no page is fetched twice. First 115 texts: planted wrong texts all caught, 0 wrong facts in a random 30; the user then said to go on and cover as many works as possible. Why: 92% of listed books have no About, and no open source describes them | Accepted |
@@ -112,7 +115,52 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ---
 
-### D-105 · Polls (2026-12-26)
+### D-110 · A plainer quiz, kept on the profile (2026-12-26)
+
+User: the questions read robotic and are hard to follow, make them 15; fewer, more popular characters; a description instead of "what gave you away"; the profile shows loved characters and the quiz result; animations must be possible on Windows.
+
+- **36 in the quiz** (`QUIZ` in `src/lib/characters.ts`), replacing the 79 of D-109: the best known, each unlike the others. The rest keep their pages.
+  `npm run rules` checks that each comes up between 0.8% and 7% of the time.
+- **Wording:** whole sentences understood at first reading, the same meaning in Bangla and English. The rules check their length.
+- **Description:** two sentences to the reader about what someone like them is like (`src/server/characters/you.ts`), about character, never the plot.
+- **Kept:** `library.which_character`, one row per reader, the latest replaces the last. The server works it out from the answers and does not keep them.
+  Signed out, the card stays in the browser tab, and is saved when they sign in there.
+- **Profile:** the character and the loved ones, for whoever may see the profile (`social.can_view`).
+- **Animations:** Windows tells the browser "reduce motion" for everyone who turned its animation effects off. We still follow it, with soft fades,
+  but Settings has System / On / Off, and the quiz offers "Turn on animations". CSS and code read `<html data-motion>`, never the media query.
+- **Demo readers:** 19 have loved characters, 16 of them a quiz result (`scripts/db/seed-demo-characters.ts`). Their hearts count like their other
+  hearts (D-036), and go when the demo readers are removed.
+
+### D-109 · 27 more pages, and a livelier quiz (2026-12-26)
+
+User: promote those worth it, the close ones too by popularity, but those may stay out of the quiz; make the questions fun and the result a card to share.
+
+- **In the quiz (16):** Kiriti, Mitin Mashi, Colonel, Rijuda, Bonhur, Bantul, Keltuda, Nandini, Amal, Phatik, Haimanti, Gafur, Achala, Behula, Chand Sadagar, Mahua.
+- **A page, not in the quiz (11, `aside`):** Eken Babu, Shontu, Sohana, Kuasha, Indir Thakrun, Bimala, Anandamoyi, Rupai, Saju, Nonte and Fonte, Lalkamal and Neelkamal.
+  The last two pairs are one entry each: nobody names one without the other.
+- **Questions:** ten everyday scenes (load-shedding, the last piece of roast, a book never returned) instead of a personality test. The check still holds:
+  every one of the 79 comes up, none more than 6% of the time.
+- **The card:** drawing, name, line, the traits in common, then which answers gave it away, two close by and the opposite. It turns over after a short
+  shuffle; with reduced motion it just appears. No confetti: some of these are sad people.
+- **Sharing:** a picture (story or post) drawn on the reader's device, or a link whose preview shows the drawing and asks the friend the same question.
+  The link names a character, never the reader or their answers. Nothing is stored with us.
+- **Comics:** the drawings show objects, never Narayan Debnath's figures (his art is in copyright).
+
+### D-108 · More characters (2026-12-26)
+
+User: also the recurring people of popular series and the main casts of famous books, anyone perhaps a lakh readers have met; no icons needed; growing, no limit.
+
+- **Two levels.** Characters (90, D-109) have a drawing, a page and traits, and most a place in the quiz. More characters have a name, a line and a heart.
+- **Who:** people a reader would know by name, from books taught in school or college, filmed, long in print, or in a long series.
+  Left out: revered religious figures and real historical people. Lines are ours, short, without spoilers, and quiet where the story is.
+- **Only the confirmed.** Each has a source that names them; a name no source confirms waits. A series' people belong to the series, never to each of its books.
+- **Data:** `db/characters/*.tsv`, reviewed like code, checked by `npm run rules`, loaded by `npm run db:characters` (every deploy runs it).
+  An id is for ever once it is live, because hearts hang on it: someone who gets a page later keeps the same id.
+  (The 27 of D-109 got short ones, before any of this was live.)
+- **Light at any number:** a page asks for its own few. Measured with 10,000 rows: one book 1 ms, a name search 1 to 3 ms.
+- **Also fixed:** since migration 0021 a catalog merge moved only what belongs to books; series hearts, posts, groups and publisher pages stayed on the old id. 0024 restores the whole chain.
+
+### D-106 · Polls (2026-12-26)
 
 User: not a weekly face-off; polls by Boi-O, not necessarily weekly; groups should have polls too.
 
@@ -122,7 +170,7 @@ User: not a weekly face-off; polls by Boi-O, not necessarily weekly; groups shou
 - **Rules:** one answer per reader, changeable until the poll closes. Counts are held back on the server until the reader has answered or
   the poll is closed, so nobody votes with the crowd. Only counts are sent, never names.
 
-### D-104 · Characters (2026-12-26, trial of ten)
+### D-105 · Characters (2026-12-26, trial of ten)
 
 - **The idea:** not an encyclopedia. A book marked read means its people are met; a character page says in how many of their books and which is next.
 - **Hearts** rank characters on Home, shown once four have any (our popularity score is about books and puts Himu's near the bottom).

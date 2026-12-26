@@ -1,7 +1,7 @@
-import { characterSocial } from "@/server/characters";
+import { socialOf } from "@/server/characters/people";
 import { publicRead } from "@/server/reader/public";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return publicRead((viewer) => characterSocial(viewer, id));
+  return publicRead((viewer) => socialOf(viewer, id));
 }

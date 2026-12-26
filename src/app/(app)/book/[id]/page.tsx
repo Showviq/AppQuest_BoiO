@@ -10,7 +10,9 @@ import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { workEditable } from "@/server/catalog/review";
+import type { CastPerson } from "@/lib/characters";
 import { charactersIn } from "@/server/characters";
+import { peopleIn } from "@/server/characters/people";
 import { type WorkStats, workStats } from "@/server/reader/library";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +42,7 @@ export default async function BookPage({
   const triviaP = workTrivia(work.id); // "Did you know?" (catalog/RULES.md "Trivia")
   const statsP = workStats(work.id).catch((): WorkStats | undefined => undefined); // ratings from library.work_stats
   const castP = charactersIn(work.id).catch((): string[] => []);
+  const peopleP = peopleIn("work", work.id).catch((): CastPerson[] => []);
   // An anthology (catalog/RULES.md "Anthologies"): About the editors only, never a tab per writer.
   const about = await authorsAbout(
     work.authors.filter((a) => a.role === (work.anthology ? "editor" : "author")).map((a) => a.id),
@@ -53,7 +56,7 @@ export default async function BookPage({
   ].map(([url, label]) => ({ url, label }));
   return (
     <>
-      <WorkView work={work} editionId={edition} about={about} trivia={await triviaP} cast={await castP} stats={await statsP} />
+      <WorkView work={work} editionId={edition} about={about} trivia={await triviaP} cast={await castP} people={await peopleP} stats={await statsP} />
       <CatalogPageActions staff={!!(await getStaff())} type="work" id={work.id} editable={editable} covers={covers} />
     </>
   );

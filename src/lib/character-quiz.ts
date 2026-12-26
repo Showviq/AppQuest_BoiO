@@ -1,99 +1,162 @@
-// "Which character are you?": ten questions, each answer leaning to two traits. Who that makes the reader is
-// worked out in src/server/characters/match.ts. The order of questions and answers is the link between them.
+// "Which character are you?": fifteen everyday questions, each answer leaning to two traits. Who that makes the
+// reader is worked out in src/server/characters/match.ts. The order of questions and answers links the two.
+// Wording: a whole sentence anyone understands at first reading, the same meaning in both languages.
 
 import type { TraitId, Two } from "@/lib/characters";
 
-export const QUESTIONS: { q: Two; options: { text: Two; to: [TraitId, TraitId] }[] }[] = [
+type Option = { text: Two; to: [TraitId, TraitId] };
+export const QUESTIONS: { /** The picture beside it (character-quiz.tsx). */ art: string; q: Two; options: Option[] }[] = [
   {
-    q: ["A free evening, no plans. You…", "হাতে একটা খালি সন্ধ্যা। আপনি…"],
+    art: "dark",
+    q: ["The power goes out at night. What do you do?", "রাতে হঠাৎ কারেন্ট চলে গেল। আপনি কী করবেন?"],
     options: [
-      { text: ["walk, and see where it ends", "হাঁটতে বেরোন, কোথায় শেষ হয় দেখা যাক"], to: ["restless", "mysterious"] },
-      { text: ["read until it is far too late", "পড়তে থাকেন, কখন রাত হয় টের পান না"], to: ["curious", "patient"] },
-      { text: ["call everyone over", "সবাইকে ডেকে আনেন"], to: ["funny", "kind"] },
-      { text: ["sit by the window with one thought", "জানালার পাশে বসে একটা কথাই ভাবেন"], to: ["dreamy", "lonely"] },
+      { text: ["Start telling ghost stories", "ভূতের গল্প শুরু করব"], to: ["funny", "mysterious"] },
+      { text: ["Go up to the roof to see the stars", "ছাদে গিয়ে তারা দেখব"], to: ["dreamy", "romantic"] },
+      { text: ["Light a candle and carry on with my work", "মোমবাতি জ্বেলে নিজের কাজ চালিয়ে যাব"], to: ["calm", "patient"] },
+      { text: ["Go outside to find out what happened", "কী হয়েছে দেখতে বাইরে যাব"], to: ["curious", "restless"] },
     ],
   },
   {
-    q: ["There is a rule, and it is unfair.", "একটা নিয়ম আছে, আর সেটা অন্যায়।"],
+    art: "feast",
+    q: ["At a wedding, one last piece of roast is left. Who gets it?", "বিয়েবাড়িতে রোস্টের শেষ টুকরোটা পড়ে আছে। কে পাবে?"],
     options: [
-      { text: ["I break it, in front of everyone", "সবার সামনেই ভাঙি"], to: ["rebellious", "brave"] },
-      { text: ["I find the gap in it", "ফাঁকটা খুঁজে বের করি"], to: ["cunning", "clever"] },
-      { text: ["I ask who made it, and why", "জানতে চাই কে বানিয়েছে, কেন"], to: ["logical", "curious"] },
-      { text: ["I keep it, and I don't forget", "মেনে নিই, কিন্তু ভুলি না"], to: ["patient", "proud"] },
+      { text: ["Me, before anyone notices", "আমি, কেউ খেয়াল করার আগেই"], to: ["cunning", "funny"] },
+      { text: ["Someone who hasn't had any yet", "যে এখনো পায়নি, সে"], to: ["kind", "patient"] },
+      { text: ["Not me. I want it, but I won't ask", "আমি না। খেতে ইচ্ছা করছে, কিন্তু চাইব না"], to: ["proud", "lonely"] },
+      { text: ["Everyone. I'll bring more from the kitchen", "সবাই। রান্নাঘর থেকে আরও নিয়ে আসব"], to: ["brave", "loyal"] },
     ],
   },
   {
-    q: ["A friend is in trouble at midnight.", "মাঝরাতে বন্ধু বিপদে।"],
+    art: "book",
+    q: ["A friend borrowed your favourite book two years ago and still has it.", "বন্ধু দুই বছর আগে আপনার প্রিয় বইটা ধার নিয়েছে। এখনো ফেরত দেয়নি।"],
     options: [
-      { text: ["I am already at the door", "আমি ততক্ষণে দরজায়"], to: ["loyal", "brave"] },
-      { text: ["Three questions first", "আগে তিনটা প্রশ্ন"], to: ["logical", "calm"] },
-      { text: ["Tea, and I listen", "চা বানাই, আর শুনি"], to: ["kind", "patient"] },
-      { text: ["I make them laugh, somehow", "যে করেই হোক হাসাই"], to: ["funny", "loyal"] },
+      { text: ["I'll keep asking until I get it back", "ফেরত না পাওয়া পর্যন্ত চাইতেই থাকব"], to: ["stubborn", "restless"] },
+      { text: ["I'll borrow their favourite book, and keep it", "ওর প্রিয় বইটা ধার নিয়ে নিজের কাছে রেখে দেব"], to: ["cunning", "clever"] },
+      { text: ["They can keep it. They must love it too", "ওর কাছেই থাক। ওরও নিশ্চয়ই ভালো লেগেছে"], to: ["kind", "calm"] },
+      { text: ["I'll say nothing, but I haven't forgotten", "কিছু বলব না, তবে ভুলিনি"], to: ["proud", "patient"] },
     ],
   },
   {
-    q: ["Someone you love is leaving.", "ভালোবাসার মানুষটা চলে যাচ্ছে।"],
+    art: "notice",
+    q: ["An unfair new rule starts at your school or office.", "আপনার স্কুলে বা অফিসে একটা অন্যায় নিয়ম চালু হলো।"],
     options: [
-      { text: ["I run after them", "পেছনে ছুটি"], to: ["romantic", "restless"] },
-      { text: ["I say nothing, and regret it", "কিছু বলি না, পরে আফসোস করি"], to: ["lonely", "proud"] },
-      { text: ["I ask them to stay. Once.", "থাকতে বলি। একবারই।"], to: ["romantic", "brave"] },
-      { text: ["I leave the light on", "আলোটা জ্বেলে রাখি"], to: ["patient", "loyal"] },
+      { text: ["I'll say openly that I won't follow it", "সোজা বলে দেব, এই নিয়ম মানব না"], to: ["rebellious", "brave"] },
+      { text: ["I'll read it closely and find a way around it", "ভালো করে পড়ে নিয়মের ফাঁক খুঁজে বের করব"], to: ["clever", "cunning"] },
+      { text: ["I'll make jokes about it until everyone laughs", "এটা নিয়ে এমন মজা করব যে সবাই হাসবে"], to: ["funny", "rebellious"] },
+      { text: ["I'll stand by the people it hurts", "যাদের ক্ষতি হচ্ছে, তাদের পাশে দাঁড়াব"], to: ["loyal", "kind"] },
     ],
   },
   {
-    q: ["An old house, one locked room.", "পুরোনো বাড়ি, একটা ঘরে তালা।"],
+    art: "phone",
+    q: ["A friend calls at two in the morning, crying.", "রাত দুইটায় এক বন্ধু ফোন করে কাঁদছে।"],
     options: [
-      { text: ["It was locked for a reason. I look for it.", "তালার একটা কারণ আছে। সেটা খুঁজি।"], to: ["logical", "curious"] },
-      { text: ["I am already inside", "আমি এর মধ্যেই ভেতরে"], to: ["brave", "restless"] },
-      { text: ["I get the caretaker talking", "কেয়ারটেকারের সঙ্গে গল্প জমাই"], to: ["cunning", "calm"] },
-      { text: ["I would rather imagine what's there", "ভেতরে কী আছে, ভাবতেই ভালো লাগে"], to: ["dreamy", "mysterious"] },
+      { text: ["I'll go to them right now", "এখনই ওর কাছে চলে যাব"], to: ["loyal", "brave"] },
+      { text: ["I'll ask what happened, step by step", "কী হয়েছে, এক এক করে সব জেনে নেব"], to: ["logical", "curious"] },
+      { text: ["I'll listen quietly for as long as it takes", "যতক্ষণ লাগে, চুপ করে শুনব"], to: ["calm", "kind"] },
+      { text: ["I was awake too. We'll talk till morning", "আমিও জেগে ছিলাম। ভোর পর্যন্ত কথা বলব"], to: ["lonely", "dreamy"] },
     ],
   },
   {
-    q: ["You are losing an argument.", "তর্কে হেরে যাচ্ছেন।"],
+    art: "key",
+    q: ["In an old house, one room is always locked.", "পুরোনো একটা বাড়ি। তার একটা ঘরে সব সময় তালা।"],
     options: [
-      { text: ["Then they're right. I say so.", "তাহলে ওরাই ঠিক। মেনে নিই।"], to: ["calm", "kind"] },
-      { text: ["A joke, and we're on another topic", "একটা রসিকতা, আর কথা অন্যদিকে"], to: ["funny", "clever"] },
-      { text: ["I am not losing", "হারছি না তো"], to: ["stubborn", "proud"] },
-      { text: ["I start arguing their side, better", "ওদের পক্ষ নিয়েই আরও ভালো তর্ক করি"], to: ["clever", "rebellious"] },
+      { text: ["I'll get inside tonight", "আজ রাতেই ভেতরে ঢুকব"], to: ["brave", "restless"] },
+      { text: ["First, I'll look for clues", "আগে সূত্র খুঁজব"], to: ["logical", "clever"] },
+      { text: ["I'll imagine what's inside. That's more fun", "ভেতরে কী আছে, কল্পনা করব। সেটাই বেশি মজার"], to: ["dreamy", "mysterious"] },
+      { text: ["I'll befriend the caretaker and learn the secret", "কেয়ারটেকারের সঙ্গে ভাব জমিয়ে রহস্যটা জেনে নেব"], to: ["cunning", "curious"] },
     ],
   },
   {
-    q: ["A procession passes your door.", "দরজার সামনে দিয়ে মিছিল যাচ্ছে।"],
+    art: "letter",
+    q: ["You've fallen in love. How will you tell them?", "কাউকে ভালোবেসে ফেলেছেন। কীভাবে জানাবেন?"],
     options: [
-      { text: ["I'm in it, near the front", "আমি মিছিলেই, সামনের দিকে"], to: ["rebellious", "loyal"] },
-      { text: ["I watch the faces", "মুখগুলো দেখি"], to: ["mysterious", "lonely"] },
-      { text: ["I ask someone what they want", "কাউকে জিজ্ঞেস করি, দাবিটা কী"], to: ["curious", "kind"] },
-      { text: ["I had somewhere to be, and I go", "আমার কাজ ছিল, সেখানেই যাই"], to: ["stubborn", "calm"] },
+      { text: ["I'll just say it", "সোজাসুজি বলে দেব"], to: ["brave", "romantic"] },
+      { text: ["I'll write a long letter", "লম্বা একটা চিঠি লিখব"], to: ["romantic", "dreamy"] },
+      { text: ["I'll drop hints and wait", "ইশারায় বোঝাব, তারপর অপেক্ষা করব"], to: ["mysterious", "patient"] },
+      { text: ["I won't. I'll keep it to myself", "জানাব না। নিজের মনেই রাখব"], to: ["lonely", "proud"] },
     ],
   },
   {
-    q: ["The river is rising. You take…", "নদীর পানি বাড়ছে। সঙ্গে নেন…"],
+    art: "tea",
+    q: ["You're losing an argument at the tea stall.", "চায়ের দোকানের আড্ডায় আপনি তর্কে হেরে যাচ্ছেন।"],
     options: [
-      { text: ["the letters", "চিঠিগুলো"], to: ["romantic", "dreamy"] },
-      { text: ["the neighbour's children first", "আগে পাশের বাড়ির বাচ্চাদের"], to: ["kind", "brave"] },
-      { text: ["tools, money, rice: there is a tomorrow", "যন্ত্রপাতি, টাকা, চাল: কালকের দিনও আছে"], to: ["logical", "patient"] },
-      { text: ["nothing", "কিছুই না"], to: ["restless", "mysterious"] },
+      { text: ["I'll never admit it", "কিছুতেই হার মানব না"], to: ["stubborn", "proud"] },
+      { text: ["I'll tell a joke and change the subject", "একটা মজার কথা বলে প্রসঙ্গ বদলে দেব"], to: ["funny", "clever"] },
+      { text: ["If they're right, I'll say so", "ওদের কথা ঠিক হলে মেনে নেব"], to: ["calm", "logical"] },
+      { text: ["I'll get up and leave", "উঠে চলে যাব"], to: ["restless", "rebellious"] },
     ],
   },
   {
-    q: ["What do people get wrong about you?", "আপনাকে নিয়ে মানুষের ভুল ধারণা?"],
+    art: "boat",
+    q: ["A flood is coming. You can take only one thing from home.", "বন্যা আসছে। বাড়ি থেকে শুধু একটা জিনিস নিতে পারবেন।"],
     options: [
-      { text: ["That I am cold", "আমি নাকি ঠান্ডা"], to: ["lonely", "logical"] },
-      { text: ["That I am joking", "আমি নাকি ঠাট্টা করছি"], to: ["funny", "mysterious"] },
-      { text: ["That I am difficult", "আমি নাকি ঝামেলার"], to: ["stubborn", "rebellious"] },
-      { text: ["That I am harmless", "আমি নাকি নিরীহ"], to: ["cunning", "clever"] },
+      { text: ["My old letters and photos", "পুরোনো চিঠি আর ছবি"], to: ["romantic", "lonely"] },
+      { text: ["The neighbour's goat. They forgot it!", "পাশের বাড়ির ছাগলটা। ওরা ভুলে ফেলে গেছে!"], to: ["kind", "funny"] },
+      { text: ["A bag with food, medicine and a torch", "খাবার, ওষুধ আর টর্চ ভরা একটা ব্যাগ"], to: ["logical", "calm"] },
+      { text: ["Nothing. I won't leave my home", "কিছুই না। আমি বাড়ি ছেড়ে যাব না"], to: ["stubborn", "loyal"] },
     ],
   },
   {
-    q: ["The road divides.", "পথটা দুই ভাগ হয়ে গেছে।"],
+    art: "road",
+    q: ["You're lost in a town you don't know.", "অচেনা এক শহরে পথ হারিয়ে ফেলেছেন।"],
     options: [
-      { text: ["The longer way", "যেটা বেশি লম্বা"], to: ["dreamy", "curious"] },
-      { text: ["The way someone is waiting", "যে পথে কেউ অপেক্ষায় আছে"], to: ["loyal", "romantic"] },
-      { text: ["The one I was told not to take", "যেটায় যেতে মানা"], to: ["rebellious", "stubborn"] },
-      { text: ["I wait, and see who comes back", "দাঁড়াই, দেখি কে ফেরে"], to: ["calm", "cunning"] },
+      { text: ["Great, I'll look around!", "ভালোই হলো, ঘুরে দেখব!"], to: ["restless", "curious"] },
+      { text: ["I'll work out the way from the signs", "সাইনবোর্ড দেখে দেখে পথ বের করব"], to: ["logical", "clever"] },
+      { text: ["I'll sit down for a while. There's no hurry", "কোথাও একটু বসব। কোনো তাড়া নেই"], to: ["calm", "dreamy"] },
+      { text: ["I'll walk as if I know the place well", "এমনভাবে হাঁটব যেন সব চিনি"], to: ["proud", "funny"] },
+    ],
+  },
+  {
+    art: "day",
+    q: ["You have a whole day off. How will you spend it?", "আজ সারা দিন ছুটি। কীভাবে কাটাবেন?"],
+    options: [
+      { text: ["Alone, with a book", "একা, একটা বই নিয়ে"], to: ["lonely", "calm"] },
+      { text: ["With my friends, until late", "বন্ধুদের সঙ্গে, অনেক রাত পর্যন্ত"], to: ["loyal", "funny"] },
+      { text: ["Walking, without telling anyone where", "কাউকে না বলে কোথাও হাঁটতে বেরিয়ে"], to: ["restless", "mysterious"] },
+      { text: ["Finishing something I started long ago", "অনেক দিন আগে শুরু করা একটা কাজ শেষ করে"], to: ["patient", "stubborn"] },
+    ],
+  },
+  {
+    art: "wallet",
+    q: ["You find a wallet full of money on the road.", "রাস্তায় টাকাভরা একটা মানিব্যাগ পেলেন।"],
+    options: [
+      { text: ["I'll look inside to find out whose it is", "কার ব্যাগ, ভেতরে দেখে বের করব"], to: ["curious", "logical"] },
+      { text: ["I'll wait there until the owner comes", "মালিক না আসা পর্যন্ত সেখানেই অপেক্ষা করব"], to: ["patient", "kind"] },
+      { text: ["I'll return it without giving my name", "ফেরত দেব, কিন্তু নিজের নাম বলব না"], to: ["mysterious", "proud"] },
+      { text: ["I'll return it, minus one plate of biryani", "ফেরত দেব, শুধু এক প্লেট বিরিয়ানির টাকা রেখে"], to: ["cunning", "funny"] },
+    ],
+  },
+  {
+    art: "shield",
+    q: ["An older boy is bullying a younger one.", "একটা বড় ছেলে একটা ছোট ছেলেকে জ্বালাচ্ছে।"],
+    options: [
+      { text: ["I'll step in at once", "সঙ্গে সঙ্গে গিয়ে বাধা দেব"], to: ["brave", "rebellious"] },
+      { text: ["I'll trick the older one into leaving", "বুদ্ধি করে বড় ছেলেটাকে সরিয়ে দেব"], to: ["clever", "cunning"] },
+      { text: ["I'll sit with the younger one and talk", "ছোট ছেলেটার পাশে বসে কথা বলব"], to: ["kind", "calm"] },
+      { text: ["I'll walk him home every day until it stops", "এসব বন্ধ না হওয়া পর্যন্ত রোজ ওকে বাড়ি পৌঁছে দেব"], to: ["loyal", "stubborn"] },
+    ],
+  },
+  {
+    art: "train",
+    q: ["On a night train, a stranger sits down beside you.", "রাতের ট্রেনে একজন অচেনা মানুষ আপনার পাশে বসলেন।"],
+    options: [
+      { text: ["I'll ask about their life", "তাঁর জীবনের গল্প শুনতে চাইব"], to: ["curious", "kind"] },
+      { text: ["I'll make up a story about who I am", "আমি কে, তা নিয়ে একটা বানানো গল্প বলব"], to: ["mysterious", "funny"] },
+      { text: ["I'll look out of the window and think", "জানালার বাইরে তাকিয়ে ভাবব"], to: ["dreamy", "lonely"] },
+      { text: ["I'll guess their job from their shoes and bag", "জুতা আর ব্যাগ দেখে আন্দাজ করব, তিনি কী করেন"], to: ["clever", "logical"] },
+    ],
+  },
+  {
+    art: "quote",
+    q: ["What would you like people to say about you?", "আপনি চান, মানুষ আপনার সম্পর্কে কী বলুক?"],
+    options: [
+      { text: ["“Never gave up.”", "“কখনো হাল ছাড়েনি।”"], to: ["stubborn", "rebellious"] },
+      { text: ["“Was always there for us.”", "“সব সময় আমাদের পাশে ছিল।”"], to: ["loyal", "patient"] },
+      { text: ["“Loved with a whole heart.”", "“মনপ্রাণ দিয়ে ভালোবেসেছে।”"], to: ["romantic", "dreamy"] },
+      { text: ["“Nobody ever fully understood them.”", "“ওকে কেউ পুরোপুরি বুঝতে পারেনি।”"], to: ["mysterious", "rebellious"] },
     ],
   },
 ];
 
-export type Match = { id: string; line: Two; /** What the answers and the character share most. */ shared: TraitId[]; also: string[] };
+/** `you`: what someone like them is like. `shared`: what the answers and the character have in common. `also`: the two most like them. `opposite`: the least. */
+export type Match = { id: string; line: Two; you: Two; shared: TraitId[]; also: string[]; opposite: string };

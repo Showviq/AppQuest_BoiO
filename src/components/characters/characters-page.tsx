@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Search, SearchX, Sparkles } from "lucide-react";
+import { ChevronRight, Search, SearchX, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { CharacterCard, useMet } from "@/components/characters/parts";
@@ -81,6 +81,13 @@ export function CharactersPage({ hearts }: { hearts: Record<string, number> }) {
         ))
       ) : (
         <div className="mt-6">{grid(list)}</div>
+      )}
+      {show !== "met" && (
+        <Link href={q.trim() ? `/characters/all?q=${encodeURIComponent(q.trim())}` : "/characters/all"} className="card-hover mt-8 flex min-h-14 items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-xs">
+          <Users size={20} className="text-forest" aria-hidden />
+          <span className="min-w-0 flex-1 font-medium">{t("More characters", "আরও চরিত্র")}</span>
+          <ChevronRight size={18} aria-hidden />
+        </Link>
       )}
     </>
   );

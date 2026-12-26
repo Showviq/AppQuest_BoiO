@@ -54,13 +54,20 @@ try {
   // characters
   const index = (await guest("/api/characters")).json;
   const sizes = index && Object.fromEntries(Object.entries(index.of).map(([k, at]) => [k, (index.lists[at].books.length + index.lists[at].volumes.length) / 12]));
-  expect("every character has books", sizes && Object.keys(sizes).length >= 60 && Object.values(sizes).every((n) => n > 0), sizes);
+  expect("every character has books", sizes && Object.keys(sizes).length >= 90 && Object.values(sizes).every((n) => n > 0), sizes);
   const bytes = JSON.stringify(index).length;
   expect("the index of all their books stays small", bytes < 40_000, bytes);
-  const quiz = await guest("/api/characters/match?a=0123012301");
-  expect("the quiz finds someone, and two more", quiz.json?.id && quiz.json.also?.length === 2, quiz);
+  const quiz = await guest("/api/characters/match?a=012301230123012");
+  expect("the quiz finds someone, two more and an opposite", quiz.json?.id && quiz.json.also?.length === 2 && quiz.json.opposite, quiz);
+  const invite = await (await fetch(`${BASE}/quiz/which-character?is=himu`)).text();
+  expect("a shared card's link has its picture", invite.includes("/api/characters/himu/preview"));
+  const notHim = await (await fetch(`${BASE}/quiz/which-character?is=kuasha`)).text();
+  expect("one outside the quiz is nobody's card", !notHim.includes("/api/characters/kuasha/preview"));
+  const pic = await fetch(`${BASE}/api/characters/himu/preview`);
+  expect("the picture is a small JPEG", pic.headers.get("content-type") === "image/jpeg" && (await pic.arrayBuffer()).byteLength < 120_000);
+  expect("no picture of nobody", (await fetch(`${BASE}/api/characters/nobody/preview`)).status === 404);
   expect("half a quiz is refused", (await guest("/api/characters/match?a=0123")).status === 400);
-  expect("an answer that isn't there is refused", (await guest("/api/characters/match?a=0123012309")).status === 400);
+  expect("an answer that isn't there is refused", (await guest("/api/characters/match?a=012301230123019")).status === 400);
   const before = (await guest("/api/characters/himu")).json;
   let r = await guest("/api/me/characters/himu", { heart: true });
   expect("a guest can't heart", r.status === 401, r);
@@ -81,6 +88,50 @@ try {
   expect("a trait not on the list refused", r.status === 400, r);
   r = await A("/api/me/characters/himu", { traits: [], heart: false });
   expect("taken back", r.json?.hearts === before.hearts && r.json.voters === before.voters && !r.json.votes, r);
+
+  // who the quiz says I am, and whom I love: on my profile, for those who may see it
+  const answers = "012301230123012";
+  const profile = async (call, who = a) => (await call(`/api/readers/${who.handle}/characters`)).json;
+  expect("nothing on a new profile", (({ which, loved, people }) => !which && !loved.length && !people.length)(await profile(guest)));
+  expect("a guest's result is not saved", (await guest("/api/me/which-character", { answers })).status === 401);
+  expect("half a quiz is not saved", (await A("/api/me/which-character", { answers: "0123" })).status === 400);
+  await A("/api/me/which-character", { answers });
+  expect("the result is on the profile", (await profile(guest)).which === quiz.json.id);
+  const other = "321032103210321";
+  const second = (await guest(`/api/characters/match?a=${other}`)).json.id;
+  await A("/api/me/which-character", { answers: other });
+  expect("the latest replaces it", second !== quiz.json.id && (await profile(guest)).which === second, second);
+  await A("/api/me/characters/himu", { heart: true });
+  const [khalek] = (await guest("/api/characters/people?q=fogramparkot")).json.people;
+  await A(`/api/me/characters/${khalek.id}`, { heart: true });
+  r = await profile(B);
+  expect("both kinds of loved characters", r.loved.join() === "himu" && r.people[0]?.id === khalek.id, r);
+  await db.query("UPDATE identity.app_user SET is_private = true WHERE id = $1", [a.id]);
+  r = [await profile(guest), await profile(B), await profile(A)];
+  expect("private: only for themselves", !r[0].which && !r[1].loved.length && r[2].which === second && r[2].loved.length === 1, r);
+  await db.query("UPDATE identity.app_user SET is_private = false WHERE id = $1", [a.id]);
+  for (const id of ["himu", khalek.id]) await A(`/api/me/characters/${id}`, { heart: false });
+
+  // more characters: rows of the database, found by name, hearted like the others
+  const find = async (q) => (await guest(`/api/characters/people?q=${encodeURIComponent(q)}`)).json?.people ?? [];
+  const [found] = await find("fogramparkot");
+  expect("found by another spelling", found?.bn.startsWith("ফগর") && found.place.type === "series", found);
+  expect("found in Bangla without the joiner", (await find("ফগর্যাম্পার"))[0]?.id === found?.id);
+  expect("found by a word in the name", (await find("ব্যাপারী")).some((p) => p.bn.includes("খালেক")));
+  expect("wildcards are letters", (await find("%%")).length === 0);
+  const all = async (q) => (await fetch(`${BASE}/characters/all?q=${encodeURIComponent(q)}`)).text();
+  expect("the full list has both kinds", (await all("feluda")).includes("/characters/feluda") && (await all("fogramparkot")).includes(found.bn));
+  const heart = (call, on, id = found.id) => call(`/api/me/characters/${id}`, { heart: on });
+  const had = (await guest(`/api/characters/${found.id}`)).json;
+  expect("where they are", had.places?.length >= 1 && !had.hearted, had);
+  expect("a guest can't heart them", (await heart(guest, true)).status === 401);
+  await heart(A, true);
+  r = await heart(A, true);
+  expect("one heart each", r.json?.hearts === had.hearts + 1 && r.json.hearted, r);
+  expect("theirs, not another reader's", (await B(`/api/characters/${found.id}`)).json?.hearted === false);
+  r = await heart(A, false);
+  expect("and back", r.json?.hearts === had.hearts && !r.json.hearted, r);
+  expect("nobody by that id", (await heart(A, true, "nobody-lalsalu")).status === 404);
 
   // a poll in a group. Making groups needs an older account with books, so this one is made in the database.
   const newGroup = async (isPrivate) => {

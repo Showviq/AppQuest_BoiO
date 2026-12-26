@@ -867,7 +867,7 @@ CREATE TABLE content.audio_progress (
 );
 CREATE INDEX audio_continue ON content.audio_progress (user_id, updated_at DESC);
 
--- Characters are editorial text in src/lib/characters.ts (D-104); what readers do is in migration 0022.
+-- Characters are editorial text in src/lib/characters.ts (D-105); what readers do is in migration 0022.
 
 -- Illustrated Classics (was Stories, D-027): illustration and light animation around a classic work.
 CREATE TABLE content.illustrated_classic (

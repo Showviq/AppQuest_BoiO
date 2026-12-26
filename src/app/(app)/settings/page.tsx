@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { LangToggle, useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { type MeUser, setMe, useMe } from "@/components/me-store";
-import { type A11y, type TextSize, a11yDefaults, applyA11y, loadA11y } from "@/components/settings/a11y";
+import { type A11y, type Motion, type TextSize, a11yDefaults, applyA11y, loadA11y } from "@/components/settings/a11y";
 import { Sheet } from "@/components/sheet";
 import { useSocial } from "@/components/social/social-store";
 import { useToast } from "@/components/toast";
@@ -382,9 +382,19 @@ export default function Settings() {
             <div className="mt-2">
               <Switch label={t("Dyslexia-friendly font", "ডিসলেক্সিয়া-বান্ধব ফন্ট")} checked={a11y.font} onChange={(font) => updateA11y({ font })} />
               <Switch label={t("High contrast", "উচ্চ কনট্রাস্ট")} checked={a11y.contrast} onChange={(contrast) => updateA11y({ contrast })} />
-              <Switch label={t("Reduce motion", "অ্যানিমেশন কমান")} checked={a11y.motion} onChange={(motion) => updateA11y({ motion })} />
             </div>
-            <p className="mb-2 mt-2 text-sm text-ink-soft">{t("Theme", "থিম")}</p>
+            <p className="mb-2 mt-2 text-sm text-ink-soft">{t("Animations", "অ্যানিমেশন")}</p>
+            <Segmented<Motion>
+              options={[
+                { id: "system", label: t("System", "সিস্টেম") },
+                { id: "on", label: t("On", "চালু") },
+                { id: "off", label: t("Off", "বন্ধ") },
+              ]}
+              value={a11y.motion}
+              onChange={(motion) => updateA11y({ motion })}
+              label={t("Animations", "অ্যানিমেশন")}
+            />
+            <p className="mb-2 mt-4 text-sm text-ink-soft">{t("Theme", "থিম")}</p>
             <Segmented
               options={[
                 { id: "system", label: t("System", "সিস্টেম") },

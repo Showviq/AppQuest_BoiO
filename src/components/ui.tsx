@@ -491,11 +491,10 @@ export function Tabs<T extends string>({
   );
 }
 
-/** True unless the OS or the in-app setting asks for reduced motion. */
+/** Whether things may move: the system's wish, unless Settings says otherwise (settings/a11y.ts). */
 export function motionOK() {
   if (typeof window === "undefined") return false;
-  if (document.documentElement.dataset.motion === "reduce") return false;
-  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return document.documentElement.dataset.motion === "full";
 }
 
 /**

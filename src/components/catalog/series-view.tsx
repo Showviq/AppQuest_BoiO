@@ -9,6 +9,7 @@ import { SeriesStack, seriesCount, toLatin, workHref } from "@/components/catalo
 import { OwnTick, ReadTick, SeriesProgress } from "@/components/catalog/series-progress";
 import { SeriesHeartLine, SeriesReviews, useSeriesSocial } from "@/components/catalog/series-social";
 import { SeriesSuggestForm, type SuggestPreset } from "@/components/catalog/series-suggest";
+import { BookCast } from "@/components/characters/rows";
 import { guestMay } from "@/components/guest-gate";
 import { useNum, useT } from "@/components/i18n";
 import { Kalka } from "@/components/kantha/motifs";
@@ -16,6 +17,7 @@ import { Sheet } from "@/components/sheet";
 import { BackButton, Badge, Button, Card, EmptyState, Tabs } from "@/components/ui";
 import { SERIES_KIND_LABEL } from "@/lib/catalog-review";
 import { type MagazineAbout, type SetGroup, type Slot, bookTitleInSeries, isGenericSeries, issueYear, largerSection, majorAuthors, publishersOf, seriesName, setGroups, volumeNo, volumeOwnName, withGaps } from "@/lib/catalog-series";
+import type { CastPerson } from "@/lib/characters";
 import { bookHref } from "@/lib/links";
 import { searchSeries } from "@/lib/series-search";
 import type { Series, SeriesItem } from "@/server/catalog/db";
@@ -29,7 +31,7 @@ type Tab = "books" | "volumes";
  * Magazine: its issues, newest first, by year.
  * Missing numbers are grey rows that open "Suggest an edit" with the number filled in.
  */
-export function SeriesView({ series, staff }: { series: Series; staff: boolean }) {
+export function SeriesView({ series, staff, cast, people }: { series: Series; staff: boolean; /** Ids of its characters with a page. */ cast: string[]; people: CastPerson[] }) {
   const t = useT();
   const num = useNum();
   const { books, collections } = series;
@@ -84,6 +86,8 @@ export function SeriesView({ series, staff }: { series: Series; staff: boolean }
       </header>
 
       <SeriesHeartLine id={series.id} social={social} />
+
+      <BookCast ids={cast} people={people} />
 
       {all.length === 0 && <EmptyState icon={Library} title={t("No books listed yet", "এখনো কোনো বই তালিকায় নেই")} />}
 

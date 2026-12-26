@@ -15,7 +15,7 @@ import { isFinish } from "@/lib/reading";
 import { readingStreak, isRead, useLibrary } from "@/components/library-store";
 import { BadgeRow } from "@/components/profile/badge-row";
 import { OwnedSection } from "@/components/profile/bookshelf";
-import { MetCharacters } from "@/components/characters/rows";
+import { MetCharacters, TheirCharacters } from "@/components/characters/rows";
 import { FavouriteTen } from "@/components/profile/favourite-ten";
 import { type ProfileTab, ProfileTabs, readAt } from "@/components/profile/profile-tabs";
 import { Sheet } from "@/components/sheet";
@@ -202,6 +202,7 @@ export default function Profile() {
       <BadgeRow />
 
       <FavouriteTen />
+      {me && <TheirCharacters handle={me.handle} />}
       <MetCharacters />
 
       <OwnedSection mine

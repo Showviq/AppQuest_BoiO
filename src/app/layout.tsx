@@ -51,7 +51,7 @@ export const viewport: Viewport = {
 
 // Applies the saved theme and accessibility prefs before paint to avoid a flash.
 // Keys must match components/settings/a11y.ts.
-const themeScript = `try{var d=document.documentElement.dataset,t=localStorage.getItem("boio-theme");if(t==="light"||t==="dark")d.theme=t;var a=JSON.parse(localStorage.getItem("boio-a11y")||"{}");if(a.font)d.font="dyslexic";if(a.contrast)d.contrast="high";if(a.text&&a.text!=="md")d.text=a.text;if(a.motion)d.motion="reduce";var l=localStorage.getItem("boio-lang");if(l==="bn"||l==="en")document.documentElement.lang=l}catch(e){}`;
+const themeScript = `try{var d=document.documentElement.dataset,t=localStorage.getItem("boio-theme");if(t==="light"||t==="dark")d.theme=t;var a=JSON.parse(localStorage.getItem("boio-a11y")||"{}");if(a.font)d.font="dyslexic";if(a.contrast)d.contrast="high";if(a.text&&a.text!=="md")d.text=a.text;var q=matchMedia("(prefers-reduced-motion: reduce)"),m=function(){var v;try{v=JSON.parse(localStorage.getItem("boio-a11y")||"{}").motion}catch(e){}d.motion=v===true||v==="off"?"off":v==="on"||!q.matches?"full":"reduce"};m();q.addEventListener("change",m);var l=localStorage.getItem("boio-lang");if(l==="bn"||l==="en")document.documentElement.lang=l}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

@@ -47,6 +47,7 @@ const sections: Record<string, Section> = {
   "/audio": { bn: "অডিওবুক", label: "Audiobooks", parent: "/more" },
   "/classics": { bn: "চিত্রকথা", label: "Illustrated Classics", parent: "/more" },
   "/characters": { bn: "চরিত্র", label: "Characters", parent: "/more" },
+  "/characters/all": { bn: "সব চরিত্র", label: "All characters", parent: "/characters" },
   "/quiz": { bn: "আজকের কুইজ", label: "Daily quiz", parent: "/more" },
   "/quiz/which-character": { bn: "আপনি কোন চরিত্র?", label: "Which character are you?", parent: "/characters" },
   "/achievements": { bn: "অর্জন", label: "Achievements", parent: "/profile" },

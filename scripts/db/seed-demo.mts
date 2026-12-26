@@ -7,6 +7,7 @@
 //   npm run db:seed-demo -- --readers add the readers in seed-demo-readers.ts who are not there yet
 //   npm run db:seed-demo -- --writers add or update the invented writers and their posts (seed-demo-writers.ts)
 //   npm run db:seed-demo -- --groups  add the groups and channels in seed-demo-groups.ts that are not there yet
+//   npm run db:seed-demo -- --characters  add or update the loved characters and quiz results in seed-demo-characters.ts
 //   npm run db:seed-demo -- --remove  delete every demo reader and everything they wrote
 //
 // Runs with tsx (TypeScript, the app's @/ paths). Uses pg directly: server-only modules can't load here.
@@ -18,6 +19,7 @@ import { people } from "@/lib/mock/people";
 import { publicShelves } from "@/lib/mock/public-shelves";
 import { friendHighlights } from "@/lib/mock/highlights";
 import { reviewComments } from "@/lib/mock/review-comments";
+import { seedCharacters } from "./seed-demo-characters.ts";
 import { seedGroups } from "./seed-demo-groups.ts";
 import { seedReaders } from "./seed-demo-readers.ts";
 import { seedShelves } from "./seed-demo-shelves.ts";
@@ -79,6 +81,12 @@ try {
     const made = await seedWriters(q);
     await q("COMMIT");
     console.log(`  ${made} posts by demo writers`);
+    process.exit(0);
+  }
+  if (process.argv.includes("--characters")) {
+    const made = await seedCharacters(q);
+    await q("COMMIT");
+    console.log(`  ${made} demo readers have characters`);
     process.exit(0);
   }
   if (process.argv.includes("--groups")) {
@@ -241,6 +249,7 @@ try {
   const more = await seedReaders(q);
   await seedWriters(q);
   await seedGroups(q);
+  await seedCharacters(q);
 
   // The sample data names some books by ids the catalog has since merged: move them to the survivors.
   await q("SELECT ops.reconcile_catalog_ids()");

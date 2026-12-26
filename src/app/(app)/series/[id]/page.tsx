@@ -6,6 +6,9 @@ import { getStaff } from "@/server/auth/roles";
 import { canonicalId } from "@/server/catalog/canonical";
 import { getSeries, isCatalogUnavailable } from "@/server/catalog/db";
 import { catalogMeta } from "@/server/catalog/page-meta";
+import type { CastPerson } from "@/lib/characters";
+import { charactersOfSeries } from "@/server/characters";
+import { peopleIn } from "@/server/characters/people";
 
 export const dynamic = "force-dynamic";
 
@@ -24,5 +27,10 @@ export default async function SeriesPage({ params }: { params: Promise<{ id: str
     throw e;
   }
   if (!series) notFound();
-  return <SeriesView series={series} staff={!!(await getStaff())} />;
+  const [staff, cast, people] = await Promise.all([
+    getStaff(),
+    charactersOfSeries(series.id).catch((): string[] => []),
+    peopleIn("series", series.id).catch((): CastPerson[] => []),
+  ]);
+  return <SeriesView series={series} staff={!!staff} cast={cast} people={people} />;
 }

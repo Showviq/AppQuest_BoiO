@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { PublicShelfView } from "@/components/shelf/public-shelf";
+import { requestOrigin } from "@/server/origin";
 import { shelfPage } from "@/server/reader/shelves";
 
 type Props = { params: Promise<{ id: string }> };
@@ -12,9 +12,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await shelfPage(null, id).catch(() => null);
   if (!page) return { title: "Boi-O", robots: { index: false } };
   const { shelf, owner } = page;
-  const h = await headers();
-  const host = h.get("host") ?? "localhost";
-  const origin = `${h.get("x-forwarded-proto") ?? (/^(localhost|127\.)/.test(host) ? "http" : "https")}://${host}`;
+  const origin = await requestOrigin();
   const title = `${shelf.name} · ${owner.name}`;
   const description = shelf.description ?? `${shelf.bookIds.length} books on Boi-O`;
   const image = { url: `${origin}/api/shelves/${id}/preview`, width: 1200, height: 630, alt: shelf.name };

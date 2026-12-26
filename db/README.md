@@ -16,6 +16,8 @@ schemas. Plan and reasons: [docs/08-data-architecture.md](../docs/08-data-archit
 | Regenerate query types after a migration | `npm run db:types` (writes `src/server/db-types.ts`) |
 | Copy old JSON accounts in (once per server) | `npm run db:import-users` (dry run), then `node scripts/db/import-users.mjs --apply` |
 | Add or remove the demo readers | `npm run db:seed-demo` / `npm run db:seed-demo -- --remove` |
+| Give demo readers their characters, or update them (D-110) | `npm run db:seed-demo -- --characters` |
+| Load more characters (`db/characters/*.tsv`, D-108) | `npm run db:characters` |
 | After a catalog load (merged books) | `SELECT ops.reconcile_catalog_ids();` |
 | Account journey test (dev server running, Applink mock on) | `npm run smoke` |
 | Reader journey test: library, reviews, follows, blocks, shelves, hearts, comments, notifications, highlights (needs demo readers) | `npm run smoke:reader` |

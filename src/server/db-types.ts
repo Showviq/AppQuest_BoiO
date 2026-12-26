@@ -348,6 +348,24 @@ export interface IdentityUserRole {
   user_id: string;
 }
 
+export interface LibraryBookCharacter {
+  aka: Generated<string>;
+  bn: string;
+  en: string;
+  id: string;
+  line_bn: string;
+  line_en: string;
+  names: Generated<string | null>;
+  source: string;
+}
+
+export interface LibraryBookCharacterIn {
+  character_id: string;
+  entity_id: string;
+  entity_type: string;
+  pos: number;
+}
+
 export interface LibraryCharacterHeart {
   character_id: string;
   created_at: Generated<Timestamp>;
@@ -493,6 +511,13 @@ export interface LibraryUserStats {
   following: Generated<number>;
   pending_requests: Generated<number>;
   reviews: Generated<number>;
+  user_id: string;
+}
+
+export interface LibraryWhichCharacter {
+  character_id: string;
+  taken_at: Generated<Timestamp>;
+  traits: Generated<string[]>;
   user_id: string;
 }
 
@@ -654,6 +679,8 @@ export interface DB {
   "identity.membership": IdentityMembership;
   "identity.provider_event": IdentityProviderEvent;
   "identity.user_role": IdentityUserRole;
+  "library.book_character": LibraryBookCharacter;
+  "library.book_character_in": LibraryBookCharacterIn;
   "library.character_heart": LibraryCharacterHeart;
   "library.character_trait": LibraryCharacterTrait;
   "library.entry": LibraryEntry;
@@ -668,6 +695,7 @@ export interface DB {
   "library.series_review": LibrarySeriesReview;
   "library.series_review_heart": LibrarySeriesReviewHeart;
   "library.user_stats": LibraryUserStats;
+  "library.which_character": LibraryWhichCharacter;
   "library.work_stats": LibraryWorkStats;
   "ops.cover_colour": OpsCoverColour;
   "ops.notification": OpsNotification;

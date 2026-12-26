@@ -70,7 +70,7 @@ export function CharacterView({ id, text, books, all, total, social: first }: Pr
         >
           <Heart size={16} fill={hearted ? "currentColor" : "none"} aria-hidden /> <span className="tabular-nums">{num(social.hearts)}</span>
         </Button>
-        {of > 0 && (
+        {total > 0 && (
           <span className={cn("inline-flex items-center gap-1.5 text-sm tabular-nums", met ? "font-medium text-forest" : "text-ink-soft")}>
             <BookOpenCheck size={16} aria-hidden />
             {met && read ? t(`Met in ${read} of ${of} books`, `${num(of)}টি বইয়ের ${num(read)}টিতে দেখা`) : met ? t("Met", "দেখা হয়েছে") : t("Not met yet", "এখনো দেখা হয়নি")}
@@ -99,6 +99,7 @@ export function CharacterView({ id, text, books, all, total, social: first }: Pr
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <h2 id="c-books" className="font-display text-lg font-semibold tracking-tight">
             {t("Books", "বই")} <span className="text-sm font-normal tabular-nums text-ink-soft">{num(total)}</span>
+            {text.partial && <span className="text-sm font-normal text-ink-soft"> · {t("partial list", "আংশিক তালিকা")}</span>}
           </h2>
           {text.series && (
             <Link href={seriesHref(text.series)} className="text-sm font-semibold text-forest underline-offset-4 hover:underline">

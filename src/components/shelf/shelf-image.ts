@@ -6,12 +6,11 @@ import { ensureBooks } from "@/components/book-loader";
 import { fit, fontFamilies, loadImage, wrap } from "@/components/year/share-image";
 import { isStoredCover } from "@/lib/cover-src";
 import { type DateLang, bnDigits } from "@/lib/dates";
+import { PICTURE, type PictureFormat } from "@/lib/picture-format";
 import { DEFAULT_COLOR, W, coverArt, drawArt } from "./cover-art";
 import { type CoverShelf, coverBooks, drawnStyle } from "./shelf-cover";
 import { coloursOf, loadColours } from "./spine-colours";
 
-export type ShelfFormat = "story" | "post";
-export const SHELF_IMAGE = { story: { w: 1080, h: 1920 }, post: { w: 1080, h: 1350 } } as const;
 
 /** The shelf colour, darker by `f` (0–1). */
 function shade(hex: string, f: number) {
@@ -20,9 +19,9 @@ function shade(hex: string, f: number) {
   return `rgb(${c.join(",")})`;
 }
 
-export async function makeShelfImage(s: CoverShelf & { owner: string }, format: ShelfFormat, lang: DateLang): Promise<Blob> {
+export async function makeShelfImage(s: CoverShelf & { owner: string }, format: PictureFormat, lang: DateLang): Promise<Blob> {
   const f = fontFamilies();
-  const { w, h } = SHELF_IMAGE[format];
+  const { w, h } = PICTURE[format];
   const color = s.color ?? DEFAULT_COLOR;
   const style = drawnStyle(s);
   // Tapped before the page finished loading: wait, or the picture keeps plain covers.

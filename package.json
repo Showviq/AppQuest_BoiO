@@ -12,6 +12,7 @@
     "rules": "tsx scripts/reading-rules.ts && tsx scripts/character-rules.ts",
     "check": "npm run typecheck && npm run lint && npm run guard && npm run rules",
     "db:migrate": "node scripts/db/migrate.mjs",
+    "db:characters": "node scripts/db/characters.mjs",
     "db:types": "node scripts/db/types.mjs",
     "db:import-users": "node scripts/db/import-users.mjs",
     "smoke": "node scripts/smoke/auth.mjs",

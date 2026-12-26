@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
+import { TheirCharacters } from "@/components/characters/rows";
 import { useNum, useT } from "@/components/i18n";
 import { Tara } from "@/components/kantha/motifs";
 import { useAgo } from "@/components/log/review-card";
@@ -172,6 +173,8 @@ export default function PublicProfile() {
               </ol>
             </section>
           )}
+
+          <TheirCharacters handle={p.handle} name={p.name} />
 
           <TasteCompare handle={p.handle} />
 

@@ -14,8 +14,9 @@ import { useNum, useT } from "@/components/i18n";
 import { useShelves } from "@/components/library/shelves-store";
 import { FollowButton } from "@/components/social/follow-button";
 import { Avatar, BackButton, Badge, Button, Chip, EmptyState, Rail, SkeletonList, buttonClass } from "@/components/ui";
-import { characterHref, findCharacters } from "@/lib/characters";
+import { type PersonHit, characterHref, findCharacters } from "@/lib/characters";
 import { trendingSearches } from "@/lib/mock/discovery";
+import { PeopleHits, placeHref } from "@/components/characters/people";
 import { CharacterHit } from "@/components/characters/rows";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson, useReaders } from "@/components/social/readers-store";
@@ -91,6 +92,8 @@ function SearchInner() {
   const [bookHints, setBookHints] = useState<WorkHit[]>([]);
   const [seriesHints, setSeriesHints] = useState<SeriesHit[]>([]);
   const [series, setSeries] = useState<SeriesHit[]>([]);
+  const [peopleHints, setPeopleHints] = useState<PersonHit[]>([]);
+  const [people, setPeople] = useState<PersonHit[]>([]);
   const [books, setBooks] = useState<WorkHit[]>([]);
   const [booksMore, setBooksMore] = useState(false);
   // An ISBN that is a store bundle, not a book.
@@ -104,15 +107,17 @@ function SearchInner() {
     if (term.length < 2) {
       setBookHints([]);
       setSeriesHints([]);
+      setPeopleHints([]);
       return;
     }
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       fetch(`/api/catalog/suggest?q=${encodeURIComponent(term)}`, { signal: ctl.signal })
         .then((r) => r.json())
-        .then((d: { hits?: WorkHit[]; series?: SeriesHit[] }) => {
+        .then((d: { hits?: WorkHit[]; series?: SeriesHit[]; people?: PersonHit[] }) => {
           setBookHints(d.hits ?? []);
           setSeriesHints(d.series ?? []);
+          setPeopleHints(d.people ?? []);
         })
         .catch(() => {});
     }, 180);
@@ -121,14 +126,19 @@ function SearchInner() {
       ctl.abort();
     };
   }, [q]);
-  // Series whose name matches: shown above the books.
+  // Series and characters whose name matches: shown above the books.
   useEffect(() => {
     setSeries([]);
+    setPeople([]);
     if (submitted.trim().length < 2) return;
     const ctl = new AbortController();
     fetch(`/api/catalog/series?q=${encodeURIComponent(submitted)}`, { signal: ctl.signal })
       .then((r) => r.json())
       .then((d: { series?: SeriesHit[] }) => setSeries(d.series ?? []))
+      .catch(() => {});
+    fetch(`/api/characters/people?q=${encodeURIComponent(submitted)}`, { signal: ctl.signal })
+      .then((r) => r.json())
+      .then((d: { people?: PersonHit[] }) => setPeople(d.people ?? []))
       .catch(() => {});
     return () => ctl.abort();
   }, [submitted]);
@@ -161,7 +171,9 @@ function SearchInner() {
     if (!q.trim()) return [];
     const chars = findCharacters(q)
       .slice(0, 2)
-      .map((c) => ({ kind: "character" as const, id: c.id, label: c.bn, alt: c.en, href: characterHref(c.id) }));
+      .map((c) => ({ kind: "character" as const, id: c.id as string, label: c.bn, alt: c.en, href: characterHref(c.id) }))
+      .concat(peopleHints.map((p) => ({ kind: "character" as const, id: p.id, label: p.bn, alt: `${p.en} · ${p.place.title}`, href: placeHref(p.place) })))
+      .slice(0, 2);
     const bookItems = bookHints.slice(0, 4).map((h) => ({
       kind: "book" as const,
       id: h.work_id,
@@ -183,7 +195,7 @@ function SearchInner() {
     const strong = seriesItems.filter((x) => x.series.strong).slice(0, 2);
     const weak = seriesItems.filter((x) => !x.series.strong).slice(0, 1);
     return [...strong, ...chars, ...bookItems, ...weak, ...rest].slice(0, 9);
-  }, [q, opts, bookHints, seriesHints, t, n]);
+  }, [q, opts, bookHints, seriesHints, peopleHints, t, n]);
   const mock = useMemo(() => searchAll(submitted, opts), [submitted, opts]);
   const results = useMemo(() => ({ ...mock, book: books }), [mock, books]);
   const authorPhotos = usePersonPhotos(mock.author.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
@@ -374,11 +386,12 @@ function SearchInner() {
       ) : (
         <div className="mt-4">
           <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft" aria-live="polite">
-            {t(`${total} results`, `${n(total)}টি ফলাফল`)}
+            {t(`${total + people.length} results`, `${n(total + people.length)}টি ফলাফল`)}
             {bridge && <Badge>{bridge}</Badge>}
           </p>
 
           {char && shown("book") && <CharacterHit c={char} />}
+          {submitted && shown("book") && <PeopleHits people={people} />}
 
           {strongSeries.length > 0 && shown("book") && <SeriesSection list={strongSeries} className="mb-8" />}
 
@@ -401,7 +414,7 @@ function SearchInner() {
                 {t("Try again", "আবার চেষ্টা করুন")}
               </Button>
             </div>
-          ) : total === 0 && bundle ? null : total === 0 ? (
+          ) : total === 0 && (bundle || people.length > 0) && !failed ? null : total === 0 ? (
             <EmptyState
               icon={SearchX}
               title={char ? t(`No books for “${submitted}”`, `“${submitted}” দিয়ে বই মেলেনি`) : t(`Nothing matches “${submitted}”`, `“${submitted}” মেলেনি`)}

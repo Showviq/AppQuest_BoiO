@@ -27,7 +27,9 @@ export function metIn(list: CastIndex["lists"][number], library: Library, mine =
 
 /** The next book: where to start, or the first one here I haven't read. */
 export function nextBook(start: string, met: boolean, books: CastBook[], library: Library): CastBook | undefined {
-  const left = books.filter((b) => !b.collection && !isRead(library[b.id]));
+  // Some are only sold in collected volumes: then those are the books.
+  const single = books.filter((b) => !b.collection);
+  const left = (single.length ? single : books).filter((b) => !isRead(library[b.id]));
   return met ? left[0] : (left.find((b) => b.id === start) ?? left[0]);
 }
 

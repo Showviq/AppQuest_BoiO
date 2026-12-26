@@ -1,4 +1,4 @@
-// What each character's own page says (D-104, D-106): editorial text, reviewed like code. Short, no spoilers,
+// What each character's own page says (D-105, D-107): editorial text, reviewed like code. Short, no spoilers,
 // from the books and never the films. A heavy story is told quietly: depth, not a lesson. Books come from the
 // catalog by id (./index.ts). It stays on the server: a page gets the one it shows. Adding a character: a row in
 // src/lib/characters.ts, its text here, its drawing in public/characters/<id>.svg, then `npm run rules`.
@@ -61,8 +61,14 @@ type Entry = {
   traits: TraitId[];
   /** In every book of this catalog series … */
   series?: string;
+  /** … and of these others … */
+  more?: string[];
   /** … and in these works, in reading order. */
   works?: string[];
+  /** Surely in more books than these: their page says so. */
+  partial?: boolean;
+  /** The series they belong to, when they are not in all of it. */
+  of?: string;
   start: string;
   sources: string[];
 };
@@ -94,6 +100,7 @@ export const CAST: Record<CharacterId, Entry> = {
       "ae110ac2-dafc-4bb4-a9bf-c3828f5c2a19", // হিমুর হাতে কয়েকটি নীলপদ্ম
       "25724799-73c8-4125-aec2-10e97c5bff60", // হিমুর নীল জোছনা
     ],
+    of: HIMU,
     start: MOYURAKKHI,
     sources: [b("ময়ূরাক্ষী (উপন্যাস)"), "https://bangla.thedailystar.net/tags/হুমায়ূন-আহমেদ"],
   },
@@ -162,6 +169,7 @@ export const CAST: Record<CharacterId, Entry> = {
       "6c18ff06-92f8-478b-807f-042e89b41787", // রবার্টসনের রুবি
       GOLAPI_MUKTA,
     ],
+    of: FELUDA,
     start: SONAR_KELLA,
     sources: [b("লালমোহন গাঙ্গুলি"), w("Lalmohan Ganguly"), w("Feluda"), w("Feluda (series)")],
   },
@@ -173,6 +181,7 @@ export const CAST: Record<CharacterId, Entry> = {
     ],
     traits: ["cunning", "clever", "calm", "proud", "funny", "brave", "stubborn", "patient"],
     works: [JOY_BABA_FELUNATH, KATHMANDU, GOLAPI_MUKTA],
+    of: FELUDA,
     start: JOY_BABA_FELUNATH,
     sources: [w("Feluda"), w("Feluda (series)"), b("ফেলুদা")],
   },
@@ -307,6 +316,8 @@ export const CAST: Record<CharacterId, Entry> = {
     traits: ["stubborn", "brave", "restless", "proud", "loyal", "curious", "rebellious", "funny"],
     // Only the ones she is surely in; the series has many more.
     works: ["eb2f7cce-72f6-441f-a7cb-3c97106d04af", "cb74088d-648a-4eff-b977-3a705bf0b1b9", "5093ec36-7e9c-4763-a693-5bde4c400db4"], // মৃত্যুখনি, গোলাপী মুক্তো, জিনার সেই দ্বীপ
+    partial: true,
+    of: TIN_GOYENDA,
     start: "eb2f7cce-72f6-441f-a7cb-3c97106d04af",
     sources: [w("Tin Goyenda"), b("তিন গোয়েন্দা")],
   },
@@ -477,6 +488,7 @@ export const CAST: Record<CharacterId, Entry> = {
     ],
     traits: ["brave", "restless", "kind", "rebellious", "mysterious", "loyal", "calm", "stubborn"],
     works: [SRIKANTA_ALL, SRIKANTA_1],
+    of: SRIKANTA,
     start: SRIKANTA_1,
     sources: [b("শ্রীকান্ত (উপন্যাস)"), w("Srikanta (novel)")],
   },
@@ -799,6 +811,311 @@ export const CAST: Record<CharacterId, Entry> = {
     start: "86abe643-fa3e-4625-979a-4b9a5f6baa7a",
     sources: [b("শবনম (উপন্যাস)")],
   },
+  kiriti: {
+    line: ["Solver of mysteries, he says, and leaves it there.", "নিজের পরিচয় দেন এক কথায়: রহস্যভেদী।"],
+    about: [
+      "Six and a half feet tall, curly hair brushed back, thick black glasses. He lives in Tollygunge with his wife Krishna; Subrata goes with him on his cases. He is polite to everyone in the room, and that is what makes the guilty one nervous.",
+      "সাড়ে ছয় ফুট লম্বা, ব্যাকব্রাশ করা কোঁকড়া চুল, পুরু কালো চশমা। টালিগঞ্জে থাকেন স্ত্রী কৃষ্ণাকে নিয়ে; রহস্যের পেছনে সঙ্গী সুব্রত। ঘরের সবার সঙ্গে ভদ্র ব্যবহার করেন, আর দোষী মানুষটা ঠিক তাতেই ঘামতে থাকে।",
+    ],
+    traits: ["logical", "proud", "calm", "clever", "mysterious", "brave", "patient", "stubborn"],
+    series: "057b05fb-9503-4162-b972-b8f2a779b527",
+    start: "2e3dc669-457b-43aa-aeff-b89b97dbb87c",
+    sources: [b("কিরীটী রায়")],
+  },
+  mitin: {
+    line: ["Karate, forensics, a revolver. And dinner is ready.", "ক্যারাটে, ফরেনসিক, রিভলভার। আর রান্নাটাও তৈরি।"],
+    about: [
+      "Pragyaparamita Mukherjee of Dhakuria, Mitin Mashi to her niece Tupur, who assists her. She reads law, anatomy and the criminal mind; her husband Partha thinks mostly about food. When the police are stuck, a senior officer drops in, just for tea.",
+      "ঢাকুরিয়ার প্রজ্ঞাপারমিতা মুখার্জী; বোনঝি টুপুরের মিতিন মাসি, আর টুপুরই তাঁর সহকারী। আইন, অ্যানাটমি, অপরাধীর মন, সব নিয়ে তাঁর পড়াশোনা; স্বামী পার্থর চিন্তা প্রধানত খাওয়া নিয়ে। পুলিশ আটকে গেলে বড় কর্তা নিজেই আসেন, শুধু চা খেতে।",
+    ],
+    traits: ["clever", "kind", "logical", "brave", "calm", "curious", "patient", "funny"],
+    works: ["e83d06a2-7e45-483d-bef7-530e3665fa1b", "cce41077-6911-4db4-b935-4f9eaea88ebe", "cf1ffec6-ae3c-4108-9feb-93128c225cb6", "ba3e77ea-113e-4f4a-b3ba-cad1a1c17d53"],
+    partial: true,
+    start: "e83d06a2-7e45-483d-bef7-530e3665fa1b",
+    sources: [b("মিতিন মাসি")],
+  },
+  colonel: {
+    line: ["Came to watch the birds. Found a body.", "এসেছিলেন পাখি দেখতে। পেলেন লাশ।"],
+    about: [
+      "Retired from the army, bald, with a beard like Father Christmas. He calls himself a naturalist: birds, butterflies, rare plants, and coffee at all hours. Crime is not his profession. It just keeps happening within range of his binoculars.",
+      "সেনাবাহিনী থেকে অবসর নিয়েছেন; মাথায় টাক, মুখে সান্তা ক্লজের মতো সাদা দাড়ি। নিজেকে বলেন প্রকৃতিপ্রেমিক: পাখি, প্রজাপতি, দুর্লভ গাছ, আর যখন-তখন কফি। গোয়েন্দাগিরি তাঁর পেশা নয়। তবে তাঁর বাইনোকুলারের আওতায় কিছু না কিছু ঘটেই।",
+    ],
+    traits: ["curious", "calm", "funny", "logical", "kind", "brave", "patient", "clever"],
+    series: "5dffbda2-90a3-4612-b806-bf616c9d490b",
+    more: ["6b0933a5-a964-48ac-a5ce-be05d4b10351"],
+    start: "84384495-22e0-4e59-844d-b7f5f58c7614",
+    sources: [b("কর্নেল নীলাদ্রি সরকার")],
+  },
+  eken: {
+    line: ["Talks too much, spends too little, misses nothing.", "কথা বেশি, খরচ কম, চোখ এড়ায় না কিছুই।"],
+    about: [
+      "Ekendra Sen looks like anything but a detective, and has stopped minding. He worries about the price of things and asks one silly question after another, in Kolkata, Dhaka or Manhattan. Then one of the questions turns out not to be silly.",
+      "একেন্দ্র সেনকে দেখে কেউ গোয়েন্দা ভাবে না, আর তাতে তাঁর কিছু যায় আসে না। জিনিসের দাম নিয়ে দুশ্চিন্তা করেন, একের পর এক বোকা বোকা প্রশ্ন করেন; কলকাতায়, ঢাকায়, ম্যানহাটানে। তারপর দেখা যায়, একটা প্রশ্ন মোটেই বোকার মতো ছিল না।",
+    ],
+    traits: ["funny", "clever", "curious", "logical", "kind", "stubborn", "calm", "cunning"],
+    works: ["1e887066-d05f-4ded-84c5-aae578b02125"],
+    partial: true,
+    start: "1e887066-d05f-4ded-84c5-aae578b02125",
+    sources: [b("একেনবাবু")],
+  },
+  shontu: {
+    line: ["When his uncle picks up the crutches, it begins.", "কাকাবাবু ক্রাচ তুলে নিলেই তার অভিযান শুরু।"],
+    about: [
+      "Kakababu's nephew. Other boys get a holiday; he gets snow peaks, islands, deserts, and people who point guns. He does the running his uncle's leg no longer allows, and has learnt from him how to be afraid without showing it.",
+      "কাকাবাবুর ভাইপো। অন্যরা পায় ছুটি; সে পায় বরফের পাহাড়, দ্বীপ, মরুভূমি, আর বন্দুক হাতে কিছু লোক। কাকাবাবুর পা যে দৌড় আর পারে না, সেটা দৌড়ায় সে। ভয় পেয়েও কীভাবে তা দেখাতে নেই, সেটা শিখেছে তাঁর কাছেই।",
+    ],
+    traits: ["loyal", "brave", "curious", "restless", "clever", "kind", "dreamy", "calm"],
+    series: KAKABABU,
+    works: ["59886e24-55d2-4992-b00b-300c9420558d"],
+    start: "59886e24-55d2-4992-b00b-300c9420558d",
+    sources: [b("কাকাবাবু")],
+  },
+  rijuda: {
+    line: ["Once he hunted the forest. Now he listens to it.", "একদিন জঙ্গলে শিকার করতেন। এখন কান পেতে শোনেন।"],
+    about: [
+      "Riju Bose reads a forest the way others read a street: a pugmark, an alarm call, a silence that should not be there. He is sent for when a tiger turns man-eater or an elephant goes mad. He also takes camp cooking very seriously.",
+      "ঋজু বোস জঙ্গল পড়েন, যেমন অন্যরা চেনে নিজের পাড়া: থাবার ছাপ, হরিণের ডাক, আর যে নীরবতা থাকার কথা নয়। বাঘ মানুষখেকো হলে, হাতি পাগল হলে তাঁর ডাক পড়ে। আর ক্যাম্পের রান্না? সেটাও তিনি হালকাভাবে নেন না।",
+    ],
+    traits: ["calm", "brave", "patient", "curious", "kind", "stubborn", "proud", "funny"],
+    series: "c23e62ef-b8c7-41de-a36b-40322bd7679a",
+    start: "86f8cca3-87e3-4005-946b-2fc0ccb81a3c",
+    sources: [b("ঋজুদা")],
+  },
+  bonhur: {
+    line: ["The rich fear his name. The poor wait for it.", "ধনীরা নাম শুনলে কাঁপে। গরিবেরা পথ চেয়ে থাকে।"],
+    about: [
+      "A lost child called Monir, found and raised by the bandit chief Kalu Khan. He grew into the outlaw who takes from the greedy and gives it away by morning. He has one life in the forest and another in the city, and is wanted in both.",
+      "হারিয়ে যাওয়া ছেলে মনির; কুড়িয়ে পেয়ে মানুষ করেছিল ডাকাত সর্দার কালু খাঁ। বড় হয়ে সে হলো সেই দস্যু, যে লোভীর ধন কেড়ে ভোরের আগেই বিলিয়ে দেয়। তার এক জীবন জঙ্গলে, আরেক জীবন শহরে; দুই জায়গাতেই তাকে খোঁজা হচ্ছে।",
+    ],
+    traits: ["brave", "rebellious", "mysterious", "kind", "romantic", "restless", "cunning", "loyal"],
+    series: "fe4da237-d9bd-4182-813a-1c723c6adf8c",
+    start: "c1c85aa8-108d-44f2-b24f-5c9a896c50cf",
+    sources: [b("দস্যু বনহুর")],
+  },
+  sohana: {
+    line: ["She does not wait for news of Rana. She goes.", "রানার খবরের জন্য বসে থাকে না। নিজেই যায়।"],
+    about: [
+      "Sohana Chowdhury, agent of Bangladesh Counter Intelligence, the same as Rana. The work is the same too, and so is the danger. What there is between the two of them has gone unsaid for a very long time; in their trade, that is a kind of care.",
+      "সোহানা চৌধুরী, বাংলাদেশ কাউন্টার ইন্টেলিজেন্সের এজেন্ট, রানার মতোই। কাজটাও এক, বিপদটাও এক। দুজনের মধ্যে যা আছে, তা বহুদিন ধরে না-বলাই রয়ে গেছে; এ পেশায় সেটাও একরকম যত্ন।",
+    ],
+    traits: ["brave", "clever", "loyal", "calm", "romantic", "proud", "patient", "mysterious"],
+    works: ["69df949b-c595-409c-ad61-501f6a5735b3", "b8f2b4ad-c72a-4f15-9bae-ae6825a8994b", "73513155-712a-4f2a-a00a-b7dd16b0c2de", "f8adfe56-c189-4d80-818f-1032703c1035", "2229dd47-343b-42f8-8e4a-defbd5bb18bb", "6d063a22-90a4-4f66-8b91-0abae7edf3ee", "df034f0d-bdb7-4e94-b544-bc06b98f3b75"], // the ones with her in the title
+    partial: true,
+    of: MASUD_RANA,
+    start: "69df949b-c595-409c-ad61-501f6a5735b3",
+    sources: [b("মাসুদ রানা")],
+  },
+  kuasha: {
+    line: ["The name means fog. That is all anyone is sure of.", "নাম কুয়াশা। এর বেশি কেউ নিশ্চিত জানে না।"],
+    about: [
+      "A brilliant young Bengali scientist who lives behind a false name. Shahid, an amateur detective, is always one step behind him, and is married to his sister Mohua. Family dinners must be difficult. Sheba Prokashoni's very first series began with him.",
+      "ছদ্মনামের আড়ালে এক তুখোড় তরুণ বাঙালি বিজ্ঞানী। শখের গোয়েন্দা শহীদ সব সময় তার এক পা পেছনে, আর সেই শহীদেরই স্ত্রী কুয়াশার বোন মহুয়া। এক টেবিলে খেতে বসাটা নিশ্চয়ই সহজ নয়। সেবা প্রকাশনীর প্রথম সিরিজ শুরু তাকে দিয়েই।",
+    ],
+    traits: ["mysterious", "clever", "lonely", "brave", "rebellious", "curious", "logical", "proud"],
+    series: "e6594840-c781-44c0-9dd8-759faa1c79b9",
+    works: ["1b26b326-103a-4631-8657-930a90ff0db2", "f3ff66b4-cd75-40d9-b425-c482ed56fd90", "a363fff1-0dfa-4dc2-b638-61a21e72af7a"],
+    start: "e8fce6d2-1a96-47f6-80a0-608461c26e0e",
+    sources: [b("কুয়াশা সিরিজ")],
+  },
+  bantul: {
+    line: ["Bullets bounce off him. Shoes do not last a day.", "গায়ে লেগে গুলি ঠিকরে যায়। পায়ে জুতো টেকে না।"],
+    about: [
+      "The strongest man in Bangla comics, and the worst dressed: a vest, black shorts, bare feet. A hammer on the head feels to him like a drop of water. Two rascals, Bachchhu and Bichchhu, plan his downfall every week, and fall into it themselves.",
+      "বাংলা কমিকসের সবচেয়ে শক্তিশালী মানুষ, আর সাজে সবচেয়ে বেখেয়াল: গেঞ্জি, কালো হাফপ্যান্ট, খালি পা। মাথায় হাতুড়ি পড়লে ভাবে, এক ফোঁটা জল পড়ল। বাচ্চু আর বিচ্ছু নামের দুই বিচ্ছু রোজ তাকে জব্দ করার ফন্দি আঁটে, আর জব্দ হয় নিজেরাই।",
+    ],
+    traits: ["brave", "funny", "kind", "loyal", "calm", "stubborn", "restless", "curious"],
+    series: "3ccab897-a198-4ed4-b0ca-885b14719083",
+    start: "52298e46-184a-47ce-ac65-5f91d473ef0e",
+    sources: [b("বাঁটুল দি গ্রেট")],
+  },
+  "nonte-fonte": {
+    line: ["Two boys, one hostel, no peace for anyone.", "দুই বন্ধু, এক হোস্টেল, কারও শান্তি নেই।"],
+    about: [
+      "Hard to tell apart: look for the tuft of hair at the back, that one is Nonte. Litchis vanish, the superintendent shouts, and Keltuda gives them orders. They carry out his orders so faithfully that he is sorry he ever gave them.",
+      "দুজনকে আলাদা করা মুশকিল; মাথার পেছনে টিকি থাকলে সে নন্টে। গাছের লিচু উধাও হয়, সুপারিনটেনডেন্ট স্যার চেঁচান, আর কেল্টুদা হুকুম দেয়। সে হুকুম তারা এমন নিখুঁতভাবে পালন করে যে কেল্টুদাই শেষে পস্তায়।",
+    ],
+    traits: ["funny", "cunning", "loyal", "restless", "clever", "rebellious", "curious", "brave"],
+    series: "9a0d9614-ff5a-46d0-b29d-11ed73cf61c1",
+    start: "cd9c73e3-fa27-4be4-aa5b-22070d6eb2a1",
+    sources: [b("নন্টে ফন্টে")],
+  },
+  keltuda: {
+    line: ["Failed six times. Still class monitor.", "এক ক্লাসে ছয়বার ফেল। তবু মনিটর সে-ই।"],
+    about: [
+      "The only one in the hostel who wears long trousers. He always has a plan: free sweets, an easy job, somebody else doing the work. The plan is perfect right up to the last picture, where the superintendent is standing behind him.",
+      "হোস্টেলে একমাত্র তারই পরনে ফুলপ্যান্ট। মাথায় সব সময় একটা ফন্দি: বিনা পয়সার মিঠাই, আরামের চাকরি, নিজের কাজ অন্যের ঘাড়ে। ফন্দিটা একদম নিখুঁত, শেষ ছবিটা পর্যন্ত; সেখানে পেছনে দাঁড়িয়ে আছেন সুপারিনটেনডেন্ট স্যার।",
+    ],
+    traits: ["cunning", "funny", "stubborn", "restless", "proud", "clever", "dreamy", "lonely"],
+    series: "9a0d9614-ff5a-46d0-b29d-11ed73cf61c1",
+    start: "cd9c73e3-fa27-4be4-aa5b-22070d6eb2a1",
+    sources: [b("নন্টে ফন্টে")],
+  },
+  "indir-thakrun": {
+    line: ["Bent with age, and still full of rhymes.", "বয়সে নুয়ে পড়া, মুখে তবু ছড়া।"],
+    about: [
+      "An old, old cousin of Harihar's, widowed before anyone can remember, living on a corner of his veranda. Sarbajaya counts what she eats. Little Durga comes at dusk to hear the stories. She quarrels, leaves with her bundle, and comes back. There is nowhere else.",
+      "হরিহরের দূর সম্পর্কের দিদি; কবে বিধবা হয়েছেন, কারও মনে নেই। থাকেন দাওয়ার এক কোণে। সর্বজয়া তাঁর খাওয়ার হিসাব রাখে। সন্ধ্যা হলে ছোট্ট দুর্গা আসে গল্প শুনতে। ঝগড়া হয়, পুঁটলি নিয়ে চলে যান, আবার ফেরেন। যাওয়ার আর জায়গা নেই।",
+    ],
+    traits: ["lonely", "patient", "funny", "kind", "stubborn", "dreamy", "proud", "calm"],
+    works: [PATHER_PANCHALI],
+    start: PATHER_PANCHALI,
+    sources: [b("পথের পাঁচালী")],
+  },
+  gafur: {
+    line: ["He goes hungry so that Mahesh can eat.", "নিজে না খেয়ে মহেশকে খাওয়ায়।"],
+    about: [
+      "A poor farmer in Kashipur: a daughter, Amina, a roof with no straw left in it, and an old bull he calls his son. There is no rain. The landlord has sold the grazing ground. Learned men explain to him how a cow should be honoured. None of them will spare any hay.",
+      "কাশীপুরের গরিব চাষি। আছে মেয়ে আমিনা, খড়হীন একটা চালা, আর এক বুড়ো ষাঁড়, যাকে সে ছেলে বলে ডাকে। বৃষ্টি নেই। গোচরের মাঠ জমিদার বেচে দিয়েছেন। গরুকে কেমন সম্মান করতে হয়, পণ্ডিতেরা তাকে বোঝান। এক আঁটি খড় কেউ দেন না।",
+    ],
+    traits: ["loyal", "lonely", "kind", "patient", "stubborn", "proud", "restless", "brave"],
+    works: ["23131e34-01e3-4ae0-9f4e-242fe8df3da3"],
+    partial: true,
+    start: "23131e34-01e3-4ae0-9f4e-242fe8df3da3",
+    sources: [b("মহেশ")],
+  },
+  achala: {
+    line: ["Two men are sure of her. She is not.", "দুজন পুরুষ তাকে নিয়ে নিশ্চিত। সে নিজে নয়।"],
+    about: [
+      "An educated girl from a Brahmo home in Kolkata. She chooses Mahim, who is poor, upright and silent. His friend Suresh is rich, warm and reckless, and is always at the door. The book does not judge her, and does not let the reader do it easily.",
+      "কলকাতার ব্রাহ্ম পরিবারের শিক্ষিতা মেয়ে। বেছে নিয়েছে মহিমকে: গরিব, সৎ, চুপচাপ। আর মহিমের বন্ধু সুরেশ ধনী, উষ্ণ, বেপরোয়া; সে সব সময় দরজায়। বইটা অচলার বিচার করে না, পাঠককেও সহজে করতে দেয় না।",
+    ],
+    traits: ["restless", "romantic", "lonely", "proud", "dreamy", "stubborn", "curious", "kind"],
+    works: ["34ec8e7b-1dd5-4e30-9d90-9ffe576c4595"],
+    start: "34ec8e7b-1dd5-4e30-9d90-9ffe576c4595",
+    sources: ["https://www.ebanglalibrary.com/lessons/গৃহদাহ-০১-০৫/"],
+  },
+  nandini: {
+    line: ["Red oleanders, in a city without sun.", "যে নগরে রোদ ঢোকে না, সেখানে রক্তকরবী।"],
+    about: [
+      "In Yakshapuri men dig gold underground and are called by numbers. The King lives behind a net, and no one has seen him. Nandini walks in wearing red oleanders, asks people their names, and tells the King to come out. She has no weapon. They are right to be afraid.",
+      "যক্ষপুরীতে মানুষ মাটির তলা থেকে সোনা তোলে; তাদের ডাকা হয় নম্বর ধরে। রাজা থাকেন জালের আড়ালে, কেউ তাঁকে দেখেনি। রক্তকরবী পরে নন্দিনী ঢোকে, মানুষের নাম জিজ্ঞেস করে, আর রাজাকে বলে বেরিয়ে আসতে। হাতে কোনো অস্ত্র নেই। তবু ওদের ভয়টা মিথ্যে নয়।",
+    ],
+    traits: ["brave", "dreamy", "rebellious", "romantic", "kind", "curious", "loyal", "restless"],
+    works: ["22ec7888-c484-4f91-9ec6-cf9d7750da2c"],
+    start: "22ec7888-c484-4f91-9ec6-cf9d7750da2c",
+    sources: [w("Raktakarabi (play)")],
+  },
+  amal: {
+    line: ["He may not go out. So the road comes to his window.", "বাইরে যাওয়া বারণ। তাই পথটাই আসে জানালায়।"],
+    about: [
+      "The physician has said: no sun, no wind. So the boy sits at the window and talks to whoever goes by, the curd-seller, the watchman, a girl with flowers, and would like to be each of them in turn. The King has opened a post office across the road. Amal is sure a letter will come.",
+      "কবিরাজ বলেছেন, রোদ না, হাওয়াও না। ছেলেটা তাই জানালায় বসে পথের মানুষের সঙ্গে কথা বলে: দইওয়ালা, পাহারাওয়ালা, ফুল কুড়োনো মেয়ে; পালা করে সবার মতো হতে চায়। রাস্তার ওপারে রাজার ডাকঘর বসেছে। অমল জানে, তার নামে চিঠি আসবে।",
+    ],
+    traits: ["dreamy", "curious", "kind", "calm", "lonely", "patient", "restless", "loyal"],
+    works: ["a27c7d2c-2ad0-44f7-8d79-eb0fa54da4f2"],
+    start: "a27c7d2c-2ad0-44f7-8d79-eb0fa54da4f2",
+    sources: [b("ডাকঘর (নাটক)")],
+  },
+  phatik: {
+    line: ["He only asked when the holidays would come.", "সে শুধু জানতে চেয়েছিল, ছুটি কবে।"],
+    about: [
+      "The leader of the village boys, all noise and new games, until an uncle takes him to Kolkata to study. There is no river there and no field to fly a kite in. To his aunt he is one more mouth. No one is exactly cruel. No one is glad to see him, either.",
+      "গাঁয়ের ছেলেদের সর্দার, রোজ নতুন খেলা তার মাথায়। মামা তাকে কলকাতায় নিয়ে এলেন পড়াতে। সেখানে নদী নেই, ঘুড়ি ওড়ানোর মাঠ নেই। মামির কাছে সে একটা বাড়তি মুখ। কেউ ঠিক নিষ্ঠুর নয়। তবে তাকে দেখে কেউ খুশিও হয় না।",
+    ],
+    traits: ["restless", "lonely", "funny", "rebellious", "dreamy", "proud", "brave", "curious"],
+    works: ["886eb0c3-1c5b-4d83-ad73-e011f2adc441", GOLPOGUCHCHHO],
+    start: "886eb0c3-1c5b-4d83-ad73-e011f2adc441",
+    sources: [b("ছুটি (ছোটগল্প)")],
+  },
+  haimanti: {
+    line: ["She never learnt to lie.", "মিথ্যে বলতে সে শেখেনি।"],
+    about: [
+      "She grew up in the hills with a father who was also her friend. Married into a Kolkata house, she is asked her age and told to give a smaller number. She gives the true one. Her husband tells the story. He loved her, and when it mattered he said nothing.",
+      "পাহাড়ে বড় হয়েছে বাবার কাছে; বাবা ছিলেন তার বন্ধুও। কলকাতায় বিয়ে হয়ে এলে তাকে বলা হলো বয়সটা কমিয়ে বলতে। সে সত্যিটাই বলল। গল্পটা বলে তার স্বামী। সে ভালোবাসত, আর যখন দরকার ছিল, তখন চুপ করে ছিল।",
+    ],
+    traits: ["proud", "calm", "kind", "lonely", "patient", "loyal", "stubborn", "dreamy"],
+    works: [GOLPOGUCHCHHO],
+    start: GOLPOGUCHCHHO,
+    sources: ["https://chintasutra.com/?p=26823"],
+  },
+  bimala: {
+    line: ["Her husband opened the door. The storm was outside.", "দরজাটা খুলেছিলেন স্বামীই। ঝড় ছিল বাইরে।"],
+    about: [
+      "Nikhilesh wants a wife who loves him freely, so he asks her to step out of the inner rooms. It is the time of Swadeshi, and his friend Sandip arrives with fire and fine speeches. He calls her the spirit of the country. It takes her a while to ask what he wants for it.",
+      "নিখিলেশ চান, স্ত্রী তাঁকে ভালোবাসুক স্বাধীনভাবে; তাই তাকে অন্দরমহল থেকে বেরিয়ে আসতে বলেন। তখন স্বদেশির সময়। বন্ধু সন্দীপ আসে আগুন আর বড় বড় কথা নিয়ে, বিমলাকে বলে দেশের প্রতিমা। বিনিময়ে সে কী চায়, এ প্রশ্ন করতে বিমলার কিছুটা সময় লাগে।",
+    ],
+    traits: ["romantic", "restless", "proud", "curious", "brave", "dreamy", "lonely", "loyal"],
+    works: ["9302e5c0-f255-4d97-b496-f3bffa27db0c"],
+    start: "9302e5c0-f255-4d97-b496-f3bffa27db0c",
+    sources: [b("ঘরে-বাইরে (উপন্যাস)")],
+  },
+  anandamoyi: {
+    line: ["Before caste, before custom: the person.", "জাতের আগে, আচারের আগে: মানুষ।"],
+    about: [
+      "Gora's mother. He will not eat in her room, because she keeps a Christian maid; she smiles, and loves him no less. She wins no arguments, since she never starts one. Everyone in the book who is turned away somewhere finds the way to her door.",
+      "গোরার মা। ঘরে খ্রিষ্টান দাসী আছে বলে গোরা তাঁর হাতে খায় না; তিনি হাসেন, ভালোবাসা একটুও কমে না। তর্কে জেতেন না, কারণ তর্ক শুরুই করেন না। এ বইয়ে যে-ই কোথাও থেকে ফিরে আসে, সে শেষে তাঁর দরজা খুঁজে পায়।",
+    ],
+    traits: ["kind", "calm", "patient", "brave", "loyal", "rebellious", "lonely", "proud"],
+    works: ["02e14896-a093-45cb-ae84-3169248afdd4"],
+    start: "02e14896-a093-45cb-ae84-3169248afdd4",
+    sources: [b("গোরা (উপন্যাস)"), w("Gora (novel)")],
+  },
+  rupai: {
+    line: ["A staff in one hand, a flute in the other.", "এক হাতে লাঠি, আরেক হাতে বাঁশি।"],
+    about: [
+      "A farmer's son, dark and good to look at, first at the harvest, the stick-fight and the song. Across the field, in the next village, lives Saju. Jasimuddin tells it almost in the village's own voice. Then there is a fight over a crop, and a road he cannot come home by.",
+      "চাষির ছেলে, কালো, সুন্দর; ধান কাটায়, লাঠিখেলায়, গানে সবার আগে। মাঠের ওপারের গাঁয়ে থাকে সাজু। জসীম উদ্‌দীন গল্পটা বলেন যেন গাঁয়ের নিজের গলায়। তারপর একদিন ফসল নিয়ে মারামারি, আর এমন এক পথ, যে পথে ঘরে ফেরা যায় না।",
+    ],
+    traits: ["romantic", "brave", "restless", "loyal", "proud", "kind", "dreamy", "lonely"],
+    works: ["f802d743-dc78-4355-ac6d-ecbcbe2b6709"],
+    start: "f802d743-dc78-4355-ac6d-ecbcbe2b6709",
+    sources: [b("নকশী কাঁথার মাঠ")],
+  },
+  saju: {
+    line: ["What she could not say, she sewed.", "যা বলা যায়নি, কাঁথায় সেলাই করেছে।"],
+    about: [
+      "The girl from the village across the field. For a while her house was full of a flute. Now Rupai is gone, and she spreads out a quilt and stitches it all in: the field, the house, the night he left, and herself, waiting. The village still points out the place.",
+      "মাঠের ওপারের গাঁয়ের মেয়ে। কিছুদিন তার ঘর ভরে ছিল বাঁশির সুরে। এখন রূপাই নেই; সে একটা কাঁথা মেলে সেলাই করে রাখে সব: মাঠ, ঘর, তার চলে যাওয়ার রাত, আর নিজেকে, অপেক্ষায়। গাঁয়ের মানুষ আজও জায়গাটা দেখিয়ে দেয়।",
+    ],
+    traits: ["patient", "romantic", "loyal", "lonely", "dreamy", "kind", "calm", "stubborn"],
+    works: ["f802d743-dc78-4355-ac6d-ecbcbe2b6709"],
+    start: "f802d743-dc78-4355-ac6d-ecbcbe2b6709",
+    sources: [b("নকশী কাঁথার মাঠ")],
+  },
+  behula: {
+    line: ["They told her to come back to the bank. She did not.", "সবাই বলেছিল পাড়ে ফিরতে। সে ফেরেনি।"],
+    about: [
+      "An iron room was built for the wedding night, and it had one gap, as wide as a hair. By custom a man killed by a snake is given to the river on a raft. Behula goes with him. Village after village calls to her from the bank. She is on her way to argue with the gods.",
+      "বাসররাতের জন্য লোহার ঘর, তাতে একটাই ফুটো, চুলের মতো সরু। সাপে কাটা মানুষকে ভেলায় ভাসিয়ে দেওয়াই নিয়ম। বেহুলা সেই ভেলায় ওঠে। ঘাটের পর ঘাট থেকে মানুষ তাকে ডাকে। সে চলেছে দেবতাদের সঙ্গে বোঝাপড়া করতে।",
+    ],
+    traits: ["loyal", "brave", "patient", "stubborn", "romantic", "lonely", "dreamy", "proud"],
+    works: ["636701ed-4a0e-4e7f-a747-9b47a68fa060", "bd07e64d-f1a6-45a3-b76b-6e7bc06b2e57", "2124bd06-5386-4ab6-bf51-b8f9a7691ac6"],
+    start: "636701ed-4a0e-4e7f-a747-9b47a68fa060",
+    sources: [b("মনসামঙ্গল")],
+  },
+  "chand-sadagar": {
+    line: ["He lost his ships and his sons. He did not bow.", "ডিঙা গেছে, ছেলেরা গেছে। মাথা নোয়াননি।"],
+    about: [
+      "A rich merchant and a worshipper of Shiva. Manasa, goddess of snakes, needs his flowers: if he gives them, the world will follow. He refuses, first out of faith and then out of everything it has cost him. The poem never quite decides whether to scold him.",
+      "ধনী বণিক, শিবের ভক্ত। সাপের দেবী মনসার চাই তাঁর হাতের ফুল; তিনি দিলে দুনিয়াও দেবে। চাঁদ রাজি নন। প্রথমে ভক্তির জোরে, পরে যা যা হারিয়েছেন তার জোরে। তাঁকে বকা উচিত কি না, কাব্যটাও যেন ঠিক করতে পারে না।",
+    ],
+    traits: ["stubborn", "proud", "brave", "rebellious", "loyal", "lonely", "patient", "restless"],
+    works: ["bd07e64d-f1a6-45a3-b76b-6e7bc06b2e57", "2124bd06-5386-4ab6-bf51-b8f9a7691ac6", "636701ed-4a0e-4e7f-a747-9b47a68fa060"],
+    start: "bd07e64d-f1a6-45a3-b76b-6e7bc06b2e57",
+    sources: [b("মনসামঙ্গল")],
+  },
+  mahua: {
+    line: ["Stolen as a child, raised to walk the rope.", "শিশু বয়সে চুরি যাওয়া মেয়ে, দড়ির খেলায় মানুষ।"],
+    about: [
+      "A travelling troupe of Bedes took her when she was small, and Humra, their chief, taught her to perform. In one village young Nader Chand watches, and forgets to go home. Between the two of them stand caste, clan and a knife. Mymensingh sang this long before anyone wrote it down.",
+      "ছোটবেলায় তাকে তুলে এনেছিল বেদের দল; সর্দার হুমরা শিখিয়েছে খেলা। এক গাঁয়ে খেলা দেখতে এসে নদের চাঁদ ঘরে ফিরতে ভুলে যায়। দুজনের মাঝখানে জাত, দল, আর একটা ছুরি। কেউ লিখে রাখার বহু আগে থেকেই ময়মনসিংহের মানুষ এ গান গেয়েছে।",
+    ],
+    traits: ["romantic", "restless", "brave", "loyal", "mysterious", "rebellious", "lonely", "kind"],
+    works: ["5a78210e-69e1-4962-80ad-a50576436bd9"],
+    start: "5a78210e-69e1-4962-80ad-a50576436bd9",
+    sources: [b("মৈমনসিংহ গীতিকা")],
+  },
+  "lalkamal-neelkamal": {
+    line: ["“Who is awake?” The answer has to be right.", "“কে জাগে?” উত্তরটা ঠিক হওয়া চাই।"],
+    about: [
+      "Two princes, brothers with different mothers, one of them an ogress. Outside the room, in the dark, the ogres ask who is awake. One brother keeps watch while the other sleeps, and as long as the right name is spoken, the door stays shut.",
+      "দুই রাজপুত্র, দুই মায়ের ছেলে; এক মা আবার রাক্ষসী। ঘরের বাইরে অন্ধকারে রাক্ষসেরা জিজ্ঞেস করে, কে জাগে। এক ভাই ঘুমায়, আরেক ভাই পাহারা দেয়; আর যতক্ষণ ঠিক নামটা বলা হয়, দরজা বন্ধই থাকে।",
+    ],
+    traits: ["brave", "loyal", "clever", "kind", "curious", "restless", "mysterious", "proud"],
+    works: ["18a3f284-d28a-4225-badd-7c33b797e812"],
+    start: "18a3f284-d28a-4225-badd-7c33b797e812",
+    sources: [b("ঠাকুরমার ঝুলি")],
+  },
 };
 
 /** Each tie once: what `b` is to `a`, and `a` to `b`. Nothing that gives a story away. */
@@ -833,4 +1150,12 @@ export const TIES: { a: CharacterId; b: CharacterId; toA: Two; toB: Two }[] = [
   { a: "majid", b: "jamila", toA: ["Second wife", "দ্বিতীয় স্ত্রী"], toB: ["Husband", "স্বামী"] },
   { a: "tuni", b: "montu", toA: ["Goes out with her at night", "রাতের সঙ্গী"], toB: ["Goes out with him at night", "রাতের সঙ্গী"] },
   { a: "animesh", b: "madhabilata", toA: ["Love", "ভালোবাসা"], toB: ["Love", "ভালোবাসা"] },
+  { a: "kakababu", b: "shontu", toA: ["Nephew", "ভাইপো"], toB: ["Uncle", "কাকা"] },
+  { a: "masud-rana", b: "sohana", toA: ["Fellow agent", "সহযোদ্ধা"], toB: ["Fellow agent", "সহযোদ্ধা"] },
+  { a: "nonte-fonte", b: "keltuda", toA: ["Gives them orders", "হুকুম দেয়"], toB: ["Carry out his orders", "হুকুম পালন করে"] },
+  { a: "durga", b: "indir-thakrun", toA: ["Tells her stories", "গল্প শোনান"], toB: ["Comes for the stories", "গল্প শুনতে আসে"] },
+  { a: "sarbajaya", b: "indir-thakrun", toA: ["Lives on her veranda", "দাওয়ায় থাকেন"], toB: ["Counts what she eats", "খাওয়ার হিসাব রাখে"] },
+  { a: "gora", b: "anandamoyi", toA: ["Mother", "মা"], toB: ["Son", "ছেলে"] },
+  { a: "rupai", b: "saju", toA: ["Love", "ভালোবাসা"], toB: ["Love", "ভালোবাসা"] },
+  { a: "behula", b: "chand-sadagar", toA: ["Father-in-law", "শ্বশুর"], toB: ["Son's wife", "ছেলের বউ"] },
 ];

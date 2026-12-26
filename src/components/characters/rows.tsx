@@ -1,11 +1,14 @@
 "use client";
 
-import { Drama } from "lucide-react";
+import { ChevronRight, Drama } from "lucide-react";
 import Link from "next/link";
+import { Emblem } from "@/components/characters/emblem";
 import { CharacterDot, useMet } from "@/components/characters/parts";
+import { PeopleDots } from "@/components/characters/people";
 import { useNum, useT } from "@/components/i18n";
-import { Badge, Rail } from "@/components/ui";
-import { CHARACTERS, type Character, characterHref, getCharacter } from "@/lib/characters";
+import { useRead } from "@/components/social/use-read";
+import { Badge, Rail, buttonClass } from "@/components/ui";
+import { CHARACTERS, type Character, type CastPerson, type ReaderCharacters, characterHref, getCharacter, writerOf } from "@/lib/characters";
 
 /** Home: the most hearted characters. */
 export function PopularCharacters({ list }: { list: { id: string; hearts: number }[] }) {
@@ -22,11 +25,11 @@ export function PopularCharacters({ list }: { list: { id: string; hearts: number
   );
 }
 
-/** A book page: who is in it. */
-export function BookCast({ ids }: { ids: string[] }) {
+/** A book or series page: who is in it, those with a page of their own first. */
+export function BookCast({ ids, people }: { ids: string[]; people: CastPerson[] }) {
   const t = useT();
   const cast = ids.map(getCharacter).filter((c): c is Character => !!c);
-  if (!cast.length) return null;
+  if (!cast.length && !people.length) return null;
   return (
     <section aria-labelledby="book-cast" className="mt-8">
       <h2 id="book-cast" className="mb-3 font-display text-lg font-semibold tracking-tight">
@@ -38,8 +41,62 @@ export function BookCast({ ids }: { ids: string[] }) {
             <CharacterDot c={c} />
           </li>
         ))}
+        <PeopleDots people={people} />
       </Rail>
     </section>
+  );
+}
+
+/** A profile: which character they are, and whom they love. `name`: another reader's; without it, mine. */
+export function TheirCharacters({ handle, name }: { handle: string; name?: string }) {
+  const t = useT();
+  const { data } = useRead<ReaderCharacters>(`/api/readers/${encodeURIComponent(handle)}/characters`);
+  if (!data) return null;
+  const which = data.which && getCharacter(data.which);
+  const loved = data.loved.map(getCharacter).filter((c): c is Character => !!c);
+  const title = t("Favourite characters", "প্রিয় চরিত্র");
+  const quiz = "/quiz/which-character";
+  return (
+    <>
+      {which ? (
+        <div className="mt-8 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-xs">
+          <Link href={name ? characterHref(which.id) : quiz} className="group flex min-w-0 flex-1 items-center gap-3">
+            <Emblem id={which.id} className="size-16 shrink-0 rounded-xl" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm text-ink-soft">{name ? t(`${name} is`, `${name} হলেন`) : t("You are", "আপনি")}</span>
+              <span className="block break-words font-serif text-xl leading-tight group-hover:text-forest">{t(which.en, which.bn)}</span>
+              <span className="block truncate text-sm text-ink-soft">{t(...writerOf(which))}</span>
+            </span>
+          </Link>
+          <Link href={name ? quiz : `${quiz}?again`} className={buttonClass("outline", "sm", "shrink-0")}>
+            {name ? t("And you?", "আর আপনি?") : t("Retake", "আবার খেলুন")}
+          </Link>
+        </div>
+      ) : (
+        !name && (
+          <Link href={quiz} className="card-hover mt-8 flex min-h-14 items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-xs">
+            <Drama size={20} className="text-forest" aria-hidden />
+            <span className="flex-1 font-medium">{t("Which character are you?", "আপনি কোন চরিত্র?")}</span>
+            <ChevronRight size={18} className="text-ink-soft" aria-hidden />
+          </Link>
+        )
+      )}
+      {loved.length + data.people.length > 0 && (
+        <section aria-labelledby="loved" className="mt-8">
+          <h2 id="loved" className="mb-3 font-display text-lg font-semibold tracking-tight">
+            {title}
+          </h2>
+          <Rail className="gap-3 pb-1" label={title}>
+            {loved.map((c) => (
+              <li key={c.id} className="shrink-0">
+                <CharacterDot c={c} />
+              </li>
+            ))}
+            <PeopleDots people={data.people} />
+          </Rail>
+        </section>
+      )}
+    </>
   );
 }
 
