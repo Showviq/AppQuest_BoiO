@@ -214,6 +214,8 @@ selection (same editor, or same contents) at another publisher is an edition: th
 | A shortened school reader agreed as "one work" with the novel | held: a retelling by another writer is a work of its own |
 | The gate stopped a build for 11 moves nobody asked for: names no longer matched across scripts, two books apart that were one | accept what only came apart; a wrong separation is mended with a title patch in the second pass |
 | An audit list without the people on each side misled the auditor | a sample shows the title, the people, the year and the publisher of both sides |
+| Readers asked a company again after a refusal, by another address, in four rounds running, the brief notwithstanding | `verify_get` opens the pages and keeps the rule for them |
+| Planted books showed: the author's name always in its main spelling | they take a spelling from the author's own records |
 | Wikimedia answered 403 to a nameless program | the agent name in the brief (D-069) |
 
 ## 4b. Without the owner checking each step

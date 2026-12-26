@@ -18,9 +18,13 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
 - Open Library's site stops answering under load: do not wait for it, the card already shows its record. Wikipedia: open the article once, not its API.
   Wikimedia sites (Wikipedia, Wikidata, Wikisource) ask automated readers to say who they are: User-Agent
   `BoiO-catalog/1.0 (https://github.com/Showviq/AppQuest_BoiO)`, one page every 2 seconds; a bare "Mozilla/5.0" got a 403.
+- **Open pages with the tool, not with scripts of your own:** `$PY -m boio_catalog.verify_get DIR/a3 URL [URL …] [--find "words"] [--chars 3000]`.
+  It keeps each site's pace, counts shop pages, names us to Wikimedia as the owner decided, shares saved pages among the readers, and after
+  a refusal (403, 406, 429) asks that company no more, for anyone. `NOT ASKED` is final: do not try another address.
+  For a scan or a file it cannot show, ask with `curl` once, by the same rules.
 - A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
   Shop pages: only for a book you doubt, at most 30 in all, 5 seconds apart; the first 429 or 403 ends it.
-  This holds for every site: a 429 or 403 closes the whole service for you, all its other addresses, feeds and
+  This holds for every site: a 403, 406 or 429 closes the whole service for you, all its other addresses, feeds and
   mirrors of the same company too. Going around a refusal spoils the answer: it is taken out again.
 - An author with many books comes as `<id>-1`, `<id>-2` …: judge your part; only the reader of `-1` lists gaps.
 - Do the work yourself, start no agents. Write answers in portions, so that nothing is lost. Helper files stay in your folder.
