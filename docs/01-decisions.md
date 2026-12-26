@@ -134,6 +134,10 @@ User: rules that run over everything at each build are cumbersome; the goal is t
 - **A third reader** for every book the two judge differently: two against one counts, one alone never.
 - **Run without the owner checking each step:** what is decided alone and what is asked: catalog/CATALOGING.md 4b.
 - **Selections** ("best", "selected") by different publishers are separate entries unless known to be the same (user).
+- **How good it is:** 80 corrections and 70 passed books were read again by someone who had not seen the first reading: 52 corrections and 41
+  passed books right, no title, person or role proven wrong, the rest not checkable on open pages. First years are the weakest fact
+  (one proven wrong, two doubtful). All merges of two batches were read again too: 1 of 303 was taken back as unproven.
+- **Pages are opened with one tool** (`verify_get`): asking readers to respect a site's refusal was not enough, the tool does it for them.
 - Process and trial: catalog/CATALOGING.md 4a.
 
 ### D-110 · A plainer quiz, kept on the profile (2026-12-26)
