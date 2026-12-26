@@ -1,14 +1,15 @@
 import "server-only";
 import { type RawBuilder, sql } from "kysely";
 import { ART_BOOKS } from "@/components/shelf/cover-art";
-import { ACTIVITY_MAX, ACTIVITY_PAGE, type ActivityItem, type ActivityPage, type Who } from "@/lib/activity";
+import { type ActivityItem, type ActivityPage, type Who } from "@/lib/activity";
 import { bookFromHit } from "@/lib/catalog-book";
-import { UUID_RE } from "@/lib/reader-data";
 import { getWorkHitsAsAsked } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { notBlocked } from "./groups";
+import { type Placed, cut, micros, ms, pageSize, readCursor } from "./paging";
+import { whoByIds } from "./people";
 import { followedPostTimes, postsById } from "./posts";
-import { HIGHLIGHT_COLUMNS, highlightOf, logOf, shelfOf, shelfRows } from "./snapshot";
+import { HIGHLIGHT_COLUMNS, highlightOf, logOf, shelfOf, shelfRows } from "./cards";
 import { channelPostTimes, threadsById } from "./threads";
 
 /**
@@ -19,58 +20,54 @@ import { channelPostTimes, threadsById } from "./threads";
 type Kind = ActivityItem["kind"];
 const EMPTY: ActivityPage = { items: [], people: [], books: [], next: null };
 
-/** "<ms>_<id>" of the last item before the page. */
-function cursorOf(x: string | null): { at: Date; id: string } | null {
-  const [ms, id] = (x ?? "").split("_");
-  const n = Number(ms);
-  return ms && id && UUID_RE.test(id) && Number.isFinite(n) && n > 0 && n < 4e12 ? { at: new Date(n), id } : null;
-}
-
+/**
+ * Fan-out on read (docs/08 §6): each person I follow gives their newest `n + 1` of each kind, straight from an
+ * index in that order (LATERAL … LIMIT), and the newest of those are the page. The cost follows how many people I
+ * follow, not how much they or everyone else wrote.
+ */
 export async function activityPage(viewer: string | null, before: string | null, limit: number): Promise<ActivityPage> {
   if (!viewer) return EMPTY;
-  const n = Math.min(ACTIVITY_MAX, Math.max(1, Math.trunc(limit) || ACTIVITY_PAGE));
-  const from = cursorOf(before);
-
-  // Times are cut to the millisecond, as the cursor has them: otherwise an item could come twice or never.
-  const part = (kind: Kind, rows: RawBuilder<unknown>) => sql`
-    (SELECT ${sql.lit(kind)} AS kind, x.id, date_trunc('milliseconds', x.at) AS at FROM (${rows}) x
-     ${from ? sql`WHERE (date_trunc('milliseconds', x.at), x.id) < (${from.at}::timestamptz, ${from.id}::uuid)` : sql``}
-     ORDER BY 3 DESC, 2 DESC LIMIT ${n + 1})`;
+  const n = pageSize(limit);
+  const from = readCursor(before);
+  /** The newest rows of one source, after the cursor. */
+  const newest = (at: RawBuilder<unknown>, id: RawBuilder<unknown>) =>
+    sql`${from ? sql`AND (${at}, ${id}) < (${from.at}, ${from.id}::uuid)` : sql``} ORDER BY ${at} DESC, ${id} DESC LIMIT ${n + 1}`;
+  const part = (kind: Kind, rows: RawBuilder<unknown>) => sql`(SELECT ${sql.lit(kind)} AS kind, x.id, x.at FROM (${rows}) x WHERE true ${newest(sql`x.at`, sql`x.id`)})`;
+  const each = (kind: Kind, rows: RawBuilder<unknown>) => part(kind, sql`SELECT y.id, y.at FROM who CROSS JOIN LATERAL (${rows}) y`);
   const parts = [
-    // A book finished earlier and noted today belongs to the day it was finished; a review to the day it was written.
-    part("log", sql`
-      SELECT l.id, CASE WHEN l.review IS NULL THEN least(l.created_at, (l.finished_on + 1)::timestamp AT TIME ZONE 'Asia/Dhaka' - interval '1 second') ELSE l.created_at END AS at
-      FROM library.log l JOIN who ON who.id = l.user_id
-      WHERE l.deleted_at IS NULL AND l.hidden_at IS NULL AND (l.review IS NOT NULL OR (l.state = 'finished' AND l.finished_on IS NOT NULL))`),
-    part("want", sql`
-      SELECT a.id, a.created_at AS at FROM social.activity a JOIN who ON who.id = a.actor_id
-      JOIN library.entry e ON e.user_id = a.actor_id AND e.work_id = a.work_id AND e.status = 'want'
-      WHERE a.verb = 'want' AND a.deleted_at IS NULL`),
-    part("highlight", sql`
-      SELECT h.id, h.created_at AS at FROM library.highlight h JOIN who ON who.id = h.user_id
-      WHERE h.visibility = 'public' AND h.deleted_at IS NULL AND h.hidden_at IS NULL`),
-    part("shelf", sql`
-      SELECT s.id, s.created_at AS at FROM social.shelf s JOIN who ON who.id = s.owner_id
-      WHERE s.is_public AND s.deleted_at IS NULL AND s.hidden_at IS NULL AND EXISTS (SELECT 1 FROM social.shelf_item i WHERE i.shelf_id = s.id)`),
+    // The day a log belongs to is worked out when it is saved (library.log.feed_at, 0026_reader_lists.sql).
+    each("log", sql`
+      SELECT l.id, l.feed_at AS at FROM library.log l
+      WHERE l.user_id = who.id AND l.feed_at IS NOT NULL AND l.deleted_at IS NULL AND l.hidden_at IS NULL ${newest(sql`l.feed_at`, sql`l.id`)}`),
+    each("want", sql`
+      SELECT a.id, a.created_at AS at FROM social.activity a
+      WHERE a.actor_id = who.id AND a.verb = 'want' AND a.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM library.entry e WHERE e.user_id = a.actor_id AND e.work_id = a.work_id AND e.status = 'want') ${newest(sql`a.created_at`, sql`a.id`)}`),
+    each("highlight", sql`
+      SELECT h.id, h.created_at AS at FROM library.highlight h
+      WHERE h.user_id = who.id AND h.visibility = 'public' AND h.deleted_at IS NULL AND h.hidden_at IS NULL ${newest(sql`h.created_at`, sql`h.id`)}`),
+    each("shelf", sql`
+      SELECT s.id, s.created_at AS at FROM social.shelf s
+      WHERE s.owner_id = who.id AND s.is_public AND s.deleted_at IS NULL AND s.hidden_at IS NULL
+        AND EXISTS (SELECT 1 FROM social.shelf_item i WHERE i.shelf_id = s.id) ${newest(sql`s.created_at`, sql`s.id`)}`),
     part("post", followedPostTimes(viewer)),
     part("thread", channelPostTimes(viewer)),
   ];
-  const keys = (
-    await sql<CardKey>`
-      WITH who AS MATERIALIZED (
-        SELECT u.id FROM social.follow f JOIN identity.app_user u ON u.id = f.followee_id
-        WHERE f.follower_id = ${viewer}::uuid AND f.status = 'accepted' AND u.deleted_at IS NULL AND u.handle IS NOT NULL AND ${notBlocked(viewer, sql`u.id`)})
-      SELECT * FROM (${sql.join(parts, sql` UNION ALL `)}) k ORDER BY at DESC, id DESC LIMIT ${n + 1}`.execute(db)
-  ).rows;
-  const page = keys.slice(0, n);
-  const last = page.at(-1);
-  return { ...(await cardsOf(viewer, page)), next: keys.length > n && last ? `${last.at.getTime()}_${last.id}` : null };
+  const { rows } = await sql<{ kind: Kind } & Placed>`
+    WITH who AS MATERIALIZED (
+      SELECT u.id FROM social.follow f JOIN identity.app_user u ON u.id = f.followee_id
+      WHERE f.follower_id = ${viewer}::uuid AND f.status = 'accepted' AND u.deleted_at IS NULL AND u.handle IS NOT NULL AND ${notBlocked(viewer, sql`u.id`)})
+    SELECT k.kind, k.id, ${micros(sql`k.at`)} AS us FROM (${sql.join(parts, sql` UNION ALL `)}) k ORDER BY k.at DESC, k.id DESC LIMIT ${n + 1}`.execute(db);
+  const { page, next } = cut(rows, n);
+  return { ...(await cardsOf(viewer, page.map((r) => ({ kind: r.kind, id: r.id, at: ms(r.us) })))), next };
 }
 
-export type CardKey = { kind: Kind; id: string; at: Date };
+/** at: ms. */
+export type CardKey = { kind: Kind; id: string; at: number };
 
-/** The cards of these items, in this order, with the names and books they show. The caller has checked that the viewer may see them. */
-export async function cardsOf(viewer: string | null, page: CardKey[]): Promise<Omit<ActivityPage, "next">> {
+/** The cards of these items, in this order, with the names and books they show. The caller has checked that the viewer may see them.
+ * shelfBooks false: a list of shelves, whose covers ask for their own books when they are nearly on screen (shelf-cover.tsx). */
+export async function cardsOf(viewer: string | null, page: CardKey[], { shelfBooks = true } = {}): Promise<Omit<ActivityPage, "next" | "total">> {
   const ids = (k: Kind) => page.filter((x) => x.kind === k).map((x) => x.id);
   /** Nothing of a kind on this page: no query for it. */
   const ask = <T,>(k: Kind, run: (list: string[]) => Promise<T[]>): Promise<T[]> => (ids(k).length ? run(ids(k)) : Promise.resolve([]));
@@ -84,19 +81,19 @@ export async function cardsOf(viewer: string | null, page: CardKey[]): Promise<O
     ask("thread", (x) => threadsById(viewer, x)),
   ]);
 
-  const covers = shelves.map((s) => [...new Set([...(s.cover_work_id ? [s.cover_work_id] : []), ...((s.book_ids as string[] | null) ?? [])])].slice(0, ART_BOOKS));
+  const covers = !shelfBooks ? [] : shelves.map((s) => [...new Set([...(s.cover_work_id ? [s.cover_work_id] : []), ...((s.book_ids as string[] | null) ?? [])])].slice(0, ART_BOOKS));
   const bookIds = [...new Set([...logs.map((l) => l.work_id), ...wants.map((w) => w.work_id!), ...highlights.map((h) => h.work_id), ...covers.flat(), ...threads.flatMap((th) => th.books.map((b) => b.id))])];
   const userIds = [...new Set([...logs.map((l) => l.user_id), ...wants.map((w) => w.actor_id), ...highlights.map((h) => h.user_id), ...shelves.map((s) => s.owner_id)])];
   const [hits, users] = await Promise.all([
     bookIds.length ? getWorkHitsAsAsked(bookIds) : [],
-    userIds.length ? db.selectFrom("identity.app_user").select(["id", "handle", "display_name", "is_demo"]).where("id", "in", userIds).execute() : [],
+    userIds.length ? whoByIds(userIds) : [],
   ]);
-  const who = new Map(users.map((u): [string, Who] => [u.id, { handle: u.id === viewer ? "me" : String(u.handle), name: u.display_name ?? String(u.handle), demo: u.is_demo || undefined }]));
+  const who = new Map(users.map((u): [string, Who] => [u.id, { ...u.who, handle: u.id === viewer ? "me" : u.who.handle }]));
   const books = hits.map(bookFromHit);
   const known = new Set(books.map((b) => b.id));
 
   const now = Date.now();
-  const at = new Map(page.map((k) => [k.id, k.at.getTime()]));
+  const at = new Map(page.map((k) => [k.id, k.at]));
   const base = (id: string) => ({ id, at: at.get(id)! });
   // A book the catalog no longer shows has no card.
   const made: ActivityItem[] = [

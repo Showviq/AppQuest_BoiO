@@ -15,7 +15,7 @@ import { AuthorPostCard } from "@/components/social/author-posts";
 import { useAgo } from "@/components/social/community-format";
 import { LogRow, ReviewCard } from "@/components/social/log-items";
 import { NotificationList } from "@/components/social/notifications";
-import { getPerson, nameOf, useReaders } from "@/components/social/readers-store";
+import { nameOf, useWhos } from "@/components/social/readers-store";
 import { usePaged } from "@/components/social/paged-store";
 import { useSocial } from "@/components/social/social-store";
 import { useTalk } from "@/components/social/talk-store";
@@ -202,9 +202,9 @@ function ForYou() {
   const toast = useToast();
   const social = useSocial();
   const talk = useTalk();
-  const readers = useReaders();
+  useWhos([...social.requests.map((r) => r.handle), ...(talk.server ? [] : social.followers)]);
   const pending = social.requests.length;
-  if (!social.ready || (pending > 0 && !readers.ready)) return <SkeletonList rows={4} />;
+  if (!social.ready) return <SkeletonList rows={4} />;
   return (
     <div className="flex flex-col gap-8">
       <section>
@@ -216,8 +216,7 @@ function ForYou() {
         ) : (
           <ul className="divide-y divide-line">
             {social.requests.map((r) => {
-              const p = getPerson(r.handle);
-              const name = p?.name ?? r.handle;
+              const name = nameOf(r.handle);
               return (
                 <li key={r.handle} className="flex items-center gap-3 py-2">
                   <Link href={`/u/${r.handle}`} className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1 hover:bg-surface-2">
@@ -266,7 +265,7 @@ function ForYou() {
         ) : (
           <ul className="divide-y divide-line">
             {[...social.followers].reverse().map((h) => {
-              const name = getPerson(h)?.name ?? h;
+              const name = nameOf(h);
               return (
                 <li key={h}>
                   <Link href={`/u/${h}`} className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">

@@ -48,7 +48,12 @@ const get = async (call: Call, id: string): Promise<BookState> => {
   return { entry: s.library[id], logs: s.logs.filter((l) => l.bookId === id) };
 };
 const save = (call: Call, id: string, change: unknown, origin?: string) => call(`/api/me/library/${id}`, change, "PUT", origin);
-const seen = async (id: string) => ((await B("/api/readers")).json.logs as { handle: string; bookId: string; review?: string; date: string; state?: string; rating?: number }[]).filter((l) => l.handle === a.handle && l.bookId === id);
+type Seen = { id: string; handle: string; bookId: string; review?: string; date: string; state?: string; rating?: number };
+/** What others see of A's reading of a book: "Books read" and "Reviews" together, each log once. */
+const seen = async (id: string) => {
+  const tabs = await Promise.all(["diary", "reviews"].map(async (list) => (await B(`/api/readers/${a.handle}/items?list=${list}&limit=100`)).json.items as { log: Seen }[]));
+  return [...new Map(tabs.flat().map(({ log }) => [log.id, log])).values()].filter((l) => l.bookId === id);
+};
 const step = (total = 100): Step => ({ bookId: HIMU, now: Date.now(), newId: randomUUID, total });
 // Same rows, whatever the order and the server's own clock.
 const sorted = (s: BookState) => ({
@@ -68,6 +73,8 @@ async function does(name: string, to: BookState) {
 
 await does("start", start(now, step()));
 expect("others see nothing of a book under way", !(await seen(HIMU)).length);
+const underWay = ((await A("/api/me/state")).json.logs as { id: string; bookId: string }[]).find((l) => l.bookId === HIMU);
+expect("… not by its address either, only its reader does", underWay && !(await B(`/api/reviews/${underWay.id}`)).json.items.length && (await A(`/api/reviews/${underWay.id}`)).json.items.length === 1, underWay);
 await does("page, minutes and note", update(now, step(), { page: 40, minutes: 12, note: "নোট" }));
 await does("a page put right", update(now, step(), { page: 30 }));
 await does("review while reading", review(now, step(), { text: "মাঝপথে", rating: 3 }));
@@ -106,7 +113,7 @@ u = await undated(B);
 expect("private: nothing for others", !u.total && !u.books.length, u);
 await A("/api/auth/profile", { isPrivate: false }, "PATCH");
 await save(A, FELUDA, { entry: null });
-const many = [...new Set(((await B("/api/readers")).json.people as { shelf: string[] }[]).flatMap((p) => p.shelf))].filter((id) => id !== HIMU).slice(0, 30);
+const many = [...new Set(((await B("/api/browse?kind=reviews&limit=100")).json.books as { id: string }[]).map((x) => x.id))].filter((id) => id !== HIMU).slice(0, 30);
 await Promise.all(many.map((id) => save(A, id, { entry: { shelf: "read", page: 0 } })));
 const [p0, p1] = await Promise.all([0, 1].map(async (n) => (await B(`/api/readers/${a.handle}/undated?page=${n}`)).json as { books: { bookId: string }[]; total: number; more: boolean }));
 expect("30 of them: two pages, each book once", many.length === 30 && p0.total === 30 && p0.books.length === 24 && p0.more && p1.books.length === 6 && !p1.more && new Set([...p0.books, ...p1.books].map((b) => b.bookId)).size === 30, [p0.total, p0.books.length, p1.books.length]);

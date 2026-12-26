@@ -70,9 +70,9 @@ const [A, B, guest] = [reader(), reader(), reader()];
 const a = await join(A, "Video A");
 const b = await join(B, "Video B");
 expect("two test readers", a?.handle && b?.handle, { a, b });
-const seen = async (call, id) => (await call("/api/readers")).json?.logs.find((l) => l.id === id);
+const seen = async (call, id) => (await call(`/api/reviews/${id}`)).json?.items[0]?.log;
 const mine = async (id) => (await A("/api/me/state")).json?.logs.find((l) => l.id === id);
-const books = [...new Set((await guest("/api/readers")).json.logs.filter((l) => l.review).map((l) => l.bookId))].slice(0, 4);
+const books = [...new Set((await guest("/api/browse?kind=reviews&limit=100")).json.items.map((i) => i.log.bookId))].slice(0, 4);
 // One review per book: each call saves that same review.
 const id = randomUUID();
 const log = (extra = {}, call = A, origin) =>

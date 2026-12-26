@@ -4,9 +4,9 @@
 
 import { type Book, books, getBook, searchBooks } from "@/lib/mock-data";
 import { type Publisher, publishers } from "@/lib/mock/market";
-import type { Person } from "@/lib/mock/people";
 import { type AuthorProfile, authors as proAuthors } from "@/lib/mock/pro";
-import type { PublicShelf } from "@/lib/mock/public-shelves";
+import type { PublicShelf } from "@/lib/reader-data";
+import type { ReaderCard } from "@/lib/reader-match";
 import { bookHref, mockAuthorHref, mockPublisherHref } from "@/lib/links";
 
 /* ── Text folding ───────────────────────────────────────────────────────── */
@@ -133,7 +133,7 @@ export const searchKindLabels: Record<SearchKind, { en: string; bn: string }> = 
   reader: { en: "Readers", bn: "পাঠক" },
 };
 
-/** A shelf from either the public mock or my own (public) shelves. */
+/** Someone's public shelf, or one of mine. */
 export type ShelfHit = { id: string; name: string; owner: string; bookIds: string[]; saves?: number; mine?: boolean };
 
 export type SearchResults = {
@@ -141,13 +141,13 @@ export type SearchResults = {
   author: AuthorEntry[];
   publisher: Publisher[];
   shelf: ShelfHit[];
-  reader: Person[];
+  reader: ReaderCard[];
 };
 
 export type SearchOptions = {
   myShelves?: { id: string; name: string; isPublic: boolean; bookIds: string[] }[];
-  /** Other readers and their public shelves, as the viewer may see them (readers-store). */
-  readers?: Person[];
+  /** What the server found for these words, best first (GET /api/readers/find, /api/shelves). */
+  readers?: ReaderCard[];
   shelves?: PublicShelf[];
 };
 
@@ -159,34 +159,17 @@ function ranked<T>(items: T[], fields: (x: T) => (string | undefined)[], q: stri
     .map((r) => r.x);
 }
 
-export function shelfPool(opts: SearchOptions = {}): ShelfHit[] {
-  const mine: ShelfHit[] = (opts.myShelves ?? [])
-    .filter((s) => s.isPublic)
-    .map((s) => ({ id: s.id, name: s.name, owner: "me", bookIds: s.bookIds, mine: true }));
-  return [...(opts.shelves ?? []).map((s: PublicShelf) => ({ ...s })), ...mine];
-}
-
 export function searchAll(q: string, opts: SearchOptions = {}): SearchResults {
   if (!q.trim()) return { book: [], author: [], publisher: [], shelf: [], reader: [] };
   return {
     book: searchBooks(q),
     author: ranked(allAuthors, (a) => [a.name, a.nameAlt, ...a.aliases], q, (a) => authorRating(a).count),
     publisher: ranked(publishers, (p) => [p.name, p.nameAlt, p.id], q, (p) => p.followers),
-    shelf: ranked(
-      shelfPool(opts),
-      (s) => {
-        const owner = opts.readers?.find((p) => p.handle === s.owner);
-        return [s.name, s.owner, owner?.name, "description" in s ? (s as PublicShelf).description : undefined];
-      },
-      q,
-      (s) => s.saves ?? 0
-    ),
-    reader: ranked(
-      opts.readers ?? [],
-      (p) => [p.name, p.handle, p.location],
-      q,
-      (p) => p.stats.books
-    ),
+    shelf: [
+      ...ranked(opts.myShelves?.filter((x) => x.isPublic) ?? [], (x) => [x.name], q).map((x) => ({ id: x.id, name: x.name, owner: "me", bookIds: x.bookIds, mine: true })),
+      ...(opts.shelves ?? []),
+    ],
+    reader: opts.readers ?? [],
   };
 }
 

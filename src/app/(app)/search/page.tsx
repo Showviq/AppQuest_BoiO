@@ -19,7 +19,11 @@ import { trendingSearches } from "@/lib/mock/discovery";
 import { PeopleHits, placeHref } from "@/components/characters/people";
 import { CharacterHit } from "@/components/characters/rows";
 import { type Book, getBook } from "@/lib/mock-data";
-import { getPerson, useReaders } from "@/components/social/readers-store";
+import { ensureBooks } from "@/components/book-loader";
+import { nameOf } from "@/components/social/readers-store";
+import { shelvesOf, useItems } from "@/components/social/use-items";
+import { useRead } from "@/components/social/use-read";
+import type { ReaderCard } from "@/lib/reader-match";
 import { useTerm } from "@/lib/i18n-terms";
 import {
   type SearchKind, type Suggestion, authorRating, resultCount, searchAll, searchKinds, shelfHref, suggestAll,
@@ -51,7 +55,7 @@ const groupText: Record<SearchKind, [string, string]> = {
   reader: ["Readers", "পাঠক"],
 };
 
-// Books come from the real catalog (/api/catalog); authors, shelves and readers are still mock data.
+// Books come from the catalog, shelves and readers from the app database; authors and publishers here are still sample data.
 type Item =
   | Exclude<Suggestion, { kind: "book" }>
   | { kind: "character"; id: string; label: string; alt: string; href: string }
@@ -165,8 +169,9 @@ function SearchInner() {
     return () => ctl.abort();
   }, [submitted, tries]);
 
-  const readers = useReaders();
-  const opts = useMemo(() => ({ myShelves: shelves, readers: readers.people, shelves: readers.shelves }), [shelves, readers.people, readers.shelves]);
+  const hints = useOthers(useSettled(q, 180));
+  const found = useOthers(submitted);
+  const opts = useMemo(() => ({ myShelves: shelves, ...found }), [shelves, found]);
   const suggestions: Item[] = useMemo(() => {
     if (!q.trim()) return [];
     const chars = findCharacters(q)
@@ -190,12 +195,12 @@ function SearchInner() {
       href: seriesHref(x.slug ?? x.id),
       series: x,
     }));
-    const rest = suggestAll(q, opts).filter((s): s is Exclude<Suggestion, { kind: "book" }> => s.kind !== "book");
+    const rest = suggestAll(q, { myShelves: shelves, ...hints }).filter((s): s is Exclude<Suggestion, { kind: "book" }> => s.kind !== "book");
     // A series leads only when the query names it; a weaker name match follows the books.
     const strong = seriesItems.filter((x) => x.series.strong).slice(0, 2);
     const weak = seriesItems.filter((x) => !x.series.strong).slice(0, 1);
     return [...strong, ...chars, ...bookItems, ...weak, ...rest].slice(0, 9);
-  }, [q, opts, bookHints, seriesHints, peopleHints, t, n]);
+  }, [q, shelves, hints, bookHints, seriesHints, peopleHints, t, n]);
   const mock = useMemo(() => searchAll(submitted, opts), [submitted, opts]);
   const results = useMemo(() => ({ ...mock, book: books }), [mock, books]);
   const authorPhotos = usePersonPhotos(mock.author.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
@@ -513,7 +518,7 @@ function SearchInner() {
                           <Row key={s.id} href={shelfHref(s)} lead={<ShelfLead bookIds={s.bookIds} />}>
                             <p className="font-medium">{s.name}</p>
                             <p className="text-sm text-ink-soft">
-                              {s.mine ? t("Your shelves", "আপনার শেলফ") : getPerson(s.owner)?.name ?? `@${s.owner}`} · {n(s.bookIds.length)} {t("books", "বই")}
+                              {s.mine ? t("Your shelves", "আপনার শেলফ") : nameOf(s.owner)} · {n(s.bookIds.length)} {t("books", "বই")}
                             </p>
                           </Row>
                         ))}
@@ -525,7 +530,8 @@ function SearchInner() {
                               <span className="min-w-0">
                                 <span className="block font-medium">{p.name}</span>
                                 <span className="block truncate text-sm text-ink-soft">
-                                  @{p.handle} · {tr(p.location)}
+                                  @{p.handle}
+                                  {p.location && ` · ${tr(p.location)}`}
                                 </span>
                               </span>
                             </Link>
@@ -546,6 +552,25 @@ function SearchInner() {
   );
 }
 
+/** The value once it has stopped changing: no request for every letter. */
+function useSettled(value: string, ms: number) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+/** Readers and public shelves for these words, found by the server. */
+function useOthers(words: string) {
+  const term = words.trim();
+  const ask = term.length > 1 ? encodeURIComponent(term) : null;
+  const { data } = useRead<{ readers: ReaderCard[] }>(ask && `/api/readers/find?q=${ask}`);
+  const { items } = useItems(ask && `/api/shelves?q=${ask}`);
+  return useMemo(() => ({ readers: data?.readers ?? [], shelves: shelvesOf(items) }), [data, items]);
+}
+
 function Row({ href, lead, children }: { href: string; lead: React.ReactNode; children: React.ReactNode }) {
   return (
     <li>
@@ -559,6 +584,15 @@ function Row({ href, lead, children }: { href: string; lead: React.ReactNode; ch
 
 /** Two overlapping covers for a shelf row. */
 function ShelfLead({ bookIds }: { bookIds: string[] }) {
+  const [, redraw] = useState(0);
+  const first = bookIds.slice(0, 2).join();
+  useEffect(() => {
+    let gone = false;
+    void ensureBooks(first.split(",")).then((added) => added && !gone && redraw((n) => n + 1));
+    return () => {
+      gone = true;
+    };
+  }, [first]);
   const bs = bookIds.map(getBook).filter((b): b is Book => Boolean(b)).slice(0, 2);
   return (
     <span className="relative h-21 w-20 shrink-0" aria-hidden>

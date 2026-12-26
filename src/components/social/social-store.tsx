@@ -11,7 +11,6 @@ import { useT } from "@/components/i18n";
 import { loadMyState, meApi, onMyState, reloadMyState } from "@/components/me-data";
 import { type SaveKind, guestMay } from "@/components/guest-gate";
 import { useMe } from "@/components/me-store";
-import { refreshReaders } from "@/components/social/readers-store";
 import { useToast } from "@/components/toast";
 import type { FollowState, MyState } from "@/lib/reader-data";
 
@@ -67,7 +66,7 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
     setReady(true);
   }, [me]);
 
-  /** Update the screen now; signed in, `send` stores it and the readers' view is refreshed. */
+  /** Update the screen now; signed in, `send` stores it. */
   const save = useCallback(
     (fn: (s: State) => State, send?: () => Promise<{ ok: boolean; error?: string }>, kind: SaveKind = "social") => {
       if (!guestMay(kind, () => save(fn, send, kind))) return;
@@ -77,7 +76,6 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
       if (!signedIn.current) return;
       void send?.().then((r) => {
         if (!r.ok) toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
-        else refreshReaders();
       });
     },
     [toast, t],

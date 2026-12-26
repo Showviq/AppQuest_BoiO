@@ -17,6 +17,8 @@ export type ReaderCard = {
   private?: boolean;
   /** Books read; absent when their library is closed to the viewer. */
   books?: number;
+  /** In search results only, under the same rule. */
+  location?: string;
 };
 /** common: books both have read. alike: both rated enough of them, and rated them about the same. */
 export type SimilarReader = ReaderCard & { common: number; alike: boolean };

@@ -169,15 +169,18 @@ export async function findReaders(viewer: Viewer, query: string): Promise<{ read
   const q = query.trim().replace(/^@/, "").slice(0, 60);
   if ([...q].length < FIND_MIN) return { readers: [] };
   const like = q.replace(/[\\%_]/g, "\\$&");
-  const { rows } = await sql<CardRow & { open: boolean }>`
-    SELECT ${CARD}, social.can_view(${viewer}::uuid, u.id) AS open
+  const name = sql`(coalesce(u.handle::text, '') || ' ' || coalesce(u.display_name, ''))`;
+  // Two letters only match where a word starts: the search index knows no pieces shorter than three.
+  const found = [...q].length < 3 ? sql`(${name} ILIKE ${`${like}%`} OR ${name} ILIKE ${`% ${like}%`})` : sql`${name} ILIKE ${`%${like}%`}`;
+  const { rows } = await sql<CardRow & { open: boolean; location: string | null }>`
+    SELECT ${CARD}, social.can_view(${viewer}::uuid, u.id) AS open, u.profile->>'location' AS location
     FROM identity.app_user u
     WHERE u.deleted_at IS NULL AND u.handle IS NOT NULL AND u.id IS DISTINCT FROM ${viewer}::uuid
-      AND (coalesce(u.handle::text, '') || ' ' || coalesce(u.display_name, '')) ILIKE ${`%${like}%`}
+      AND ${found}
       AND NOT EXISTS (SELECT 1 FROM social.block b
                       WHERE (b.blocker_id = u.id AND b.blocked_id = ${viewer}::uuid) OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = u.id))
     ORDER BY (u.handle::text ILIKE ${`${like}%`} OR u.display_name ILIKE ${`${like}%`}) DESC, u.handle LIMIT ${LIST}`.execute(db);
-  return { readers: rows.map((r) => (r.open ? card(r) : { ...card(r), books: undefined })) };
+  return { readers: rows.map((r) => (r.open ? { ...card(r), location: r.location ?? undefined } : { ...card(r), books: undefined })) };
 }
 
 /** A book's list ends here: beyond it, nobody scrolls. */

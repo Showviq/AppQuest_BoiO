@@ -7,7 +7,7 @@ import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";
 import type { Book } from "@/lib/mock-data";
-import { getPerson, useReaders } from "@/components/social/readers-store";
+import { useWho } from "@/components/social/readers-store";
 import { bookHref } from "@/lib/links";
 import { type CoverShelf, ShelfCover } from "@/components/shelf/shelf-cover";
 
@@ -37,8 +37,7 @@ export type ShelfTileData = CoverShelf & { id: string; owner: string; saves?: nu
 export function ShelfTile({ shelf, href }: { shelf: ShelfTileData; href: string }) {
   const t = useT();
   const n = useNum();
-  useReaders();
-  const owner = getPerson(shelf.owner);
+  const owner = useWho(shelf.owner);
   return (
     <Link href={href} className="group block rounded-2xl">
       <ShelfCover shelf={shelf} className="shadow-xs transition-transform duration-200 group-hover:-translate-y-0.5" />

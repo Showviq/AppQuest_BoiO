@@ -6,15 +6,17 @@
 
 import { Highlighter, MessageSquareText, PenLine } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HighlightCard, HighlightForm } from "@/components/highlights/highlight-ui";
-import { isPublic, useHighlights, useVisibleHighlights } from "@/components/highlights/highlights-store";
+import { isPublic, useHighlights } from "@/components/highlights/highlights-store";
 import { useNum, useT } from "@/components/i18n";
 import { type AnyLog, ReviewCard } from "@/components/log/review-card";
 import { Sheet } from "@/components/sheet";
-import { useHearts } from "@/components/social/hearts";
+import { usePaged } from "@/components/social/paged-store";
+import { highlightsOf, logsOf } from "@/components/social/use-items";
+import { SkeletonCards } from "@/components/auto-more";
 import { Button, EmptyState, cn } from "@/components/ui";
-import { type HeartKind } from "@/lib/mock/hearts";
+import { COUNT_MAX, type Browse } from "@/lib/activity";
 
 export type SaySort = "popular" | "recent";
 const SORT_KEY = "boio-say-sort";
@@ -40,14 +42,24 @@ export function useSaySort(initial?: SaySort) {
   return [sort, change] as const;
 }
 
-/** Sort helper shared by the book page and the full lists. */
-export function useSorted() {
-  const { count } = useHearts();
-  return <T extends { id: string }>(list: T[], kind: HeartKind, sort: SaySort, time: (x: T) => number) =>
-    [...list].sort((a, b) => (sort === "popular" ? count(kind, b.id) - count(kind, a.id) : 0) || time(b) - time(a));
+/**
+ * One book's reviews or highlights by others, a page at a time (GET /api/browse), for the book page and the full
+ * list. `total` stays while the other order is loading, so the number doesn't blink.
+ */
+export function useBookList(kind: Browse["kind"], workId: string, sort: SaySort) {
+  const list = usePaged(`/api/browse?kind=${kind}&sort=${sort}&book=${encodeURIComponent(workId)}`);
+  const last = useRef(0);
+  useEffect(() => {
+    if (list.total !== undefined) last.current = list.total;
+  });
+  return { ...list, total: list.total ?? last.current };
 }
 
-export const reviewTime = (r: AnyLog & { created?: number }) => (r.date ? Date.parse(r.date) : r.created ?? 0);
+/** "214", or "1000+" where the counting stops. */
+export function useCountText() {
+  const num = useNum();
+  return (mine: number, others: number) => num(mine + others) + (others >= COUNT_MAX ? "+" : "");
+}
 
 /** Segmented Popular | Recent. */
 export function SortToggle({ value, onChange }: { value: SaySort; onChange: (v: SaySort) => void }) {
@@ -76,24 +88,34 @@ export function SortToggle({ value, onChange }: { value: SaySort; onChange: (v: 
 }
 
 /** `highlights` false (a reference work, lib/book-types.ts): reviews only, no Highlights tab. */
-export function ReadersSay({ workId, workHref, reviews, onWrite, note, highlights = true }: { workId: string; workHref: string; reviews: AnyLog[]; onWrite: () => void; note?: string; highlights?: boolean }) {
+export function ReadersSay({ workId, workHref, mine, onWrite, note, highlights = true }: { workId: string; workHref: string; /** My own reviews of it: they come first. */ mine: AnyLog[]; onWrite: () => void; note?: string; highlights?: boolean }) {
   const t = useT();
   const num = useNum();
-  const sorted = useSorted();
-  const { mine, others } = useVisibleHighlights();
+  const countText = useCountText();
   const { highlights: myAll } = useHighlights();
   const [tab, setTab] = useState<"reviews" | "highlights">("reviews");
   const [sort, setSort] = useSaySort();
   const [shown, setShown] = useState(FIRST);
   const [adding, setAdding] = useState(false);
 
-  const hls = [...mine, ...others].filter((h) => h.bookId === workId && isPublic(h));
-  const myCount = myAll.filter((h) => h.bookId === workId).length;
-  const list = tab === "reviews" ? sorted(reviews, "log", sort, reviewTime) : sorted(hls, "highlight", sort, (h) => h.created);
+  const reviews = useBookList("reviews", workId, sort);
+  const marked = useBookList("highlights", workId, sort);
+  const mineOfBook = myAll.filter((h) => h.bookId === workId);
+  const myCount = mineOfBook.length;
+  // Mine first, from what this browser holds: one I add or change shows at once. The server's list has them too.
+  const myMarks = mineOfBook.filter(isPublic);
+  const logs: AnyLog[] = [...mine, ...logsOf(reviews.items)];
+  const hls = [...myMarks, ...highlightsOf(marked.items).filter((h) => h.handle !== "me")];
+  const now = tab === "reviews" ? reviews : marked;
+  const have = tab === "reviews" ? logs.length : hls.length;
+  const showMore = () => {
+    setShown((n) => n + MORE);
+    if (have < shown + 2 * MORE) now.more();
+  };
   const seeAll =
     tab === "reviews" ? `${workHref}/reviews?sort=${sort}` : `/highlights/browse?book=${encodeURIComponent(workId)}&sort=${sort}`;
 
-  const tabBtn = (id: "reviews" | "highlights", label: string, n: number) => (
+  const tabBtn = (id: "reviews" | "highlights", label: string, n: string) => (
     <button
       type="button"
       role="tab"
@@ -104,7 +126,7 @@ export function ReadersSay({ workId, workHref, reviews, onWrite, note, highlight
       }}
       className={cn("h-9 rounded-full px-4 text-sm font-medium", tab === id ? "bg-forest text-on-forest" : "text-ink-soft hover:text-ink")}
     >
-      {label} <span className="tabular-nums opacity-80">{num(n)}</span>
+      {label} <span className="tabular-nums opacity-80">{n}</span>
     </button>
   );
 
@@ -126,14 +148,20 @@ export function ReadersSay({ workId, workHref, reviews, onWrite, note, highlight
       </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label={t("What readers say", "পাঠকেরা যা বলছেন")} className="inline-flex rounded-full border border-line bg-surface p-0.5">
-          {tabBtn("reviews", t("Reviews", "রিভিউ"), reviews.length)}
-          {highlights && tabBtn("highlights", t("Highlights", "হাইলাইট"), hls.length)}
+          {tabBtn("reviews", t("Reviews", "রিভিউ"), countText(mine.length, reviews.total))}
+          {highlights && tabBtn("highlights", t("Highlights", "হাইলাইট"), countText(myMarks.length, marked.total))}
         </div>
-        {list.length > 1 && <SortToggle value={sort} onChange={(v) => { setSort(v); setShown(FIRST); }} />}
+        {(have > 1 || !now.ready) && <SortToggle value={sort} onChange={(v) => { setSort(v); setShown(FIRST); }} />}
       </div>
 
       <div role="tabpanel">
-        {list.length === 0 ? (
+        {have === 0 && !now.ready && !now.failed ? (
+          <SkeletonCards rows={2} />
+        ) : have === 0 && now.failed ? (
+          <Button variant="outline" size="sm" className="mx-auto flex" onClick={now.retry}>
+            {t("Try again", "আবার চেষ্টা করুন")}
+          </Button>
+        ) : have === 0 ? (
           tab === "reviews" ? (
             <EmptyState
               compact
@@ -151,31 +179,30 @@ export function ReadersSay({ workId, workHref, reviews, onWrite, note, highlight
           )
         ) : tab === "reviews" ? (
           <div className="divide-y divide-line">
-            {(list as AnyLog[]).slice(0, shown).map((r) => (
+            {logs.slice(0, shown).map((r) => (
               <ReviewCard key={r.id} log={r} />
             ))}
           </div>
         ) : (
           <ul className="flex flex-col gap-3">
-            {hls.length > 0 &&
-              (list as typeof hls).slice(0, shown).map((h) => (
-                <li key={h.id}>
-                  <HighlightCard h={h} showBook={false} />
-                </li>
-              ))}
+            {hls.slice(0, shown).map((h) => (
+              <li key={h.id}>
+                <HighlightCard h={h} showBook={false} />
+              </li>
+            ))}
           </ul>
         )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        {list.length > shown && (
-          <Button variant="outline" size="sm" onClick={() => setShown((n) => n + MORE)}>
+        {(have > shown || now.next) && (
+          <Button variant="outline" size="sm" disabled={have <= shown && now.busy} onClick={showMore}>
             {t("Show more", "আরও দেখুন")}
           </Button>
         )}
-        {list.length > 0 && (
+        {have > 0 && (
           <Link href={seeAll} className="text-sm font-medium text-forest hover:underline">
-            {t("See all", "সব দেখুন")} · {num(list.length)}
+            {t("See all", "সব দেখুন")} · {tab === "reviews" ? countText(mine.length, reviews.total) : countText(myMarks.length, marked.total)}
           </Link>
         )}
         {tab === "highlights" && myCount > 0 && (

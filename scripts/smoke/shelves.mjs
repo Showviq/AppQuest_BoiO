@@ -39,7 +39,7 @@ const [A, B, guest] = [reader(), reader(), reader()];
 const a = await join(A, "Shelf A");
 await join(B, "Shelf B");
 
-const demo = (await guest("/api/readers")).json?.shelves?.find((s) => s.bookIds.length > 4);
+const demo = (await guest("/api/popular?kinds=shelves")).json?.items?.map((i) => i.shelf).find((s) => s.bookIds.length > 4);
 expect("demo shelves are there (npm run db:seed-demo)", demo);
 const books = demo.bookIds.slice(0, 4);
 const id = randomUUID();

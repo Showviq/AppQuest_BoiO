@@ -350,7 +350,7 @@ export async function seedReaders(q: Query) {
         await q(`INSERT INTO library.reading_session (id, user_id, work_id, read_at, pages, minutes) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, [
           uuid(p.handle, x.t, "session"), p.id, idOf.get(x.t)!.id, at, Math.min(1000, idOf.get(x.t)!.pages), Math.min(1440, Math.round(idOf.get(x.t)!.pages * 1.6)),
         ]);
-        // Dated logs for reviews and a few more: /api/readers sends the newest 600 of everyone's.
+        // Dated logs for reviews and a few more, not for every book: most readers date only some.
         const review = reviews.get(x.t);
         if (!review && (x.rating === null || roll(p.handle, x.t, "log") > 0.2)) continue;
         const log = uuid(p.handle, x.t, "log");

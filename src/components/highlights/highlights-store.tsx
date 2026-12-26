@@ -10,12 +10,10 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { guestMay } from "@/components/guest-gate";
 import { DEVICE } from "@/components/device-copy";
 import { meApi, newId, onMyState } from "@/components/me-data";
-import { useRead } from "@/components/social/use-read";
-import type { ActivityPage } from "@/lib/activity";
-import { rememberBooks } from "@/lib/mock-data";
 import { UUID_RE } from "@/lib/reader-data";
-import { allHighlights, findHighlight, rememberShown, useReaders } from "@/components/social/readers-store";
+import { findHighlight, useShown } from "@/components/social/readers-store";
 import { useSocial } from "@/components/social/social-store";
+import { useItems } from "@/components/social/use-items";
 import {
   HIGHLIGHT_MAX_CHARS,
   HIGHLIGHT_MAX_WORDS,
@@ -195,31 +193,14 @@ export function useHighlights() {
 /** Shown to others: public only (Browse, the book page, Activity, a profile seen by others). */
 export const isPublic = (h: Highlight) => h.visibility === "public";
 
-/**
- * Highlights I may see: mine (all, private included) and other readers' that pass
- * canSeeHighlight (public; a private account's only when I follow them).
- */
-export function useVisibleHighlights() {
-  const { highlights, ready, server } = useHighlights();
-  const { stateOf } = useSocial();
-  useReaders();
-  // Signed in: other readers' public highlights from the database (privacy and blocks applied there).
-  const others = server ? allHighlights() : friendHighlights.filter((h) => canSeeHighlight(h, stateOf));
-  return { mine: highlights, others, ready };
-}
-
 /** One highlight by id, if I may see it; `ready` false = not known yet. One this page load has not shown is asked for. */
 export function useHighlight(id: string) {
-  const { mine, others, ready } = useVisibleHighlights();
-  const h = mine.find((x) => x.id === id) ?? others.find((x) => x.id === id) ?? findHighlight(id);
+  const { highlights, ready } = useHighlights();
+  const { stateOf } = useSocial();
+  useShown();
+  // Links to the sample highlights a signed-out visitor used to be shown still open.
+  const h = highlights.find((x) => x.id === id) ?? findHighlight(id) ?? friendHighlights.find((x) => x.id === id && canSeeHighlight(x, stateOf));
   const ask = !h && UUID_RE.test(id);
-  const { data, failed } = useRead<ActivityPage>(ask ? `/api/highlights/${id}` : null);
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    if (!data) return;
-    rememberBooks(data.books);
-    rememberShown(data);
-    redraw((x) => x + 1);
-  }, [data]);
-  return { h, ready: ask ? failed || (!!data && !data.items.length) : ready };
+  const asked = useItems(ask ? `/api/highlights/${id}` : null);
+  return { h, ready: ask ? asked.ready || asked.failed : ready };
 }

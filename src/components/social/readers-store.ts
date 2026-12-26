@@ -1,100 +1,91 @@
 "use client";
 
-// Other readers as I may see them (GET /api/readers: privacy and blocks applied by the server).
-// Loaded once per page load and shared. Components call useReaders() to re-render when it arrives;
-// plain helpers (getPerson, reviewsFor …) read the same data, so render code stays synchronous.
-// Before it arrives every list is empty (screens show their empty or loading state).
+// What this page load has been told about other readers: names, reviews and highlights by id. Every answer
+// brings the names and books its cards need; rememberShown() puts them here before the cards are drawn, so a card
+// only needs an id or a handle. There is no list of "all readers": each screen asks for the page it shows
+// (use-items.ts, paged-store.ts), and a name nobody sent is looked up by useWho(), many names in one request.
 
 import { useEffect, useSyncExternalStore } from "react";
-import { ensureBooks } from "@/components/book-loader";
-import type { ActivityPage, Who } from "@/lib/activity";
-import type { Log, Person, PublicShelf, ReaderSnapshot } from "@/lib/reader-data";
+import { type ActivityPage, NAMES_MAX, type Who } from "@/lib/activity";
+import type { Highlight, Log } from "@/lib/reader-data";
 
-const EMPTY: ReaderSnapshot = { people: [], logs: [], listAdds: [], shelves: [], highlights: [] };
-let snap: ReaderSnapshot = EMPTY;
-let loaded = false;
-let loading: Promise<void> | null = null;
-let byHandle = new Map<string, Person>();
+const people = new Map<string, Who>();
+const logs = new Map<string, Log & { created: number }>();
+const highlights = new Map<string, Highlight & { hearts: number }>();
+let version = 0;
 const subs = new Set<() => void>();
-
-function set(next: ReaderSnapshot) {
-  snap = next;
-  byHandle = new Map(next.people.map((p) => [p.handle, p]));
-  loaded = true;
+const changed = () => {
+  version++;
   subs.forEach((f) => f());
-  // Then the books they mention that this device hasn't seen; re-render once they are in.
-  const ids = [...next.logs.map((l) => l.bookId), ...next.listAdds.map((a) => a.bookId), ...next.shelves.flatMap((s) => s.bookIds), ...next.highlights.map((h) => h.bookId), ...next.people.flatMap((p) => [...p.featured, ...p.shelf, ...p.owned])];
-  void ensureBooks(ids).then((added) => {
-    if (added && snap === next) {
-      snap = { ...next };
-      subs.forEach((f) => f());
-    }
-  });
+};
+
+export function rememberPeople(list: Who[]) {
+  for (const p of list) people.set(p.handle, p);
+  if (list.length) changed();
+}
+export function rememberShown(page: Pick<ActivityPage, "people" | "items">) {
+  for (const i of page.items) {
+    if (i.kind === "log") logs.set(i.id, i.log);
+    if (i.kind === "highlight") highlights.set(i.id, i.highlight);
+  }
+  rememberPeople(page.people);
+}
+/** Someone else signed in, or I blocked someone: what could be seen before may not be mine to see. */
+export function forgetShown() {
+  [people, logs, highlights, asked].forEach((m) => m.clear());
+  changed();
 }
 
-function load(fresh = false) {
-  loading ??= fetch("/api/readers", { cache: fresh ? "reload" : "default" })
-    .then((r) => (r.ok ? (r.json() as Promise<ReaderSnapshot>) : EMPTY))
-    .then(set)
-    .catch(() => set(EMPTY));
-  return loading;
-}
+export const whoIs = (handle: string): Who | undefined => people.get(handle);
+export const nameOf = (handle: string) => whoIs(handle)?.name ?? handle;
+export const findHighlight = (id: string) => highlights.get(id);
+export const findLog = (id: string) => logs.get(id);
 
-/** Fetch again after something that changes what I may see (follow, accept, block, privacy). */
-export function refreshReaders() {
-  loading = null;
-  void load(true);
+// ── names nobody sent ──
+// Thirty cards asking for thirty names in the same moment make one request, not thirty.
+
+const asked = new Set<string>();
+let waiting = new Set<string>();
+
+function flush() {
+  const list = [...waiting];
+  waiting = new Set();
+  for (let i = 0; i < list.length; i += NAMES_MAX) {
+    const part = list.slice(i, i + NAMES_MAX);
+    fetch(`/api/readers/names?h=${part.map(encodeURIComponent).join()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ people: Who[] }>) : Promise.reject(new Error(String(r.status)))))
+      .then((d) => rememberPeople(d.people))
+      .catch(() => part.forEach((h) => asked.delete(h))); // the next card that needs it asks again
+  }
+}
+function want(handle: string) {
+  // The server knows me as "me"; a handle already asked for and not found has no name to wait for.
+  if (!handle || handle === "me" || people.has(handle) || asked.has(handle)) return;
+  asked.add(handle);
+  if (!waiting.size) setTimeout(flush, 0);
+  waiting.add(handle);
 }
 
 const subscribe = (f: () => void) => {
   subs.add(f);
   return () => void subs.delete(f);
 };
+/** Draw again when more is known. */
+export const useShown = () => useSyncExternalStore(subscribe, () => version, () => 0);
 
-/** The snapshot (empty until loaded) and whether it has loaded. */
-export function useReaders(): ReaderSnapshot & { ready: boolean } {
-  const s = useSyncExternalStore(
-    subscribe,
-    () => snap,
-    () => EMPTY,
-  );
+/** For a list whose rows are not components of their own: looks up every name nobody has sent. */
+export function useWhos(handles: string[]) {
+  useShown();
+  const key = handles.join();
+  useEffect(() => key.split(",").forEach(want), [key]);
+}
+
+/** This reader's name and marks, looked up when no answer has brought them yet. */
+export function useWho(handle: string): Who | undefined {
+  const who = useSyncExternalStore(subscribe, () => people.get(handle), () => undefined);
+  const missing = !who;
   useEffect(() => {
-    void load();
-  }, []);
-  return { ...s, ready: loaded };
+    if (missing) want(handle);
+  }, [handle, missing]);
+  return who;
 }
-
-export const getPerson = (handle: string): Person | undefined => byHandle.get(decodeURIComponent(handle));
-
-// Names, reviews and highlights that came with a page of Activity: its cards need them before (and beyond) the snapshot.
-const shownPeople = new Map<string, Who>();
-const shownLogs = new Map<string, ReaderSnapshot["logs"][number]>();
-const shownHighlights = new Map<string, ReaderSnapshot["highlights"][number]>();
-/** Someone else signed in: what the last reader could see is not theirs. */
-export function forgetShown() {
-  [shownPeople, shownLogs, shownHighlights].forEach((m) => m.clear());
-}
-export function rememberShown(page: ActivityPage) {
-  for (const p of page.people) shownPeople.set(p.handle, p);
-  for (const i of page.items) {
-    if (i.kind === "log") shownLogs.set(i.id, i.log);
-    if (i.kind === "highlight") shownHighlights.set(i.id, i.highlight);
-  }
-}
-
-/** Name and Demo mark of a reader on a card. */
-export const whoIs = (handle: string): Pick<Who, "name" | "demo"> | undefined => getPerson(handle) ?? shownPeople.get(handle);
-export const nameOf = (handle: string) => whoIs(handle)?.name ?? handle;
-export const allReaders = () => snap.people;
-/** Everyone's visible logs, newest first. */
-export const allLogs = (): (Log & { created: number })[] => snap.logs;
-export const reviewsFor = (bookId: string) => snap.logs.filter((l) => l.bookId === bookId && l.review);
-export const logsBy = (handle: string) => snap.logs.filter((l) => l.handle === handle);
-export const listAdds = () => snap.listAdds;
-export const publicShelves = (): PublicShelf[] => snap.shelves;
-export const getPublicShelf = (id: string) => snap.shelves.find((s) => s.id === id);
-export const shelvesBy = (handle: string) => snap.shelves.filter((s) => s.owner === handle);
-/** Other readers' public highlights I may see (signed in: from the database). */
-export const allHighlights = () => snap.highlights;
-export const findHighlight = (id: string) => snap.highlights.find((h) => h.id === id) ?? shownHighlights.get(id);
-export const findLog = (id: string) => snap.logs.find((l) => l.id === id) ?? shownLogs.get(id);

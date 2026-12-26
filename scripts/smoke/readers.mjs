@@ -38,9 +38,17 @@ const a = await join(A, "Reader Smoke A");
 const b = await join(B, "Reader Smoke B");
 expect("two accounts, shown to readers by default", a?.showInReaders === true && b?.showInReaders === true, a);
 
-const snap = (await guest("/api/readers")).json;
-const model = snap?.people.find((p) => p.demo && !p.private && p.shelf.length > 12);
-expect("demo readers are there (npm run db:seed-demo -- --readers)", model && snap.people.filter((p) => p.demo).length > 40);
+// Demo readers with a profile, from what everyone may see; what they have read is on their "Books read".
+const shown = (await guest("/api/browse?kind=reviews&sort=recent&limit=100")).json;
+const demo = (shown?.people ?? []).filter((p) => p.demo);
+const shelfOf = async (handle) => {
+  const dated = (await guest(`/api/readers/${handle}/items?list=diary&limit=100`)).json?.items.map((i) => i.log.bookId) ?? [];
+  const rest = (await guest(`/api/readers/${handle}/undated`)).json?.books.map((b) => b.bookId) ?? [];
+  return [...new Set([...dated, ...rest])];
+};
+const people = await Promise.all(demo.slice(0, 20).map(async (p) => ({ ...p, shelf: await shelfOf(p.handle) })));
+const model = people.find((p) => p.shelf.length > 12);
+expect("demo readers are there (npm run db:seed-demo -- --readers)", model && demo.length > 15);
 const books = model.shelf.slice(0, 8);
 const put = (call, work, patch) => call(`/api/me/library/${work}`, { entry: { page: 0, ...patch } }, { method: "PUT" });
 const handles = (list) => (list ?? []).map((r) => r.handle);
@@ -65,19 +73,22 @@ r = await matches(A);
 expect("no books yet: no made-up matches", !r.similar.length && !r.reading.length && !r.favourites.length, r);
 
 // The same books as a demo reader.
-for (const [i, w] of books.entries()) await put(A, w, { shelf: "read", rating: 4.5, favourite: i < 4 });
+const puts = [];
+for (const [i, w] of books.entries()) puts.push(await put(A, w, { shelf: "read", rating: 4.5, favourite: i < 4 }));
+expect("their books go on my shelf", puts.every((x) => x.status === 200), puts.find((x) => x.status !== 200));
 r = await matches(A);
 expect("similar taste finds them", handles(r.similar).includes(model.handle), handles(r.similar));
 expect("says how many books", r.similar.find((x) => x.handle === model.handle)?.common === 8, r.similar[0]);
 expect("each section has 3 or more, or nobody", [r.similar, r.reading, r.favourites, r.popular].every((l) => !l.length || l.length >= 3));
 expect("favourites: which ones", r.favourites.length >= 3 && r.favourites.every((x) => x.bookIds.length && x.bookIds.every((id) => books.slice(0, 4).includes(id))), r.favourites[0]);
 expect("nobody is matched with themselves", ![r.similar, r.reading, r.favourites, r.popular].some((l) => handles(l).includes(a.handle)));
-const locked = new Set(snap.people.filter((p) => p.private).map((p) => p.handle));
-expect("no private reader in any section", locked.size > 0 && ![r.similar, r.reading, r.favourites, r.popular].flatMap(handles).some((h) => locked.has(h)));
+const listed = [...new Set([r.similar, r.reading, r.favourites, r.popular].flatMap(handles))];
+const marks = (await A(`/api/readers/names?h=${listed.slice(0, 100).join()}`)).json?.people ?? [];
+expect("no private reader in any section", marks.length === Math.min(100, listed.length) && !marks.some((p) => p.private), marks.filter((p) => p.private));
 
 // Reading the same book now.
 let shared = null;
-for (const p of new Set(snap.people.flatMap((p) => p.shelf)))
+for (const p of new Set(people.flatMap((p) => p.shelf).filter((id) => !books.includes(id))))
   if ((await all(guest, p, "reading")).length >= 3) {
     shared = p;
     break;

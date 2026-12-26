@@ -8,33 +8,30 @@ import { BadgeCheck, BookOpenText, CalendarDays, Feather, Megaphone, NotebookPen
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
-import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { HighlightCard } from "@/components/highlights/highlight-ui";
-import { useMyAvatar } from "@/components/me-store";
+import { useMe, useMyAvatar } from "@/components/me-store";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
-import { baseHearts } from "@/lib/mock/hearts";
-import { useStableNow } from "@/components/clock";
 import { useNum, useT } from "@/components/i18n";
 import { addDays, dateParts, dayNumber } from "@/lib/dates";
 import { ClassicCard, classics } from "@/components/play/classics";
 import { ClassicCard as FamousPieceCard, useClassics } from "@/components/pieces/classics";
 import { Writer, pieceFormLabel, postHref } from "@/components/social/author-posts";
 import { usePosts } from "@/components/social/posts-store";
-import { useSocial } from "@/components/social/social-store";
 import { Avatar, Rail, Skeleton } from "@/components/ui";
 import { useTerm } from "@/lib/i18n-terms";
 import { getBook } from "@/lib/mock-data";
 import { daysUntil, events, fairIsOn, fairsNow, todayIso } from "@/lib/mock/events";
-import type { Highlight } from "@/lib/mock/highlights";
+import type { ActivityItem } from "@/lib/activity";
+import type { Highlight, Log } from "@/lib/reader-data";
 import { seasonNow } from "@/lib/mock/home-editorial";
 import { articles } from "@/lib/mock/magazine";
-import { allLogs, getPerson, useReaders } from "@/components/social/readers-store";
+import { nameOf } from "@/components/social/readers-store";
+import { useItems } from "@/components/social/use-items";
 
 const day = () => dayNumber();
 
-/** Readers' highlights and reviews on Home: the most hearted POOL, of which SHOWN are drawn each visit. */
-const POOL = 30;
+/** Readers' highlights and reviews on Home: this many of the best liked are drawn each visit. */
 const SHOWN = 10;
 
 /**
@@ -63,48 +60,11 @@ function useFreshPick<T extends { id: string }>(pool: T[], n: number): T[] {
 export function FriendsStrip() {
   const t = useT();
   const n = useNum();
-  const { stateOf } = useSocial();
-  const { posts } = usePosts("who=following&limit=12");
-  const now = useStableNow(60_000);
-  useReaders();
-  const { others } = useVisibleHighlights();
-  type Item = { key: string; who: string; author: boolean; kind: Kind; line?: string; rating?: number; h: number; href: string };
-  const items: Item[] = [
-    ...allLogs()
-      .filter((l) => stateOf(l.handle) === "following")
-      .map((l) => ({
-        key: l.id,
-        who: getPerson(l.handle)?.name ?? l.handle,
-        author: false,
-        kind: l.review ? ("review" as const) : ("read" as const),
-        line: getBook(l.bookId)?.title,
-        rating: l.rating,
-        h: (now - l.created) / 3_600_000,
-        href: l.review ? `/review/${l.id}` : "/community",
-      })),
-    ...others
-      .filter((h) => stateOf(h.handle) === "following" && h.visibility === "public")
-      .map((h) => ({
-        key: h.id,
-        who: getPerson(h.handle)?.name ?? h.handle,
-        author: false,
-        kind: "highlight" as const,
-        line: getBook(h.bookId)?.title,
-        h: (now - h.created) / 3_600_000,
-        href: `/highlights/${h.id}`,
-      })),
-    ...posts.map((p) => ({
-      key: p.id,
-      who: t(p.author.nameEn, p.author.name),
-      author: !p.author.demo,
-      kind: p.kind === "piece" ? (p.form ?? ("poem" as const)) : p.kind,
-      line: p.title ?? p.body.split("\n")[0],
-      h: (now - p.created) / 3_600_000,
-      href: postHref(p),
-    })),
-  ]
-    .sort((a, b) => a.h - b.h)
-    .slice(0, 12);
+  const me = useMe();
+  // Some of these are of kinds the strip leaves out, so more are asked for than shown.
+  const feed = useItems(me ? "/api/activity?limit=40" : null);
+  const items = feed.items.flatMap((i) => toStrip(i, t) ?? []).slice(0, 12);
+  if (me === undefined || (me && !feed.ready && !feed.failed)) return <Skeleton className="h-28 rounded-2xl" />;
   if (!items.length)
     return (
       <Link href="/community?tab=readers" className="block rounded-2xl border border-dashed border-line-strong/60 p-4 text-center text-sm text-ink-soft hover:bg-surface-2">
@@ -136,6 +96,20 @@ export function FriendsStrip() {
   );
 }
 
+type StripItem = { key: string; who: string; author: boolean; kind: Kind; line?: string; rating?: number; href: string };
+function toStrip(i: ActivityItem, t: (en: string, bn: string) => string): StripItem | null {
+  if (i.kind === "log") {
+    const kind = i.log.review ? "review" : "read";
+    return { key: i.id, who: nameOf(i.log.handle), author: false, kind, line: getBook(i.log.bookId)?.title, rating: i.log.rating, href: i.log.review ? `/review/${i.id}` : "/community" };
+  }
+  if (i.kind === "highlight") return { key: i.id, who: nameOf(i.highlight.handle), author: false, kind: "highlight", line: getBook(i.highlight.bookId)?.title, href: `/highlights/${i.id}` };
+  if (i.kind === "post") {
+    const p = i.post;
+    return { key: p.id, who: t(p.author.nameEn, p.author.name), author: !p.author.demo, kind: p.kind === "piece" ? (p.form ?? "poem") : p.kind, line: p.title ?? p.body.split("\n")[0], href: postHref(p) };
+  }
+  return null;
+}
+
 type Kind = "read" | "review" | "highlight" | "note" | "update" | "excerpt" | "poem" | "story" | "essay";
 const KINDS: Record<Kind, [string, string, typeof Star]> = {
   read: ["read", "পড়েছেন", Star],
@@ -155,23 +129,14 @@ export function ClassicsFeature() {
   return <ClassicCard id={id} c={c} big />;
 }
 
-/** The highlights Home may show, most hearted first; Home leaves the section out when there are none. */
-export function useHighlightPool(): Highlight[] {
-  const { mine: highlights, others } = useVisibleHighlights();
-  const ok = (h: Highlight) => !h.spoiler && h.visibility === "public" && h.handle !== "me" && !getPerson(h.handle)?.private;
-  return [...new Map([...others, ...highlights].filter(ok).map((h) => [h.id, h])).values()]
-    .sort((a, b) => baseHearts("highlight", b.id) - baseHearts("highlight", a.id) || a.id.localeCompare(b.id))
-    .slice(0, POOL);
-}
-
 /**
  * From readers' highlights (D-028): public, non-spoiler highlights of other readers, most hearted
  * first, as a rail that moves one card at a time. The start rotates on every visit (after mount,
  * so the server and browser render the same first card).
  */
-export function ReadersHighlightsRail() {
+export function ReadersHighlightsRail({ pool }: { pool: Highlight[] }) {
   const t = useT();
-  const list = useFreshPick(useHighlightPool(), SHOWN);
+  const list = useFreshPick(pool, SHOWN);
   if (list.length === 0) return <div className="page-paper h-36" aria-hidden />;
   return (
     <Rail step="card" className="gap-3 pb-2 pt-1" label={t("Readers' highlights", "পাঠকদের হাইলাইট")}>
@@ -189,21 +154,16 @@ export function ReadersHighlightsRail() {
  * that moves one card at a time. A card: small cover, book, stars, three lines of the review,
  * the reviewer (small) and the hearts. Tapping opens the review page.
  */
-export function ReadersReviewsRail() {
+export function ReadersReviewsRail({ pool }: { pool: Log[] }) {
   const t = useT();
   const myAvatar = useMyAvatar();
-  useReaders();
-  const pool = allLogs()
-    .filter((r) => r.review && !r.spoiler && !getPerson(r.handle)?.private)
-    .sort((a, b) => baseHearts("log", b.id) - baseHearts("log", a.id) || a.id.localeCompare(b.id))
-    .slice(0, POOL);
   const reviews = useFreshPick(pool, SHOWN);
   if (reviews.length === 0) return null;
   return (
     <Rail step="card" className="gap-3 pb-2 pt-1" label={t("Readers' reviews", "পাঠকদের রিভিউ")}>
       {reviews.map((r) => {
         const b = getBook(r.bookId);
-        const who = getPerson(r.handle)?.name ?? r.handle;
+        const who = nameOf(r.handle);
         return (
           <li key={r.id} className="w-[85%] shrink-0 sm:w-80">
             <article className="flex h-full flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs">

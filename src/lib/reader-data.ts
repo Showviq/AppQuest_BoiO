@@ -5,6 +5,8 @@ import type { Colours } from "@/lib/publisher-page";
 import type { PieceForm } from "@/lib/limits";
 import type { Highlight } from "@/lib/mock/highlights";
 import type { Log } from "@/lib/mock/logs";
+import type { Who } from "@/lib/activity";
+import type { Book } from "@/lib/mock-data";
 import type { Person } from "@/lib/mock/people";
 import type { PublicShelf } from "@/lib/mock/public-shelves";
 
@@ -140,18 +142,24 @@ export type Notification = {
 };
 
 /**
- * Other readers' public data as this viewer may see it (GET /api/readers): privacy and blocks applied
- * on the server. The viewer is "me" in followers lists. Sized for the demo (a few hundred readers):
- * paged per-screen endpoints replace it when Activity or reviews outgrow one response (docs/08 §6).
+ * The top of someone's profile (GET /api/readers/[handle]); its lists are asked for a page at a time
+ * (/items, /people). `open` false = a private account I don't follow: name and handle only.
  */
-export type ReaderSnapshot = {
-  people: Person[];
-  /** Other readers' public highlights I may see, newest first. */
-  highlights: (Highlight & { hearts: number })[];
-  logs: (Log & { created: number })[];
-  listAdds: { handle: string; bookId: string; ago: string; created: number }[];
-  shelves: PublicShelf[];
+export type ReaderProfile = {
+  who: Who;
+  open: boolean;
+  bio: string;
+  location: string;
+  /** Favourite 10, in order. */
+  featured: string[];
+  /** Newest first, at most OWNED_MAX. */
+  owned: string[];
+  counts: { read: number; reviews: number; highlights: number; shelves: number; followers: number; following: number };
+  /** People I follow who follow them: the first two, and how many in all. */
+  mutuals: { names: string[]; count: number };
+  books: Book[];
 };
+export const OWNED_MAX = 60;
 
 export type AuthorPostKind = "note" | "excerpt" | "update" | "piece";
 /** A post by the verified owner of an author page, or by an invented demo writer (D-027, D-059). */

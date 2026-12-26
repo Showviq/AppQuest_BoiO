@@ -12,7 +12,8 @@ import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { buttonClass } from "@/components/button-class";
 import { HighlightCard, HighlightForm, VisibilityToggle, cardHref } from "@/components/highlights/highlight-ui";
-import { useHighlight, useHighlights, useVisibleHighlights } from "@/components/highlights/highlights-store";
+import { isPublic, useHighlight, useHighlights } from "@/components/highlights/highlights-store";
+import { useItems } from "@/components/social/use-items";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { useToast } from "@/components/toast";
@@ -27,8 +28,8 @@ export default function HighlightPage() {
   const num = useNum();
   const toast = useToast();
   const { h, ready } = useHighlight(decodeURIComponent(id));
-  const { mine, others } = useVisibleHighlights();
-  const { remove, setVisibility } = useHighlights();
+  const { highlights: mine, remove, setVisibility } = useHighlights();
+  const { total: others = 0 } = useItems(h ? `/api/browse?kind=highlights&limit=1&book=${encodeURIComponent(h.bookId)}` : null);
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -39,7 +40,7 @@ export default function HighlightPage() {
 
   const book = getBook(h.bookId);
   const isMine = h.handle === "me";
-  const fromBook = [...mine, ...others].filter((x) => x.bookId === h.bookId && x.visibility === "public").length;
+  const fromBook = others + mine.filter((x) => x.bookId === h.bookId && isPublic(x)).length;
 
   return (
     <>

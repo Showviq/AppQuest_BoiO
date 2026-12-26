@@ -19,8 +19,8 @@ import { Rail } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
 import { getAudiobook } from "@/lib/mock/audio";
 import { HighlightSource, highlightHref } from "@/components/highlights/highlight-ui";
-import { useVisibleHighlights } from "@/components/highlights/highlights-store";
 import { dayNumber } from "@/lib/dates";
+import type { Highlight } from "@/lib/reader-data";
 
 function useGreeting() {
   const t = useT();
@@ -34,7 +34,7 @@ function useGreeting() {
   return t("Good night", "শুভ রাত্রি");
 }
 
-export function TodayCard() {
+export function TodayCard({ highlights }: { highlights: Highlight[] }) {
   const t = useT();
   const n = useNum();
   const greeting = useGreeting();
@@ -55,7 +55,7 @@ export function TodayCard() {
         )}
       </div>
 
-      <ReaderHighlight />
+      <ReaderHighlight highlights={highlights} />
 
       <div className="mt-3 flex items-center gap-3 rounded-2xl bg-on-hero/10 px-3 py-2.5 text-sm">
         <Brain size={18} className="shrink-0" aria-hidden />
@@ -86,13 +86,12 @@ export function TodayCard() {
 }
 
 /**
- * "A reader highlighted": one public highlight by another reader, the same all day (picked by
- * the Bangladesh date, so server and browser agree). Spoilers are skipped. Opens its page.
+ * "A reader highlighted": one of the best liked public highlights, another one each day (by the Bangladesh
+ * date). The list has no spoilers. Opens its page.
  */
-function ReaderHighlight() {
+function ReaderHighlight({ highlights }: { highlights: Highlight[] }) {
   const t = useT();
-  const { others } = useVisibleHighlights();
-  const pool = others.filter((h) => !h.spoiler).sort((a, b) => a.id.localeCompare(b.id));
+  const pool = [...highlights].sort((a, b) => a.id.localeCompare(b.id));
   if (!pool.length) return null;
   const h = pool[dayNumber() % pool.length];
   return (

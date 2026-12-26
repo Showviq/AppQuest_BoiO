@@ -13,7 +13,7 @@ import { useToast } from "@/components/toast";
 import { Accordion, Avatar, BackButton, Badge, Button, EmptyState, Field, PageTitle, PasswordInput, Skeleton, Switch, buttonClass } from "@/components/ui";
 import { blockedDemo } from "@/lib/mock/people";
 import { clearMyState, meApi } from "@/components/me-data";
-import { refreshReaders } from "@/components/social/readers-store";
+import { forgetLists } from "@/components/social/paged-store";
 
 type Theme = "system" | "light" | "dark";
 const memberLabel = {
@@ -356,7 +356,7 @@ export default function Settings() {
                       if (me) {
                         const r = await meApi("POST", "/api/me/follows", { action: "unblock", handle: u.handle });
                         if (!r.ok) return toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
-                        refreshReaders();
+                        forgetLists();
                       }
                       setBlocked(blocked.filter((x) => x.handle !== u.handle));
                       toast(t(`Unblocked ${u.name}`, `${u.name}-কে আনব্লক করা হয়েছে`));

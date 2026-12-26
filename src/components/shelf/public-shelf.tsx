@@ -13,7 +13,7 @@ import { useNum, useT } from "@/components/i18n";
 import { hasRead } from "@/lib/reading";
 import { useLibrary } from "@/components/library-store";
 import { useMe } from "@/components/me-store";
-import { publicShelves, useReaders } from "@/components/social/readers-store";
+import { shelvesOf, useItems } from "@/components/social/use-items";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Badge, Button, EmptyState, IconButton, Rail, Skeleton, buttonClass } from "@/components/ui";
 import { groupNum } from "@/lib/dates";
@@ -30,7 +30,7 @@ export function PublicShelfView({ id }: { id: string }) {
   const toast = useToast();
   const router = useRouter();
   const me = useMe();
-  useReaders();
+  const others = shelvesOf(useItems(`/api/shelves/${encodeURIComponent(id)}/more`).items);
   const saves = useSavedShelves();
   const { library } = useLibrary();
   const [page, setPage] = useState<ShelfPage | "missing" | null>(null);
@@ -86,9 +86,6 @@ export function PublicShelfView({ id }: { id: string }) {
   const isRead = (b: string) => hasRead(library[b]);
   const readCount = shelf.bookIds.filter(isRead).length;
   const total = shelf.bookIds.length;
-  const all = publicShelves().filter((s) => s.id !== id && s.bookIds.length > 0);
-  const more = all.filter((s) => s.owner === owner.handle);
-  const others = more.length ? more : all.slice(0, 6);
 
   return (
     <>
@@ -149,7 +146,7 @@ export function PublicShelfView({ id }: { id: string }) {
       {others.length > 0 && (
         <section className="mt-10" aria-labelledby="h-more-shelves">
           <h2 id="h-more-shelves" className="mb-3 font-display text-xl font-extrabold tracking-tight">
-            {more.length ? t(`More from ${owner.name}`, `${owner.name}-এর আরও শেলফ`) : t("More shelves", "আরও শেলফ")}
+            {others[0].owner === owner.handle ? t(`More from ${owner.name}`, `${owner.name}-এর আরও শেলফ`) : t("More shelves", "আরও শেলফ")}
           </h2>
           <Rail className="gap-3 pb-2 pt-1">
             {others.map((s) => (

@@ -427,6 +427,7 @@ export interface LibraryLog {
   deleted_at: Timestamp | null;
   edition_id: string | null;
   edition_rating: number | null;
+  feed_at: Generated<Timestamp | null>;
   finished_on: Timestamp | null;
   has_spoiler: Generated<boolean>;
   heart_count: Generated<number>;
@@ -522,6 +523,7 @@ export interface LibraryWhichCharacter {
 }
 
 export interface LibraryWorkStats {
+  highlight_count: Generated<number>;
   not_finished_count: Generated<number>;
   rating_count: Generated<number>;
   rating_hist: Generated<number[]>;

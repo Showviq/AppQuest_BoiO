@@ -13,7 +13,6 @@ import { ensureBooks } from "@/components/book-loader";
 import { useT } from "@/components/i18n";
 import { loadMyState, meApi, newId, onMyState } from "@/components/me-data";
 import { useMe } from "@/components/me-store";
-import { refreshReaders } from "@/components/social/readers-store";
 import { useToast } from "@/components/toast";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 import type { CustomShelf } from "@/lib/reader-data";
@@ -99,7 +98,6 @@ export function useShelves() {
     queue = queue.then(() => send?.()).then((r) => {
       if (!r) return;
       if (!r.ok) toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
-      else refreshReaders();
     });
   };
   const put = (s: CustomShelf) => () => meApi("PUT", `/api/me/shelves/${encodeURIComponent(s.id)}`, s);
@@ -132,7 +130,6 @@ export function useShelves() {
     }
     shelves = shelves.map((s) => (s.id === id ? { ...s, photo: data?.photo, coverStyle: photo ? "photo" : "collage" } : s));
     emit();
-    refreshReaders();
     return true;
   };
   const get = (id: string) => list.find((s) => s.id === id);

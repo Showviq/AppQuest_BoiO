@@ -19,7 +19,9 @@ import { Stars } from "@/components/stars";
 import { Avatar, Badge } from "@/components/ui";
 import { ReviewVideo, VideoMark } from "@/components/video/review-video";
 import { getBook } from "@/lib/mock-data";
-import { findLog, getPerson, logsBy, useReaders } from "@/components/social/readers-store";
+import { findLog, nameOf, useShown, useWho, whoIs } from "@/components/social/readers-store";
+import { useItems } from "@/components/social/use-items";
+import { UUID_RE } from "@/lib/reader-data";
 import { dayKey, fmtDate, groupNum } from "@/lib/dates";
 
 /** A log or review from anyone. My own logs use handle "me". */
@@ -40,17 +42,19 @@ export type AnyLog = {
   ago?: string;
 };
 
-export const nameOf = (handle: string) => getPerson(handle)?.name ?? handle;
+export { nameOf };
 
-/** Find any log/review by id: mine, then other readers' (as I may see them). */
+/** Find any log/review by id: mine, then another reader's (as I may see it), asked for when no list brought it. */
 export function useFindLog(id: string): { log?: AnyLog; ready: boolean } {
   const { ready } = useSocial();
   const { logs } = useLibrary();
-  const readers = useReaders();
+  useShown();
   const mine = logs.find((l) => l.id === id);
+  const other = mine ? undefined : findLog(id);
+  const ask = ready && !mine && !other && UUID_RE.test(id);
+  const asked = useItems(ask ? `/api/reviews/${id}` : null);
   if (mine) return { log: { ...mine, handle: "me" }, ready: true };
-  const other = findLog(id);
-  return { log: other, ready: ready && readers.ready };
+  return { log: other, ready: ready && (!ask || asked.ready || asked.failed) };
 }
 
 /** "29 Nov 2026" / "২৯ নভে ২০২৬". Same on server and browser (src/lib/dates.ts). */
@@ -94,13 +98,9 @@ export function SpoilerText({ text, spoiler, className = "", children }: { text:
 function useReaderCounts(handle: string) {
   const { followers } = useSocial();
   const { logs } = useLibrary();
-  useReaders();
+  const who = useWho(handle);
   if (handle === "me") return { reviews: logs.filter((l) => l.review).length, followers: followers.length };
-  const p = getPerson(handle);
-  return {
-    reviews: p?.stats.reviews ?? logsBy(handle).filter((r) => r.review).length,
-    followers: p?.followers.length ?? 0,
-  };
+  return { reviews: who?.reviews ?? 0, followers: who?.followers ?? 0 };
 }
 
 /**
@@ -128,7 +128,7 @@ export function ReviewerLine({ log, size = "sm" }: { log: AnyLog; size?: "sm" | 
           <Link href={href} className="truncate font-semibold text-ink hover:underline">
             {name}
           </Link>
-          {!mine && getPerson(log.handle)?.demo && <span className="shrink-0 text-xs text-ink-soft">· {t("Demo", "ডেমো")}</span>}
+          {!mine && whoIs(log.handle)?.demo && <span className="shrink-0 text-xs text-ink-soft">· {t("Demo", "ডেমো")}</span>}
           {when && <span className="shrink-0 text-xs text-ink-soft">· {when}</span>}
         </p>
         <p className="truncate text-xs text-ink-soft">

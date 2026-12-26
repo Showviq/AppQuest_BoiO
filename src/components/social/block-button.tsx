@@ -10,7 +10,7 @@ import { useT } from "@/components/i18n";
 import { meApi, reloadMyState } from "@/components/me-data";
 import { useMe } from "@/components/me-store";
 import { Sheet } from "@/components/sheet";
-import { refreshReaders } from "@/components/social/readers-store";
+import { forgetLists } from "@/components/social/paged-store";
 import { useToast } from "@/components/toast";
 import { Button, IconButton } from "@/components/ui";
 
@@ -33,7 +33,7 @@ export function ProfileMenu({ handle, name }: { handle: string; name: string }) 
     }
     setOpen(false);
     void reloadMyState();
-    refreshReaders();
+    forgetLists();
     toast(`${name} ${t("blocked", "ব্লক করা হলো")}`, "success");
     router.replace("/");
   };

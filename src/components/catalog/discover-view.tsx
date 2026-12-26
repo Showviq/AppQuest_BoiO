@@ -9,7 +9,7 @@ import { RailHead, ShelfTile } from "@/components/home/parts";
 import { useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { Avatar, PageTitle, Rail } from "@/components/ui";
-import { publicShelves, useReaders } from "@/components/social/readers-store";
+import { shelvesOf, useItems } from "@/components/social/use-items";
 import { popularAuthors } from "@/lib/search";
 import type { Rail as CatalogRail, SeriesHit } from "@/server/catalog/db";
 import { mockAuthorHref } from "@/lib/links";
@@ -19,8 +19,7 @@ import { topGenres } from "@/lib/genres";
 
 export function DiscoverView({ rails, counts = {}, loved = [] }: { rails: CatalogRail[]; counts?: Record<string, number>; loved?: SeriesHit[] }) {
   const t = useT();
-  useReaders();
-  const shelves = [...publicShelves()].sort((a, b) => b.saves - a.saves);
+  const shelves = shelvesOf(useItems("/api/popular?kinds=shelves").items);
   const authors = popularAuthors().slice(0, 10);
   const photos = usePersonPhotos(authors.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
   const bookRail = (r: CatalogRail) => (

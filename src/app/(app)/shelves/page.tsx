@@ -9,10 +9,11 @@ import { useNum, useT } from "@/components/i18n";
 import { LibraryNav } from "@/components/library/library-nav";
 import { ShelfForm } from "@/components/library/shelf-form";
 import { useShelves } from "@/components/library/shelves-store";
+import { useMe } from "@/components/me-store";
 import { useSavedShelves } from "@/components/shelf/saved-shelves";
 import { ShelfCover } from "@/components/shelf/shelf-cover";
 import { Sheet } from "@/components/sheet";
-import { publicShelves, useReaders } from "@/components/social/readers-store";
+import { shelvesOf, useItems } from "@/components/social/use-items";
 import { useToast } from "@/components/toast";
 import { BackButton, Button, Chip, EmptyState, PageTitle } from "@/components/ui";
 
@@ -24,9 +25,10 @@ export default function Shelves() {
   const toast = useToast();
   const t = useT();
   const num = useNum();
-  useReaders();
+  const me = useMe();
   const savedIds = new Set(useSavedShelves().ids);
-  const saved = publicShelves().filter((s) => savedIds.has(s.id));
+  const { items } = useItems(me ? "/api/me/shelf-saves" : null);
+  const saved = shelvesOf(items).filter((s) => savedIds.has(s.id));
 
   return (
     <>

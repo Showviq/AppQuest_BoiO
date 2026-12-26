@@ -11,7 +11,7 @@ import { forgetShown, rememberShown } from "@/components/social/readers-store";
 import { ACTIVITY_MAX, ACTIVITY_PAGE, type ActivityItem, type ActivityPage } from "@/lib/activity";
 import { rememberBooks } from "@/lib/mock-data";
 
-type Shown = { items: ActivityItem[]; next: string | null; ready: boolean; busy: boolean; failed: boolean; loadedAt: number };
+type Shown = { items: ActivityItem[]; next: string | null; /** Of a book's list only. */ total?: number; ready: boolean; busy: boolean; failed: boolean; loadedAt: number };
 type List = {
   shown: Shown;
   /** Whom I followed when it was loaded, and the posts version it was loaded for. */
@@ -63,7 +63,7 @@ async function refresh(url: string, limit = ACTIVITY_PAGE, keep = true) {
   const old = l.shown.items;
   const cut = old.findLastIndex((i) => fresh.has(i.id));
   const below = keep && page.next && cut >= 0 ? old.slice(cut + 1) : [];
-  set(l, { items: [...page.items, ...below], next: below.length ? l.shown.next : page.next, ready: true, busy: false, loadedAt: Date.now() });
+  set(l, { items: [...page.items, ...below], next: below.length ? l.shown.next : page.next, total: page.total, ready: true, busy: false, loadedAt: Date.now() });
 }
 
 async function loadMore(url: string) {
@@ -73,6 +73,13 @@ async function loadMore(url: string) {
   if (!page) return;
   const have = new Set(l.shown.items.map((i) => i.id));
   set(l, { items: [...l.shown.items, ...page.items.filter((i) => !have.has(i.id))], next: page.next, busy: false });
+}
+
+/** After blocking someone: every list is asked again, and nothing of theirs is left in memory. */
+export function forgetLists() {
+  lists.clear();
+  forgetShown();
+  subs.forEach((f) => f());
 }
 
 const subscribe = (f: () => void) => {

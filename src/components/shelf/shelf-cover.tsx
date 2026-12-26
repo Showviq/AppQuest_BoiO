@@ -3,6 +3,7 @@
 // A shelf's cover (D-079), 16:9 everywhere: art made from its books (cover-art.ts) or the reader's own photo.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ensureBooks } from "@/components/book-loader";
 import { type Book, getBook } from "@/lib/mock-data";
 import type { ShelfCoverStyle } from "@/lib/reader-data";
 import { ART_BOOKS, DEFAULT_COLOR, W, coverArt, toSvg } from "./cover-art";
@@ -10,11 +11,12 @@ import { useColours } from "./spine-colours";
 
 export type CoverShelf = { name: string; color?: string; bookIds: string[]; coverBookId?: string; coverStyle?: ShelfCoverStyle; photo?: string };
 
+const coverIds = (s: CoverShelf, n: number) =>
+  (s.coverBookId ? [s.coverBookId, ...s.bookIds.filter((b) => b !== s.coverBookId)] : s.bookIds).slice(0, n + 6); // a few spare: some may still be loading
+
 /** The books a cover shows, the chosen cover book first. */
 export function coverBooks(s: CoverShelf, n = ART_BOOKS): Book[] {
-  const ids = s.coverBookId ? [s.coverBookId, ...s.bookIds.filter((b) => b !== s.coverBookId)] : s.bookIds;
-  return ids
-    .slice(0, n + 6) // a few spare: some may still be loading
+  return coverIds(s, n)
     .map(getBook)
     .filter((b): b is Book => Boolean(b))
     .slice(0, n);
@@ -37,6 +39,17 @@ export function ShelfCover({ shelf, className = "" }: { shelf: CoverShelf; class
     io.observe(box.current);
     return () => io.disconnect();
   }, [near]);
+  // A list of shelves comes without their books (up to 66 each): the ones nearly on screen ask for theirs.
+  const [, redraw] = useState(0);
+  const wanted = near && style !== "photo" ? coverIds(shelf, ART_BOOKS).join() : "";
+  useEffect(() => {
+    if (!wanted) return;
+    let gone = false;
+    void ensureBooks(wanted.split(",")).then((added) => added && !gone && redraw((x) => x + 1));
+    return () => {
+      gone = true;
+    };
+  }, [wanted]);
   const books = style === "photo" ? [] : coverBooks(shelf);
   const colours = useColours(books, near && NEEDS_COLOURS.includes(style));
   const look = JSON.stringify([shelf.name, shelf.color, style, books.map((b) => [b.id, b.coverUrl, colours(b)?.bg])]);

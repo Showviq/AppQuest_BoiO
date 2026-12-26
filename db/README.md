@@ -19,6 +19,7 @@ schemas. Plan and reasons: [docs/08-data-architecture.md](../docs/08-data-archit
 | Give demo readers their characters, or update them (D-110) | `npm run db:seed-demo -- --characters` |
 | Load more characters (`db/characters/*.tsv`, D-108) | `npm run db:characters` |
 | After a catalog load (merged books) | `SELECT ops.reconcile_catalog_ids();` |
+| Do the lists stay fast with 50,000 readers? (throwaway database `boio_scale`, about 3 minutes) | `npm run scale`; after a change to `src/server/reader/` |
 | Account journey test (dev server running, Applink mock on) | `npm run smoke` |
 | Reader journey test: library, reviews, follows, blocks, shelves, hearts, comments, notifications, highlights (needs demo readers) | `npm run smoke:reader` |
 

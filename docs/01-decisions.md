@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-112 | 2026-12-27 | No request returns "all readers" any more. The shared snapshot (up to 300 readers, 600 logs) is gone: each screen asks for the rows it shows, in pages by cursor, from an index that already holds them in order. `npm run scale` fills a throwaway database with 50,000 made-up readers and fails when a list reads too much, or returns another list than the plain definition | Accepted |
 | D-111 | 2026-12-26 | The right rail suggests three readers to follow, below the ad slot: one from each reason of Community › Readers in turn (D-081), leaving out those already followed; signed out, popular reviewers. Wide screens only, like the rest of the rail | Accepted |
 | D-110 | 2026-12-26 | "Which character are you?": 15 plainer questions, 36 characters, a short description in the result, and the latest result kept on the profile beside the characters a reader loves. Animations can be turned on where the system turned them off | Accepted |
 | D-109 | 2026-12-26 | Characters with a page: 90 (27 more, judged by how widely they are known and read). "Which character are you?" gets ten new questions, and a card to share as a picture or a link; the 11 best known through someone else or in pairs have a page but are never its answer | Accepted |
@@ -117,6 +118,23 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-112 · Lists that cost the same with a million readers (2026-12-27)
+
+User: is the database ready for massive scale? Make it so. Until now every visitor downloaded one snapshot of all readers (D-037), and Popular (D-094)
+sorted every review on each request. At 50,000 readers the snapshot took 4 seconds and 3.5 MB, a page of popular reviews 2.3 seconds, and readers past the 300th did not show.
+
+- **Ask for what is shown.** `/api/readers` is removed. A profile is its top (`/api/readers/<handle>`) and one tab at a time (`/items`, `/people`); the book page,
+  author page and search page have their own pages of results. Names come in batches of up to 100 (`/api/readers/names`).
+- **An index in the order of the list** (migration 0026). The database reads the first 20 and stops. Following reads the newest few of each person followed and merges them.
+- **Popular** keeps its rule (hearts, ×4 in the first 30 days). It is merged from ranges that are already in heart order: one for each recent week, one for everything older.
+  The weeks, and the books of an author, are written out one by one in the query, so that the planner knows how many rows each holds.
+- **Pages by cursor**, never `OFFSET` (guard `listsPageByCursor`, with the short lists it doesn't matter for).
+- **Counts stop at 1,000** ("1000+"). The numbers behind "Which book" are kept as counters (`library.work_stats`) and counted exactly up to 20, where being off by a blocked reader's review would show.
+- **Shared for 60 seconds:** only the popular rails on Home and Discover, in the memory of the server. Who may see each one is still checked for each visitor, so a block works at once.
+- **Private accounts** show no numbers to people they have not accepted.
+- **Checked by work, not time.** `npm run scale` counts the 8 KB blocks each list reads, which is the same on every computer, and compares each list with a slow, obviously right version of it.
+- **Not done:** copying activity to each follower's inbox, a separate search engine, a shared cache (Redis), read replicas. [Data architecture](08-data-architecture.md) §5 says at which measured number each is worth it.
 
 ### D-110 · A plainer quiz, kept on the profile (2026-12-26)
 
@@ -790,7 +808,7 @@ the browser with the Demo label, as for the library.
 - **What is real when signed in:** library (shelves, progress, sessions, notes, ratings, Favourite 10, Owned), reviews and logs, follows with requests for private accounts, blocks, custom shelves, Activity, book-page ratings and "reading now". Guests see the sample data with the Demo label on Library, Diary, Shelves, Activity, Compose and Profile.
 - **Handles:** every account has one (`reader123456` until changed); unique, lower case, reserved words refused.
 - **Privacy in one place:** the SQL function `social.can_view` decides what a viewer sees; blocks hide both readers from each other and end their follows.
-- **Reader snapshot:** `/api/readers` returns the readers, reviews and public shelves a viewer may see in one response (up to 300 readers, 600 logs). Enough for the demo; paged endpoints replace it before launch.
+- **Reader snapshot:** `/api/readers` returns the readers, reviews and public shelves a viewer may see in one response (up to 300 readers, 600 logs). Replaced by paged lists in D-112.
 - **Demo readers** are seeded into the database (`npm run db:seed-demo`, removed with `-- --remove`), marked `is_demo`.
 - **Merged books:** writes store the surviving id (`catalog.redirect`); `ops.reconcile_catalog_ids()` moves existing rows and rebuilds the per-book counters after each catalog load.
 - **Not yet on the database:** hearts and comments, saved shelves, highlights, notifications screen. These keep the Demo label.

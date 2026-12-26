@@ -22,8 +22,8 @@ import { Sheet } from "@/components/sheet";
 import { useMyPublishers } from "@/components/studio/my-publishers";
 import { publisherHref } from "@/lib/links";
 import { useSocial } from "@/components/social/social-store";
-import { Accordion, Avatar, Badge, Button, DemoBadge, Skeleton, buttonClass } from "@/components/ui";
-import { getPerson, useReaders } from "@/components/social/readers-store";
+import { Accordion, Badge, Button, DemoBadge, Skeleton, buttonClass } from "@/components/ui";
+import { PeopleList } from "@/components/social/people-list";
 
 export default function Profile() {
   const t = useT();
@@ -37,7 +37,6 @@ export default function Profile() {
   const publishers = useMyPublishers();
   const social = useSocial();
 
-  useReaders(); // names in the followers / following lists
   const year = new Date().getFullYear();
   const read = Object.entries(library).filter(([, e]) => isRead(e));
   const thisYear = read.filter(([id, e]) => {
@@ -59,7 +58,6 @@ export default function Profile() {
     { n: social.followers.length, label: t("Followers", "ফলোয়ার"), onClick: () => setPeople("followers") },
     { n: following.length, label: t("Following", "ফলো করছি"), onClick: () => setPeople("following") },
   ];
-  const peopleList = people === "followers" ? social.followers : following;
 
   if (me === undefined) {
     return (
@@ -254,30 +252,7 @@ export default function Profile() {
         onClose={() => setPeople(null)}
         title={people === "followers" ? t("Followers", "ফলোয়ার") : t("Following", "ফলো করছি")}
       >
-        {peopleList.length === 0 ? (
-          <p className="py-4 text-center text-ink-soft">{t("No one yet", "এখনো কেউ নেই")}</p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {peopleList.map((h) => {
-              const p = getPerson(h);
-              return (
-                <li key={h}>
-                  <Link
-                    href={`/u/${h}`}
-                    onClick={() => setPeople(null)}
-                    className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-surface-2"
-                  >
-                    <Avatar name={p?.name ?? h} />
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{p?.name ?? h}</span>
-                      <span className="block truncate text-sm text-ink-soft">@{h}</span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {people && me && <PeopleList key={people} handle={me.handle} list={people} empty={t("No one yet", "এখনো কেউ নেই")} onPick={() => setPeople(null)} />}
       </Sheet>
 
       <Sheet open={proOpen} onClose={() => setProOpen(false)} title={t("Boi-O Pro", "বই-ও প্রো")}>

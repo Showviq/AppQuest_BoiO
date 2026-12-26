@@ -32,7 +32,6 @@ import { AudioRow } from "@/components/audio/audio-row";
 import { BookReaders } from "@/components/catalog/book-readers";
 import { BookGroups } from "@/components/groups/book-groups";
 import { ReadersSay } from "@/components/catalog/readers-say";
-import { reviewsFor, useReaders } from "@/components/social/readers-store";
 import type { WorkStats } from "@/server/reader/library";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, RelatedWork, Trivia, Work } from "@/server/catalog/db";
@@ -171,7 +170,6 @@ export function WorkView({
     () => rememberContents(work.id, work.contents.flatMap((c) => (c.work ? [bookFromRelated(c.work)] : []))),
     [work.id, work.contents],
   );
-  useReaders();
   const { library, logs } = useLibrary();
   const [logOpen, setLogOpen] = useState(false);
   const caps = capsOf(work.type);
@@ -237,7 +235,6 @@ export function WorkView({
   const workHref = bookHref(work.slug ?? work.id);
   const authorLine = authors.map((a) => a.name).join(", ");
   const mine: AnyLog[] = logs.filter((l) => l.bookId === work.id && l.review).map((l) => ({ ...l, handle: "me" }));
-  const reviews: AnyLog[] = [...mine, ...reviewsFor(work.id)];
   // The counter already includes me if I was reading when the page loaded.
   const readingNow = stats ? book.readingNow : book.readingNow + (isReading(library[work.id]) ? 1 : 0);
   const many = work.editions.length > 1;
@@ -527,7 +524,7 @@ export function WorkView({
         <ReadersSay
           workId={work.id}
           workHref={workHref}
-          reviews={reviews}
+          mine={mine}
           onWrite={() => setLogOpen(true)}
           note={many ? t("Reviews of any edition appear here.", "যেকোনো সংস্করণের রিভিউ এখানে দেখা যাবে।") : undefined}
           highlights={caps.highlight}

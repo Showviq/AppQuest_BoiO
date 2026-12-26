@@ -4,7 +4,9 @@ _Draft, 2026-12-10. Decision: [D-024](01-decisions.md) (proposed). Schema: [`db/
 
 How Boi-O stores everything readers, clubs and partners write: what it must do, how fast it must be, the schema, and the path from the live demo to production.
 
-## 1. Where we are
+## 1. Where we were (2026-12-11)
+
+Before the app database (D-036, D-037). Readers' data is in PostgreSQL since; lists are paged since D-112.
 
 | Data | Today | Problem |
 |---|---|---|
@@ -157,12 +159,14 @@ Measured targets are N1/N2. Each row lists the index that serves the query.
 | Page / action | Query | Served by |
 |---|---|---|
 | Book card / page header | 1 row from `library.work_stats` | Primary key |
-| Book page reviews | Reviews for a work, newest first, `can_view` filtered, keyset paged | `log_work_reviews` (partial: only reviews) |
+| Book page reviews | Reviews of a work, newest or most hearted, `can_view` filtered, keyset paged | `log_work_reviews`, `review_work_popular` (partial: only reviews) |
+| Community › Reviews, Highlights | Everyone's, newest or popular; one book, or an author's books; people I follow | `review_recent`, `review_week` + `review_popular`, `review_user` and the same for highlights |
+| Which book has the most | Counters, checked exactly up to 20 | `work_stats_reviews`, `work_stats_highlights` |
 | Book page "Friends who read it" | Logs on the work by people I follow | `follow` primary key + `log_user_recent` |
 | Profile header | `app_user` + `user_stats` | Primary keys |
 | Profile Read / Reading list | My entries by status, newest first | `entry_user_status` |
 | Favourite 10 | Entries with a slot | `entry_favourite_slot` |
-| Activity (friends) | Activity by followees, newest first, 30 per page | `activity_actor_recent` (see §6) |
+| Activity (friends) | Logs, "want to read", highlights, shelves and posts of followees, newest first | `log_feed`, `activity_want`, `highlight_user` (see §6) |
 | Bell dot | `user_stats.pending_requests` + unread notifications | Primary key, `notification_unread` (partial) |
 | Popular shelves | Public shelves by saves | `shelf_popular` (partial) |
 | Reader / shelf / group search | Trigram match on name and handle | GIN `gin_trgm_ops` indexes |
@@ -172,11 +176,29 @@ Measured targets are N1/N2. Each row lists the index that serves the query.
 
 **Joining book data.** Lists hold work ids; titles, authors and covers come from `serving.book_search` in the same query (one join on its primary key). Pages never call the catalog once per book.
 
-**Caching.** Public book pages are rendered with Next.js revalidation (60 s). Per-reader data is never cached in shared caches. `work_stats` is small and hot, so Postgres keeps it in memory.
+**The rules behind the table** (D-112):
+
+1. A list has an index in its own order, so the first page reads about as many rows as it shows. The index leaves out what no list shows (deleted, hidden, no review text).
+2. The next page starts after the last row seen (`src/server/reader/paging.ts`), so page 500 costs what page 1 costs.
+3. `can_view` costs about 45 µs a row: it is asked for the rows about to be shown, never for a whole table.
+4. When a value decides how many rows match (a famous book, a busy week), it is written into the query instead of joined, so that the planner uses its statistics.
+5. `npm run scale` holds each query to a number of blocks at 50,000 readers, 500,000 logs and 400,000 follows, and checks that the fast list equals the plain one.
+
+**What comes next, and when:**
+
+| Sign | Then |
+|---|---|
+| Activity over 50 ms at the 95th percentile | Copy activity to followers' inboxes (§6) |
+| Two app servers | Rate limits and the 60-second popular lists move to a shared store (Redis) |
+| Database CPU above 60% for an hour a day | A bigger server first; then a read replica for signed-out pages |
+| `library.log` over about 100 million rows | Partition it by reader |
+| Search over 200 ms at the 95th percentile | A search engine beside PostgreSQL |
+
+**Caching.** Only the popular rails of Home and Discover are kept, for 60 s, in the server's memory (`src/server/reader/popular.ts`); who may see each item is checked per visitor. Per-reader data is never cached in shared caches. `work_stats` is small and hot, so Postgres keeps it in memory.
 
 ## 6. Activity feed
 
-- **Now: fan-out on read.** "Newest activity from the people I follow" is one query: the follow list (usually hundreds) driving `activity_actor_recent`. Postgres merges the per-actor index ranges, which is fast while people follow up to a few thousand accounts.
+- **Now: fan-out on read.** For each person followed the database takes their newest few from an index and merges them (`src/server/reader/feed.ts`). The cost grows with how many people I follow, not with how many readers there are: 500 of the most active take under 100 ms.
 - **Later: hybrid.** If p95 for Activity passes 50 ms, the worker copies each new activity into a `feed_inbox(user_id, activity_id, created_at)` for every follower (fan-out on write). Accounts with very many followers (authors, publishers) are still merged in at read time. The page query shape doesn't change.
 - Visibility and blocks are checked at read time, so a block or a privacy change takes effect immediately, even on old items.
 

@@ -9,7 +9,6 @@ import pg from "pg";
 import { databaseUrl } from "../db/migrate.mjs";
 import type { ActivityItem, ActivityPage, BrowseBooks } from "@/lib/activity";
 import { dayKey } from "@/lib/dates";
-import type { ReaderSnapshot } from "@/lib/reader-data";
 
 const BASE = process.argv[2] ?? "http://localhost:3000";
 const HIMU = "40d3de0f-d406-432b-b800-a846bfc23463";
@@ -70,9 +69,7 @@ await follow(A, b.handle, "block");
 expect("blocked: gone", !(await feed(B)).items.length);
 
 // ── pages, over many readers ──
-const snap = (await B("/api/readers")).json as ReaderSnapshot;
-const by = (h: string) => snap.logs.filter((l) => l.handle === h).length;
-const some = snap.people.filter((p) => p.demo && !p.private).sort((x, y) => by(y.handle) - by(x.handle)).slice(0, 25);
+const some = ((await B("/api/browse?kind=reviews&limit=100")).json as ActivityPage).people.filter((p) => p.demo && !p.private).sort((x, y) => (y.reviews ?? 0) - (x.reviews ?? 0)).slice(0, 25);
 await Promise.all(some.map((p) => follow(B, p.handle)));
 const all: ActivityItem[] = [];
 let next: string | null = "";
@@ -96,9 +93,9 @@ expect("nothing twice", new Set(all.map((i) => i.id)).size === all.length);
 expect("newest first throughout", all.every((x, i) => !i || all[i - 1].at >= x.at));
 expect("every card has its name and book", !bare, bare);
 const handles = new Set(some.map((p) => p.handle));
-const mine = <T extends { handle: string }>(l: T[]) => l.filter((x) => handles.has(x.handle));
 const seen = new Set(all.map((i) => i.id));
-const lost = [...mine(snap.logs), ...mine(snap.highlights), ...snap.shelves.filter((s) => handles.has(s.owner) && s.bookIds.length)].filter((x) => !seen.has(x.id));
+const tabs = await Promise.all(some.flatMap((p) => ["diary", "reviews", "highlights", "shelves"].map(async (list) => ((await B(`/api/readers/${p.handle}/items?list=${list}&limit=100`)).json as ActivityPage).items)));
+const lost = tabs.flat().filter((x) => !seen.has(x.id) && !(x.kind === "shelf" && !x.shelf.bookIds.length));
 expect("nothing the readers show publicly is missing", !lost.length, lost);
 expect("one large page is the same list", (await feed(B, "limit=100")).items.map((i) => i.id).join() === all.slice(0, 100).map((i) => i.id).join());
 expect("a broken cursor is the first page", (await feed(B, "before=x_y")).items[0]?.id === all[0]?.id);
@@ -118,7 +115,7 @@ const HEARTS = (i: ActivityItem) => (i.kind === "log" ? i.log.hearts! : i.kind =
 const score = (i: ActivityItem) => HEARTS(i) * (Date.now() - i.at <= 30 * 86_400_000 ? 4 : 1);
 const same = (x: { id: string }[], y: { id: string }[]) => x.map((i) => i.id).sort().join() === y.map((i) => i.id).sort().join();
 const [popular, recent, marked, theirs, g] = await Promise.all([walk(B, "kind=reviews"), walk(B, "kind=reviews&sort=recent"), walk(B, "kind=highlights"), walk(B, "kind=reviews&who=following"), walk(guest, "kind=reviews")]);
-// The readers' snapshot is capped, so what should be there is asked of the database.
+// What should be there is asked of the database.
 const db = new pg.Client({ connectionString: databaseUrl() });
 await db.connect();
 const visible = async (table: string, where: string) =>

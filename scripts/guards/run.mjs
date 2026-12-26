@@ -121,6 +121,26 @@ function commentsStayTrue() {
   return found;
 }
 
+/**
+ * Lists of what readers write are paged by cursor (src/server/reader/paging.ts, D-112): OFFSET reads and throws away
+ * every row before the page, and repeats or skips rows when something is posted meanwhile.
+ */
+const OFFSET_ALLOWED = {
+  "src/server/reader/match.ts": "one book's readers end at BOOK_POOL, undated books are one person's own",
+  "src/server/reader/posts.ts": "only verified authors and publishers post: few rows",
+  "src/server/reader/threads.ts": "one group's threads",
+};
+function listsPageByCursor() {
+  const found = [];
+  for (const f of SRC) {
+    if (!rel(f).startsWith("src/server/reader/") || rel(f) in OFFSET_ALLOWED) continue;
+    lines(f).forEach((l, i) => {
+      if (/\bOFFSET\b|\.offset\(/.test(l.replace(/^\s*(\*|\/\/).*$/, ""))) found.push(`${rel(f)}:${i + 1} OFFSET: continue after the last row instead (paging.ts)`);
+    });
+  }
+  return found;
+}
+
 /** Relative links in the docs point to files that exist. */
 function docLinksResolve() {
   const docs = [
@@ -140,7 +160,7 @@ function docLinksResolve() {
   return found;
 }
 
-const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, commentsStayTrue, docLinksResolve };
+const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, commentsStayTrue, listsPageByCursor, docLinksResolve };
 
 let failed = 0;
 for (const [name, guard] of Object.entries(GUARDS)) {

@@ -19,10 +19,13 @@ import { Accordion, Button, Card, EmptyState } from "@/components/ui";
 import type { CatalogFilters } from "@/lib/catalog-params";
 import { bookHref } from "@/lib/links";
 import { mockAuthorFor } from "@/lib/mock/catalog-map";
-import { allLogs, getPerson as getReader, useReaders } from "@/components/social/readers-store";
+import { AutoMore } from "@/components/auto-more";
+import { usePaged } from "@/components/social/paged-store";
+import { nameOf } from "@/components/social/readers-store";
+import { logsOf } from "@/components/social/use-items";
 import { getBook } from "@/lib/mock-data";
 import { authorRating, getAuthorEntry } from "@/lib/search";
-import type { PostList } from "@/lib/reader-data";
+import { type PostList, UUID_RE } from "@/lib/reader-data";
 import type { PieceRef, Person, SeriesHit, WorkHit, WorkPage } from "@/server/catalog/db";
 
 /**
@@ -64,7 +67,6 @@ export function AuthorView({
   const n = useNum();
   const ago = useAgo();
   const { logs } = useLibrary();
-  useReaders();
   const [tip, setTip] = useState(false);
   const awards = useAwardLine(person, 3);
   const hasFacts = !!(person.profile?.born || person.profile?.died || person.profile?.awards?.length || person.profile?.notable?.length || person.genres?.length || person.profile?.genres?.length);
@@ -77,21 +79,23 @@ export function AuthorView({
   const nameAlt = person.name_rom ?? name;
   const rating = entry ? authorRating(entry) : { avg: 0, count: 0 };
 
-  const workIds = new Set([...(entry?.bookIds ?? []), ...list.hits.map((h) => h.work_id)]);
+  // Reviews of the books this page lists.
+  const workIds = new Set([...list.hits.map((h) => h.work_id), ...(entry?.bookIds ?? [])]);
+  const others = usePaged(`/api/browse?kind=reviews&sort=recent&books=${[...workIds].filter((x) => UUID_RE.test(x)).slice(0, 60).join()}`);
   const reviews = [
     ...logs.filter((l) => l.review && workIds.has(l.bookId)).map((l) => ({ ...l, handle: "me", ago: l.date, rating: l.rating, spoiler: false })),
-    ...allLogs().filter((r) => r.review && workIds.has(r.bookId)),
+    ...logsOf(others.items),
   ];
 
   const reviewsTab = (
     <>
-      {reviews.length === 0 ? (
+      {reviews.length === 0 && others.ready ? (
         <EmptyState compact icon={MessageSquareText} title={t("No reviews yet", "এখনো রিভিউ নেই")} />
       ) : (
         <ul className="divide-y divide-line">
           {reviews.map((r) => {
             const b = getBook(r.bookId);
-            const who = r.handle === "me" ? { name: t("You", "আপনি") } : getReader(r.handle);
+            const who = r.handle === "me" ? t("You", "আপনি") : nameOf(r.handle);
             return (
               <li key={r.id} className="flex gap-3 py-4">
                 {b && (
@@ -102,7 +106,7 @@ export function AuthorView({
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 text-sm">
                     <Link href={r.handle === "me" ? "/profile" : `/u/${r.handle}`} className="font-medium hover:text-forest">
-                      {who?.name ?? r.handle}
+                      {who}
                     </Link>
                     {r.rating && <Stars value={r.rating} size={12} />}
                     {r.handle !== "me" && <span className="text-ink-soft">· {ago(r.ago)}</span>}
@@ -115,6 +119,7 @@ export function AuthorView({
           })}
         </ul>
       )}
+      {(others.next || others.failed) && <AutoMore onMore={others.ready ? others.more : others.retry} busy={others.busy} failed={others.failed} />}
     </>
   );
 

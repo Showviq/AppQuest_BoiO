@@ -9,7 +9,7 @@ import type { WorkHit } from "@/server/catalog/db";
 import { BookCover } from "@/components/book-cover";
 import { BOOK_OF_THE_WEEK, pickedFor, popularThisWeek } from "@/components/home/home-data";
 import { type SectionId, arrange, useHomePrefs } from "@/components/home/home-layout";
-import { ClassicsFeature, FairOrWeekend, FriendsStrip, MagazineLead, PiecesRail, ReadersHighlightsRail, ReadersReviewsRail, SeasonSlot, useFairOrWeekend, useHighlightPool } from "@/components/home/sections";
+import { ClassicsFeature, FairOrWeekend, FriendsStrip, MagazineLead, PiecesRail, ReadersHighlightsRail, ReadersReviewsRail, SeasonSlot, useFairOrWeekend } from "@/components/home/sections";
 import { exploreLinks } from "@/components/nav";
 import { ContinueRow, TodayCard } from "@/components/home/today";
 import { YearInBooksCard } from "@/components/home/year-card";
@@ -27,7 +27,9 @@ import { useToast } from "@/components/toast";
 import { Rail } from "@/components/ui";
 import { type Book, getBook, setCatalogCovers } from "@/lib/mock-data";
 import { seasonNow } from "@/lib/mock/home-editorial";
-import { publicShelves, useReaders } from "@/components/social/readers-store";
+import { highlightsOf, logsOf, shelvesOf, useItems } from "@/components/social/use-items";
+import type { ActivityItem } from "@/lib/activity";
+import type { PublicShelf } from "@/lib/reader-data";
 import { useTerm } from "@/lib/i18n-terms";
 import type { Poll } from "@/lib/polls";
 import { bookHref } from "@/lib/links";
@@ -39,6 +41,8 @@ export function HomeView({ covers, ...live }: Live & { covers: Record<string, st
   const t = useT();
   const n = useNum();
   const { requests } = useSocial();
+  // One request for all that Home shows of other readers.
+  const popular = useItems("/api/popular?kinds=reviews,highlights,shelves");
   return (
     <div className="relative">
       <div aria-hidden className="pointer-events-none absolute -top-4 right-0 size-44 overflow-hidden">
@@ -82,12 +86,12 @@ export function HomeView({ covers, ...live }: Live & { covers: Record<string, st
 
       <div className="relative flex flex-col gap-8">
         <ExploreRow />
-        <TodayCard />
+        <TodayCard highlights={highlightsOf(popular.items)} />
         <div className="empty:hidden lg:hidden">
           <YearInBooksCard />
         </div>
         <ContinueRow />
-        <Sections {...live} />
+        <Sections {...live} popular={popular.items} ready={popular.ready || popular.failed} />
       </div>
     </div>
   );
@@ -172,12 +176,11 @@ function Frame({ id, title, href, more, className, onLess, onTap, children }: {
  * Home sections in the reader's order (docs/10 §5.2): a short summary of every feature, each linking
  * to its own page (D-059). Groups are in Explore, not here.
  */
-function Sections({ newBooks, popularBooks, characters, poll }: Live) {
+function Sections({ newBooks, popularBooks, characters, poll, popular, ready }: Live & { popular: ActivityItem[]; ready: boolean }) {
   const t = useT();
   const toast = useToast();
   const { library } = useLibrary();
-  const { ready } = useReaders();
-  const highlights = useHighlightPool();
+  const highlights = highlightsOf(popular);
   const home = useHomePrefs();
   const starter = Object.keys(library).length === 0;
   const { fair, weekend } = useFairOrWeekend();
@@ -227,14 +230,14 @@ function Sections({ newBooks, popularBooks, characters, poll }: Live) {
     new: <HitRail hits={newBooks} label={t("New books", "নতুন বই")} />,
     classics: <ClassicsFeature />,
     popular: <PopularThisWeek />,
-    highlight: <ReadersHighlightsRail />,
-    reviews: <ReadersReviewsRail />,
+    highlight: <ReadersHighlightsRail pool={highlights} />,
+    reviews: <ReadersReviewsRail pool={logsOf(popular)} />,
     pieces: <PiecesRail />,
     events: <FairOrWeekend />,
     botw: <BookOfTheWeek />,
     season: <SeasonSlot />,
     magazine: <MagazineLead />,
-    shelves: <PopularShelves />,
+    shelves: <PopularShelves shelves={shelvesOf(popular)} />,
     characters: <PopularCharacters list={characters} />,
     poll: poll && <BoioPoll poll={poll} />,
   };
@@ -390,10 +393,8 @@ function PopularThisWeek() {
   );
 }
 
-function PopularShelves() {
+function PopularShelves({ shelves }: { shelves: PublicShelf[] }) {
   const t = useT();
-  useReaders();
-  const shelves = [...publicShelves()].sort((a, b) => b.saves - a.saves);
   return (
       <Rail className="gap-3 pb-2 pt-1" label={t("Popular shelves", "জনপ্রিয় শেলফ")}>
         {shelves.map((s) => (
