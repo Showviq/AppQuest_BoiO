@@ -209,6 +209,12 @@ selection (same editor, or same contents) at another publisher is an edition: th
 | The right author added beside the same name in Latin letters | a record that names them already keeps its own spelling |
 | The web search allowance of a session ran out at the third batch | open pages directly; plan two batches a session, or give readers the author's list to begin with |
 | A credit read from a "related books" block of a publisher's page | when several readers see one odd name on several books of one site, look for all records with that pair |
+| One reader told two namesakes apart, the other did not: both came under one tag and would have stayed one person | the tag carries both readers' words |
+| A list on Wikipedia in the author's own language (Coelho, Verne, Russell) gave sixty foreign titles as gaps | an original comes in only if it is popular or has a Bangla edition (D-095) |
+| A shortened school reader agreed as "one work" with the novel | held: a retelling by another writer is a work of its own |
+| The gate stopped a build for 11 moves nobody asked for: names no longer matched across scripts, two books apart that were one | accept what only came apart; a wrong separation is mended with a title patch in the second pass |
+| An audit list without the people on each side misled the auditor | a sample shows the title, the people, the year and the publisher of both sides |
+| Wikimedia answered 403 to a nameless program | the agent name in the brief (D-069) |
 
 ## 4b. Without the owner checking each step
 

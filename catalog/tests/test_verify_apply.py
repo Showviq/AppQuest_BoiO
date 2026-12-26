@@ -56,6 +56,8 @@ class Agreed(unittest.TestCase):
         a, b = label("poet at Nagree", used), label("another poet at Nagree", used)
         self.assertNotEqual(a, b)
         self.assertRegex(b, r"^[a-z0-9][a-z0-9-]{0,23}$")
+        c = label("teacher (b. 1960)", used, "accounting"), label("teacher (b. 1960)", used, "computers")
+        self.assertNotEqual(*c)
 
 
 class PublishersChoice(unittest.TestCase):

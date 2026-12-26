@@ -93,12 +93,13 @@ def groups(answers: list[dict]) -> dict[str, set]:
     return of
 
 
-def label(name: str, used: dict) -> str:
-    """A short tag for one namesake, its own within the page."""
+def label(name: str, used: dict, other: str = "") -> str:
+    """A short tag for one namesake, its own within the page. other: the second reader's words for them,
+    since two people whom only one reader tells apart must not end up under one tag."""
     s = "-".join(re.findall(r"[a-z0-9]+", name.lower())[-3:])[:20].strip("-") or "namesake"
-    if used.setdefault(s, name) != name:
+    if used.setdefault(s, (name, other)) != (name, other):
         s = f"{s[:17]}-{len(used)}"
-        used[s] = name
+        used[s] = (name, other)
     return s
 
 
@@ -237,7 +238,7 @@ def decide(out: Path) -> None:
             left = {r["work"] for r in books} - gone
             if left:
                 do(f"both readers: not the person of this page but {la} / {lb}", action="split_person", person=pid,
-                   works=sorted(works), label=label(lb, used))
+                   works=sorted(works), label=label(lb, used, la))
         # one work under two entries: both readers must name the pair
         ga, gb = groups([r["a"] for r in books]), groups([r["b"] for r in books])
         done = set()
