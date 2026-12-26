@@ -122,8 +122,6 @@ function candidates(viewer: string | null, b: Browse, from: From | null, now: nu
     return sql.join(its.map((where) => (popular ? both(where) : sql`(SELECT ${COLUMNS} FROM ${T} x WHERE ${where} AND ${keep} AND ${mayRead(viewer)} AND ${later} ${inOrder} LIMIT ${take})`)), sql` UNION ALL `);
   }
   if (!popular) return sql`SELECT ${COLUMNS} FROM ${T} x WHERE ${keep} AND ${mayRead(viewer)} AND ${later} ${inOrder} LIMIT ${take}`;
-  // Few reviews have a video: both halves come from that small index.
-  if (b.kind === "reviews" && b.video) return both(sql`true`);
   // Everyone's, by popularity. Fresh items: the best of each calendar week they fall in. Older ones: down the list of
   // all items by hearts. A fresh item met there outranks everything below it, so it is on this page already or was on
   // an earlier one: skipping those costs at most what has been scrolled past.

@@ -185,7 +185,10 @@ const farRecent = await walk((c) => browsePage(me, q("kind=reviews&sort=recent")
 await measure("reviews, recent, after 2,000 of them", 4000, () => browsePage(me, q("kind=reviews&sort=recent"), farRecent.next, PAGE));
 await measure("reviews of the most reviewed book", 12000, () => browsePage(me, q(`kind=reviews&book=${topBook}`), null, PAGE));
 await measure("reviews of an author's 60 books", 25000, () => browsePage(me, q(`kind=reviews&sort=recent&books=${works.slice(100, 160).join()}`), null, PAGE));
-await measure("reviews with a video", 20000, () => browsePage(me, q("kind=reviews&video=1"), null, PAGE));
+await measure("reviews with a video, popular", 4000, () => browsePage(me, q("kind=reviews&video=1"), null, PAGE));
+await measure("reviews with a video, recent", 4000, () => browsePage(me, q("kind=reviews&video=1&sort=recent"), null, PAGE));
+// Counts every video there is: fine while they are thousands, not hundreds of thousands.
+await measure("which books have videos", 20000, () => browseBooks(me, q("kind=reviews&video=1")));
 await measure("reviews, people I follow (500)", 30000, () => browsePage(me, q("kind=reviews&who=following"), null, PAGE));
 await measure("which books have reviews", 60000, () => browseBooks(me, q("kind=reviews")));
 // Grows with the people I follow (here 500 of the most active), not with how many readers there are.
@@ -206,13 +209,19 @@ const same = (name: string, fast: string[], slow: string[]) => {
   const at = slow.findIndex((x, i) => x !== fast[i]);
   say(slow.length > 0 && fast.length >= slow.length && at < 0, `${name}: the same ${slow.length} in the same order${at < 0 ? "" : `, until ${at}`}`);
 };
+// A book the catalog doesn't show has no card, so what readers wrote about it is in no list.
+const { getWorkHitsAsAsked } = await import("@/server/catalog/db");
+const allBooks = (await sc.query("SELECT id FROM public.w")).rows.map((r) => r.id as string);
+const hasCard = new Set<string>();
+for (let i = 0; i < allBooks.length; i += 1000) for (const h of await getWorkHitsAsAsked(allBooks.slice(i, i + 1000))) hasCard.add(h.work_id);
+const noCard = allBooks.filter((id) => !hasCard.has(id));
 const asked = Number(far.next!.split("_")[3]);
 for (const kind of ["reviews", "highlights"] as const) {
   const table = kind === "reviews" ? "library.log" : "library.highlight";
   const which = kind === "reviews" ? "x.review IS NOT NULL AND x.user_id <> $1" : "x.visibility = 'public'";
   const slow = async (now: number, extra = "true", order = "x.heart_count * CASE WHEN x.created_at >= $2::timestamptz THEN 4 ELSE 1 END DESC,") =>
-    (await sc.query(`SELECT x.id FROM ${table} x WHERE ${which} AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND $2::timestamptz IS NOT NULL AND ${extra} AND social.can_view($1, x.user_id)
-      ORDER BY ${order} x.created_at DESC, x.id DESC LIMIT 1500`, [me, new Date(now - 30 * 86_400_000)])).rows.map((r) => r.id as string);
+    (await sc.query(`SELECT x.id FROM ${table} x WHERE ${which} AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND $2::timestamptz IS NOT NULL AND ${extra} AND x.work_id <> ALL($3::uuid[]) AND social.can_view($1, x.user_id)
+      ORDER BY ${order} x.created_at DESC, x.id DESC LIMIT 1500`, [me, new Date(now - 30 * 86_400_000), noCard])).rows.map((r) => r.id as string);
   const check = async (name: string, query: string, extra?: string, order?: string) => {
     const first = await browsePage(me, q(query), null, 1);
     const now = first.next ? Number(first.next.split("_")[3]) : asked;
@@ -222,6 +231,10 @@ for (const kind of ["reviews", "highlights"] as const) {
   await check(`${kind}, popular`, `kind=${kind}`);
   await check(`${kind}, recent`, `kind=${kind}&sort=recent`, "true", "");
   await check(`${kind} of a book`, `kind=${kind}&book=${topBook}`, `x.work_id = '${topBook}'`);
+  if (kind === "reviews") {
+    await check("videos, popular", "kind=reviews&video=1", "x.video_id IS NOT NULL");
+    await check("videos, recent", "kind=reviews&video=1&sort=recent", "x.video_id IS NOT NULL", "");
+  }
   await check(`${kind} of people I follow, popular`, `kind=${kind}&who=following&sort=popular`, "x.user_id IN (SELECT followee_id FROM social.follow WHERE follower_id = $1 AND status = 'accepted')");
 }
 const feed = await walk((c) => activityPage(me, c, 97), 12);

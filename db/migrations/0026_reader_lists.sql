@@ -17,6 +17,10 @@ CREATE INDEX log_feed ON library.log (user_id, feed_at DESC, id DESC)
   WHERE feed_at IS NOT NULL AND deleted_at IS NULL AND hidden_at IS NULL;
 CREATE INDEX activity_want ON social.activity (actor_id, created_at DESC, id DESC) INCLUDE (work_id)
   WHERE verb = 'want' AND deleted_at IS NULL;
+-- Is it still on their list, and which shelves: answered by the index, not by a visit to each row.
+CREATE INDEX entry_want ON library.entry (user_id, work_id) WHERE status = 'want';
+CREATE INDEX shelf_recent ON social.shelf (owner_id, created_at DESC, id DESC)
+  WHERE is_public AND deleted_at IS NULL AND hidden_at IS NULL;
 
 -- ── A profile's "Books read" ───────────────────────────────────────────────
 CREATE INDEX log_user_finished ON library.log (user_id, finished_on DESC, id DESC)
@@ -39,8 +43,13 @@ CREATE INDEX review_work_popular ON library.log (work_id, heart_count DESC, crea
 -- 500 people must not fetch thousands of rows from all over the table.
 CREATE INDEX review_user ON library.log (user_id, created_at DESC, id DESC) INCLUDE (heart_count)
   WHERE review IS NOT NULL AND deleted_at IS NULL AND hidden_at IS NULL;
--- Few reviews have a video: this small index is read whole and sorted.
-CREATE INDEX review_video ON library.log (created_at DESC, id DESC)
+-- Reviews with a video: the same three orders, in small indexes of their own. One in 300 has a video, so the big ones
+-- would read far down to fill a page.
+CREATE INDEX review_video ON library.log (created_at DESC, id DESC) INCLUDE (work_id, user_id)
+  WHERE video_id IS NOT NULL AND review IS NOT NULL AND deleted_at IS NULL AND hidden_at IS NULL;
+CREATE INDEX review_video_popular ON library.log (heart_count DESC, created_at DESC, id DESC)
+  WHERE video_id IS NOT NULL AND review IS NOT NULL AND deleted_at IS NULL AND hidden_at IS NULL;
+CREATE INDEX review_video_week ON library.log (date_trunc('week', created_at AT TIME ZONE 'UTC'), heart_count DESC, created_at DESC, id DESC)
   WHERE video_id IS NOT NULL AND review IS NOT NULL AND deleted_at IS NULL AND hidden_at IS NULL;
 
 CREATE INDEX highlight_recent ON library.highlight (created_at DESC, id DESC)

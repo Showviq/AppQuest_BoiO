@@ -160,13 +160,13 @@ Measured targets are N1/N2. Each row lists the index that serves the query.
 |---|---|---|
 | Book card / page header | 1 row from `library.work_stats` | Primary key |
 | Book page reviews | Reviews of a work, newest or most hearted, `can_view` filtered, keyset paged | `log_work_reviews`, `review_work_popular` (partial: only reviews) |
-| Community › Reviews, Highlights | Everyone's, newest or popular; one book, or an author's books; people I follow | `review_recent`, `review_week` + `review_popular`, `review_user` and the same for highlights |
+| Community › Reviews, Highlights | Everyone's, newest or popular; one book, or an author's books; people I follow | `review_recent`, `review_week` + `review_popular`, `review_user` and the same for highlights; `review_video*` for reviews with a video |
 | Which book has the most | Counters, checked exactly up to 20 | `work_stats_reviews`, `work_stats_highlights` |
 | Book page "Friends who read it" | Logs on the work by people I follow | `follow` primary key + `log_user_recent` |
 | Profile header | `app_user` + `user_stats` | Primary keys |
 | Profile Read / Reading list | My entries by status, newest first | `entry_user_status` |
 | Favourite 10 | Entries with a slot | `entry_favourite_slot` |
-| Activity (friends) | Logs, "want to read", highlights, shelves and posts of followees, newest first | `log_feed`, `activity_want`, `highlight_user` (see §6) |
+| Activity (friends) | Logs, "want to read", highlights, shelves and posts of followees, newest first | `log_feed`, `activity_want` + `entry_want`, `highlight_user`, `shelf_recent` (see §6) |
 | Bell dot | `user_stats.pending_requests` + unread notifications | Primary key, `notification_unread` (partial) |
 | Popular shelves | Public shelves by saves | `shelf_popular` (partial) |
 | Reader / shelf / group search | Trigram match on name and handle | GIN `gin_trgm_ops` indexes |
@@ -198,7 +198,7 @@ Measured targets are N1/N2. Each row lists the index that serves the query.
 
 ## 6. Activity feed
 
-- **Now: fan-out on read.** For each person followed the database takes their newest few from an index and merges them (`src/server/reader/feed.ts`). The cost grows with how many people I follow, not with how many readers there are: 500 of the most active take under 100 ms.
+- **Now: fan-out on read.** For each person followed the database takes their newest few from an index and merges them (`src/server/reader/feed.ts`). The cost grows with how many people I follow, not with how many readers there are: 500 of the most active take about 0.1 s.
 - **Later: hybrid.** If p95 for Activity passes 50 ms, the worker copies each new activity into a `feed_inbox(user_id, activity_id, created_at)` for every follower (fan-out on write). Accounts with very many followers (authors, publishers) are still merged in at read time. The page query shape doesn't change.
 - Visibility and blocks are checked at read time, so a block or a privacy change takes effect immediately, even on old items.
 
