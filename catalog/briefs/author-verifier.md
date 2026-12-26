@@ -21,7 +21,7 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
 - **Open pages with the tool, not with scripts of your own:** `$PY -m boio_catalog.verify_get DIR/a3 URL [URL …] [--find "words"] [--chars 3000]`.
   It keeps each site's pace, counts shop pages, names us to Wikimedia as the owner decided, shares saved pages among the readers, and after
   a refusal (403, 406, 429) asks that company no more, for anyone. `NOT ASKED` is final: do not try another address.
-  For a scan or a file it cannot show, ask with `curl` once, by the same rules.
+  Pictures and PDFs are saved as they came (`.bin`): open them from the disk.
 - A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
   Shop pages: only for a book you doubt, at most 30 in all, 5 seconds apart; the first 429 or 403 ends it.
   This holds for every site: a 403, 406 or 429 closes the whole service for you, all its other addresses, feeds and

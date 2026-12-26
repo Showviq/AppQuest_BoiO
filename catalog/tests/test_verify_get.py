@@ -31,6 +31,13 @@ class Refusal(unittest.TestCase):
             self.assertIn("saved", get(b, "https://prothoma.com/1", fetch)[0])
             self.assertEqual(len(asked), 2)
 
+    def test_a_picture_is_kept_as_it_came(self):
+        jpg = b"\xff\xd8\xff\x00\x81"
+        with tempfile.TemporaryDirectory() as d:
+            page = get(Path(d) / "a1", "https://archive.org/p.jpg", lambda url, agent: (200, url, jpg))[1]
+            self.assertEqual(page.read_bytes(), jpg)
+            self.assertEqual(get(Path(d) / "b1", "https://archive.org/p.jpg", None), ("saved earlier in this round", page))
+
 
 if __name__ == "__main__":
     unittest.main()

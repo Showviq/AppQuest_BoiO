@@ -73,14 +73,14 @@ class Turn:
 
 
 def get(folder: Path, url: str, fetch) -> tuple[str, Path | None]:
-    """(what happened, the saved page). fetch(url, agent) → (status, final address, text)."""
+    """(what happened, the saved page). fetch(url, agent) → (status, final address, text, or bytes for a picture or a PDF)."""
     web = folder.parent / "web"
     web.mkdir(parents=True, exist_ok=True)
     s = urlsplit(url)
     url = urlunsplit((s.scheme, s.netloc, quote(s.path, safe="/%:@,()'!*;=+$&~"), quote(s.query, safe="/%:@,()'!*;=+$&~?"), ""))
-    who, page = company(url), web / (hashlib.sha1(url.encode()).hexdigest()[:16] + ".html")
-    if page.exists():
-        return "saved earlier in this round", page
+    who, key = company(url), hashlib.sha1(url.encode()).hexdigest()[:16]
+    if saved := next((p for p in (web / f"{key}.html", web / f"{key}.bin") if p.exists()), None):
+        return "saved earlier in this round", saved
     mine = folder / "opened.txt"
     with Turn(web, who):
         if why := refusals(web).get(who):
@@ -101,14 +101,16 @@ def get(folder: Path, url: str, fetch) -> tuple[str, Path | None]:
             return f"REFUSED ({status}): {who} is closed for every reader of this round", None
     if status != 200:
         return f"status {status}", None
-    page.write_text(text, encoding="utf-8")
+    page = web / (key + (".bin" if isinstance(text, bytes) else ".html"))
+    page.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8", "replace"))
     return "opened", page
 
 
 def _httpx(url: str, agent: str):
     import httpx
     r = httpx.get(url, headers={"User-Agent": agent}, timeout=30, follow_redirects=True)
-    return r.status_code, str(r.url), r.text
+    kind = r.headers.get("content-type", "text/html")
+    return r.status_code, str(r.url), r.text if re.search(r"text|html|xml|json|javascript", kind) else r.content
 
 
 def main() -> None:
@@ -122,7 +124,9 @@ def main() -> None:
     for url in a.urls:
         what, page = get(a.folder, url, _httpx)
         print(f"## {url}\n{what}" + (f" | {page}" if page else ""))
-        if page:
+        if page and page.suffix == ".bin":
+            print("a picture or a file: open it from the disk")
+        elif page:
             t = plain(page.read_text(encoding="utf-8"))
             if a.find:
                 at = [m.start() for m in re.finditer(re.escape(a.find), t)][:12]
