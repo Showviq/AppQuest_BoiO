@@ -182,7 +182,30 @@ What was changed because of it:
 | `find` missed Bangla books held in a library's Latin letters (6 false gaps) | also compares consonants across scripts |
 | Scanned title pages settled what no list could | the brief asks for them first on old books |
 
-Open: whether several publishers' selections under one general title are one entry or several (RULES.md "Collections, volumes and series").
+Selections (user, 2026-12-27): "best" or "selected" works under one general title by different publishers are entries of their own; the same
+selection (same editor, or same contents) at another publisher is an edition. The build still joins them by title: to be changed.
+
+## 4b. Without the owner checking each step
+
+The owner cannot read at this speed and should not have to (2026-12-27). What stands in for their eye:
+
+| Risk | What holds it |
+|---|---|
+| a reader is careless | planted books; a reader who misses one is read again |
+| two readers share a mistake | a passed book needs two source groups besides; 40 a round are read against their pages, not from memory |
+| a fix is wrong | run number, dry run, `curate revoke --run N`; a dump before each build |
+| a build undoes a fix | the gate (`gate.py`): people and works that move without a decision stop the build |
+| errors creep back | each round also reads 20 books verified in earlier rounds; the error rate is written in the journal and compared |
+
+**Decided without asking:** what both readers name alike and a page proves; splitting namesakes that a biography or the author's own list tells apart;
+adding a missing book the second reader proved; parking everything unclear.
+**Never decided on a guess:** no proof means parked, and the entry stays as it is.
+**The owner is asked** (short, in plain words, with a proposal): the live site; a new kind of rule or source; removing books readers see in number;
+a round that failed its sample twice; spending far above the last round.
+**The owner gets** one short note a round: authors done, errors fixed, books added, error rate, what waits.
+
+**Order.** The 1,432 authors with 20 or more books, most read first; then the 6,299 with 5 to 19. The 15,750 with 2 to 4 and the 43,333 with one book
+are not worth a reader each: code compares them with publishers' lists and libraries, and only what disagrees is read. (Counts of 2026-12-27: 66,814 authors.)
 
 ## 5. Making a book rich
 
@@ -204,6 +227,9 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
 - Only one session or agent writes decisions at a time. Others read, and write files in a folder of their own.
 - Two readers are only two if neither can see the other: separate folders, separate scratch files, no shared answers.
 - Dry run, read it, then apply. Everything has a tag or a run number, and the way to undo it is written in the journal.
+- **The gate.** A build that would split or join people or works without a decision, a patch or a changed record stops before it writes and
+  lists the moves in `.data/catalog/gate/`. Read each: a wrong one gets a decision, then build again; when all are right, `build --accept-moves HASH`.
+  Never accept a list unread. It does not see works left out for lack of a second source.
 - After a build: the standard checks (RULES.md "Checking a rule change"), `slugs`, `series`, `pieces apply`, `trivia apply`,
   `enrich apply`, `ref link`, `ref books --apply`; then look whether what was meant to change did.
 - Say what was not done, what failed and what is uncertain. A number in a report is one that was counted.

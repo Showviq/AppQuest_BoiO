@@ -129,6 +129,10 @@ User: rules that run over everything at each build are cumbersome; the goal is t
 - **Levels:** verified · checked, one source (internal, user's choice) · unchecked.
 - **Before results are locked:** the person-hint bug behind রফিকুল ইসলাম, a build that stops when something moves without a decision, and
   stored groupings (`catalog.key_map`) treated as binding. No separate master layer for now.
+- **Done 2026-12-27:** the hint bug and the gate (`catalog/boio_catalog/gate.py`), replayed on the last two builds: seven moves listed, among them both
+  known ones. Not built with yet.
+- **Run without the owner checking each step:** what is decided alone and what is asked: catalog/CATALOGING.md 4b.
+- **Selections** ("best", "selected") by different publishers are separate entries unless known to be the same (user).
 - Process and trial: catalog/CATALOGING.md 4a.
 
 ### D-110 · A plainer quiz, kept on the profile (2026-12-26)

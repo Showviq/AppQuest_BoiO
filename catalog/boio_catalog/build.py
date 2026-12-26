@@ -55,7 +55,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from itertools import groupby
 
-from . import decisions, dups
+from . import decisions, dups, gate
 from .db import get_state
 from . import publishers as pubs
 from . import purok
@@ -1293,15 +1293,21 @@ def split_siblings(conn, tagged: list[str], known) -> dict[str, list[str]]:
     return {n: nodes.get(held.get(n.split("#", 1)[0]), []) for n in tagged}
 
 
-def link_person_hints(dsu: DSU, hints: dict[str, list[str]], credited: list[tuple[str, str]], firm: set) -> Counter:
+def link_person_hints(dsu: DSU, hints: dict[str, list[str]], credited: list[tuple[str, str]], firm: set,
+                      records: dict | None = None) -> Counter:
     """A writer held only under a registry spelling ("Golam Azam") shares no name node with our own Bangla line
     (গোলাম আযম): the line's checked person joins them. Only for a spelling no other source uses (`firm`: there the
     name may be a namesake's), and only when no two lines with that spelling were checked against different people;
     a line with no checked person says nothing: it stands on the same page either way.
-    credited: (source_id, name node) of the purok records with a single name in the credit the hint speaks of."""
+    credited: (source_id, name node) of the purok records with a single name in the credit the hint speaks of.
+    The hints are the last build's groups, which this join itself changes. So the person is told by a node no join of ours moves:
+    never the line's own, then a spelling other sources use, with the most records (`records`). By the first in the alphabet,
+    রফিকুল ইসলাম and এ. টি. এম. শামসুদ্দিন came apart and together again from build to build (2026-12-27)."""
+    size = records or {}
     by_node: dict[str, set] = defaultdict(set)
     for sid, node in credited:
-        ks = [k for k in hints.get(sid, ()) if k in dsu.p]
+        ks = sorted((k for k in hints.get(sid, ()) if k in dsu.p and k != node),
+                    key=lambda k: ("#" in k, k not in firm, -size.get(k, 0), k))
         if ks:
             by_node[node].add(dsu.find(ks[0]))
     st: Counter = Counter()
@@ -2042,8 +2048,9 @@ def _adaptation_links(ed_meta: list, editions: list, review: list, tkey) -> list
     return rows
 
 
-def build(conn, refresh: bool = True) -> dict:
+def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     t0 = time.monotonic()
+    read_at = conn.execute("SELECT clock_timestamp()").fetchone()[0]     # what is decided from now on is for the next build
     cands, ol = extract(conn)
     dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
     wiki_work, wiki_ed = _wikipedia(conn)
@@ -2255,7 +2262,7 @@ def build(conn, refresh: bool = True) -> dict:
     own_lines = [(c.source_id, "n:" + k) for c in cands if c.source == "purok"
                  for names in [getattr(c, hint_role.get(c.source_id, "authors"), [])]
                  if len(names) == 1 and (k := pkey(norm, names[0], c))]
-    print(f"people: our own lines' checked persons {dict(link_person_hints(pdsu, hints, own_lines, p_firm))}")
+    print(f"people: our own lines' checked persons {dict(link_person_hints(pdsu, hints, own_lines, p_firm, {n: sum(c.values()) for n, c in p_counts.items()}))}")
     del hints, hint_role, own_lines
     _link_names(pdsu, review, p_bn, edges, "person_link", p_display, names_ok)
     p_known = {n for n in p_firm if p_bn.get(n)}
@@ -3354,6 +3361,9 @@ def build(conn, refresh: bool = True) -> dict:
     print(f"write: sets of volumes, excluded {sets}")
     print(f"write: not backed, excluded {not_backed} in {time.monotonic() - t_ex:.0f}s")
     with conn.transaction():
+        gate.check(conn, "build_stage", accept_moves)
+    with conn.transaction():
+        gate.record(conn, read_at)
         for r in (p_ids, b_ids, e_ids, w_ids, s_ids):
             r.flush(conn)
         # Open (undecided) items that this build no longer produces are stale; decided ones stay.
