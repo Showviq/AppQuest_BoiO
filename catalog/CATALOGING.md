@@ -118,7 +118,71 @@ What the readers find, by kind:
 | wrong, in different ways, or only one | look closer; unclear goes to the review queue with what is missing |
 | unknown | not verified; not wrong either |
 
+This reads one book at a time and cannot see a namesake: 4a, author by author, is the way from D-112 on.
+
 Work down by popularity. After each round, look for the pattern behind the errors and fix all its siblings at once.
+
+## 4a. Verifying one author at a time: the process
+
+A name can be right and the person wrong: a book read alone cannot show that, a whole author page can. So the author, their books and
+the books we lack are checked in one run (D-112). Tool: `python -m boio_catalog.verify …`, from `catalog/`; brief: `briefs/author-verifier.md`.
+It reads the database and writes files only. DIR is a new folder a round, `../.data/catalog/verify/<round>`.
+
+**How the three help each other.** Proven books say who the author is → the author says which other books are theirs → a publisher's list
+confirms both. Never in a circle: a book used to tell who the author is, is not then proven by that author.
+
+1. **Choose** by readership; about 350 books a reader. No build running, none started before the round is applied: ids move.
+2. **Export** `export --out DIR --authors FILE --parts N` (a file of person ids). Folders `aN` and `bN` hold the same books in another order,
+   with planted strangers' books among them. `held.tsv` is everything we hold, also what the catalog leaves out.
+3. **Read.** Two agents a part, each told only its own folder. Who is the author, whose is each book, what is wrong, what proves it.
+   Reader A then lists the gaps. Each ends with `check` at 0 problems.
+4. **Collect** `collect DIR`. A reader who passed a planted book: its other "ok" answers are read again before anything counts.
+
+   | Outcome | Means | Next |
+   |---|---|---|
+   | verified | both ok, and two source groups (records, or pages both readers opened), or a scanned title page | keep, with its proof |
+   | checked_one_source | both ok, one group | internal only; waits for a publisher or another source |
+   | fix | both name the same kind of fault | look at the proof, then a patch or decision |
+   | not_this_author | both say someone else's | `split_person` or a credit patch |
+   | look_closer, unclear | they differ, or cannot tell | a third look with the web; else park, with what is missing |
+
+5. **Gaps.** Only for an author whose identity is clear. Reader B checks A's list: opens the page, looks again in `held.tsv`. `add` goes in
+   through `purok` (section 2) with its role; `not proven` is kept with what is missing, so nobody searches it twice.
+6. **Sample.** Whoever runs the round reads 40 random passed books. Two or more wrong: find the cause, fix it, read the round again.
+7. **Apply** with the owner's yes: dry run, one run number, then a build, then look whether it did what was meant.
+
+**Two kinds of page.** A well-known writer is one person: the work is roles, first years and doubles. A common name is many people: separate
+them first, by subject, co-authors, a biography or the author's own list. Publisher or year alone does not separate two namesakes. What fits
+nobody stays unclear.
+
+**What is not verified by "verified":** the title, the person and their role. A first year is a fact of its own, with its own proof.
+
+### Trial, 2026-12-27: 20 authors, 1,344 books
+
+10 famous, 5 common names, 5 mid-size; files in `.data/catalog/verify/trial-1`.
+
+- Verified 380, one source 555, fix 115, someone else's 99, look closer 91, unclear 104. Counting pages both readers named as a source group
+  would lift about 90 from one source to verified.
+- The old book-by-book mark (section 4): 58 of the books it had passed did not pass here (27 agreed faults, 8 a namesake's, 23 disputed or unclear).
+  Such a book is a starting point, not a locked fact, until its author has been read.
+- The four worst common names: 44 of 252 books passed. One page held 12 people.
+- Gaps: 70 listed, 31 to add, 26 we already held, 13 not proven. Without the second reader 39 would have gone in wrongly or unproven.
+  Some of the 31 have a Bangla title turned from English letters by ear: the printed title comes first (section 2, step 4).
+- Own sample of 40 passed: no wrong author, title or role seen; one first year doubtful (a 2015 date on a volume that may be older).
+- Cost: about 115,000 tokens an author, 1,700 a book, both readers and the gaps together; a part took a reader 5 to 16 minutes.
+
+What was changed because of it:
+
+| Seen | Changed |
+|---|---|
+| Planted cards had empty fields, their numbers led nowhere and `find` named the real writer: every reader knew them. **The trial's score on planted books proves nothing** | a stranger's whole card is used, its records leave the lookup list; readers may not open the tool's code |
+| Readers' Wikipedia pages were not counted as a source | `proof` in the answer, counted when both name the group |
+| Selections by several publishers, a namesake's correct card, an editor shown as author: each reader marked them their own way | a table of cases in the brief |
+| A role stated only by a seventh record was hidden | all records shown, the later ones in short |
+| `find` missed Bangla books held in a library's Latin letters (6 false gaps) | also compares consonants across scripts |
+| Scanned title pages settled what no list could | the brief asks for them first on old books |
+
+Open: whether several publishers' selections under one general title are one entry or several (RULES.md "Collections, volumes and series").
 
 ## 5. Making a book rich
 
