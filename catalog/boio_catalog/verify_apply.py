@@ -372,14 +372,16 @@ def store(out: Path) -> None:
             continue
         f = [json.loads(next(out.glob(f"{s}[0-9]*/{w}.author.json")).read_text(encoding="utf-8")) for s in "ab"]
         conn.execute("""INSERT INTO ref.author_round (person_id, round, name, a, b)
-            SELECT id, %s, coalesce(name_bn, name_rom), %s, %s FROM catalog.person WHERE id = %s ON CONFLICT DO NOTHING""",
+            SELECT id, %s, coalesce(name_bn, name_rom), %s, %s FROM catalog.person WHERE id = %s
+            ON CONFLICT (person_id, round) DO UPDATE SET a = excluded.a, b = excluded.b""",
                      (out.name, json.dumps(f[0], ensure_ascii=False), json.dumps(f[1], ensure_ascii=False), p))
     k = 0
     for r in res:
         if pid[r["author"]]:
             k += conn.execute("""INSERT INTO ref.work_round (work_id, person_id, round, title, outcome, records, a, b)
                 SELECT %s, %s, %s, %s, %s, coalesce(array_agg(DISTINCT s.source || ':' || s.source_id), '{}'), %s, %s
-                FROM catalog.credit_source s JOIN catalog.edition e ON e.id = s.edition_id WHERE e.work_id = %s ON CONFLICT DO NOTHING""",
+                FROM catalog.credit_source s JOIN catalog.edition e ON e.id = s.edition_id WHERE e.work_id = %s
+                ON CONFLICT (work_id, person_id, round) DO UPDATE SET outcome = excluded.outcome, a = excluded.a, b = excluded.b""",
                 (r["work"], pid[r["author"]], out.name, r["title"], r["outcome"], json.dumps(r["a"], ensure_ascii=False),
                  json.dumps(r["b"], ensure_ascii=False), r["work"])).rowcount
     conn.commit()
