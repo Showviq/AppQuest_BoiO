@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-111 | 2026-12-26 | The right rail suggests three readers to follow, below the ad slot: one from each reason of Community › Readers in turn (D-081), leaving out those already followed; signed out, popular reviewers. Wide screens only, like the rest of the rail | Accepted |
 | D-110 | 2026-12-26 | "Which character are you?": 15 plainer questions, 36 characters, a short description in the result, and the latest result kept on the profile beside the characters a reader loves. Animations can be turned on where the system turned them off | Accepted |
 | D-109 | 2026-12-26 | Characters with a page: 90 (27 more, judged by how widely they are known and read). "Which character are you?" gets ten new questions, and a card to share as a picture or a link; the 11 best known through someone else or in pairs have a page but are never its answer | Accepted |
 | D-108 | 2026-12-26 | More characters: everyone else worth remembering in a well-known book or series, with a name, one line and a heart; no drawing, no page, not in the quiz. On their book's or series' page and in search. `/characters/all` lists everyone, these and those with a page (D-105), book by book. Only people a source confirms; not revered religious figures or real people from history. No limit on how many; hearts help decide who gets a page | Accepted |

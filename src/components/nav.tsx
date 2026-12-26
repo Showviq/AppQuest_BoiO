@@ -25,6 +25,7 @@ import { AddSheet, openAdd } from "@/components/add-sheet";
 import { RailAd, RailShortcuts } from "@/components/home/home-rail";
 import { YearInBooksCard } from "@/components/home/year-card";
 import { useMyAvatar } from "@/components/me-store";
+import { SuggestedReaders } from "@/components/social/suggested-readers";
 import { fairsNow } from "@/lib/mock/events";
 
 type Tab = { href: string; en: string; bn: string; icon: typeof House };
@@ -194,7 +195,7 @@ export const exploreLinks = [
   { href: "/events", en: "Events", bn: "ইভেন্ট", icon: CalendarDays },
 ];
 
-/** Wide screens only, on every page: search, Explore, my groups, and the ad slot (D-059). */
+/** Wide screens only, on every page: search, Explore, my groups, the ad slot (D-059) and readers to follow (D-111). */
 export function RightRail() {
   const t = useT();
   const router = useRouter();
@@ -256,6 +257,7 @@ export function RightRail() {
       </section>
       <RailShortcuts />
       <RailAd />
+      <SuggestedReaders />
       <p className="px-3 text-xs text-ink-soft">{t("Boi-O · Bangla & English books", "বই-ও · বাংলা ও ইংরেজি বই")}</p>
     </aside>
   );
