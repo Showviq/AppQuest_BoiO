@@ -30,6 +30,7 @@ KINDS = ("written", "excerpt", "contents", "sales", "about-author", "other-book"
 LEAST_TEXT = 150      # characters: a shorter page text has never given two sentences
 MOST_TEXT = 6000
 PLANTED = 0.04        # share of works that get another book's text, to see whether the writers notice
+NEAR = 3              # a planted work stands this close to a dealt one: ids run in order, one from elsewhere gives itself away
 COPIED_RUN = 6        # words in a row shared with the source: copied
 PRAISE = re.compile(
     r"(?i)\b(renowned|famous|popular|prominent|eminent|noted|acclaimed|celebrated|leading|distinguished|bestsell\w*|gripping|"
@@ -113,17 +114,39 @@ def plant(empty: list, texts: list, count: int, rng: random.Random) -> list[tupl
     return out
 
 
+def beside(held: list, dealt: set) -> list:
+    """Works whose page has no text, fetched next to works that are dealt: their ids look alike."""
+    at = [i for i, h in enumerate(held) if h[0] in dealt]
+    near = {j for i in at for j in range(i - NEAR, i + NEAR + 1)}
+    return [h for i, h in enumerate(held) if i in near and not h[3].get("description")]
+
+
+def spread(items: list, pairs: list[tuple[str, str]], writers: int, rng: random.Random) -> None:
+    """Shuffle until no writer holds a planted text and the work it belongs to (or as few as chance allows)."""
+    best, least = list(items), len(pairs) + 1
+    for _ in range(500):
+        rng.shuffle(items)
+        folder = {x["id"]: k % writers for k, x in enumerate(items)}
+        both = sum(folder[a] == folder.get(b) for a, b in pairs)
+        if both < least:
+            best, least = list(items), both
+        if not both:
+            break
+    items[:] = best
+
+
 def deal(conn, d: Path, writers: int, limit: int | None, seed: int) -> dict:
     if (d / "facts" / "works.json").exists():
         raise SystemExit(f"{d} already holds a round: give a new folder")
     rng = random.Random(seed)
     held = conn.execute(HELD).fetchall()
     texts = [h for h in held if len(h[3].get("description") or "") >= LEAST_TEXT]
-    planted = plant([h for h in held if not h[3].get("description")], texts, max(6, round(PLANTED * len(texts[:limit]))), rng)
-    texts = texts[:limit]
+    dealt = texts[:limit]
+    planted = plant(beside(held, {h[0] for h in dealt}), texts, max(6, round(PLANTED * len(dealt))), rng)
+    texts = dealt
     items = [item(i, t, a, p, p["description"]) for i, t, a, p, _ in texts]
     items += [item(w[0], w[1], w[2], w[3], other[3]["description"]) for w, other in planted]
-    rng.shuffle(items)
+    spread(items, [(w[0], other[0]) for w, other in planted], writers, rng)
     _write(d / "facts" / "works.json", items)
     _write(d / "key" / "planted.json", [{"id": w[0], "title": w[1], "text_of": o[1]} for w, o in planted])
     for k in range(writers):

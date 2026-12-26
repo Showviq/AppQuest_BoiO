@@ -56,6 +56,18 @@ class Plant(unittest.TestCase):
         got = S.plant(empty, texts, 5, random.Random(1))
         self.assertEqual([(w[0], o[0]) for w, o in got], [("a", "f")])
 
+    def test_a_planted_work_stands_next_to_a_dealt_one(self):
+        held = [(f"{i:02}", "t", "a", {"description": "x" if i in (0, 10, 12) else None}, 1) for i in range(20)]
+        self.assertEqual([h[0] for h in S.beside(held, {"10", "12"})], ["07", "08", "09", "11", "13", "14", "15"])
+
+    def test_no_writer_holds_a_text_twice(self):
+        items = [{"id": str(i)} for i in range(60)]
+        pairs = [(str(i), str(i + 30)) for i in range(8)]
+        S.spread(items, pairs, 5, random.Random(1))
+        folder = {x["id"]: k % 5 for k, x in enumerate(items)}
+        self.assertEqual(len(folder), 60)
+        self.assertFalse([p for p in pairs if folder[p[0]] == folder[p[1]]])
+
 
 class Round(unittest.TestCase):
     def test_planted_texts_never_reach_the_checkers(self):
