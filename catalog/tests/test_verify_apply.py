@@ -1,0 +1,55 @@
+import unittest
+
+from boio_catalog.text import is_publishers_choice
+from boio_catalog.verify_apply import agreed, groups, label, role, title_ok, year
+
+
+def x(**i):
+    return {"issues": [{"prop": p, "should_be": v} for p, v in i.items()]}
+
+
+class Agreed(unittest.TestCase):
+    def test_same_words_only(self):
+        self.assertEqual(agreed(x(first_year="1979"), x(first_year="1979 or earlier")), {})
+        self.assertEqual(agreed(x(first_year="1984", title="দেবী"), x(first_year=1984, title="দেবি")), {"first_year": 1984, "title": "দেবী"})
+        self.assertEqual(agreed(x(role="editor, with Anil Acharya"), x(role="editors")), {"role": "editor"})
+        self.assertEqual(agreed(x(author=None), x(author="ক")), {})
+
+    def test_role_names_somebody_else(self):
+        self.assertIsNone(role("editor: আফরোজ আক্তার"))
+        self.assertIsNone(role("J. D. Anderson as translator"))
+
+    def test_year(self):
+        self.assertIsNone(year("1970s, exact year not found"))
+        self.assertIsNone(year(None))
+
+    def test_titles_that_wait(self):
+        self.assertIsNotNone(title_ok("Bau", "বউ", False))
+        self.assertIsNone(title_ok("Bau", "বউ", True))
+        self.assertIsNotNone(title_ok("বঙ্কিম রচনাবলি - ১০ খণ্ড", "বঙ্কিম রচনাবলি", True))
+        self.assertIsNone(title_ok("অন্ধোকারে বেতোফেন", "অন্ধকারে বেতোফেন", False))
+
+    def test_same_as_is_followed(self):
+        g = groups([{"id": "1", "same_as": ["2"]}, {"id": "2"}, {"id": "3", "same_as": ["2"]}, {"id": "4"}])
+        self.assertEqual(g["1"], {"1", "2", "3"})
+        self.assertEqual(g["4"], {"4"})
+
+    def test_labels_differ(self):
+        used = {}
+        a, b = label("poet at Nagree", used), label("another poet at Nagree", used)
+        self.assertNotEqual(a, b)
+        self.assertRegex(b, r"^[a-z0-9][a-z0-9-]{0,23}$")
+
+
+class PublishersChoice(unittest.TestCase):
+    def test_selections(self):
+        for t in ("শ্রেষ্ঠ গল্প", "উপন্যাসসমগ্র-১", "হিমু সমগ্র- ২য় খণ্ড", "মহাদেব সাহার শ্রেষ্ঠ কবিতা", "রচনাবলী", "Selected Poems", "সেরা কিশোর গল্প"):
+            self.assertTrue(is_publishers_choice(t), t)
+
+    def test_books(self):
+        for t in ("পথের পাঁচালী", "ছোটদের রামায়ণ", "শ্রেষ্ঠ মানুষ", "The Complete Works of William Shakespeare", "গল্পগুচ্ছ", None):
+            self.assertFalse(is_publishers_choice(t), t)
+
+
+if __name__ == "__main__":
+    unittest.main()

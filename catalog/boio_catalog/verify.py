@@ -22,6 +22,7 @@ from pathlib import Path
 VERDICTS = {"ok", "wrong", "unknown"}
 WHOSE = {"this", "other", "unclear"}
 PROOF = {"wikimedia", "library", "publisher", "reference", "scan"}   # reference: Banglapedia, a printed bibliography
+MOST = 300                # an author with more books is dealt in parts, titles in order, so that doubles stay together
 PLANT_EVERY = 25          # one stranger's book hidden among so many: did the reader look?
 _FOLD = str.maketrans({"ঈ": "ই", "ী": "ি", "ঊ": "উ", "ূ": "ু", "শ": "স", "ষ": "স", "ণ": "ন", "ঁ": None, "্": None,
                        "ৎ": "ত", "য": "জ", "\u09bc": None, "\u200c": None, "\u200d": None})
@@ -115,7 +116,7 @@ def export(out: Path, authors: Path, parts: int) -> None:
         if len(got) != 1:
             sys.exit(f"{w}: {len(got)} people")
         ids[w] = got[0][0]
-    cards, plants, hidden, rng = [], {}, set(), random.Random(20261227)
+    cards, plants, renamed, rng = [], {}, {}, random.Random(20261227)
     strangers = conn.execute("""SELECT b.work_id::text, b.title FROM ref.book_verified b JOIN ref.book_fact f USING (work_id)
         WHERE f.prop = 'author' AND f.status = 'confirmed' AND b.title ~ '[\u0980-\u09ff]' AND length(b.title) > 7
         ORDER BY md5(work_id::text) LIMIT 400""").fetchall()
@@ -124,21 +125,27 @@ def export(out: Path, authors: Path, parts: int) -> None:
         ids_here = [r[0] for r in conn.execute("""SELECT DISTINCT e.work_id::text FROM catalog.contribution c
             JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = %s""", (pid,))]
         books = book_cards(conn, ids_here, pid)
-        for _ in range(max(1, len(books) // PLANT_EVERY)):
+        n_real = len(books)
+        for _ in range(max(1, n_real // PLANT_EVERY)):
             # a stranger's whole card with this author's name on it: a made-up card had empty fields, and every reader
-            # of the first trial saw through it (2026-12-27). Its records leave the lookup list, which would name the writer.
+            # of the first trial saw through it (2026-12-27). The lookup list says the same: a record it lacked gave the plant away too.
             fake, sw, _grade, _was, _groups = book_cards(conn, [strangers.pop()[0]], None)[0]
             fake["role_here"] = ["author"]
             for r in fake["sources"]:
-                hidden.add(r["rec"])
                 bn = any("\u0980" <= ch <= "\u09ff" for ch in " ".join(r.get("authors", [])))
-                r["authors"] = [(p[0] if bn else p[1]) or p[0] or p[1]]
+                r["authors"] = renamed[r["rec"]] = [(p[0] if bn else p[1]) or p[0] or p[1]]
             fake.pop("more_sources", None)
             books.append((fake, sw, "plant", False, []))
-            plants[f"{w}:{fake['id']}"] = fake["title"]
-        rng.shuffle(books)
-        cards.append(({"author": w, "name": p[0], "name_en": p[1], "born": p[2], "died": p[3], "wikidata": p[4], "our_bio": p[5],
-                       "books": len(books)}, books))
+            plants[fake["id"]] = fake["title"]
+        books.sort(key=lambda b: fold(b[0]["title"]))
+        n = -(-len(books) // MOST)
+        for i in range(n):
+            some = books[len(books) * i // n:len(books) * (i + 1) // n]
+            who = {"author": w if n == 1 else f"{w}-{i + 1}", "name": p[0], "name_en": p[1], "born": p[2], "died": p[3], "wikidata": p[4],
+                   "our_bio": p[5], "books": len(some)}
+            if n > 1:
+                who["part"] = f"{i + 1} of {n}; other readers have the rest"
+            cards.append((who, some))
     load = [0] * parts
     where = {}
     for c in sorted(cards, key=lambda c: -len(c[1])):
@@ -161,11 +168,11 @@ def export(out: Path, authors: Path, parts: int) -> None:
                    FROM clean.record r LEFT JOIN (SELECT s.source, s.source_id, min(e.work_id::text) work FROM catalog.credit_source s
                      JOIN catalog.edition e ON e.id = s.edition_id GROUP BY 1, 2) x ON x.source = r.source AND x.source_id = r.source_id""")
             for r in cur:
-                if r[0] in hidden:
-                    continue
                 c = [re.sub(r"\s+", " ", str(v or "")) for v in r]
+                if r[0] in renamed:
+                    c[4] = json.dumps(renamed[r[0]], ensure_ascii=False)
                 f.write("\t".join([*c, fold(c[2]), fold(c[3]), fold(c[4] + " " + c[5]), skeleton(c[2]), skeleton(c[3]), skeleton(c[4] + " " + c[5])]) + "\n")
-    print(f"{len(cards)} authors, {sum(len(b) for _, b in cards)} cards ({len(plants)} planted), books per part {load}")
+    print(f"{len(ids)} authors in {len(cards)} files, {sum(len(b) for _, b in cards)} cards ({len(plants)} planted), books per part {load}")
 
 
 def find(folder: Path, titles: list[str], by: str | None, limit: int = 15) -> None:

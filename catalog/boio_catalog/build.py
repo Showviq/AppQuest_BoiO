@@ -67,7 +67,7 @@ from .series import write as series_write
 from .sets import keep_set
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, fix_typing, is_bangla, is_reference, is_report,
-                   is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_publishers_choice, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_sales_text, strip_title_tags, digits_lost, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -2656,6 +2656,23 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     split_idx = {i for g in split_out for i in g.idxs}
     for n, g in enumerate(split_out):
         wdsu.forbid(("s", n), g.idxs, g.rest)
+    # A selection is its publisher's: the title + author key of শ্রেষ্ঠ গল্প, উপন্যাসসমগ্র, রচনাবলী carries the publisher.
+    # An edition without one joins only when a single publisher has that title of that writer.
+    houses: dict = defaultdict(set)
+    for m in ed_meta:
+        if m[1] and m[3] and is_publishers_choice(m[7]):
+            for pid in m[11]:
+                houses[(m[1], pid)].add(m[3])
+
+    def ta_key(tk: str, pid: str, m) -> tuple:
+        if not is_publishers_choice(m[7]):
+            return ("ta", tk, pid)
+        only = houses[(tk, pid)]
+        return ("ta", tk, pid, m[3] or (next(iter(only)) if len(only) == 1 else None))
+
+    def by_house(pid: str, m) -> str:   # the same for the joins by sound and by romanized spelling
+        return f"{pid}|{ta_key(m[1], pid, m)[-1]}" if is_publishers_choice(m[7]) else str(pid)
+
     for idx, m in enumerate(ed_meta):
         if idx in split_idx:
             continue
@@ -2664,7 +2681,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
             if fa:
                 generic = is_generic(tk)
                 for pid in apids[:1] if generic else apids:
-                    wdsu.union(("ta", tk, pid), idx)
+                    wdsu.union(ta_key(tk, pid, m), idx)
             else:
                 wdsu.union(("tp", tk, pub, ed_hint[idx]), idx)
         if olw and not m[15]:  # an adaptation never joins its original through Open Library
@@ -2701,7 +2718,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         if not mk or mk == ed_meta[idx][1] or is_generic(mk):
             continue
         for pid in ed_meta[idx][11]:
-            node = ("ta", mk, pid)
+            node = ta_key(mk, pid, ed_meta[idx])
             if node in wdsu.p:   # an edition of that title by this author exists
                 join([idx, wdsu.find(node)], why)
             else:                # the first edition keyed this way: two tagged editions still meet
@@ -2745,7 +2762,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         rom = None if latin or digits_lost(m[7], m[8]) else m[8]
         for k in set(title_phon_keys(m[7])) | set(title_phon_keys(rom)):
             for pid in m[11]:
-                ph_rows.append((k, str(pid), latin, idx))
+                ph_rows.append((k, by_house(pid, m), latin, idx))
     ph_rows.sort()
     for _, grp in groupby(ph_rows, key=lambda r: (r[0], r[1])):
         grp = list(grp)
@@ -2772,7 +2789,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
             continue
         latin = not is_bangla(m[7])
         for pid in m[11]:
-            e = rom_groups[(r, pid)]
+            e = rom_groups[(r, by_house(pid, m))]
             e[1 if latin else 0].add(m[1])
             e[2].append(idx)
     for (r, _), (bn_keys, lat_keys, idxs) in rom_groups.items():
@@ -2818,7 +2835,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         if k:
             label_qids[k].append(q)
     for idx, m in enumerate(ed_meta):
-        for q in label_qids.get(m[1], ()) if not (m[15]) else ():
+        for q in label_qids.get(m[1], ()) if not (m[15] or is_publishers_choice(m[7])) else ():
             authors = {p for i in by_qid[q] for p in ed_meta[i][11]}
             if authors & set(m[11]):
                 by_qid[q].append(idx)
@@ -2870,7 +2887,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
             seed_pids[q] = {p for p, n in cnt.items() if n == top or n * 2 >= len(idxs)}
     wd_add: dict[int, set] = defaultdict(set)
     for idx, m in enumerate(ed_meta):
-        if m[15] or not m[1] or not m[11] or idx in ed_wd or is_generic(m[1]):
+        if m[15] or not m[1] or not m[11] or idx in ed_wd or is_generic(m[1]) or is_publishers_choice(m[7]):
             continue
         linked = {pid_wd[p] for p in m[11] if p in pid_wd}
         for q in key_q.get(m[1], ()):

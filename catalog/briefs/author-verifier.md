@@ -7,6 +7,18 @@ Read every card yourself. A script may split or format, never decide.
 **Do not** open another reader's folder, the `key` folder or `boio_catalog/verify.py` (the command's `--help` says all you need), use the database, git, or write outside your own folder.
 Some cards were planted: a stranger's book with this author's name on it. Several real people may stand on one page.
 
+## 0. Practical
+Your task names a round folder DIR, your own folder (`DIR/a3`) and a side. Side A does sections 1 to 4, side B 1 to 3.
+Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning CS/blink-app-quest/catalog/.venv/Scripts/python"`.
+- Look up what we hold: `$PY -m boio_catalog.verify find DIR "title" "title2" --by "name" --limit 5`
+- Final check, must say 0 problems: `$PY -m boio_catalog.verify check DIR/a3`
+- WebSearch and WebFetch may have to be loaded with ToolSearch. Open Wikipedia, Wikisource and Banglapedia pages directly rather than searching;
+  searches are shared by all readers: about 3 for a known author, 8 for a common name. Generic user agent, one request a second to a site,
+  nothing about this project or its owner in a request.
+- An author with many books comes as `<id>-1`, `<id>-2` …: judge your part; only the reader of `-1` lists gaps.
+- Do the work yourself, start no agents. Write answers in portions, so that nothing is lost. Helper files stay in your folder.
+- Report in under 150 words: identity per author, the gravest errors, number of gaps, what in this brief got in your way.
+
 ## 1. Who is the author?
 From the web (Wikipedia, Wikidata, Banglapedia, a publisher's author page, a newspaper; two pages at least when they exist):
 full name, birth and death, what they write, where they published. Is this page one person, or several with one name?

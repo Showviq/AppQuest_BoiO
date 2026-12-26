@@ -1167,6 +1167,20 @@ def is_selection_title(title: str | None) -> bool:
     return bool(title and _SELECTION.search(unicodedata.normalize("NFC", title)))
 
 
+# Whoever publishes it chooses what is in it: শ্রেষ্ঠ গল্প, নির্বাচিত কবিতা, উপন্যাসসমগ্র, রচনাবলী, Selected Poems. Two publishers'
+# books of that name by one writer are two books, unless a decision says they are the same choice (the user, 2026-12-27).
+_GENRE = r"(?:গল্প|কবিতা|উপন্যাস|প্রবন্ধ|রচনা|নাটক|ছড়া|গান|কাব্য|রূপকথা|কিশোর|সাহিত্য|লেখা)"
+_CHOSEN = r"(?:শ্রেষ্ঠ|সেরা|নির্বাচিত|বাছাই)"
+_PUBLISHERS_CHOICE = _nfc_re(
+    rf"{_CHOSEN}.*{_GENRE}|{_GENRE}.*{_CHOSEN}|সমগ্র|রচনাবল[ীি]|গ্রন্থাবল[ীি]|{_GENRE}\s?(?:সংগ্রহ|সংকলন|সঞ্চয়ন)"
+    r"|\b(?:selected|best)\b.*\b(?:stories|poems|works|essays|novels|plays|writings)\b")
+
+
+def is_publishers_choice(title: str | None) -> bool:
+    """A selection or collected works: its contents are the publisher's, not the title's."""
+    return bool(title and _PUBLISHERS_CHOICE.search(unicodedata.normalize("NFC", title.lower())))
+
+
 # Credits that are not a person: "Not Applicable", "NA", "N/A", "Unknown", "অজ্ঞাত", "-", "Self"; a
 # translator field's note ("Not Translated", "The book does not have a translator", "The original
 # book is in English"); a degree or title left alone after a comma ("…, PhD", "…, psc", "Md").
