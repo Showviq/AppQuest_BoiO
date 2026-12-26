@@ -1,8 +1,10 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from boio_catalog.text import is_publishers_choice
-from boio_catalog.verify import settled
-from boio_catalog.verify_apply import agreed, groups, label, names, remembered, role, title_ok, year
+from boio_catalog.verify import dump, settled
+from boio_catalog.verify_apply import agreed, groups, label, mixed, names, remembered, role, title_ok, year
 
 
 def x(**i):
@@ -68,6 +70,14 @@ class PublishersChoice(unittest.TestCase):
     def test_books(self):
         for t in ("পথের পাঁচালী", "ছোটদের রামায়ণ", "শ্রেষ্ঠ মানুষ", "The Complete Works of William Shakespeare", "গল্পগুচ্ছ", None):
             self.assertFalse(is_publishers_choice(t), t)
+
+
+class Mixed(unittest.TestCase):
+    def test_one_reader_is_enough_to_wait(self):
+        with tempfile.TemporaryDirectory() as d:
+            dump(Path(d) / "a1" / "w.answers.jsonl", [{"id": "b1", "issues": [{"prop": "mixed"}]}, {"id": "b2", "issues": [{"prop": "title"}]}])
+            dump(Path(d) / "b1" / "w.answers.jsonl", [{"id": "b1"}, {"id": "b2"}])
+            self.assertEqual(mixed(Path(d)), {"b1"})
 
 
 if __name__ == "__main__":

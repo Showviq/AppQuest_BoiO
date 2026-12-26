@@ -332,13 +332,21 @@ def gaps(out: Path) -> None:
     print(len(res), "to add;", dict(n))
 
 
+def mixed(out: Path) -> set[str]:
+    """Entries a reader found to be two books. A merge into one joins a third: "১৩ কি টু সাকসেস" with The Law of Success."""
+    return {x["id"] for g in ("[ab][0-9]*/*.answers.jsonl", "c[0-9]*/*.settled.jsonl") for f in out.glob(g) for x in rows(f)
+            if any(i.get("prop") == "mixed" for i in x.get("issues") or ())}
+
+
 def ready(out: Path) -> None:
     """decisions.jsonl → apply.jsonl. Left out, and printed to be read: lines matching a pattern in DIR/hold.txt, and a
     decision on a work the gate's lists say a build has separated since the cards were made (the year of Ananda's volume
-    would land on another publisher's)."""
+    would land on another publisher's), and a merge that touches a mixed entry, unless DIR/allow.txt has its pattern."""
     from .db import connect
     conn, hold, res, n = connect(), out / "hold.txt", [], Counter()
     hold = [re.compile(x) for x in hold.read_text(encoding="utf-8").splitlines() if x.strip()] if hold.exists() else []
+    allow = [x for x in (out / "allow.txt").read_text(encoding="utf-8").split() if x] if (out / "allow.txt").exists() else []
+    two = mixed(out)
     apart = {x["id"] for f in Path("../.data/catalog/gate").glob("moves-*.json")
              for x in json.loads(f.read_text(encoding="utf-8")).get("work", []) if x["what"] == "split"}
     for d in rows(out / "result" / "decisions.jsonl"):
@@ -352,6 +360,7 @@ def ready(out: Path) -> None:
                 d["works"] = [w for w in d["works"] if w in theirs]
         why = ("held by hand" if any(h.search(line) for h in hold) else
                "separated by a build since" if d["action"] not in ("patch", "split_person") and apart & {d.get(k) for k in ("id", "from", "into", "work")} else
+               "touches a mixed entry" if d["action"] == "merge_work" and {d["from"][:13], d["into"][:13]} & two and not any(x in line for x in allow) else
                "nothing left to split" if d["action"] == "split_person" and not d["works"] else None)
         if why:
             n[why] += 1
