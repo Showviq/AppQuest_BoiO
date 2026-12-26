@@ -118,14 +118,14 @@ What the readers find, by kind:
 | wrong, in different ways, or only one | look closer; unclear goes to the review queue with what is missing |
 | unknown | not verified; not wrong either |
 
-This reads one book at a time and cannot see a namesake: 4a, author by author, is the way from D-112 on.
+This reads one book at a time and cannot see a namesake: 4a, author by author, is the way from D-113 on.
 
 Work down by popularity. After each round, look for the pattern behind the errors and fix all its siblings at once.
 
 ## 4a. Verifying one author at a time: the process
 
 A name can be right and the person wrong: a book read alone cannot show that, a whole author page can. So the author, their books and
-the books we lack are checked in one run (D-112). Tool: `python -m boio_catalog.verify …`, from `catalog/`; brief: `briefs/author-verifier.md`.
+the books we lack are checked in one run (D-113). Tool: `python -m boio_catalog.verify …`, from `catalog/`; brief: `briefs/author-verifier.md`.
 It reads the database and writes files only. DIR is a new folder a round, `../.data/catalog/verify/<round>`.
 
 **How the three help each other.** Proven books say who the author is → the author says which other books are theirs → a publisher's list
@@ -137,6 +137,7 @@ confirms both. Never in a circle: a book used to tell who the author is, is not 
 3. **Read.** Two agents a part, each told only its own folder. Who is the author, whose is each book, what is wrong, what proves it.
    Reader A then lists the gaps. Each ends with `check` at 0 problems.
 4. **Collect** `collect DIR`. A reader who passed a planted book: its other "ok" answers are read again before anything counts.
+   Read the `SAME PERSON?` lines: did both take the same person for the page? If not, their agreement is none: id and reason into `DIR/aside.txt`, collect again.
 
    | Outcome | Means | Next |
    |---|---|---|
@@ -155,7 +156,7 @@ confirms both. Never in a circle: a book used to tell who the author is, is not 
    A printed bibliography is worth ten web lists: Buddhadeva Bose's (archive.org) gave 53 books at once.
 8. **Sample.** Whoever runs the round reads 40 random passed books. Two or more wrong: find the cause, fix it, read the round again.
 9. **Keep and apply.** `verify_apply store DIR` first (`ref.author_round`, `ref.work_round`: who read what, with which answer, so nothing is read twice).
-   Dump, dry run, one curation run number, build, read the gate's list, the steps after a build, then look whether it did what was meant.
+   `verify_apply ready DIR` leaves out what you hold (patterns in `DIR/hold.txt`) and decisions on works a build has separated since. Dump, dry run, one curation run number, build, read the gate's list, the steps after a build, then look whether it did what was meant.
 
 **Two kinds of page.** A well-known writer is one person: the work is roles, first years and doubles. A common name is many people: separate
 them first, by subject, co-authors, a biography or the author's own list. Publisher or year alone does not separate two namesakes. What fits
@@ -200,6 +201,13 @@ selection (same editor, or same contents) at another publisher is an edition: th
 | Lists of gaps taken from a shop's author page | no source for gaps |
 | Bangla titles made from Latin letters by ear | wait until a page prints them |
 | Omnibus volumes and reprints with the reprint's year as first | the largest group of faults: a dated list by the author's Wikipedia page settles most |
+| A common name: one reader took the poet, the other the philosopher, and every "not theirs" turned round | read who both mean before their answers count (`aside.txt`); such a page is split by people first, then read again |
+| A year both readers "knew" | counts with a page only; one from memory goes to the third reader |
+| A reader went around a 429 by another address of the same company | the refusal closes the whole service; facts got that way are taken out |
+| A play named after the novel, a retelling named after the play | held back: a shared title would join them |
+| A year for "সমগ্র ৫" of one publisher after a build had separated the publishers | `ready` leaves decisions on separated works to be placed by hand |
+| The right author added beside the same name in Latin letters | a record that names them already keeps its own spelling |
+| The web search allowance of a session ran out at the third batch | open pages directly; plan two batches a session, or give readers the author's list to begin with |
 | A credit read from a "related books" block of a publisher's page | when several readers see one odd name on several books of one site, look for all records with that pair |
 
 ## 4b. Without the owner checking each step

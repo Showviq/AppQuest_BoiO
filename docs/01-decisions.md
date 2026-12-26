@@ -4,7 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
-| D-112 | 2026-12-27 | The database is kept by verifying, not by rules: one author at a time, with their books and the ones we lack, by two readers who do not see each other. What passed may only change by a decision; joining rules place new records and suggest the rest. "One source" stays internal | Proposed |
+| D-113 | 2026-12-27 | The database is kept by verifying, not by rules: one author at a time, with their books and the ones we lack, by two readers who do not see each other. What passed may only change by a decision; joining rules place new records and suggest the rest. "One source" stays internal | Proposed |
 | D-111 | 2026-12-26 | The right rail suggests three readers to follow, below the ad slot: one from each reason of Community › Readers in turn (D-081), leaving out those already followed; signed out, popular reviewers. Wide screens only, like the rest of the rail | Accepted |
 | D-110 | 2026-12-26 | "Which character are you?": 15 plainer questions, 36 characters, a short description in the result, and the latest result kept on the profile beside the characters a reader loves. Animations can be turned on where the system turned them off | Accepted |
 | D-109 | 2026-12-26 | Characters with a page: 90 (27 more, judged by how widely they are known and read). "Which character are you?" gets ten new questions, and a card to share as a picture or a link; the 11 best known through someone else or in pairs have a page but are never its answer | Accepted |
@@ -119,7 +119,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ---
 
-### D-112 · Verified author by author (2026-12-27, Proposed)
+### D-113 · Verified author by author (2026-12-27, Proposed)
 
 User: rules that run over everything at each build are cumbersome; the goal is to verify works, authors and publishers with facts, once.
 
@@ -129,8 +129,9 @@ User: rules that run over everything at each build are cumbersome; the goal is t
 - **Levels:** verified · checked, one source (internal, user's choice) · unchecked.
 - **Before results are locked:** the person-hint bug behind রফিকুল ইসলাম, a build that stops when something moves without a decision, and
   stored groupings (`catalog.key_map`) treated as binding. No separate master layer for now.
-- **Done 2026-12-27:** the hint bug and the gate (`catalog/boio_catalog/gate.py`), replayed on the last two builds: seven moves listed, among them both
-  known ones. Not built with yet.
+- **Done 2026-12-27:** the hint bug and the gate (`catalog/boio_catalog/gate.py`): a build stops, nothing written, when people or works move that
+  nobody decided. First use: it listed the 379 selections separated on purpose and three persons split off as a side effect.
+- **A third reader** for every book the two judge differently: two against one counts, one alone never.
 - **Run without the owner checking each step:** what is decided alone and what is asked: catalog/CATALOGING.md 4b.
 - **Selections** ("best", "selected") by different publishers are separate entries unless known to be the same (user).
 - Process and trial: catalog/CATALOGING.md 4a.

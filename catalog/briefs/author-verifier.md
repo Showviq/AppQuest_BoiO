@@ -18,6 +18,8 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
 - Open Library's site stops answering under load: do not wait for it, the card already shows its record. Wikipedia: open the article once, not its API.
 - A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
   Shop pages: only for a book you doubt, at most 30 in all, 5 seconds apart; the first 429 or 403 ends it.
+  This holds for every site: a 429 or 403 closes the whole service for you, all its other addresses, feeds and
+  mirrors of the same company too. Going around a refusal spoils the answer: it is taken out again.
 - An author with many books comes as `<id>-1`, `<id>-2` …: judge your part; only the reader of `-1` lists gaps.
 - Do the work yourself, start no agents. Write answers in portions, so that nothing is lost. Helper files stay in your folder.
 - Report in under 150 words: identity per author, the gravest errors, number of gaps, what in this brief got in your way.

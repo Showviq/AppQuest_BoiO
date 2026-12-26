@@ -1,6 +1,7 @@
 """From two readers' answers to decisions (CATALOGING.md 4a, last steps).
 
     python -m boio_catalog.verify_apply decide DIR     DIR/result/decisions.jsonl (for `curate apply`) and parked.jsonl
+    python -m boio_catalog.verify_apply ready DIR      DIR/result/apply.jsonl: what goes to `curate apply`
     python -m boio_catalog.verify_apply gaps DIR       DIR/result/missing.jsonl: proven missing books, for `purok add … --tag purok:NAME`
     python -m boio_catalog.verify_apply store DIR      keep what was read: ref.author_round, ref.work_round
 
@@ -182,9 +183,11 @@ def decide(out: Path) -> None:
                         do(why, action="patch", source=src, source_id=sid, op="drop", field=LISTS[ro], value=name)
                         d = data[(src, sid)]
                         new = [x for x in names(ok["author"]) if fold(x) not in {fold(y) for y in d.get("authors") or []}]
-                        if new:         # who really did it stands where the wrong name stood
-                            do(why, action="patch", source=src, source_id=sid, op="set", field=LISTS[ro],
-                               value=[*(x for x in d.get(LISTS[ro]) or [] if x != name), *new])
+                        rest = [x for x in d.get(LISTS[ro]) or [] if x != name]
+                        if new and not (len(rest) == len(new) and rest and all(map(is_bangla, new)) and not any(map(is_bangla, rest))):
+                            # who really did it stands where the wrong name stood; a library record that names them
+                            # already, in Latin letters, must not get them twice
+                            do(why, action="patch", source=src, source_id=sid, op="set", field=LISTS[ro], value=[*rest, *new])
                 elif bad_name:
                     for ro in {x[1] for x in mine}:
                         do(why, action="drop_credit", work=wid, person=pid, role=ro)
@@ -328,6 +331,36 @@ def gaps(out: Path) -> None:
     print(len(res), "to add;", dict(n))
 
 
+def ready(out: Path) -> None:
+    """decisions.jsonl → apply.jsonl. Left out, and printed to be read: lines matching a pattern in DIR/hold.txt, and a
+    decision on a work the gate's lists say a build has separated since the cards were made (the year of Ananda's volume
+    would land on another publisher's)."""
+    from .db import connect
+    conn, hold, res, n = connect(), out / "hold.txt", [], Counter()
+    hold = [re.compile(x) for x in hold.read_text(encoding="utf-8").splitlines() if x.strip()] if hold.exists() else []
+    apart = {x["id"] for f in Path("../.data/catalog/gate").glob("moves-*.json")
+             for x in json.loads(f.read_text(encoding="utf-8")).get("work", []) if x["what"] == "split"}
+    for d in rows(out / "result" / "decisions.jsonl"):
+        line = json.dumps(d, ensure_ascii=False)
+        if d["action"] == "split_person":
+            theirs = {w for (w,) in conn.execute("""SELECT DISTINCT e.work_id::text FROM catalog.contribution c
+                                                 JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = %s""", (d["person"],))}
+            gone = [w for w in d["works"] if w not in theirs]
+            if gone:
+                print("no longer on the page:", d["label"], gone)
+                d["works"] = [w for w in d["works"] if w in theirs]
+        why = ("held by hand" if any(h.search(line) for h in hold) else
+               "separated by a build since" if d["action"] not in ("patch", "split_person") and apart & {d.get(k) for k in ("id", "from", "into", "work")} else
+               "nothing left to split" if d["action"] == "split_person" and not d["works"] else None)
+        if why:
+            n[why] += 1
+            print(f"{why}: {line[:300]}")
+        else:
+            res.append(d)
+    (out / "result" / "apply.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in res), encoding="utf-8")
+    print(len(res), "to apply;", dict(n))
+
+
 def store(out: Path) -> None:
     from .db import connect
     conn = connect()
@@ -356,10 +389,10 @@ def store(out: Path) -> None:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=("decide", "gaps", "store"))
+    ap.add_argument("cmd", choices=("decide", "ready", "gaps", "store"))
     ap.add_argument("dir", type=Path)
     a = ap.parse_args()
-    {"decide": decide, "gaps": gaps, "store": store}[a.cmd](a.dir)
+    {"decide": decide, "ready": ready, "gaps": gaps, "store": store}[a.cmd](a.dir)
 
 
 if __name__ == "__main__":
