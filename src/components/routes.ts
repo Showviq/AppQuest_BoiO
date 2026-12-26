@@ -13,6 +13,7 @@ const sections: Record<string, Section> = {
   "/profile": { bn: "প্রোফাইল", label: "Profile", parent: "/" },
   "/more": { bn: "আরও", label: "More", parent: "/" },
 
+  "/polls": { bn: "পোল", label: "Polls", parent: "/community" },
   "/activity": { bn: "অ্যাক্টিভিটি", label: "Activity", parent: "/community" },
 
   "/search": { bn: "খুঁজুন", label: "Search", parent: "/discover" },
@@ -47,6 +48,7 @@ const sections: Record<string, Section> = {
   "/classics": { bn: "চিত্রকথা", label: "Illustrated Classics", parent: "/more" },
   "/characters": { bn: "চরিত্র", label: "Characters", parent: "/more" },
   "/quiz": { bn: "আজকের কুইজ", label: "Daily quiz", parent: "/more" },
+  "/quiz/which-character": { bn: "আপনি কোন চরিত্র?", label: "Which character are you?", parent: "/characters" },
   "/achievements": { bn: "অর্জন", label: "Achievements", parent: "/profile" },
   "/leaderboard": { bn: "লিডারবোর্ড", label: "Leaderboard", parent: "/achievements" },
   "/events": { bn: "ইভেন্ট", label: "Events", parent: "/more" },
@@ -97,9 +99,12 @@ export function crumbsFor(path: string): Crumb[] {
  */
 const demoPaths = [
   // Later layers (D-035): reading, play, partners, events. The marketplace is off for now (D-048).
-  "/audio", "/classics", "/characters", "/magazine", "/quiz", "/achievements", "/leaderboard",
+  "/audio", "/classics", "/magazine", "/quiz", "/achievements", "/leaderboard",
   "/events", "/boimela", "/goals", "/stats", "/year",
 ];
+
+/** Real pages under a section that is otherwise a demo. */
+const realPaths = ["/quiz/which-character"];
 
 /** Tabs that are real on a page that is otherwise a demo, and the other way round. */
 const realTabs: Record<string, string[]> = { "/community": ["readers", "groups"] };
@@ -116,6 +121,7 @@ const under = (list: string[], path: string) => list.some((p) => path === p || p
 
 /** `tab` is the page's ?tab= (Community's sub-tabs). */
 export function isDemoPath(path: string, signedIn = true, tab?: string | null) {
+  if (realPaths.includes(path)) return false;
   if (tab && realTabs[path]?.includes(tab)) return false;
   if (tab && demoTabs[path]?.includes(tab)) return true;
   // A group's own page (/community/<id>) is real for everyone; the list follows the rule below.

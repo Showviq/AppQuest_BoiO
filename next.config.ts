@@ -34,7 +34,11 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The characters' drawings: kept by the browser for a week, refreshed in the background after.
+      { source: "/characters/:file([a-z-]+\\.svg)", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
+    ];
   },
   // Lets a check build run beside a dev server: NEXT_DIST_DIR=.next-check npm run build
   distDir: process.env.NEXT_DIST_DIR || ".next",

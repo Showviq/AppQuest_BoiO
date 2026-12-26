@@ -150,6 +150,31 @@ export interface CommunityGroupVote {
   work_id: string;
 }
 
+export interface CommunityPoll {
+  closes_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  deleted_at: Timestamp | null;
+  id: string;
+  question_bn: string | null;
+  question_en: string | null;
+  thread_id: string | null;
+}
+
+export interface CommunityPollOption {
+  label: string;
+  label_bn: string | null;
+  n: number;
+  poll_id: string;
+}
+
+export interface CommunityPollVote {
+  n: number;
+  poll_id: string;
+  user_id: string;
+  voted_at: Generated<Timestamp>;
+}
+
 export interface CommunityPublisherEditor {
   added_by: string | null;
   created_at: Generated<Timestamp>;
@@ -320,6 +345,19 @@ export interface IdentityUserRole {
   granted_by: string | null;
   role: string;
   scope_id: string | null;
+  user_id: string;
+}
+
+export interface LibraryCharacterHeart {
+  character_id: string;
+  created_at: Generated<Timestamp>;
+  user_id: string;
+}
+
+export interface LibraryCharacterTrait {
+  character_id: string;
+  created_at: Generated<Timestamp>;
+  trait: string;
   user_id: string;
 }
 
@@ -596,6 +634,9 @@ export interface DB {
   "community.group_read_part": CommunityGroupReadPart;
   "community.group_suggestion": CommunityGroupSuggestion;
   "community.group_vote": CommunityGroupVote;
+  "community.poll": CommunityPoll;
+  "community.poll_option": CommunityPollOption;
+  "community.poll_vote": CommunityPollVote;
   "community.publisher_editor": CommunityPublisherEditor;
   "community.publisher_invite": CommunityPublisherInvite;
   "community.publisher_page": CommunityPublisherPage;
@@ -613,6 +654,8 @@ export interface DB {
   "identity.membership": IdentityMembership;
   "identity.provider_event": IdentityProviderEvent;
   "identity.user_role": IdentityUserRole;
+  "library.character_heart": LibraryCharacterHeart;
+  "library.character_trait": LibraryCharacterTrait;
   "library.entry": LibraryEntry;
   "library.highlight": LibraryHighlight;
   "library.highlight_heart": LibraryHighlightHeart;

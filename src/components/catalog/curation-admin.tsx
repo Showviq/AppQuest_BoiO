@@ -3,7 +3,7 @@
 // /staff: the catalog staff area. Dashboard, staff notes and the curation log
 // (catalog/sql/006_curation.sql); the review queue is review-queue.tsx. Staff only.
 
-import { Bot, ChevronLeft, ChevronRight, ClipboardList, History, Inbox, LayoutDashboard, MessageSquare, NotebookPen, ShieldCheck, Undo2 } from "lucide-react";
+import { Bot, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, History, Inbox, LayoutDashboard, MessageSquare, NotebookPen, ShieldCheck, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -19,6 +19,7 @@ const NAV = [
   { href: "/staff/review", label: ["Review queue", "রিভিউ সারি"], icon: ClipboardList },
   { href: "/staff/notes", label: ["Notes", "নোট"], icon: NotebookPen },
   { href: "/staff/log", label: ["Log", "লগ"], icon: History },
+  { href: "/staff/polls", label: ["Polls", "পোল"], icon: ChartColumn },
 ] as const;
 
 const OFFERS = { href: "/staff/offers", label: ["Offer SMS", "অফার SMS"], icon: MessageSquare } as const;

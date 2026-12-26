@@ -1,6 +1,8 @@
 // Groups and channels as the API sends them (D-083). One entity: who may post makes it a discussion
 // group ("members") or a channel ("mods": its owner and moderators write, others follow).
 
+import type { Poll } from "@/lib/polls";
+
 export type GroupRole = "owner" | "mod" | "member";
 /** What I am in a group. */
 export type MyPlace = "none" | "pending" | "banned" | GroupRole;
@@ -60,6 +62,7 @@ export type Thread = {
   shelf?: { id: string; name: string };
   review?: { id: string; text: string; rating?: number };
   videoId?: string;
+  poll?: Poll;
   spoiler: boolean;
   pinned: boolean;
   hidden?: boolean;

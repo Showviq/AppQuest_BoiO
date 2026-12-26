@@ -13,8 +13,10 @@ import { BundleNotice, KindBadges, NoBanglaBadge, SeriesSection, SeriesStack, se
 import { useNum, useT } from "@/components/i18n";
 import { useShelves } from "@/components/library/shelves-store";
 import { FollowButton } from "@/components/social/follow-button";
-import { Avatar, BackButton, Badge, Chip, EmptyState, Rail, SkeletonList, buttonClass } from "@/components/ui";
-import { matchCharacters, trendingSearches } from "@/lib/mock/discovery";
+import { Avatar, BackButton, Badge, Button, Chip, EmptyState, Rail, SkeletonList, buttonClass } from "@/components/ui";
+import { characterHref, findCharacters } from "@/lib/characters";
+import { trendingSearches } from "@/lib/mock/discovery";
+import { CharacterHit } from "@/components/characters/rows";
 import { type Book, getBook } from "@/lib/mock-data";
 import { getPerson, useReaders } from "@/components/social/readers-store";
 import { useTerm } from "@/lib/i18n-terms";
@@ -22,7 +24,7 @@ import {
   type SearchKind, type Suggestion, authorRating, resultCount, searchAll, searchKinds, shelfHref, suggestAll,
 } from "@/lib/search";
 import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
-import { bookHref, mockAuthorHref, mockPublisherHref, seriesHref } from "@/lib/links";
+import { mockAuthorHref, mockPublisherHref, seriesHref } from "@/lib/links";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { usePersonPhotos } from "@/components/catalog/person-photos";
 
@@ -94,6 +96,9 @@ function SearchInner() {
   // An ISBN that is a store bundle, not a book.
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [booksFor, setBooksFor] = useState("");
+  /** The book search gave no answer: that is not "nothing matches". */
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) {
@@ -129,10 +134,11 @@ function SearchInner() {
   }, [submitted]);
   useEffect(() => {
     setBundle(null);
+    setFailed(false);
     if (!submitted) return setBooks([]);
     const ctl = new AbortController();
     fetch(`/api/catalog/works?q=${encodeURIComponent(submitted)}&limit=20`, { signal: ctl.signal })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: { hits?: WorkHit[]; hasMore?: boolean; bundle?: Bundle | null }) => {
         setBooks(d.hits ?? []);
         setBundle(d.bundle ?? null);
@@ -140,18 +146,22 @@ function SearchInner() {
         setBooksFor(submitted);
       })
       .catch(() => {
-        if (!ctl.signal.aborted) setBooksFor(submitted);
+        if (ctl.signal.aborted) return;
+        setBooks([]);
+        setBooksMore(false);
+        setFailed(true);
+        setBooksFor(submitted);
       });
     return () => ctl.abort();
-  }, [submitted]);
+  }, [submitted, tries]);
 
   const readers = useReaders();
   const opts = useMemo(() => ({ myShelves: shelves, readers: readers.people, shelves: readers.shelves }), [shelves, readers.people, readers.shelves]);
   const suggestions: Item[] = useMemo(() => {
     if (!q.trim()) return [];
-    const chars = matchCharacters(q)
+    const chars = findCharacters(q)
       .slice(0, 2)
-      .map((c) => ({ kind: "character" as const, id: c.id, label: c.label, alt: c.alt, href: bookHref(c.bookId) }));
+      .map((c) => ({ kind: "character" as const, id: c.id, label: c.bn, alt: c.en, href: characterHref(c.id) }));
     const bookItems = bookHints.slice(0, 4).map((h) => ({
       kind: "book" as const,
       id: h.work_id,
@@ -219,7 +229,7 @@ function SearchInner() {
   const chips: Filter[] = ["all", ...searchKinds];
   const shown = (k: SearchKind) => filter === "all" || filter === k;
   const limit = filter === "all" ? 4 : Infinity;
-  const char = submitted ? matchCharacters(submitted)[0] : undefined;
+  const char = submitted ? findCharacters(submitted)[0] : undefined;
 
   return (
     <>
@@ -368,20 +378,7 @@ function SearchInner() {
             {bridge && <Badge>{bridge}</Badge>}
           </p>
 
-          {char && shown("book") && (
-            <Link
-              href={bookHref(char.bookId)}
-              className="mb-4 flex min-h-12 items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-2 shadow-xs hover:border-line-strong"
-            >
-              <span className="grid size-8 place-items-center rounded-full bg-forest-soft text-forest">
-                <Drama size={16} aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-medium">{char.label}</span> <span className="text-sm text-ink-soft">· {char.alt}</span>
-              </span>
-              <Badge>{t("Character", "চরিত্র")}</Badge>
-            </Link>
-          )}
+          {char && shown("book") && <CharacterHit c={char} />}
 
           {strongSeries.length > 0 && shown("book") && <SeriesSection list={strongSeries} className="mb-8" />}
 
@@ -389,10 +386,25 @@ function SearchInner() {
 
           {total === 0 && booksLoading ? (
             <SkeletonList rows={3} />
+          ) : failed && shown("book") ? (
+            <div role="alert" className="py-10 text-center">
+              <p>{t("Couldn't load", "লোড হয়নি")}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-3"
+                onClick={() => {
+                  setBooksFor("");
+                  setTries((x) => x + 1);
+                }}
+              >
+                {t("Try again", "আবার চেষ্টা করুন")}
+              </Button>
+            </div>
           ) : total === 0 && bundle ? null : total === 0 ? (
             <EmptyState
               icon={SearchX}
-              title={t(`Nothing matches “${submitted}”`, `“${submitted}” মেলেনি`)}
+              title={char ? t(`No books for “${submitted}”`, `“${submitted}” দিয়ে বই মেলেনি`) : t(`Nothing matches “${submitted}”`, `“${submitted}” মেলেনি`)}
               action={
                 <div className="flex flex-col items-center gap-1">
                   <Link href="/browse" className={buttonClass("outline", "sm")}>

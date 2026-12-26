@@ -13,6 +13,8 @@ import { ClassicsFeature, FairOrWeekend, FriendsStrip, MagazineLead, PiecesRail,
 import { exploreLinks } from "@/components/nav";
 import { ContinueRow, TodayCard } from "@/components/home/today";
 import { YearInBooksCard } from "@/components/home/year-card";
+import { PopularCharacters } from "@/components/characters/rows";
+import { BoioPoll } from "@/components/polls/poll-view";
 import { Sheet } from "@/components/sheet";
 import { CoverLink, RailHead, ShelfTile } from "@/components/home/parts";
 import { LangToggle, useNum, useT } from "@/components/i18n";
@@ -27,10 +29,12 @@ import { type Book, getBook, setCatalogCovers } from "@/lib/mock-data";
 import { seasonNow } from "@/lib/mock/home-editorial";
 import { publicShelves, useReaders } from "@/components/social/readers-store";
 import { useTerm } from "@/lib/i18n-terms";
+import type { Poll } from "@/lib/polls";
 import { bookHref } from "@/lib/links";
 
 /** Home (docs/10 §5, D-059). Year in Books sits in the side nav on wide screens, here on phones. */
-export function HomeView({ newBooks, popularBooks, covers }: { newBooks: WorkHit[]; popularBooks: WorkHit[]; covers: Record<string, string | null> }) {
+type Live = { newBooks: WorkHit[]; popularBooks: WorkHit[]; characters: { id: string; hearts: number }[]; poll: Poll | null };
+export function HomeView({ covers, ...live }: Live & { covers: Record<string, string | null> }) {
   setCatalogCovers(covers); // before any section reads a sample book
   const t = useT();
   const n = useNum();
@@ -83,7 +87,7 @@ export function HomeView({ newBooks, popularBooks, covers }: { newBooks: WorkHit
           <YearInBooksCard />
         </div>
         <ContinueRow />
-        <Sections newBooks={newBooks} popularBooks={popularBooks} />
+        <Sections {...live} />
       </div>
     </div>
   );
@@ -168,7 +172,7 @@ function Frame({ id, title, href, more, className, onLess, onTap, children }: {
  * Home sections in the reader's order (docs/10 §5.2): a short summary of every feature, each linking
  * to its own page (D-059). Groups are in Explore, not here.
  */
-function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBooks: WorkHit[] }) {
+function Sections({ newBooks, popularBooks, characters, poll }: Live) {
   const t = useT();
   const toast = useToast();
   const { library } = useLibrary();
@@ -193,6 +197,8 @@ function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBook
     ...(season ? (["season"] as const) : []),
     "magazine",
     "shelves",
+    ...(characters.length ? (["characters"] as const) : []),
+    ...(poll ? (["poll"] as const) : []),
   ];
   const order = arrange(available, home.prefs, starter);
   const hidden = home.prefs.less.length;
@@ -211,6 +217,8 @@ function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBook
     season: season ? [season.en, season.bn] : ["", ""],
     magazine: ["Magazine", "সাময়িকী", "/magazine"],
     shelves: ["Popular shelves", "জনপ্রিয় শেলফ", "/search?type=shelf"],
+    characters: ["Popular characters", "জনপ্রিয় চরিত্র", "/characters"],
+    poll: ["Boi-O asks", "বই-ও জানতে চায়", "/polls"],
   };
   const body: Record<SectionId, React.ReactNode> = {
     friends: <FriendsStrip />,
@@ -227,6 +235,8 @@ function Sections({ newBooks, popularBooks }: { newBooks: WorkHit[]; popularBook
     season: <SeasonSlot />,
     magazine: <MagazineLead />,
     shelves: <PopularShelves />,
+    characters: <PopularCharacters list={characters} />,
+    poll: poll && <BoioPoll poll={poll} />,
   };
 
   return (

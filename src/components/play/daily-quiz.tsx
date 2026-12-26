@@ -16,7 +16,7 @@ type Store = Record<string, Attempt>; // Bangladesh date YYYY-MM-DD → attempt
 
 /** Today's quiz: the demo pool rotates one set per day. */
 export function quizFor(key: string): Quiz {
-  const pool = quizzes.filter((q) => q.id !== "which-character");
+  const pool = quizzes;
   const base = pool[dayNumber(key) % pool.length];
   return { ...base, id: "daily", title: "Today's quiz", titleBn: "আজকের কুইজ" };
 }

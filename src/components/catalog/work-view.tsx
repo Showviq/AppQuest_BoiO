@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronsUpDown, Drama, ExternalLink, Search, Star,
+  Check, ChevronsUpDown, ExternalLink, Search, Star,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -31,12 +31,12 @@ import { AudioRow } from "@/components/audio/audio-row";
 import { BookReaders } from "@/components/catalog/book-readers";
 import { BookGroups } from "@/components/groups/book-groups";
 import { ReadersSay } from "@/components/catalog/readers-say";
-import { characters } from "@/lib/mock/fandom";
 import { reviewsFor, useReaders } from "@/components/social/readers-store";
 import type { WorkStats } from "@/server/reader/library";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, RelatedWork, Trivia, Work } from "@/server/catalog/db";
 import { EditionCovers } from "@/components/catalog/edition-covers";
+import { BookCast } from "@/components/characters/rows";
 import { WorkTrivia } from "@/components/catalog/trivia";
 import { WhereToBuy } from "@/components/catalog/where-to-buy";
 import { AboutAuthor } from "@/components/catalog/about-author";
@@ -152,8 +152,9 @@ export function WorkView({
   editionId,
   about = [],
   trivia = [],
+  cast = [],
   stats,
-}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; stats?: WorkStats }) {
+}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; /** Ids of its characters. */ cast?: string[]; stats?: WorkStats }) {
   const t = useT();
   const num = useNum();
   // Ratings and "reading now" are the stored counters (library.work_stats), not demo enrichment.
@@ -460,7 +461,7 @@ export function WorkView({
 
       )}
 
-      <Extras book={book} />
+      <BookCast ids={cast} />
 
       <AboutAuthor authors={about} editors={work.anthology} />
 
@@ -533,30 +534,6 @@ export function WorkView({
 
       <ReviewSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={choices} edition={ed.id} />
     </>
-  );
-}
-
-/** Boi-O extras that exist for some works only: quote card, audiobook, characters. */
-function Extras({ book }: { book: ReturnType<typeof bookFromWork> }) {
-  const t = useT();
-  const cast = characters.filter((c) => c.books.includes(book.id));
-  const links = [
-    ...cast.map((c) => ({ href: `/characters/${c.id}`, label: t(c.nameAlt, c.name), icon: Drama })),
-  ];
-  if (links.length === 0) return null;
-  return (
-    <ul className="mt-6 flex flex-wrap gap-2" aria-label={t("More with this book", "এই বই নিয়ে আরও")}>
-      {links.map(({ href, label, icon: Icon }) => (
-        <li key={href}>
-          <Link
-            href={href}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3 text-sm text-ink transition-colors hover:bg-surface-2"
-          >
-            <Icon size={15} className="text-forest" aria-hidden /> {label}
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 

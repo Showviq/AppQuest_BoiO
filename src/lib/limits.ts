@@ -55,6 +55,8 @@ export const THREAD_TITLE_MAX = 120;
 export const THREAD_BODY_MAX = 5_000;
 /** Books one thread or channel post can name. More than this is a shelf. */
 export const THREAD_BOOKS_MAX = 5;
+export const POLL_QUESTION_MAX = 120;
+export const POLL_OPTION_MAX = 60;
 export const COMMENT_MAX = 1_000;
 /** Author post (notes, updates, excerpts). */
 export const AUTHOR_POST_MAX = 10_000;

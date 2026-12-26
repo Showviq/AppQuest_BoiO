@@ -867,24 +867,7 @@ CREATE TABLE content.audio_progress (
 );
 CREATE INDEX audio_continue ON content.audio_progress (user_id, updated_at DESC);
 
-CREATE TABLE content.character (
-  id       text PRIMARY KEY,                          -- 'himu'
-  universe text NOT NULL,
-  data     jsonb NOT NULL,                            -- names, tagline, traits, background, quotes (bn/en)
-  aliases  text[] NOT NULL DEFAULT '{}'               -- search: one character type (merges the two mock types)
-);
-CREATE TABLE content.character_work (
-  character_id text NOT NULL REFERENCES content.character ON DELETE CASCADE,
-  work_id      uuid NOT NULL,
-  PRIMARY KEY (character_id, work_id)
-);
-CREATE INDEX character_work_work ON content.character_work (work_id);
-CREATE TABLE content.character_relation (
-  from_id text NOT NULL REFERENCES content.character ON DELETE CASCADE,
-  to_id   text NOT NULL REFERENCES content.character ON DELETE CASCADE,
-  label   jsonb NOT NULL,
-  PRIMARY KEY (from_id, to_id)
-);
+-- Characters are editorial text in src/lib/characters.ts (D-104); what readers do is in migration 0022.
 
 -- Illustrated Classics (was Stories, D-027): illustration and light animation around a classic work.
 CREATE TABLE content.illustrated_classic (
@@ -1144,7 +1127,7 @@ INSERT INTO ops.work_ref VALUES
   ('market.listing', 'work_id'), ('partner.promotion', 'work_id'), ('partner.post', 'work_id'),
   ('content.pick', 'work_id'), ('content.illustrated_classic', 'work_id'),
   ('content.audiobook', 'original_work_id'), ('content.fair_signing', 'work_id');
--- Tables keyed by work id (entry, shelf_item, staff_pick, work_tag, character_work, work_stats,
+-- Tables keyed by work id (entry, shelf_item, staff_pick, work_tag, work_stats,
 -- work_audience) need a merge, not an update, and are handled one by one in the function.
 
 -- ════════════════════════════════════════════════════════════════════════════

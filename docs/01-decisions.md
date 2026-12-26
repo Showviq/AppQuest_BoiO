@@ -4,6 +4,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-105 | 2026-12-26 | Polls: one system for groups (a thread with 2 to 6 options, its title the question) and for Boi-O (asked by staff in both languages, when there is something worth asking; no weekly slot). One answer, changeable; the split shows only after answering; who chose what is never shown | Accepted |
+| D-104 | 2026-12-26 | Characters are people you meet through your reading: books marked read fill "Characters I've met"; hearts, and up to three traits per reader; most hearted on Home. Trial of ten on real data | Accepted (trial) |
 | D-103 | 2026-12-26 | Deploys build on the developer's PC, in a Linux container, not on the server: its 1 GB is shared with PostgreSQL and a build there kept the site offline for about 8 minutes. The finished build is tried out before it is sent; the server swaps folders and restarts, and puts the old version back if the new one does not answer. Docker Desktop must be running | Accepted |
 | D-102 | 2026-12-26 | On the live demo site the test accounts manage invented pages (Demo Author, Demo Poet, Demo Publisher, Demo Book House, with seven invented books), never a real writer's or publisher's (D-080). Names, bios and titles say Demo; the books stay out of Discover. `npm run db:demo-pages` on the server puts them back after each catalog load | Accepted |
 | D-101 | 2026-12-26 | Rokomari's book pages as a private source of facts for a book's About. Most popular books without one first (1,000 to begin with), a page every 5 seconds, the first 429 or 403 ends it. Facts only, in our own words; the shop's text is never shown or closely reworded, readers' reviews are not kept. The pages' texts are kept privately (`raw.record`), so a claim can be checked again and no page is fetched twice. First 115 texts: planted wrong texts all caught, 0 wrong facts in a random 30; the user then said to go on and cover as many works as possible. Why: 92% of listed books have no About, and no open source describes them | Accepted |
@@ -109,6 +111,27 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-105 · Polls (2026-12-26)
+
+User: not a weekly face-off; polls by Boi-O, not necessarily weekly; groups should have polls too.
+
+- **In a group** a poll belongs to a thread, so comments, pins, reports, moderation and privacy are the thread's. Members vote. Its writer
+  or a moderator can end it early. Options never change once posted: a vote always means what the voter read.
+- **By Boi-O:** posted, ended and deleted at `/staff/polls`. Home shows the newest open one ("Boi-O asks"); `/polls` keeps all of them with results.
+- **Rules:** one answer per reader, changeable until the poll closes. Counts are held back on the server until the reader has answered or
+  the poll is closed, so nobody votes with the crowd. Only counts are sent, never names.
+
+### D-104 · Characters (2026-12-26, trial of ten)
+
+- **The idea:** not an encyclopedia. A book marked read means its people are met; a character page says in how many of their books and which is next.
+- **Hearts** rank characters on Home, shown once four have any (our popularity score is about books and puts Himu's near the bottom).
+- **Traits:** eight per character to choose from, up to three each; the split shows after choosing.
+- **Text** is editorial and lives in `src/lib/characters.ts`: short, no spoilers, from the books and never the films, each with its sources.
+  Books come from the catalog: a whole series, or works named one by one when a character is only in some.
+- **Pictures** are our own drawings of a thing they are known by. No actor's likeness, nothing after Satyajit Ray's illustrations (rights).
+- **Left out:** invented quotes (the Demo pages had some), talking to a character (it would put words in an author's mouth), fan art, points.
+- **Next:** about sixty, chosen against a grid of personality traits so that "Which character are you?" has a fair spread; then "Guess who".
 
 ### D-098 · What "Verified" will mean to readers (2026-12-25, Accepted)
 

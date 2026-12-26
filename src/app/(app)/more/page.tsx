@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Activity, Award, BadgeCheck, BookHeart, BookOpenText, Building2, CalendarDays, ChartPie, Compass, Drama, Gamepad2, Headphones,
+  Activity, Award, BadgeCheck, BookHeart, BookOpenText, Building2, CalendarDays, ChartColumn, ChartPie, Compass, Drama, Gamepad2, Headphones,
   Highlighter, Library, MapPin, MessagesSquare, Newspaper, NotebookPen, PenTool, ScanBarcode, Search, Settings, ShieldCheck,
   Feather, PenLine, SlidersHorizontal, Store, Target, UsersRound,
 } from "lucide-react";
@@ -51,6 +51,7 @@ const groups: Group[] = [
       { href: "/pieces", en: "Pieces", bn: "রচনা", icon: Feather },
       { href: "/community?tab=readers", en: "Readers", bn: "পাঠক", icon: UsersRound },
       { href: "/community?tab=groups", en: "Groups", bn: "গ্রুপ", icon: MessagesSquare },
+      { href: "/polls", en: "Polls", bn: "পোল", icon: ChartColumn },
     ],
   },
   {

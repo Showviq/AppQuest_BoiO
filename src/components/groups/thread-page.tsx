@@ -3,7 +3,7 @@
 // One thread or channel post with its replies (D-083). A weekly thread of a book read together stays shut
 // until I finish that part; "Show anyway" is always there.
 
-import { Bell, BellRing, Eye, Flag, MessagesSquare, MoreHorizontal, Pencil, Pin, PinOff, Share2, Trash2 } from "lucide-react";
+import { Bell, BellRing, ChartColumn, Eye, Flag, MessagesSquare, MoreHorizontal, Pencil, Pin, PinOff, Share2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -11,13 +11,14 @@ import { guestMay } from "@/components/guest-gate";
 import { useT } from "@/components/i18n";
 import { meApi } from "@/components/me-data";
 import { useMe } from "@/components/me-store";
+import { PollView } from "@/components/polls/poll-view";
 import { Sheet } from "@/components/sheet";
 import { ReportSheet, TalkComments, TalkHeart } from "@/components/shelf/shelf-talk";
+import { useShareLink } from "@/components/share-link";
 import { useToast } from "@/components/toast";
 import { Avatar, BackButton, Badge, Button, EmptyState, IconButton, Skeleton, SkeletonList, buttonClass } from "@/components/ui";
 import { type ThreadPage, isIn, runs } from "@/lib/groups";
 import { ThreadSheet } from "./forms";
-import { useShareLink } from "./group-page";
 import { GroupIcon, JoinButton, ThreadBooks, ThreadExtras, groupHref, threadHref, useBooks, usePartName, useWhen } from "./parts";
 
 export function ThreadView({ id }: { id: string }) {
@@ -138,6 +139,7 @@ export function ThreadView({ id }: { id: string }) {
       ) : (
         <>
           {th.body && <p className="mt-4 whitespace-pre-line break-words leading-relaxed">{th.body}</p>}
+          {th.poll && <PollView poll={th.poll} label={th.title} locked={closed !== undefined} className="mt-4" />}
           <ThreadExtras th={th} book={book} full />
         </>
       )}
@@ -170,6 +172,11 @@ export function ThreadView({ id }: { id: string }) {
         {th.mine && !th.readOnly && (
           <button type="button" className={item} onClick={() => setSheet("edit")}>
             <Pencil size={18} aria-hidden /> {t("Edit", "সম্পাদনা")}
+          </button>
+        )}
+        {th.poll && !th.poll.closed && (th.mine || mod) && (
+          <button type="button" className={item} onClick={() => void change({ endPoll: true }, t("Poll ended", "পোল শেষ"))}>
+            <ChartColumn size={18} aria-hidden /> {t("End the poll", "পোল শেষ করুন")}
           </button>
         )}
         {!th.mine && (

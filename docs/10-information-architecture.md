@@ -39,7 +39,7 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 | **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/year/[year]` (Year in Books), `/achievements` → `/leaderboard`, `/settings`, `/settings/profile` (edit profile: picture, name, bio; also from the profile's Edit profile button) |
 | **Community** (Home) | `/community` (Activity · Readers · Groups), `/community/[id]` (a group or channel), `/thread/[id]`, `/reviews`, `/highlights/browse`, `/pieces`, `/stories/[id]`, `/u/[handle]`, `/review/[id]` |
 | **Activity** (Home) | `/activity` (Friends · You · Incoming) |
-| **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/quiz`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; Account: `/studio`; Staff only: `/staff`; staff: `/admin/…` |
+| **More** (Home) | Listen & play: `/audio`, `/audio/[id]`, `/classics`, `/classics/[id]`, `/characters`, `/characters/[id]`, `/quiz`; Community: `/polls`; Events: `/events`, `/boimela`; Read: `/magazine`, `/magazine/[id]`; Buy & sell: `/market`; Account: `/studio`; Staff only: `/staff`; staff: `/admin/…` |
 
 Groups (D-028, D-083): the group's owner can set or change a **group picture** (camera button on the group header;
 cropped square on the device, same cropper as profile pictures; shown in group lists and the header).

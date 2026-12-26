@@ -8,6 +8,7 @@ import { db } from "@/server/db";
 import type { DB } from "@/server/db-types";
 import { groupFor, mayTalk, notBlocked, pictureUrl, slugOf, workId } from "./groups";
 import { ReaderError } from "./library";
+import { type PollRow, endThreadPoll, pollColumn, pollOf, putPoll, shapePoll } from "./polls";
 import { mayAddVideo, videoIdOf } from "./video";
 
 /**
@@ -25,7 +26,7 @@ type Row = {
   gname: string; who_posts: string; is_private: boolean; picture_key: string | null; picture_version: number;
   handle: string | null; name: string | null; is_demo: boolean | null; books: BookRef[] | null;
   shelf_id: string | null; shelf: string | null; log_id: string | null; review: string | null; rating: number | null;
-  hearted: boolean; part_id: string | null; n: number | null; label: string | null; done: boolean;
+  hearted: boolean; part_id: string | null; n: number | null; label: string | null; done: boolean; poll: PollRow | null;
 };
 
 const select = (viewer: string | null, where: RawBuilder<unknown>, order: RawBuilder<unknown>, limit: number, { full = false, skip = 0 } = {}) =>
@@ -38,6 +39,7 @@ const select = (viewer: string | null, where: RawBuilder<unknown>, order: RawBui
               FROM community.thread_book tb JOIN catalog.work w ON w.id = tb.work_id WHERE tb.thread_id = t.id) AS books,
            s.id AS shelf_id, s.name AS shelf, l.id AS log_id, left(l.review, 600) AS review, l.rating,
            EXISTS (SELECT 1 FROM community.thread_heart h WHERE h.thread_id = t.id AND h.user_id = ${viewer}::uuid) AS hearted,
+           ${pollColumn(viewer, sql`pl.thread_id = t.id`)} AS poll,
            p.n, p.label, EXISTS (SELECT 1 FROM community.group_part_done d WHERE d.part_id = t.part_id AND d.user_id = ${viewer}::uuid) AS done
     FROM community.thread t JOIN community.reading_group g ON g.id = t.group_id
     LEFT JOIN identity.app_user u ON u.id = t.author_id AND u.deleted_at IS NULL
@@ -58,6 +60,7 @@ const shape = (r: Row, viewer: string | null): Thread => ({
   shelf: r.shelf_id ? { id: r.shelf_id, name: r.shelf! } : undefined,
   review: r.log_id && r.review ? { id: r.log_id, text: r.review, rating: r.rating ? r.rating / 2 : undefined } : undefined,
   videoId: r.video_id ?? undefined,
+  poll: r.poll ? shapePoll(r.poll) : undefined,
   spoiler: r.has_spoiler,
   pinned: Boolean(r.pinned_at),
   hidden: Boolean(r.hidden_at) || undefined,
@@ -165,11 +168,13 @@ export async function addThread(userId: string, id: string, b: Record<string, un
   const channel = g.who_posts === "mods";
   if (channel && !runs(g.me)) throw new ReaderError(403, "Only the owner and moderators post here.");
   const { row, books } = await newThread(userId, id, channel, b);
+  const poll = pollOf(b.poll);
   if (await limited(`thread:${userId}`, RATE.newThreads)) throw new ReaderError(429, "Too many new threads. Try later.");
   await db.transaction().execute(async (trx) => {
     const added = await trx.insertInto("community.thread").values({ ...row, group_id: g.id }).onConflict((oc) => oc.column("id").doNothing()).returning("id").executeTakeFirst();
     if (!added) return;
     await putBooks(trx, id, books);
+    if (poll) await putPoll(trx, { threadId: id, userId, ...poll });
     await trx.updateTable("community.reading_group").set({ last_active_at: new Date() }).where("id", "=", g.id).execute();
   });
 }
@@ -182,7 +187,7 @@ const rowOf = async (id: string) => {
   return t;
 };
 
-/** Change my own words, pin (owner and moderators) or follow a thread: what the body carries. */
+/** Change my own words, pin (owner and moderators), end its poll or follow a thread: what the body carries. A poll's options never change. */
 export async function changeThread(userId: string, id: string, b: Record<string, unknown>) {
   const t = await rowOf(id);
   const g = await groupFor(userId, t.group_id);
@@ -201,6 +206,10 @@ export async function changeThread(userId: string, id: string, b: Record<string,
     }
     await db.updateTable("community.thread").set({ pinned_at: b.pin ? new Date() : null }).where("id", "=", id).execute();
     return;
+  }
+  if (b.endPoll === true) {
+    if (t.author_id !== userId && !runs(g.me)) throw new ReaderError(403, "Only its writer or a moderator can.");
+    return endThreadPoll(id);
   }
   if (t.author_id !== userId || t.part_id) throw new ReaderError(403, "Only its writer can change it.");
   const no = mayTalk(g);

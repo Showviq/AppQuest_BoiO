@@ -5,7 +5,6 @@ import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
 import { useNum, useT } from "@/components/i18n";
 import { useDailyQuiz } from "@/components/play/daily-quiz";
-import { MatchQuiz } from "@/components/play/match-quiz";
 import { QuizRunner } from "@/components/play/quiz-runner";
 import { BackButton, PageTitle, Skeleton, buttonClass } from "@/components/ui";
 
@@ -15,16 +14,6 @@ export default function QuizPage() {
   const n = useNum();
   const daily = useDailyQuiz();
   const quiz = daily.quiz;
-
-  if (id === "which-character") {
-    return (
-      <>
-        <BackButton href="/quiz" />
-        <PageTitle>{t("Which character are you?", "আপনি কোন চরিত্র?")}</PageTitle>
-        <MatchQuiz />
-      </>
-    );
-  }
 
   // Only today's quiz is playable; past quizzes stay hidden until Pro (owner decision).
   if (id !== "daily") notFound();

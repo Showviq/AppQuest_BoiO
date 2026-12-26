@@ -2,7 +2,7 @@
 
 // Small pieces every groups screen shares (D-083): picture, join button, a group in a list, a thread in a list.
 
-import { BookOpen, Check, Clock, EyeOff, Heart, Lock, Megaphone, MessageCircle, Pin, Plus, UsersRound } from "lucide-react";
+import { BookOpen, ChartColumn, Check, Clock, EyeOff, Heart, Lock, Megaphone, MessageCircle, Pin, Plus, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -234,6 +234,11 @@ export function ThreadCard({ th, known, where = false }: { th: Thread; known: (i
         <div className="relative z-10">
           <ThreadExtras th={th} book={known(th.books[0]?.id)} />
         </div>
+      )}
+      {th.poll && !th.spoiler && (
+        <p className="mt-2 flex items-center gap-1.5 text-sm text-forest">
+          <ChartColumn size={15} aria-hidden /> {t("Poll", "পোল")} · {t(`${th.poll.total} ${th.poll.total === 1 ? "vote" : "votes"}`, `${num(th.poll.total)} ভোট`)}
+        </p>
       )}
       {th.books.length > 1 && (
         <div className="relative z-10 mt-3 w-fit">

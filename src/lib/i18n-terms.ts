@@ -79,10 +79,7 @@ export const TERMS: Record<string, string> = {
   "Bangla Academy": "বাংলা একাডেমি",
   "Suhrawardy Udyan": "সোহরাওয়ার্দী উদ্যান",
   // Fandom universes
-  "Himu-verse": "হিমু-জগৎ",
   "Misir Ali": "মিসির আলি",
-  "Feluda-verse": "ফেলুদা-জগৎ",
-  "Apu trilogy": "অপু ত্রয়ী",
   // Studio (campaign status, formats, analytics)
   Live: "চলছে",
   Scheduled: "নির্ধারিত",

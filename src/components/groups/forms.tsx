@@ -2,19 +2,21 @@
 
 // Writing: a new group with its first thread, a group's details, a thread or a channel post (D-083).
 
-import { Megaphone, MessagesSquare } from "lucide-react";
+import { ChartColumn, Megaphone, MessagesSquare, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useT } from "@/components/i18n";
+import { DaysField, OptionFields } from "@/components/polls/poll-fields";
 import { useShelves } from "@/components/library/shelves-store";
 import { meApi, newId } from "@/components/me-data";
 import { Sheet } from "@/components/sheet";
 import { useLibrary } from "@/components/library-store";
 import { useToast } from "@/components/toast";
-import { Accordion, Button, Counter, Field, Switch, cn, field, textareaField } from "@/components/ui";
+import { Accordion, Button, Counter, Field, IconButton, Switch, cn, field, textareaField } from "@/components/ui";
 import { VideoField, useVideoLink } from "@/components/video/video-field";
 import type { Thread } from "@/lib/groups";
 import { GROUP_ABOUT_MAX, GROUP_NAME_MAX, GROUP_NAME_MIN, THREAD_BODY_MAX, THREAD_TITLE_MAX, fits } from "@/lib/limits";
+import { type NewPoll, pollReady } from "@/lib/polls";
 import { getBook } from "@/lib/mock-data";
 import { BooksField } from "./book-field";
 import { groupHref } from "./parts";
@@ -57,11 +59,12 @@ function ThreadForm({ group, edit, onDone }: { group: { id: string; channel: boo
   const [id] = useState(() => edit?.id ?? newId());
   const [share, setShare] = useState<{ shelfId?: string; logId?: string }>({});
   const video = useVideoLink();
+  const [poll, setPoll] = useState<NewPoll | null>(null);
   const [busy, setBusy] = useState(false);
   const book = getBook(w.bookIds[0] ?? "");
   const send = async () => {
     setBusy(true);
-    const r = await meApi(edit ? "PATCH" : "PUT", `/api/me/threads/${id}`, { ...w, groupId: group.id, ...share, videoId: video.id });
+    const r = await meApi(edit ? "PATCH" : "PUT", `/api/me/threads/${id}`, { ...w, groupId: group.id, ...share, videoId: video.id, poll: poll ?? undefined });
     setBusy(false);
     if (!r.ok) return toast(r.error ?? t("Not saved", "সংরক্ষিত হয়নি"), "error");
     onDone(id);
@@ -78,12 +81,39 @@ function ThreadForm({ group, edit, onDone }: { group: { id: string; channel: boo
         <div className="mt-2">
           {group.channel && <SharePicker value={share} onChange={setShare} />}
           <VideoField video={video} book={book} />
+          <PollField value={poll} onChange={setPoll} />
         </div>
       )}
-      <Button type="submit" className="mt-5 w-full" loading={busy} disabled={!w.title.trim() || video.bad}>
+      <Button type="submit" className="mt-5 w-full" loading={busy} disabled={!w.title.trim() || video.bad || (poll !== null && !pollReady(poll.options))}>
         {edit ? t("Save", "সেভ") : t("Post", "পোস্ট করুন")}
       </Button>
     </form>
+  );
+}
+
+/** The thread's title is the question; these are its answers. Fixed once posted. */
+function PollField({ value, onChange }: { value: NewPoll | null; onChange: (p: NewPoll | null) => void }) {
+  const t = useT();
+  if (!value)
+    return (
+      <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ options: ["", ""], days: 7 })}>
+        <ChartColumn size={16} aria-hidden /> {t("Add a poll", "পোল যোগ করুন")}
+      </Button>
+    );
+  return (
+    <fieldset className="mt-2 rounded-2xl border border-line p-3">
+      <legend className="sr-only">{t("Poll", "পোল")}</legend>
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-sm font-medium">{t("Poll: the title is the question", "পোল: শিরোনামই প্রশ্ন")}</span>
+        <IconButton label={t("Remove poll", "পোল সরান")} onClick={() => onChange(null)}>
+          <X size={18} aria-hidden />
+        </IconButton>
+      </div>
+      <OptionFields value={value.options} onChange={(options) => onChange({ ...value, options })} />
+      <div className="mt-3">
+        <DaysField value={value.days} onChange={(days) => onChange({ ...value, days })} />
+      </div>
+    </fieldset>
   );
 }
 

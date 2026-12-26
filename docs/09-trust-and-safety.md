@@ -36,6 +36,7 @@ _Started 2026-12-11. Decision: [D-026](01-decisions.md). Living document: every 
 | Thread title / body | 120 / 5,000 | Channel posts too |
 | Books in a thread | 5 | None is fine; more is a shelf |
 | Pinned threads / book suggestions per group | 2 / 30 | |
+| Poll question / option | 120 / 60 | 2 to 6 options (D-105) |
 | Reading together | 1 book at a time, 1–12 parts, 60 per part name | |
 | Comment | 1,000 | |
 | **Author post** (informal writing, excerpt) | **10,000**; an excerpt of the author's own book at most **2,000 words** | Engagement without republishing books |
