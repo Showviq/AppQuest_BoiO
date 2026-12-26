@@ -88,6 +88,7 @@ def get(folder: Path, url: str, fetch) -> tuple[str, Path | None]:
         n = sum(company(x) == who for x in mine.read_text(encoding="utf-8").splitlines()) if mine.exists() else 0
         if n >= MOST.get(who, 10**6):
             return f"NOT ASKED: your {MOST[who]} pages of {who} are used up", None
+        folder.mkdir(parents=True, exist_ok=True)
         with mine.open("a", encoding="utf-8") as f:
             f.write(url + "\n")
         try:
