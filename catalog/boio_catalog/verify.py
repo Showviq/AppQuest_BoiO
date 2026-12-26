@@ -126,6 +126,7 @@ def export(out: Path, authors: Path, parts: int) -> None:
             JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = %s""", (pid,))]
         books = book_cards(conn, ids_here, pid)
         n_real = len(books)
+        spelt = [x[0] for x in conn.execute("SELECT name FROM catalog.credit_source WHERE person_id = %s ORDER BY source, source_id, name", (pid,))]
         for _ in range(max(1, n_real // PLANT_EVERY)):
             # a stranger's whole card with this author's name on it: a made-up card had empty fields, and every reader
             # of the first trial saw through it (2026-12-27). The lookup list says the same: a record it lacked gave the plant away too.
@@ -135,7 +136,9 @@ def export(out: Path, authors: Path, parts: int) -> None:
             fake["role_here"] = ["author"]
             for r in fake["sources"]:
                 bn = any("\u0980" <= ch <= "\u09ff" for ch in " ".join(r.get("authors", [])))
-                r["authors"] = renamed[r["rec"]] = [(p[0] if bn else p[1]) or p[0] or p[1]]
+                # as the author's own records spell it: the one main spelling gave the plants away (batch 6)
+                own = [x for x in spelt if any("\u0980" <= ch <= "\u09ff" for ch in x) == bn]
+                r["authors"] = renamed[r["rec"]] = [rng.choice(own) if own else (p[0] if bn else p[1]) or p[0] or p[1]]
             fake.pop("more_sources", None)
             books.append((fake, sw, "plant", False, []))
             plants[fake["id"]] = fake["title"]
