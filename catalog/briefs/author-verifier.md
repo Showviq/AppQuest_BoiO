@@ -15,6 +15,9 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
 - WebSearch and WebFetch may have to be loaded with ToolSearch. Open Wikipedia, Wikisource and Banglapedia pages directly rather than searching;
   searches are shared by all readers: about 3 for a known author, 8 for a common name. Generic user agent, one request a second to a site,
   nothing about this project or its owner in a request.
+- Open Library's site stops answering under load: do not wait for it, the card already shows its record. Wikipedia: open the article once, not its API.
+- A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
+  Shop pages: only for a book you doubt, at most 30 in all, 5 seconds apart; the first 429 or 403 ends it.
 - An author with many books comes as `<id>-1`, `<id>-2` …: judge your part; only the reader of `-1` lists gaps.
 - Do the work yourself, start no agents. Write answers in portions, so that nothing is lost. Helper files stay in your folder.
 - Report in under 150 words: identity per author, the gravest errors, number of gaps, what in this brief got in your way.
@@ -39,6 +42,7 @@ A book that fits nobody for certain is `unclear`: never give it to the likeliest
   | they edited or translated it, shown as author | this | wrong, `role` |
   | they edited it, shown as editor | this | ok |
   | cannot tell which namesake | unclear | unknown |
+- An anthology of many writers shown as this person's own: `role`, should_be `editor` when a page or the card says so, else `contributor`.
 - `proof`: the groups you saw a page of that names this book as this person's: `wikimedia` (Wikipedia, Wikidata, Wikisource),
   `reference` (Banglapedia, a printed bibliography), `publisher` (its own site), `library` (a library's page), `scan` (the title page,
   seen). Never from memory, never the card's own records. It can lift a one-source book to verified, so leave it out when unsure.
@@ -55,6 +59,8 @@ A book that fits nobody for certain is `unclear`: never give it to the likeliest
 - Selections under a general title (শ্রেষ্ঠ গল্প, কবিতা সমগ্র) by several publishers in one entry: `ok`, with "several publishers' selections" in `why`.
   `mixed` only when you see that two different books are joined, or a volume with a whole set.
 - A translation on a card of its own: `same_as` its original. Its `orig_lang` must be the original's.
+- First year means the work's own: for a translation the original's. A Bangla translation's year shown as first is `wrong` only when you know the original's.
+- An edition in a language other than Bangla or English, a poster, a calendar: `ok`, say so in `why`. An Open Library page you opened is no `proof`: it is one of the card's own sources.
 - Not wrong: a Bangla book titled in Latin letters, set text in a title ("১-১০ খণ্ড একত্রে"), missing facts, spelling variants in use, a romanization style.
 
 ## 3. Files, in your folder, UTF-8
@@ -69,6 +75,24 @@ Finish with `check` at 0 problems (the command is in your task).
 ## 4. Gaps (only when your task says so, and only for authors whose identity is clear)
 From the author's Wikipedia article, Wikidata, Wikisource, or a publisher's list: books of theirs we do not hold.
 Look each one up with `find`, by Bangla title with `--by`, then without, and by the English title. Several titles in one call.
+A shop's author page is no source for gaps: no Wikipedia article, Wikidata, publisher's or library's list means no gaps file.
 Not gaps: a single poem or story, an article, a book about them, a collected edition of works we hold, a title you only remember.
 Say their role: many "missing" books are ones they edited or translated.
 `<author>.gaps.jsonl`: `{"role":"author|editor|translator","title":"…","title_en":"…","year":1937,"publisher":"…","kind":"novel|stories|poems|essays|…","source_url":"…","source_says":"…","held":"no|left out|under another author|unsure","record":"source:id or work id when held in any way"}`
+
+## 5. Checking the other reader's gaps (side B, when asked, after both have finished)
+Read `DIR/aN/*.gaps.jsonl` (only that file) and write `<author>.gapcheck.jsonl` in your own folder, one line per gap, titles as given:
+`{"title":"…","verdict":"add|held|not proven","work_or_record":"…when held","role":"author|editor|translator","source_url":"…","source_says":"…","correction":{"title":"…","year":1937},"why":"…"}`
+- `add`: you opened a page that prints this title as this person's book, and `find` has nothing (Bangla title with `--by`, then without; the English title).
+- A Bangla title worked out from Latin letters is `not proven` until a page prints it in Bangla. So is a book with neither year nor publisher.
+- Not a book of its own (a poem, a story, an article, a volume of a set we hold, an exhibition leaflet): `not proven`, say why.
+- `role` is the person's role in this book; name the real author in `why` when it is not them.
+
+## 6. Third reader (folder `DIR/cN`)
+Each `<author>.open.jsonl`: line 1 the author, then the books two readers judged differently, with `reader_1` and `reader_2`.
+Give your own answer to each book by the rules of section 2; section 0 holds too (30 shop pages in all). Neither reader is right by default.
+- Open a page when they differ on a fact: whose book, what the first year is, author or editor. Judge without one only when the card itself settles it (a typing error, words of the title).
+- When a reader is right, use their words in `should_be` (the same name, year, title), so that the two answers match. List every fault you accept from either.
+- When they differ on something small (a year or two between two good pages, a style of spelling, a reprint that only may be one): `ok`.
+- Nothing settles it: `unclear` or `unknown`. A book left open is better than a wrong one.
+Write `<author>.settled.jsonl`, one line per book, the same fields as an answer. `check` on your folder must say 0 problems. Do not open other folders.

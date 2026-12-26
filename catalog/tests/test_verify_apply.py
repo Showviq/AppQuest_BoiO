@@ -1,6 +1,7 @@
 import unittest
 
 from boio_catalog.text import is_publishers_choice
+from boio_catalog.verify import settled
 from boio_catalog.verify_apply import agreed, groups, label, role, title_ok, year
 
 
@@ -33,6 +34,14 @@ class Agreed(unittest.TestCase):
         g = groups([{"id": "1", "same_as": ["2"]}, {"id": "2"}, {"id": "3", "same_as": ["2"]}, {"id": "4"}])
         self.assertEqual(g["1"], {"1", "2", "3"})
         self.assertEqual(g["4"], {"4"})
+
+    def test_third_reader_makes_two_against_one(self):
+        ok = {"id": "1", "whose": "this", "verdict": "ok", "same_as": ["9"]}
+        bad = {"id": "1", "whose": "this", "verdict": "wrong", **x(role="editor")}
+        a, c, o = settled(ok, bad, {**bad, "why": "p"}, False)
+        self.assertEqual((a, o, c["same_as"]), (bad, "fix", ["9"]))
+        self.assertEqual(settled(ok, bad, {"id": "1", "whose": "this", "verdict": "ok"}, False)[2], "checked_one_source")
+        self.assertEqual(settled(ok, bad, {"id": "1", "whose": "unclear", "verdict": "unknown"}, False)[2], "look_closer")
 
     def test_labels_differ(self):
         used = {}

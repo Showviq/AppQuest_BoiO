@@ -87,6 +87,17 @@ def label(name: str, used: dict) -> str:
     return s
 
 
+def current(conn, ids) -> dict[str, str]:
+    """Ids as they are now: a build may have joined a book since it was dealt."""
+    now, red = {i: i for i in ids}, dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect").fetchall())
+    for i in now:
+        for _ in range(10):
+            if now[i] not in red:
+                break
+            now[i] = red[now[i]]
+    return now
+
+
 def decide(out: Path) -> None:
     from .db import connect
     from .series import parse_title
@@ -94,6 +105,10 @@ def decide(out: Path) -> None:
     conn.execute("SET default_transaction_read_only = on")
     conn.execute("SET max_parallel_workers_per_gather = 0")
     res, key = rows(out / "result" / "books.jsonl"), json.loads((out / "key" / "key.json").read_text(encoding="utf-8"))
+    now = current(conn, {r["work"] for r in res} | {v["work"] for v in key.values() if v.get("work")})
+    for r in (*res, *key.values()):
+        if r.get("work"):
+            r["work"] = now[r["work"]]
     dec, parked, n = [], [], Counter()
 
     def do(why: str, **o) -> None:
@@ -205,7 +220,7 @@ def decide(out: Path) -> None:
             if len(same) < 2 or same & done:
                 continue
             done |= same
-            ws = sorted({id_work[j] for j in same}, key=lambda w: (-info[w][2], -info[w][3], w))
+            ws = sorted({id_work[j] for j in same}, key=lambda w: (not is_bangla(info[w][0]), -info[w][2], -info[w][3], w))
             for w in ws[1:]:
                 t, u = info[ws[0]][0], info[w][0]
                 pair = {"author": who, "work": w, "into": ws[0], "title": u, "into_title": t}
@@ -256,6 +271,8 @@ def gaps(out: Path) -> None:
                 n[c["verdict"]] += 1
             elif re.search(r"transliterat|a guess|from latin letters|confirm the spelling", remark):
                 n["held back: the printed Bangla title is not seen"] += 1
+            elif re.search(r"translation of (?:a |our |the )?(?:held|work|\S+ which we hold)|english (?:version|translation) of", remark):
+                n["held back: a translation of a work we hold belongs on its page"] += 1
             elif ro == "author" and re.search(r"he is the (?:editor|translator)|is the (?:editor|translator), the author", remark):
                 n["held back: role unclear"] += 1
             elif not year(g.get("year")) and not g.get("publisher"):

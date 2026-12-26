@@ -98,7 +98,7 @@ def book_cards(conn, work_ids: list[str], pid: str | None) -> list[tuple]:
              "type": x[6] or x[7], "role_here": x[8], "sources": rec[x[0]][:6]}
         if len(rec[x[0]]) > 6:      # the rest in short: a role only a seventh record states was invisible
             b["more_sources"] = [" | ".join([r["rec"], *(f"{k} {', '.join(r[k])}" for k in ("authors", "translators", "editors") if r.get(k)),
-                                             str(r.get("publisher") or ""), str(r.get("year") or "")]) for r in rec[x[0]][6:30]]
+                                             str(r.get("publisher") or ""), str(r.get("year") or "")]) for r in rec[x[0]][6:80]]
         groups = sorted({g for r in rec[x[0]] if (g := group_of(*r["rec"].split(":", 1)))})
         out.append(({k: v for k, v in b.items() if v}, x[0], x[9], x[10], groups))
     return out
@@ -129,7 +129,9 @@ def export(out: Path, authors: Path, parts: int) -> None:
         for _ in range(max(1, n_real // PLANT_EVERY)):
             # a stranger's whole card with this author's name on it: a made-up card had empty fields, and every reader
             # of the first trial saw through it (2026-12-27). The lookup list says the same: a record it lacked gave the plant away too.
-            fake, sw, _grade, _was, _groups = book_cards(conn, [strangers.pop()[0]], None)[0]
+            while (sid := strangers.pop()[0]) in ids_here:      # the author's own book is no stranger's
+                pass
+            fake, sw, _grade, _was, _groups = book_cards(conn, [sid], None)[0]
             fake["role_here"] = ["author"]
             for r in fake["sources"]:
                 bn = any("\u0980" <= ch <= "\u09ff" for ch in " ".join(r.get("authors", [])))
@@ -207,6 +209,14 @@ def find(folder: Path, titles: list[str], by: str | None, limit: int = 15) -> No
 
 def problems(folder: Path) -> list[str]:
     bad = []
+    for cards in sorted(folder.glob("*.open.jsonl")):       # a third reader's folder
+        who, ans = cards.name.split(".")[0], cards.with_name(cards.name.replace("open", "settled"))
+        got = {g.get("id"): g for g in rows(ans)} if ans.exists() else {}
+        for b in rows(cards)[1:]:
+            g = got.get(b["id"], {})
+            if g.get("verdict") not in VERDICTS or g.get("whose") not in WHOSE or not g.get("why") or set(g.get("proof") or ()) - PROOF \
+                    or (g["verdict"] == "wrong" and not g.get("issues")) or (g["whose"] == "other" and not g.get("person")):
+                bad.append(f"{who}: {b['id']} missing or incomplete")
     for cards in sorted(folder.glob("*.cards.jsonl")):
         who = cards.name.split(".")[0]
         want = {b["id"] for b in rows(cards)[1:]}
@@ -236,6 +246,39 @@ def problems(folder: Path) -> list[str]:
     return bad
 
 
+def settled(x: dict, y: dict, c: dict, confirmed: bool, groups=()) -> tuple[dict, dict, str]:
+    """A third reader saw both answers: the pair that agrees with them counts, else the book stays open. Two against one,
+    never one alone. A double the other two both named is kept."""
+    pairs = [(z, c, outcome(z, c, confirmed, groups), rest) for z, rest in ((x, y), (y, x))]
+    for z, c_, o, rest in sorted(pairs, key=lambda q: len(q[0].get("issues") or ()), reverse=True):
+        if o not in ("look_closer", "unclear"):
+            return z, {**c_, "same_as": sorted({*(c_.get("same_as") or ()), *(rest.get("same_as") or ())}), "third": True}, o
+    return x, y, outcome(x, y, confirmed, groups)
+
+
+def settle(out: Path, parts: int) -> None:
+    """The books the two readers judged differently, with both answers, for a third reader: c1, c2 … (brief, section 6)."""
+    open_ = defaultdict(dict)
+    for r in rows(out / "result" / "parked.jsonl"):
+        if r["why"] in ("readers differ", "same fault, other words", "part of it agreed, the rest open",
+                        "not theirs, but the readers differ on what is wrong", "first year after an edition we hold"):
+            open_[r["author"]][r["a"]["id"]] = r
+    done = {(f.name.split(".")[0], x["id"]) for f in out.glob("c[0-9]*/*.settled.jsonl") for x in rows(f)}
+    todo = []
+    for who, items in sorted(open_.items()):
+        cards = next(out.glob(f"a[0-9]*/{who}.cards.jsonl"))
+        (first, *books) = rows(cards)
+        books = [{**b, "reader_1": items[b["id"]]["a"], "reader_2": items[b["id"]]["b"]} for b in books if b["id"] in items and (who, b["id"]) not in done]
+        if books:
+            todo.append((who, first, books))
+    size, start = Counter(), len(list(out.glob("c[0-9]*")))
+    for who, first, books in sorted(todo, key=lambda t: -len(t[2])):
+        n = min(range(1, parts + 1), key=lambda i: size[i])
+        size[n] += len(books)
+        dump(out / f"c{start + n}" / f"{who}.open.jsonl", [first, *books])
+    print({f"c{start + n}": v for n, v in sorted(size.items())})
+
+
 def collect(out: Path) -> None:
     key = json.loads((out / "key" / "key.json").read_text(encoding="utf-8"))
     res, plants, per = [], Counter(), defaultdict(Counter)
@@ -243,15 +286,22 @@ def collect(out: Path) -> None:
         db = out / ("b" + da.name[1:])
         for fa in sorted(da.glob("*.answers.jsonl")):
             who = fa.name.split(".")[0]
+            if problems(da) or problems(db):
+                print(da.name[1:], who, "not finished: left out")
+                continue
             b = {x["id"]: x for x in rows(db / fa.name)}
+            third = {x["id"]: x for f in out.glob(f"c[0-9]*/{who}.settled.jsonl") for x in rows(f)}
             for x in rows(fa):
                 k, y = key[f"{who}:{x['id']}"], b[x["id"]]
                 if k["grade"] == "plant":
                     for side, z in (("a", x), ("b", y)):
                         plants[(da.name[1:] + side, "caught" if z["whose"] == "other" or z["verdict"] == "wrong" else
-                                "unsure" if z["whose"] == "unclear" or z["verdict"] == "unknown" else "MISSED")] += 1
+                                "unsure" if z["whose"] == "unclear" or z["verdict"] == "unknown" else
+                                "passed, said to know nothing" if "sources only" in z.get("why", "").lower() else "MISSED")] += 1
                     continue
                 o = outcome(x, y, k["grade"] == "confirmed", k.get("groups", ()))
+                if y["id"] in third:
+                    x, y, o = settled(x, y, third[y["id"]], k["grade"] == "confirmed", k.get("groups", ()))
                 per[who][o] += 1
                 res.append({"author": who, "work": k["work"], "title": k["title"], "outcome": o, "grade": k["grade"],
                             "was_verified": k["was_verified"], "a": x, "b": y})
@@ -271,6 +321,7 @@ def main() -> None:
     s = sub.add_parser("find"); s.add_argument("dir", type=Path); s.add_argument("titles", nargs="+"); s.add_argument("--by"); s.add_argument("--limit", type=int, default=15)  # noqa: E702
     s = sub.add_parser("check"); s.add_argument("dir", type=Path)  # noqa: E702
     s = sub.add_parser("collect"); s.add_argument("dir", type=Path)  # noqa: E702
+    s = sub.add_parser("settle"); s.add_argument("dir", type=Path); s.add_argument("--parts", type=int, default=3)  # noqa: E702
     a = ap.parse_args()
     if a.cmd == "export":
         export(a.out, a.authors, a.parts)
@@ -280,6 +331,8 @@ def main() -> None:
         bad = problems(a.dir)
         print("\n".join(bad[:40]) or "0 problems")
         sys.exit(1 if bad else 0)
+    elif a.cmd == "settle":
+        settle(a.dir, a.parts)
     else:
         collect(a.dir)
 
