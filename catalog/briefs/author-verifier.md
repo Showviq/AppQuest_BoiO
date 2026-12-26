@@ -16,6 +16,8 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
   searches are shared by all readers: about 3 for a known author, 8 for a common name. Generic user agent, one request a second to a site,
   nothing about this project or its owner in a request.
 - Open Library's site stops answering under load: do not wait for it, the card already shows its record. Wikipedia: open the article once, not its API.
+  Wikimedia sites (Wikipedia, Wikidata, Wikisource) ask automated readers to say who they are: User-Agent
+  `BoiO-catalog/1.0 (https://github.com/Showviq/AppQuest_BoiO)`, one page every 2 seconds; a bare "Mozilla/5.0" got a 403.
 - A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
   Shop pages: only for a book you doubt, at most 30 in all, 5 seconds apart; the first 429 or 403 ends it.
   This holds for every site: a 429 or 403 closes the whole service for you, all its other addresses, feeds and
@@ -65,6 +67,9 @@ A book that fits nobody for certain is `unclear`: never give it to the likeliest
   differ by a year or two: `ok`, and say so in `why`. When it only might be a reprint: `ok`, say so.
 - Selections under a general title (শ্রেষ্ঠ গল্প, কবিতা সমগ্র) by several publishers in one entry: `ok`, with "several publishers' selections" in `why`.
   `mixed` only when you see that two different books are joined, or a volume with a whole set.
+- An omnibus, a comics edition or a children's retelling joined to the novel itself: `mixed`. An abridgement by another writer too.
+- A memorial volume whose editor no page names: `role`, should_be `contributor`. A translation whose original you cannot find: leave its year, `ok`.
+- A publisher's own product feed counts as `publisher`; a shop's author page counts as one shop page and is never `proof`.
 - A translation on a card of its own: `same_as` its original. Its `orig_lang` must be the original's.
 - A corrected first year needs a page (Wikipedia on the original is enough); from memory only: say "from memory" in `why`, it then goes to a third reader.
 - First year means the work's own: for a translation the original's. A Bangla translation's year shown as first is `wrong` only when you know the original's.
