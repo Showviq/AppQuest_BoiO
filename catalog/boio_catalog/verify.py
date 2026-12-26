@@ -260,13 +260,14 @@ def settled(x: dict, y: dict, c: dict, confirmed: bool, groups=()) -> tuple[dict
 
 
 def settle(out: Path, parts: int) -> None:
-    """The books the two readers judged differently, with both answers, for a third reader: c1, c2 … (brief, section 6)."""
+    """The books the two readers judged differently, with both answers, for a third reader: c1, c2 … (brief, section 6).
+    Books dealt before are not dealt again."""
     open_ = defaultdict(dict)
     for r in rows(out / "result" / "parked.jsonl"):
         if r["why"] in ("readers differ", "same fault, other words", "part of it agreed, the rest open",
                         "not theirs, but the readers differ on what is wrong", "first year after an edition we hold", "first year from memory only"):
             open_[r["author"]][r["a"]["id"]] = r
-    done = {(f.name.split(".")[0], x["id"]) for f in out.glob("c[0-9]*/*.settled.jsonl") for x in rows(f)}
+    done = {(f.name.split(".")[0], x["id"]) for f in out.glob("c[0-9]*/*.open.jsonl") for x in rows(f) if "reader_1" in x}
     todo = []
     for who, items in sorted(open_.items()):
         cards = next(out.glob(f"a[0-9]*/{who}.cards.jsonl"))
@@ -274,7 +275,7 @@ def settle(out: Path, parts: int) -> None:
         books = [{**b, "reader_1": items[b["id"]]["a"], "reader_2": items[b["id"]]["b"]} for b in books if b["id"] in items and (who, b["id"]) not in done]
         if books:
             todo.append((who, first, books))
-    size, start = Counter(), len(list(out.glob("c[0-9]*")))
+    size, start = Counter(), max((int(d.name[1:]) for d in out.glob("c[0-9]*")), default=0)
     for who, first, books in sorted(todo, key=lambda t: -len(t[2])):
         n = min(range(1, parts + 1), key=lambda i: size[i])
         size[n] += len(books)

@@ -1,5 +1,10 @@
+import contextlib
+import io
+import tempfile
 import unittest
+from pathlib import Path
 
+from boio_catalog import verify
 from boio_catalog.verify import fold, outcome, skeleton
 
 
@@ -40,6 +45,23 @@ class Verify(unittest.TestCase):
         self.assertEqual(outcome(ans("this", "wrong", "title"), ans("this", "wrong", "title", "author"), True), "fix")
         self.assertEqual(outcome(ans("this", "wrong", "title"), ans("this", "wrong", "author"), True), "look_closer")
         self.assertEqual(outcome(ans("other"), ans("other", "wrong", "author"), True), "not_this_author")
+
+
+class Dealing(unittest.TestCase):
+    def test_a_second_deal_leaves_the_first_alone(self):
+        """Batch 6: with a folder number missing, new disputes landed in the folder of a reader still at work."""
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            verify.dump(out / "a1" / "w.cards.jsonl", [{"author": "w"}, {"id": "b1"}, {"id": "b2"}])
+            park = [{"author": "w", "why": "readers differ", "a": {"id": b}, "b": {"id": b}} for b in ("b1", "b2")]
+            verify.dump(out / "result" / "parked.jsonl", park[:1])
+            verify.dump(out / "c9" / "other.open.jsonl", [{"author": "other"}])
+            with contextlib.redirect_stdout(io.StringIO()):
+                verify.settle(out, 1)
+                verify.dump(out / "result" / "parked.jsonl", park)
+                verify.settle(out, 1)
+            self.assertEqual([x.get("id") for x in verify.rows(out / "c10" / "w.open.jsonl")], [None, "b1"])
+            self.assertEqual([x.get("id") for x in verify.rows(out / "c11" / "w.open.jsonl")], [None, "b2"])
 
 
 if __name__ == "__main__":
