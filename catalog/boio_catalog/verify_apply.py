@@ -34,6 +34,14 @@ def year(v) -> int | None:
     return int(v) if re.fullmatch(r"1[5-9]\d\d|20[0-3]\d", str(v or "").strip()) else None
 
 
+_MEMORY = re.compile(r"from memory|general(?:ly)? know|\bknown\b|well.known|i know|recall|my knowledge", re.I)
+
+
+def remembered(x: dict) -> bool:
+    """No page stands behind this answer: two readers' memories are one source, not two."""
+    return not x.get("proof") and bool(_MEMORY.search(x.get("why") or ""))
+
+
 def role(v) -> str | None:
     """'editor, with Anil Acharya' → editor; 'editor: X' names somebody else."""
     m = re.fullmatch(r"(editor|translator|author)s?(?:\s*(?:,|\(|and\b|with\b).*)?", str(v or "").strip(), re.I)
@@ -53,6 +61,12 @@ def agreed(a: dict, b: dict) -> dict:
         elif p in ("title", "orig_title", "orig_lang", "author") and a[p] and b[p] and fold(str(a[p])) == fold(str(b[p])):
             out[p] = str(a[p]).strip()
     return out
+
+
+def names(v: str) -> list[str]:
+    """The people in a reader's `should_be`; an instruction ("no editor: remove Bose") is not a name."""
+    parts = re.split(r"[,;]\s+|\s+(?:and|ও|এবং)\s+", v)
+    return [p.strip() for p in parts if p.strip() and not re.search(r":|\b(?:no|not|remove|editor|translator|author|unknown|contributor)\b|সম্পাদ|অনুবাদ|লেখক", p, re.I)]
 
 
 def title_ok(old: str, new: str, proven: bool) -> str | None:
@@ -153,6 +167,11 @@ def decide(out: Path) -> None:
             mine = [x for x in recs[wid] if x[0] == pid]
             proven = bool(a.get("proof") and b.get("proof"))
             why = f"both readers: {a['why']} / {b['why']}"
+            # rounds dealt before 2026-12-27 04:00 showed four names of a list: a person further down was hidden from the readers
+            if r["outcome"] == "not_this_author" and a["verdict"] != "ok" and any(
+                    name in (d.get(LISTS[ro]) or [])[4:] for _, ro, src, sid, name in mine if (d := data[(src, sid)])):
+                park(r, "the name stood further down than the card showed")
+                continue
             if r["outcome"] == "not_this_author":
                 gone.add(wid)
                 bad_name = "author" in said(a) and "author" in said(b)
@@ -161,10 +180,11 @@ def decide(out: Path) -> None:
                 elif bad_name and "author" in ok and mine and not re.search(r"[(;]", ok["author"]):
                     for _, ro, src, sid, name in mine:
                         do(why, action="patch", source=src, source_id=sid, op="drop", field=LISTS[ro], value=name)
-                        new = re.split(r",\s+|\s+and\s+", ok["author"]) if not is_bangla(ok["author"]) else [ok["author"]]
-                        if ok["author"] not in (data[(src, sid)].get("authors") or []):
-                            do(why, action="patch", source=src, source_id=sid, op="set", field="authors",
-                               value=[*(x for x in data[(src, sid)].get("authors") or [] if x != name), *new])
+                        d = data[(src, sid)]
+                        new = [x for x in names(ok["author"]) if fold(x) not in {fold(y) for y in d.get("authors") or []}]
+                        if new:         # who really did it stands where the wrong name stood
+                            do(why, action="patch", source=src, source_id=sid, op="set", field=LISTS[ro],
+                               value=[*(x for x in d.get(LISTS[ro]) or [] if x != name), *new])
                 elif bad_name:
                     for ro in {x[1] for x in mine}:
                         do(why, action="drop_credit", work=wid, person=pid, role=ro)
@@ -189,6 +209,9 @@ def decide(out: Path) -> None:
                     do(why, action="patch", source=src, source_id=sid, op="set", field="title", value=ok["title"])
                 if not at:
                     do(why, action="set", entity_type="work", id=wid, field="title", value=ok["title"])
+            if "first_year" in ok and remembered(a) and remembered(b):
+                park(r, "first year from memory only")
+                ok.pop("first_year")
             if "first_year" in ok:
                 if info[wid][1] and ok["first_year"] > info[wid][1]:
                     park(r, "first year after an edition we hold")
@@ -257,10 +280,16 @@ def gaps(out: Path) -> None:
     from .db import connect
     from .text import is_bangla
     conn, res, n = connect(), [], Counter()
+    aside = (out / "aside.txt").read_text(encoding="utf-8") if (out / "aside.txt").exists() else ""
     for fb in sorted(out.glob("b[0-9]*/*.gapcheck.jsonl")):
         who = fb.name.split(".")[0]
+        if who in aside:       # a page of several people: which of them the new book would land on is not settled
+            n["held back: the author is set aside"] += len(rows(fb))
+            continue
         pid, bn, rom = conn.execute("SELECT id::text, name_bn, name_rom FROM catalog.person WHERE id::text LIKE %s",
                                     (re.sub(r"-\d+$", "", who) + "%",)).fetchone()
+        held = {fold(t) for (t,) in conn.execute("""SELECT DISTINCT w.title FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id
+                                                  JOIN catalog.work w ON w.id = e.work_id WHERE c.person_id = %s""", (pid,))}
         asked = {fold(g["title"]): g for g in rows(out / ("a" + fb.parent.name[1:]) / f"{who}.gaps.jsonl")}
         for c in rows(fb):
             g = asked.get(fold(c.get("title")), {})
@@ -269,13 +298,15 @@ def gaps(out: Path) -> None:
             remark = f"{c.get('why')} {g.get('note')}".lower()
             if c["verdict"] != "add":
                 n[c["verdict"]] += 1
+            elif fold(re.sub(r"\s*\([^)]*\)", "", title)) in held or fold(title) in held:       # a play named after the novel would be joined to it by its title
+                n["held back: they have a work of this title"] += 1
             elif re.search(r"transliterat|a guess|from latin letters|confirm the spelling", remark):
                 n["held back: the printed Bangla title is not seen"] += 1
             elif re.search(r"translation of (?:a |our |the )?(?:held|work|\S+ which we hold)|english (?:version|translation) of", remark):
                 n["held back: a translation of a work we hold belongs on its page"] += 1
             elif ro == "author" and re.search(r"he is the (?:editor|translator)|is the (?:editor|translator), the author", remark):
                 n["held back: role unclear"] += 1
-            elif not year(g.get("year")) and not g.get("publisher"):
+            elif not year(fix.get("year") or g.get("year")) and not (fix.get("publisher") or g.get("publisher")):
                 n["held back: neither year nor publisher"] += 1
             elif not re.match(r"https?://", url or "") or "rokomari.com" in url:
                 n["held back: no page but a shop's"] += 1
@@ -284,7 +315,7 @@ def gaps(out: Path) -> None:
                 name = bn if is_bangla(title) and bn else rom or bn
                 d = {"id": f"{kind}:va-{hashlib.sha1((pid + fold(title)).encode()).hexdigest()[:12]}", "kind": "work", "basis": "source", "url": url,
                      "quote": str(c.get("source_says") or g.get("source_says"))[:300], "title": title, LISTS[ro]: [name],
-                     "publisher": g.get("publisher"), "year": year(g.get("year")), "lang": "bn" if is_bangla(title) else "en",
+                     "publisher": None if re.search(r"গ্রন্থকার|লেখক|\bauthor\b", str(fix.get("publisher") or g.get("publisher")), re.I) else fix.get("publisher") or g.get("publisher"), "year": year(fix.get("year")) or year(g.get("year")), "lang": "bn" if is_bangla(title) else "en",
                      "person_id": pid, "person_basis": f"{out.name}: found by one reader, confirmed on a page by the other"}
                 if ro != "author":
                     d["person_role"] = LISTS[ro]

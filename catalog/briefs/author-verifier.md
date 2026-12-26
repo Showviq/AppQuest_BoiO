@@ -44,8 +44,13 @@ A book that fits nobody for certain is `unclear`: never give it to the likeliest
   | cannot tell which namesake | unclear | unknown |
 - An anthology of many writers shown as this person's own: `role`, should_be `editor` when a page or the card says so, else `contributor`.
 - `proof`: the groups you saw a page of that names this book as this person's: `wikimedia` (Wikipedia, Wikidata, Wikisource),
-  `reference` (Banglapedia, a printed bibliography), `publisher` (its own site), `library` (a library's page), `scan` (the title page,
+  `reference` (Banglapedia, a printed bibliography, a university's page or CV with a list of works, an author's own site), `publisher` (its own site), `library` (a library's page), `scan` (the title page,
   seen). Never from memory, never the card's own records. It can lift a one-source book to verified, so leave it out when unsure.
+  A card whose own source is a Wikipedia list (`purok:wl`): name `wikimedia` when you opened the page; a group is counted once anyway.
+  Translators and compilers known only from a shop's author page: say so in `notes`, confidence `medium` at most.
+- When line 1 (its Wikidata id) fits only a book or two and most books are another person's: `this` is still the one line 1 describes; the others are `other` with a label.
+- A modern "editor" on a classic, from one shop record: `ok`, "editor from one shop record" in `why`; wrong only when a page shows it.
+- An adaptation or retelling under the reteller's name: `ok`. A first year you know is wrong without knowing the right one: `wrong`, `should_be` empty.
 - Books before about 1960: look for a scan first (`purok:dli` records are on archive.org). The title page settles more than any list.
 - What to look for: a translator, editor or compiler standing as author; a book about the author; an adaptation or abridgement
   shown as the original; wrong original title, language or first year (a reprint's year is not the first); two different books in one entry (`mixed`);
@@ -59,6 +64,7 @@ A book that fits nobody for certain is `unclear`: never give it to the likeliest
 - Selections under a general title (শ্রেষ্ঠ গল্প, কবিতা সমগ্র) by several publishers in one entry: `ok`, with "several publishers' selections" in `why`.
   `mixed` only when you see that two different books are joined, or a volume with a whole set.
 - A translation on a card of its own: `same_as` its original. Its `orig_lang` must be the original's.
+- A corrected first year needs a page (Wikipedia on the original is enough); from memory only: say "from memory" in `why`, it then goes to a third reader.
 - First year means the work's own: for a translation the original's. A Bangla translation's year shown as first is `wrong` only when you know the original's.
 - An edition in a language other than Bangla or English, a poster, a calendar: `ok`, say so in `why`. An Open Library page you opened is no `proof`: it is one of the card's own sources.
 - Not wrong: a Bangla book titled in Latin letters, set text in a title ("১-১০ খণ্ড একত্রে"), missing facts, spelling variants in use, a romanization style.
@@ -82,7 +88,7 @@ Say their role: many "missing" books are ones they edited or translated.
 
 ## 5. Checking the other reader's gaps (side B, when asked, after both have finished)
 Read `DIR/aN/*.gaps.jsonl` (only that file) and write `<author>.gapcheck.jsonl` in your own folder, one line per gap, titles as given:
-`{"title":"…","verdict":"add|held|not proven","work_or_record":"…when held","role":"author|editor|translator","source_url":"…","source_says":"…","correction":{"title":"…","year":1937},"why":"…"}`
+`{"title":"…","verdict":"add|held|not proven","work_or_record":"…when held","role":"author|editor|translator","source_url":"…","source_says":"…","correction":{"title":"…","year":1937,"publisher":"…"},"why":"…"}`
 - `add`: you opened a page that prints this title as this person's book, and `find` has nothing (Bangla title with `--by`, then without; the English title).
 - A Bangla title worked out from Latin letters is `not proven` until a page prints it in Bangla. So is a book with neither year nor publisher.
 - Not a book of its own (a poem, a story, an article, a volume of a set we hold, an exhibition leaflet): `not proven`, say why.

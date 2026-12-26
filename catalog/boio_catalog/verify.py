@@ -90,14 +90,14 @@ def book_cards(conn, work_ids: list[str], pid: str | None) -> list[tuple]:
         r = {"rec": f"{src}:{sid}"}
         for k in ("title", "title_rom", "authors", "translators", "editors", "publisher", "year", "pages", "isbns", "subjects"):
             if d.get(k):
-                r[k] = d[k][:4] if isinstance(d[k], list) else d[k]
+                r[k] = [*d[k][:12], *([f"and {len(d[k]) - 12} more"] if len(d[k]) > 12 else [])] if isinstance(d[k], list) else d[k]
         rec[wid].append(r)
     out = []
     for x in works:
         b = {"id": x[0][:13], "title": x[1], "title_en": x[2], "orig_title": x[3], "orig_lang": x[4], "first_year": x[5],
              "type": x[6] or x[7], "role_here": x[8], "sources": rec[x[0]][:6]}
         if len(rec[x[0]]) > 6:      # the rest in short: a role only a seventh record states was invisible
-            b["more_sources"] = [" | ".join([r["rec"], *(f"{k} {', '.join(r[k])}" for k in ("authors", "translators", "editors") if r.get(k)),
+            b["more_sources"] = [" | ".join([r["rec"], str(r.get("title") or ""), *(f"{k} {', '.join(r[k])}" for k in ("authors", "translators", "editors") if r.get(k)),
                                              str(r.get("publisher") or ""), str(r.get("year") or "")]) for r in rec[x[0]][6:80]]
         groups = sorted({g for r in rec[x[0]] if (g := group_of(*r["rec"].split(":", 1)))})
         out.append(({k: v for k, v in b.items() if v}, x[0], x[9], x[10], groups))
@@ -261,7 +261,7 @@ def settle(out: Path, parts: int) -> None:
     open_ = defaultdict(dict)
     for r in rows(out / "result" / "parked.jsonl"):
         if r["why"] in ("readers differ", "same fault, other words", "part of it agreed, the rest open",
-                        "not theirs, but the readers differ on what is wrong", "first year after an edition we hold"):
+                        "not theirs, but the readers differ on what is wrong", "first year after an edition we hold", "first year from memory only"):
             open_[r["author"]][r["a"]["id"]] = r
     done = {(f.name.split(".")[0], x["id"]) for f in out.glob("c[0-9]*/*.settled.jsonl") for x in rows(f)}
     todo = []
@@ -282,6 +282,8 @@ def settle(out: Path, parts: int) -> None:
 def collect(out: Path) -> None:
     key = json.loads((out / "key" / "key.json").read_text(encoding="utf-8"))
     res, plants, per = [], Counter(), defaultdict(Counter)
+    aside = out / "aside.txt"       # author ids whose two readers took different people for "this": their agreement is none
+    aside = {x.split()[0] for x in aside.read_text(encoding="utf-8").splitlines() if x.strip()} if aside.exists() else set()
     for da in sorted(out.glob("a[0-9]*")):
         db = out / ("b" + da.name[1:])
         for fa in sorted(da.glob("*.answers.jsonl")):
@@ -302,10 +304,16 @@ def collect(out: Path) -> None:
                 o = outcome(x, y, k["grade"] == "confirmed", k.get("groups", ()))
                 if y["id"] in third:
                     x, y, o = settled(x, y, third[y["id"]], k["grade"] == "confirmed", k.get("groups", ()))
+                if who in aside:
+                    o = "unclear"
                 per[who][o] += 1
                 res.append({"author": who, "work": k["work"], "title": k["title"], "outcome": o, "grade": k["grade"],
                             "was_verified": k["was_verified"], "a": x, "b": y})
     dump(out / "result" / "books.jsonl", res)
+    for who in per:     # to be read: is "this" the same person for both?
+        f = [json.loads(next(out.glob(f"{x}[0-9]*/{who}.author.json")).read_text(encoding="utf-8")) for x in "ab"]
+        if who not in aside and any(g["identity"] != "one person" for g in f):
+            print("SAME PERSON?", who, *(f"\n   {x}: {g.get('full_name')}, {g.get('born')} | {str(g.get('notes'))[:260]}" for x, g in zip("AB", f)))
     print("planted books:", {" ".join(k): v for k, v in sorted(plants.items())})
     for who, c in per.items():
         print(who, dict(c))

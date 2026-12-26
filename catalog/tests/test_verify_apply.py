@@ -2,7 +2,7 @@ import unittest
 
 from boio_catalog.text import is_publishers_choice
 from boio_catalog.verify import settled
-from boio_catalog.verify_apply import agreed, groups, label, role, title_ok, year
+from boio_catalog.verify_apply import agreed, groups, label, names, remembered, role, title_ok, year
 
 
 def x(**i):
@@ -42,6 +42,14 @@ class Agreed(unittest.TestCase):
         self.assertEqual((a, o, c["same_as"]), (bad, "fix", ["9"]))
         self.assertEqual(settled(ok, bad, {"id": "1", "whose": "this", "verdict": "ok"}, False)[2], "checked_one_source")
         self.assertEqual(settled(ok, bad, {"id": "1", "whose": "unclear", "verdict": "unknown"}, False)[2], "look_closer")
+
+    def test_an_instruction_is_no_name(self):
+        self.assertEqual(names("রবীন্দ্রনাথ ঠাকুর; no editor: remove Bose"), ["রবীন্দ্রনাথ ঠাকুর"])
+        self.assertEqual(names("Kabir Das and Tagore"), ["Kabir Das", "Tagore"])
+
+    def test_memory_is_no_page(self):
+        self.assertTrue(remembered({"why": "Rollins 1999, from memory"}))
+        self.assertFalse(remembered({"why": "Wikipedia: well-known novel of 1957", "proof": ["wikimedia"]}))
 
     def test_labels_differ(self):
         used = {}
