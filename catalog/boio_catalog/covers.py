@@ -54,6 +54,9 @@ SHOPS = {"esales.banglaacademy.gov.bd": 0.5, "uplbooks.com": 0.5, "www.uplbooks.
          **dict.fromkeys(("admin.somoy.com", "anindyaprokash.com", "mowlabrothers.com", "www.utsoprokashan.com", "shahityaprakash.com.bd",
                           "anupranon.com", "adarsha.bd", "gyankoshprokashoni.com", "ftp.guardianpubs.com",
                           "bucketstore7.s3-ap-southeast-2.amazonaws.com"), 0.5)}
+# Books printed wider than tall: shown whole and upright in the portrait frame (portrait_frame). Named one by one, after
+# a look at the picture: most landscape images on a shop's page are banners and logos.
+LANDSCAPE = {"https://assets.professorsprokashon.com/kathaprokash/images/product/98f2abb24c0eee386eecdff9787af5b4.jpg"}   # ড'য়লির ঢাকা
 # Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
 # policy refuses bursts with 403), and a pause after each request.
 HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1,
@@ -133,9 +136,23 @@ def is_blank_book(rgb) -> bool:
     return sum(abs(a - b) for a, b in zip(px, _BLANK_BOOK)) / len(px) < BLANK_BOOK_DIFF
 
 
+LANDSCAPE_FRAME = b"landscape-frame-1"   # in the key, as PHOTO_CROP
+
+
+def portrait_frame(rgb):
+    """A landscape cover, whole, in the middle of a 2:3 frame; the bands above and below are the cover itself, blurred."""
+    from PIL import Image, ImageFilter, ImageOps
+    w = max(WIDTHS)
+    size = (w, w * 3 // 2)
+    out = ImageOps.fit(rgb, size, Image.LANCZOS).filter(ImageFilter.GaussianBlur(w // 18))
+    cover = rgb.resize((w, round(rgb.height * w / rgb.width)), Image.LANCZOS)
+    out.paste(cover, (0, (size[1] - cover.height) // 2))
+    return out
+
+
 def shrink(data: bytes, kind: str = "cover") -> dict:
     """Source bytes → {status, key, width, height, bytes, note}; writes the WebP files when ok.
-    kind "cover": portrait, scaled by width. kind "photo" (an author's portrait): a square around the
+    kind "cover": portrait, scaled by width. kind "landscape": a cover named in LANDSCAPE (portrait_frame). kind "photo" (an author's portrait): a square around the
     face (face_square), for the round frame."""
     from PIL import Image, ImageStat, UnidentifiedImageError
     try:
@@ -157,6 +174,10 @@ def shrink(data: bytes, kind: str = "cover") -> dict:
         rgb = rgb.crop(face_square(rgb))
         w2, h2 = rgb.size
         key = hashlib.sha256(PHOTO_CROP + data).hexdigest()[:20]
+    elif kind == "landscape":
+        rgb = portrait_frame(rgb)
+        w2, h2 = rgb.size
+        key = hashlib.sha256(LANDSCAPE_FRAME + data).hexdigest()[:20]
     else:
         w2, h2 = w, h
         key = hashlib.sha256(data).hexdigest()[:20]
@@ -245,7 +266,8 @@ async def _fetch_all(items, workers: int, on_done) -> None:
                         res = {"status": "broken", "http_status": r.status_code, "note": f"HTTP {r.status_code}"}
                         break
                     try:
-                        res = await loop.run_in_executor(None, shrink, r.content, "photo" if source in ("commons", "publisher_photo") else "cover")
+                        res = await loop.run_in_executor(None, shrink, r.content, "photo" if source in ("commons", "publisher_photo")
+                                                         else "landscape" if url in LANDSCAPE else "cover")
                     except OSError as e:   # a disk error on one file never stops the run (retried later)
                         res = {"status": "error", "note": f"store: {type(e).__name__}"}
                     res["http_status"] = 200

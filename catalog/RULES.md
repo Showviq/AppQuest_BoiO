@@ -746,6 +746,9 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   credits the site's author, in exactly one work. Measured 2026-12-21 on Kathaprokash: 259 of 468 authors, 519 of
   1,341 books; 15 + 15 sampled, all right. Unmatched ones are not guessed (spelling differences stay out).
   `covers apply` adds them: covers as source `publisher`; photos only for people with no Wikidata photo.
+- **Books printed wider than tall** (`covers.LANDSCAPE`): a landscape picture is refused as a banner or logo, unless its
+  address is on this short list, added after a look at the picture. It is shown whole and upright, with blurred bands
+  above and below: turned on its side the title cannot be read, and a crop cuts names off.
 - **Publishers' own shops** (`sources/site_books.py`, D-077): each book page gives facts (title, people, ISBN, year,
   pages) and the cover's address; descriptions are never kept. Each book becomes a `purok` record (`basis: source`, the
   page as its evidence, id `site:<site>:<page>`). One reader per site, slower where asked; a site that answers 403 or

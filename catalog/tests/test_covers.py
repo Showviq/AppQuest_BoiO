@@ -75,6 +75,13 @@ class ShrinkTest(unittest.TestCase):
         self.assertEqual(covers.shrink(png(260, 372, blank=True))["status"], "placeholder")
 
 
+    def test_landscape_cover_is_framed_whole(self):
+        r = covers.shrink(png(600, 400), "landscape")   # a book printed wide: whole, in a 2:3 frame
+        self.assertEqual(r["status"], "ok")
+        self.assertNotEqual(r["key"], covers.shrink(png(600, 400), "photo")["key"])
+        with Image.open(covers.path_of(r["key"], 256)) as im:
+            self.assertEqual(im.size, (256, 384))
+
     def test_photo_square_any_shape(self):
         r = covers.shrink(png(400, 300), "photo")   # landscape: fine for a photo
         self.assertEqual(r["status"], "ok")
