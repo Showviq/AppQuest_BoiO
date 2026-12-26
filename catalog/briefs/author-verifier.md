@@ -14,7 +14,7 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
 - Final check, must say 0 problems: `$PY -m boio_catalog.verify check DIR/a3`
 - WebSearch and WebFetch may have to be loaded with ToolSearch. Open Wikipedia, Wikisource and Banglapedia pages directly rather than searching;
   searches are shared by all readers: about 3 for a known author, 8 for a common name. Generic user agent, one request a second to a site,
-  nothing about this project or its owner in a request.
+  nothing about this project or its owner in a request (one exception, decided by the owner, D-069: Wikimedia, below).
 - Open Library's site stops answering under load: do not wait for it, the card already shows its record. Wikipedia: open the article once, not its API.
   Wikimedia sites (Wikipedia, Wikidata, Wikisource) ask automated readers to say who they are: User-Agent
   `BoiO-catalog/1.0 (https://github.com/Showviq/AppQuest_BoiO)`, one page every 2 seconds; a bare "Mozilla/5.0" got a 403.
