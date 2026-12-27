@@ -58,7 +58,7 @@ from itertools import groupby
 from . import decisions, dups, gate
 from .db import get_state
 from . import publishers as pubs
-from . import purok
+from . import ol_covers, purok
 from .text import uninvert_name
 from .alalc import displayable, is_alalc, title_lexicon, to_bangla
 from .series import KINDS, SERIES_TABLES, parse_title, series_tag_base
@@ -2526,7 +2526,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
             for a in c.aliases:
                 aliases.append(("edition", eid, a, "romanized"))
             if c.cover and c.cover not in dec.cover_block:   # cover_block: a confirmed wrong cover
-                covers.append((eid, *COVER_SOURCE[c.source], c.cover))
+                covers.append((eid, *COVER_SOURCE["ol_edition" if ol_covers.cover_id(c.cover) else c.source], c.cover))
             elif c.cover:
                 dstats["cover_block: cover not stored"] += 1
         rk = sorted((c for c in cs if c.source == "rokomari" and c.offer_url),

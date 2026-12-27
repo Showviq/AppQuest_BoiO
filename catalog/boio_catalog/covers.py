@@ -32,6 +32,7 @@ from pathlib import Path
 
 import httpx
 
+from . import ol_covers
 from .db import DATA_DIR, SQL_DIR, connect
 from .sources.wikipedia import CONTACT_ENV, DEFAULT_CONTACT
 
@@ -300,7 +301,8 @@ def mark_blank_books(conn, workers: int = 8) -> int:
 
 def mirror(conn, limit: int | None = None, everything: bool = False, workers: int = 8) -> Counter:
     ensure(conn)
-    items = candidates(conn, limit, everything)
+    # Open Library asks not to crawl its cover service: those come from its bulk files (`covers ol`)
+    items = [x for x in candidates(conn, None, everything) if ol_covers.cover_id(x[0]) is None][:limit]
     print(f"covers mirror: {len(items):,} to fetch into {COVER_DIR}")
     COVER_DIR.mkdir(parents=True, exist_ok=True)
     stats: Counter = Counter()
@@ -322,6 +324,24 @@ def mirror(conn, limit: int | None = None, everything: bool = False, workers: in
         _save(conn, batch)
     stats["placeholder (shared image)"] = mark_placeholders(conn)
     print(f"covers mirror: {dict(stats)} in {time.monotonic() - t0:.0f}s")
+    return stats
+
+
+def mirror_ol(conn, minutes: float, limit: int | None = None) -> Counter:
+    ensure(conn)
+    items = [x for x in candidates(conn, None, False) if ol_covers.cover_id(x[0]) is not None][:limit]
+    conn.commit()
+    print(f"covers ol: {len(items):,} covers without a copy", flush=True)
+
+    def save(rows):
+        for r in rows:
+            for k in ("key", "width", "height", "bytes", "note"):
+                r.setdefault(k, None)
+        if rows:
+            _save(conn, rows)
+    stats = ol_covers.mirror(items, USER_AGENT, shrink, save, minutes)
+    stats["placeholder (shared image)"] = mark_placeholders(conn)
+    print(f"covers ol: {dict(stats)}")
     return stats
 
 
@@ -683,6 +703,10 @@ def main(argv: list[str]) -> None:
     s.add_argument("--all", action="store_true", help="unlisted works too")
     s.add_argument("--workers", type=int, default=8)
     s.add_argument("--no-apply", action="store_true")
+    s = sub.add_parser("ol", help="copies of Open Library covers out of its bulk files at archive.org (resumable), then apply")
+    s.add_argument("--minutes", type=float, default=60)
+    s.add_argument("--limit", type=int)
+    s.add_argument("--no-apply", action="store_true")
     sub.add_parser("apply", help="catalog.cover.file from clean.cover_file + refresh serving")
     s = sub.add_parser("push", help="upload new files to S3")
     s.add_argument("--bucket", required=True)
@@ -709,6 +733,10 @@ def main(argv: list[str]) -> None:
         mirror(conn, a.limit, a.all, a.workers)
         if not a.no_apply:
             apply(conn)
+    elif a.cmd == "ol":
+        mirror_ol(conn, a.minutes, a.limit)
+        if not a.no_apply:
+            apply(conn)
     elif a.cmd == "blanks":
         mark_blank_books(conn)
     elif a.cmd == "apply":
@@ -733,5 +761,5 @@ def main(argv: list[str]) -> None:
         pass
     else:
         stats(conn)
-    if a.cmd in ("mirror", "serve", "sources") or (a.cmd == "takedown" and a.yes):
+    if a.cmd in ("mirror", "ol", "serve", "sources") or (a.cmd == "takedown" and a.yes):
         sources_csv(conn)

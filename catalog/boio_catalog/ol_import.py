@@ -35,7 +35,7 @@ TEXTBOOK = re.compile(r"\b(textbooks?|examinations?|problems, exercises|outlines
 NOT_TEXTBOOK = re.compile(r"fiction|novel|drama|poe[mt]|biograph|philosoph|literature|success|conduct|self-|bestseller|history", re.I)
 VOLUME = re.compile(r"\b(vol(ume)?s?\.?|part|pt\.?|tome|issue|no\.) ?(\d+|[ivx]+|one|two|three|four|five)\b|\s#?0?\d{1,3}$", re.I)
 _TAIL = re.compile(r"(\s*[-–:,]\s*((an?|the) novel|exp|collector'?s edition|\d+th anniversary edition|unabridged)|\s+(audio )?cd)$", re.I)
-LATIN = re.compile(r"[\x20-\x7e’‘“”–—À-ɏḀ-ỿ…²]+")
+LATIN = re.compile(r"[\x20-\x7e’‘“”–—À-ɏḀ-ỿ…²™]+")
 SMALL = set("a an the and or but nor of in on at to by for from with as vs de la le du von van".split())
 
 
@@ -271,6 +271,12 @@ def deal(out: Path, parts: int) -> None:
     print("lines a part", size)
 
 
+def pen_name(shown: str, right: str) -> bool:
+    """A corrected name that is another name (Eleanor Burford → Victoria Holt), not another spelling (Mbiti, John S. → John S. Mbiti)."""
+    words = lambda n: {w for w in map(letters, re.split(r"[\s,.]+", n)) if len(w) > 3}  # noqa: E731
+    return bool(words(shown)) and not words(shown) & words(right)
+
+
 def answers(out: Path, parts: list[Path]) -> tuple[dict, dict]:
     """{number: {code: [value, value 2]}}, {(writer, hN): who else}. An answer for a number that is not on the reader's card stops it."""
     got, other = defaultdict(dict), {}
@@ -325,7 +331,7 @@ def assemble(out: Path, both: bool) -> None:
     for c in cards:
         f = {**got.get(c["n"], {}), **{k: v for k, v in second.get(c["n"], {}).items() if k not in got.get(c["n"], {})}, **fix.get(str(c["n"]), {})}
         f = {k: v for k, v in f.items() if v is not None}
-        name, title = (f.get("A") or [c["author"]])[0], (f.get("T") or [c["title"]])[0]
+        name, title = (unicodedata.normalize("NFC", x).replace("ʼ", "’") for x in ((f.get("A") or [c["author"]])[0], (f.get("T") or [c["title"]])[0]))
         def drop(status, why):
             st[f"{status}: {why.split(':')[0]}"] += 1
             left.append({"n": c["n"], "ol": c["ol"], "status": status, "why": why, "title": title, "author": name, "readers": c["readers"]})
@@ -351,7 +357,7 @@ def assemble(out: Path, both: bool) -> None:
                  "title_en": title, "authors": [name] + [x for z in (f.get("CO") or [""])[0].split(";") if (x := z.strip()) and letters(x) != letters(name)],
                  "lang": "en", "edition_count": c["eds"], "readers": c["readers"], "author_ol": c["ak"], "evidence": c["evidence"]}
             pid, how, namesake = person(c["ak"])
-            if "A" in f and letters(name) != letters(c["author"]):      # another name than the one looked up
+            if "A" in f and pen_name(c["author"], name):      # somebody else's page than the one looked up
                 hit = alias.get(letters(name), set())
                 pid, how, namesake = (next(iter(hit)), "name after the reader's correction", False) if len(hit) == 1 else (None, None, False)
             if pid:

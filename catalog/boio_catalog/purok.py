@@ -22,6 +22,7 @@ import sys
 from collections import Counter, defaultdict
 
 from .db import connect, upsert_raw
+from .ol_covers import URL as OL_COVER
 from .text import Normalizer, clean, is_bangla, isbn13, names_compatible, same_name
 
 SOURCE = "purok"
@@ -65,7 +66,7 @@ def cand(sid: str, d: dict):
     return Cand(SOURCE, sid, title=title, title_rom=clean(d.get("title_en")),
                 authors=list(d.get("authors") or []), translators=list(d.get("translators") or []),
                 editors=list(d.get("editors") or []), publisher=clean(d.get("publisher")), year=d.get("year"),
-                pages=d.get("pages"), isbns=[x] if (x := isbn13(d.get("isbn"))) else [], cover=d.get("cover"), joins=d.get("joins"), credits=d.get("credits"), wikidata=d.get("wikidata"),
+                pages=d.get("pages"), isbns=[x] if (x := isbn13(d.get("isbn"))) else [], cover=d.get("cover") or (OL_COVER.format(d["cover_ol"]) if d.get("cover_ol") else None), joins=d.get("joins"), credits=d.get("credits"), wikidata=d.get("wikidata"),
                 subjects=["Magazine"] if d.get("kind") == "issue" else [], lang=d.get("lang") or ("bn" if is_bangla(title) else None))
 
 
