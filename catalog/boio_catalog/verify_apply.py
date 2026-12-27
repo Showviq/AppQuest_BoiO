@@ -1,6 +1,7 @@
 """From two readers' answers to decisions (CATALOGING.md 4a, last steps).
 
     python -m boio_catalog.verify_apply decide DIR     DIR/result/decisions.jsonl (for `curate apply`) and parked.jsonl
+    python -m boio_catalog.verify_apply show DIR       every decision on one line, to be read before it is applied
     python -m boio_catalog.verify_apply ready DIR      DIR/result/apply.jsonl: what goes to `curate apply`
     python -m boio_catalog.verify_apply gaps DIR       DIR/result/missing.jsonl: proven missing books, for `purok add … --tag purok:NAME`
     python -m boio_catalog.verify_apply store DIR      keep what was read: ref.author_round, ref.work_round
@@ -398,13 +399,40 @@ def store(out: Path) -> None:
     print(sum(1 for p in pid.values() if p), "author pages and", k, "books kept")
 
 
+def show(out: Path) -> None:
+    """M merge, S split, = a fact, P a source's record; the reason cut short."""
+    from .db import connect
+    conn = connect()
+
+    def one(sql: str, *a) -> str:
+        r = conn.execute(sql, a).fetchone()
+        return (r and r[0] or "?")[:60]
+
+    def name(w: str) -> str:
+        return one("SELECT title FROM catalog.work WHERE id = %s", w)
+    order = {"merge_work": 0, "split_person": 1, "drop_credit": 2, "patch": 3}
+    for d in sorted(rows(out / "result" / "decisions.jsonl"), key=lambda d: order.get(d["action"], 4)):
+        a, why = d["action"], d["reason"].split(": ", 2)[-1][:90]
+        if a == "merge_work":
+            print("M", name(d["from"]), "→", name(d["into"]))
+        elif a == "split_person":
+            print("S", d["label"], len(d["works"]), [name(w)[:24] for w in d["works"][:5]], "|", d["reason"][50:200])
+        elif a == "patch":
+            print("P", d["source"][:4], one("SELECT data->>'title' FROM clean.record WHERE source = %s AND source_id = %s", d["source"], d["source_id"]),
+                  "|", d["op"], d["field"], d["value"], "|", why)
+        elif a == "set":
+            print("=", name(d["id"]) if d["entity_type"] == "work" else d["id"][:8], "|", d["field"], d["value"], "|", why)
+        else:
+            print(a, name(d["work"]) if d.get("work") else "", d.get("role") or "", "|", why)
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=("decide", "ready", "gaps", "store"))
+    ap.add_argument("cmd", choices=("decide", "show", "ready", "gaps", "store"))
     ap.add_argument("dir", type=Path)
     a = ap.parse_args()
-    {"decide": decide, "ready": ready, "gaps": gaps, "store": store}[a.cmd](a.dir)
+    {"decide": decide, "show": show, "ready": ready, "gaps": gaps, "store": store}[a.cmd](a.dir)
 
 
 if __name__ == "__main__":

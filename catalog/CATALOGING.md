@@ -125,7 +125,8 @@ Work down by popularity. After each round, look for the pattern behind the error
 ## 4a. Verifying one author at a time: the process
 
 A name can be right and the person wrong: a book read alone cannot show that, a whole author page can. So the author, their books and
-the books we lack are checked in one run (D-113). Tool: `python -m boio_catalog.verify …`, from `catalog/`; brief: `briefs/author-verifier.md`.
+the books we lack are checked in one run (D-113). Tool: `python -m boio_catalog.verify …`, from `catalog/`; the readers' brief: `briefs/author-verifier.md`;
+**to run a round, follow `briefs/author-round.md`** (commands, the agents' instructions, ideas not done yet).
 It reads the database and writes files only. DIR is a new folder a round, `../.data/catalog/verify/<round>`.
 
 **How the three help each other.** Proven books say who the author is → the author says which other books are theirs → a publisher's list
