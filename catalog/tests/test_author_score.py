@@ -7,6 +7,7 @@ class Score(unittest.TestCase):
     def test_tiers(self):
         self.assertEqual(S.tier({"bangla": 40, "shop": 60, "langs": 110, "views": 200000, "readers": 30000}), "popular")
         self.assertEqual(S.tier({"bangla": 3, "langs": 31, "readers": 90}), "popular")      # few readers there, wanted here
+        self.assertEqual(S.tier({"bangla": 2, "langs": 13, "readers": 67000}), "popular")    # James Clear
         self.assertEqual(S.tier({"readers": 2500}), "known")
         self.assertEqual(S.tier({"langs": 40, "views": 90000}), "known")                     # Wikipedia counts once
         self.assertEqual(S.tier({"bangla": 1, "readers": 600}), "known")

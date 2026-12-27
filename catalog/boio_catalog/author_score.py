@@ -40,10 +40,10 @@ def points(a: dict) -> dict[str, int]:
 
 
 def tier(a: dict) -> str:
-    """popular: strong on two signals. known: strong on one, or something on two. other: the rest."""
+    """popular: strong on two signals, or on one with something on two more. known: strong on one, or something on two. other: the rest."""
     p = points(a)
     strong, some = sum(v == 2 for v in p.values()), sum(v > 0 for v in p.values())
-    return "popular" if strong >= 2 else "known" if strong or some >= 2 else "other"
+    return "popular" if strong >= 2 or strong and some >= 3 else "known" if strong or some >= 2 else "other"
 
 
 def link(conn, db, red: dict, names: dict, qid: dict, ids: dict[str, set]) -> None:
