@@ -2,7 +2,8 @@
 
 Before the swap the staged build is compared with the catalog, record by record: did the records of one person or one work
 come apart, or did two become one? Moves nobody asked for are written to .data/catalog/gate/moves-<hash>.json and the build stops
-with the catalog untouched. After reading the file: `build --accept-moves <hash>`; the hash is of that very list, so any other move stops it again.
+with the catalog untouched. After reading the file: `build --accept-moves <hash>`; the hash names that list, and any move not on it stops the build again;
+moves mended since may be missing.
 
 Not seen here: works left out for lack of a second source (the catalog holds no record of them).
 """
@@ -40,11 +41,14 @@ def moves(pairs, touched=frozenset(), decided=frozenset()) -> list[dict]:
     return sorted(out, key=lambda m: (-sum(m["moved"].values()), m["id"]))
 
 
-def list_hash(found: dict) -> str:
-    """The same moves, the same hash: new ids are made afresh by every build, so old ids and counts speak for them."""
-    keys = sorted(f"{k}|{m['what']}|" + (m["id"] if m["what"] == "split" else ",".join(sorted([m["keeps"], *m["moved"]])))
+def keys(found: dict) -> list[str]:
+    """New ids are made afresh by every build, so old ids and counts speak for a move."""
+    return sorted(f"{k}|{m['what']}|" + (m["id"] if m["what"] == "split" else ",".join(sorted([m["keeps"], *m["moved"]])))
                   + "|" + ",".join(str(c) for c in sorted(m["moved"].values())) for k, ms in found.items() for m in ms)
-    return hashlib.sha1("\n".join(keys).encode()).hexdigest()[:10]
+
+
+def list_hash(found: dict) -> str:
+    return hashlib.sha1("\n".join(keys(found)).encode()).hexdigest()[:10]
 
 
 def find(conn, stage: str, since) -> dict[str, list[dict]]:
@@ -76,13 +80,14 @@ def check(conn, stage: str, accept: str | None = None) -> dict:
     if not any(n.values()):
         print("gate: nothing moved without a decision")
         return n
+    read = DATA_DIR / "gate" / f"moves-{accept}.json"
+    if accept and read.exists() and set(keys(found)) <= set(keys(json.loads(read.read_text(encoding="utf-8")))):
+        print(f"gate: {n} accepted ({accept})")
+        return n
     h = list_hash(found)
     path = DATA_DIR / "gate" / f"moves-{h}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
-    if accept == h:
-        print(f"gate: {n} accepted ({h})")
-        return n
     raise RuntimeError(f"gate: moved without a decision: {n}. Nothing written. Read {path}, then decide, or build --accept-moves {h}")
 
 

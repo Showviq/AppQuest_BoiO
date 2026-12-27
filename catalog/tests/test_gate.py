@@ -1,6 +1,6 @@
 import unittest
 
-from boio_catalog.gate import list_hash, moves
+from boio_catalog.gate import keys, list_hash, moves
 
 
 class Gate(unittest.TestCase):
@@ -24,6 +24,7 @@ class Gate(unittest.TestCase):
         more = {"person": moves([("a", "x1", 5), ("a", "x2", 1), ("b", "x3", 5), ("b", "x4", 1)])}
         self.assertEqual(list_hash(one), list_hash(again))
         self.assertNotEqual(list_hash(one), list_hash(more))
+        self.assertLess(set(keys(again)), set(keys(more)))                 # one move mended: the rest was read
 
 
 if __name__ == "__main__":
