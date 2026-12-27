@@ -216,6 +216,7 @@ selection (same editor, or same contents) at another publisher is an edition: th
 | An audit list without the people on each side misled the auditor | a sample shows the title, the people, the year and the publisher of both sides |
 | Readers asked a company again after a refusal, by another address, in four rounds running, the brief notwithstanding | `verify_get` opens the pages and keeps the rule for them |
 | "১৩ কি টু সাকসেস" was about to join The Law of Success, because an old mix-up had put one copy there | `ready` holds a merge that touches an entry a reader called mixed; what is right goes into `allow.txt` |
+| First years were the weakest fact, and few open pages state them | `scans`: 41,000 scanned library books are matched to the cards by title and writer; readers open the title page and imprint. The list's own years are wrong too often (1929 for a writer born in 1930) and are not shown |
 | Planted books showed: the author's name always in its main spelling | they take a spelling from the author's own records |
 | Wikimedia answered 403 to a nameless program | the agent name in the brief (D-069) |
 

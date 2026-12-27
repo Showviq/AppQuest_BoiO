@@ -22,6 +22,11 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
   It keeps each site's pace, counts shop pages, names us to Wikimedia as the owner decided, shares saved pages among the readers, and after
   a refusal (403, 406, 429) asks that company no more, for anyone. `NOT ASKED` is final: do not try another address.
   Pictures and PDFs are saved as they came (`.bin`): open them from the disk.
+- **`scans` on a card** are scanned copies of the book in the Digital Library of India (`id | title | writer`), matched by title and name: they back
+  the title and the writer. Read the match: a namesake's or another book's scan is possible. To see the book itself:
+  `$PY -m boio_catalog.scans title DIR/a3 ID [ID …]`, then open the picture it names with the Read tool. It shows the title page and often
+  the imprint: প্রথম প্রকাশ / প্রথম সংস্করণ with a year is the best proof of a first year (Bengali year + 593; from পৌষ/১৭ on + 594). That is `proof` `scan`.
+  A later সংস্করণ proves only that the book is older. About 8 books a reader, so choose: a doubtful first year, writer or role.
 - A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
   Shop pages: only for a book you doubt, at most 30 in all, 5 seconds apart; the first 429 or 403 ends it.
   This holds for every site: a 403, 406 or 429 closes the whole service for you, all its other addresses, feeds and
@@ -91,6 +96,9 @@ Finish with `check` at 0 problems (the command is in your task).
 
 ## 4. Gaps (only when your task says so, and only for authors whose identity is clear)
 From the author's Wikipedia article, Wikidata, Wikisource, or a publisher's list: books of theirs we do not hold.
+Line 1 may have `scans_on_no_card`: scanned books under this name that fit no card. They are the best gaps: look them up with `find`, leave out
+namesakes, magazines, volumes of a set we hold and other spellings of a book we hold; `source_url` `https://archive.org/details/ID`.
+The list gives most titles in Latin letters: write the Bangla title only from the title page or another page that prints it.
 Look each one up with `find`, by Bangla title with `--by`, then without, and by the English title. Several titles in one call.
 A shop's author page is no source for gaps: no Wikipedia article, Wikidata, publisher's or library's list means no gaps file.
 Not gaps: a single poem or story, an article, a book about them, a collected edition of works we hold, a title you only remember.
@@ -102,6 +110,7 @@ Read `DIR/aN/*.gaps.jsonl` (only that file) and write `<author>.gapcheck.jsonl` 
 `{"title":"…","verdict":"add|held|not proven","work_or_record":"…when held","role":"author|editor|translator","source_url":"…","source_says":"…","correction":{"title":"…","year":1937,"publisher":"…"},"why":"…"}`
 - `add`: you opened a page that prints this title as this person's book, and `find` has nothing (Bangla title with `--by`, then without; the English title).
 - A Bangla title worked out from Latin letters is `not proven` until a page prints it in Bangla. So is a book with neither year nor publisher.
+- A gap from a scan: open its title page (`scans title`, section 0) and take title, writer, publisher and year from there.
 - Not a book of its own (a poem, a story, an article, a volume of a set we hold, an exhibition leaflet): `not proven`, say why.
 - `role` is the person's role in this book; name the real author in `why` when it is not them.
 

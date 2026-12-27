@@ -19,6 +19,8 @@ from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from .scans import Scans, attach
+
 VERDICTS = {"ok", "wrong", "unknown"}
 WHOSE = {"this", "other", "unclear"}
 PROOF = {"wikimedia", "library", "publisher", "reference", "scan"}   # reference: Banglapedia, a printed bibliography
@@ -109,6 +111,7 @@ def export(out: Path, authors: Path, parts: int) -> None:
     conn = connect()
     conn.execute("SET default_transaction_read_only = on")
     conn.execute("SET max_parallel_workers_per_gather = 0")
+    shelf = Scans()
     want = [x.split()[0] for x in authors.read_text(encoding="utf-8").splitlines() if x.strip()]
     ids = {}
     for w in want:
@@ -127,6 +130,10 @@ def export(out: Path, authors: Path, parts: int) -> None:
         books = book_cards(conn, ids_here, pid)
         n_real = len(books)
         spelt = [x[0] for x in conn.execute("SELECT name FROM catalog.credit_source WHERE person_id = %s ORDER BY source, source_id, name", (pid,))]
+        left = attach([b[0] for b in books], shelf.of([p[0] or "", p[1] or "", *spelt]))
+        for b in books:
+            if b[0].get("scans"):
+                b[4].append("scan list")
         for _ in range(max(1, n_real // PLANT_EVERY)):
             # a stranger's whole card with this author's name on it: a made-up card had empty fields, and every reader
             # of the first trial saw through it (2026-12-27). The lookup list says the same: a record it lacked gave the plant away too.
@@ -148,6 +155,8 @@ def export(out: Path, authors: Path, parts: int) -> None:
             some = books[len(books) * i // n:len(books) * (i + 1) // n]
             who = {"author": w if n == 1 else f"{w}-{i + 1}", "name": p[0], "name_en": p[1], "born": p[2], "died": p[3], "wikidata": p[4],
                    "our_bio": p[5], "books": len(some)}
+            if i == 0 and left:
+                who["scans_on_no_card"] = left[:80]
             if n > 1:
                 who["part"] = f"{i + 1} of {n}; other readers have the rest"
             cards.append((who, some))
