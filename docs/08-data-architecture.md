@@ -1,25 +1,17 @@
 # Data architecture
 
-_Draft, 2026-12-10. Decision: [D-024](01-decisions.md) (proposed). Schema: [`db/schema/app-v0-draft.sql`](../db/schema/app-v0-draft.sql) (applies cleanly on PostgreSQL 17; trigger, privacy, deal and merge checks pass)._
+_Started 2026-12-10. Decisions: [D-024](01-decisions.md), D-036, D-112. The real schema is `db/migrations/`; [`app-v0-draft.sql`](../db/schema/app-v0-draft.sql) is the first draft, with the domains not built yet._
 
 How Boi-O stores everything readers, clubs and partners write: what it must do, how fast it must be, the schema, and the path from the live demo to production.
 
-## 1. Where we were (2026-12-11)
+## 1. Where we are
 
-Before the app database (D-036, D-037). Readers' data is in PostgreSQL since; lists are paged since D-112.
-
-| Data | Today | Problem |
-|---|---|---|
-| Book catalog (works, editions, people, publishers, series) | PostgreSQL 17, rebuilt from sources, swapped in as monthly snapshots ([deploy-catalog](deploy-catalog.md)) | ✅ Real. Read-only to the app. |
-| Catalog reports, claims, curation | PostgreSQL (`catalog.suggestion`, `claim`, `owner` …) | ✅ Real |
-| Users, passwords, membership | `.data/users.json` (D-010) | One process, whole file rewritten per change |
-| OTP flows, rate limits | Process memory | Lost on restart; breaks with two app servers |
-| Library, logs, reviews, shelves, follows | Browser `localStorage` | Not shared between readers or devices; no real ratings |
-| Marketplace, partner applications | `localStorage` + seed data | Same |
-| Comments, event sign-ups, blocks, quiz XP, follows of authors | Component state | Lost on reload |
-| Magazine, audio, quizzes, events, Boi Mela | TypeScript seed files | Editorial data with no editor |
-
-Inventory: 15 `localStorage` stores, 11 kinds of component-only state, and around 20 seed datasets. Books are already referenced everywhere by **catalog work id**, which the schema keeps.
+| Data | Where |
+|---|---|
+| Book catalog (works, editions, people, publishers, series) | PostgreSQL 17, built from sources, swapped in as snapshots ([deploy-catalog](deploy-catalog.md)); read-only to the app |
+| Catalog reports, claims, curation | PostgreSQL (`catalog.suggestion`, `claim`, `owner` …) |
+| Accounts, library, reviews, shelves, follows, groups, posts | PostgreSQL, the app's own schemas (`db/migrations/`, D-036, D-037); lists are paged (D-112) |
+| Marketplace, magazine, audio, quizzes, events, Boi Mela | Sample data in `src/lib/mock/`, on pages with the Demo label |
 
 ## 2. Goals and priorities
 
@@ -184,15 +176,7 @@ Measured targets are N1/N2. Each row lists the index that serves the query.
 4. When a value decides how many rows match (a famous book, a busy week), it is written into the query instead of joined, so that the planner uses its statistics.
 5. `npm run scale` holds each query to a number of blocks at 50,000 readers, 500,000 logs and 400,000 follows, and checks that the fast list equals the plain one.
 
-**What comes next, and when:**
-
-| Sign | Then |
-|---|---|
-| Activity over 50 ms at the 95th percentile | Copy activity to followers' inboxes (§6) |
-| Two app servers | Rate limits and the 60-second popular lists move to a shared store (Redis) |
-| Database CPU above 60% for an hour a day | A bigger server first; then a read replica for signed-out pages |
-| `library.log` over about 100 million rows | Partition it by reader |
-| Search over 200 ms at the 95th percentile | A search engine beside PostgreSQL |
+**In plain words:** [How Boi-O stays fast](15-scaling.md). **What to add later, and at which number:** §12.
 
 **Caching.** Only the popular rails of Home and Discover are kept, for 60 s, in the server's memory (`src/server/reader/popular.ts`); who may see each item is checked per visitor. Per-reader data is never cached in shared caches. `work_stats` is small and hot, so Postgres keeps it in memory.
 
@@ -232,6 +216,8 @@ Measured targets are N1/N2. Each row lists the index that serves the query.
 
 ## 11. Phase 1: live demo
 
+_Done in December 2026, except step 5 (not built, D-036). Kept as the record of the plan._
+
 Goal: the hero journey runs on real shared data, on the current server, at no extra cost. Steps in order:
 
 | Step | Work | Done when |
@@ -261,11 +247,11 @@ Scale by measured triggers, not by date:
 | Trigger | Action |
 |---|---|
 | Public launch (before Boi Mela 2027) | Managed Postgres (Amazon RDS, Multi-AZ when affordable) with point-in-time recovery. Own domain. Images (avatars, listing photos) in S3 behind CloudFront, stored as keys. Worker as its own process. |
-| Second app server needed (CPU or availability) | App is already stateless; add a load balancer. Move `identity.ephemeral` to Redis (ElastiCache). Put a connection pooler in front of Postgres (RDS Proxy or PgBouncer). |
+| Second app server needed (CPU or availability) | App is already stateless; add a load balancer. Move `identity.ephemeral` and the 60-second popular lists to Redis (ElastiCache). Put a connection pooler in front of Postgres (RDS Proxy or PgBouncer). |
 | DB CPU > 60 % sustained, or reads ≫ writes | Read replica for Activity, search, profiles and stats. Writes and read-your-own-write pages stay on the primary. |
 | Activity p95 > 50 ms | Hybrid fan-out (§6) |
 | One `work_stats` row > ~200 updates/s | Delta rows + roll-up (§7) |
-| `activity`, `notification`, `reading_session` or `xp_event` > ~50 M rows | Monthly range partitions (primary key becomes `(id, created_at)`); old partitions archived to S3 |
+| `log`, `activity`, `notification`, `reading_session` or `xp_event` > ~50 M rows | Monthly range partitions (primary key becomes `(id, created_at)`); old partitions archived to S3 |
 | Search p95 > 150 ms, or need facets and typo ranking across entities | Search engine fed from the outbox (§9) |
 | Partner analytics, recommendations | Copy to an analytics store (change data capture to ClickHouse, BigQuery or Parquet in S3); never run heavy analytics on the primary |
 | A domain needs its own release cycle or team | Split it out along its schema boundary (marketplace and billing are the likely first) |

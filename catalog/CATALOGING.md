@@ -118,7 +118,134 @@ What the readers find, by kind:
 | wrong, in different ways, or only one | look closer; unclear goes to the review queue with what is missing |
 | unknown | not verified; not wrong either |
 
+This reads one book at a time and cannot see a namesake: 4a, author by author, is the way from D-113 on.
+
 Work down by popularity. After each round, look for the pattern behind the errors and fix all its siblings at once.
+
+## 4a. Verifying one author at a time: the process
+
+A name can be right and the person wrong: a book read alone cannot show that, a whole author page can. So the author, their books and
+the books we lack are checked in one run (D-113). Tool: `python -m boio_catalog.verify …`, from `catalog/`; the readers' brief: `briefs/author-verifier.md`;
+**to run a round, follow `briefs/author-round.md`** (commands, the agents' instructions, ideas not done yet).
+It reads the database and writes files only. DIR is a new folder a round, `../.data/catalog/verify/<round>`.
+
+**How the three help each other.** Proven books say who the author is → the author says which other books are theirs → a publisher's list
+confirms both. Never in a circle: a book used to tell who the author is, is not then proven by that author.
+
+1. **Choose** by readership; about 350 books a reader; an author with more than 300 is dealt in parts. A build may run meanwhile: `decide` follows ids that moved.
+2. **Export** `export --out DIR --authors FILE --parts N` (a file of person ids). Folders `aN` and `bN` hold the same books in another order,
+   with planted strangers' books among them. `held.tsv` is everything we hold, also what the catalog leaves out.
+3. **Read.** Two agents a part, each told only its own folder. Who is the author, whose is each book, what is wrong, what proves it.
+   Reader A then lists the gaps. Each ends with `check` at 0 problems.
+4. **Collect** `collect DIR`. A reader who passed a planted book: its other "ok" answers are read again before anything counts.
+   Read the `SAME PERSON?` lines: did both take the same person for the page? If not, their agreement is none: id and reason into `DIR/aside.txt`, collect again.
+
+   | Outcome | Means | Next |
+   |---|---|---|
+   | verified | both ok, and two source groups (records, or pages both readers opened), or a scanned title page | keep, with its proof |
+   | checked_one_source | both ok, one group | internal only; waits for a publisher or another source |
+   | fix | both name the same kind of fault | look at the proof, then a patch or decision |
+   | not_this_author | both say someone else's | `split_person` or a credit patch |
+   | look_closer, unclear | they differ, or cannot tell | a third look with the web; else park, with what is missing |
+
+5. **Decide** `python -m boio_catalog.verify_apply decide DIR`: only what both readers say in the same words becomes a decision, the rest is parked.
+   Read the list of merges, splits, titles and years before it is applied; it is short enough.
+6. **Third look** `verify settle DIR --parts N [--main]` deals the disputed books with both answers to a third reader (`cN`, brief section 6);
+   `collect` and `decide` again. Two against one counts, one alone never.
+7. **Gaps.** Only for an author whose identity is clear. Reader B checks A's list: opens the page, looks again in `held.tsv`.
+   `verify_apply gaps DIR` writes the proven ones for `purok add … --tag purok:verify-<round>`; `not proven` stays in the round's files.
+   A printed bibliography is worth ten web lists: Buddhadeva Bose's (archive.org) gave 53 books at once.
+8. **Sample.** Whoever runs the round reads 40 random passed books. Two or more wrong: find the cause, fix it, read the round again.
+9. **Keep and apply.** `verify_apply store DIR` first (`ref.author_round`, `ref.work_round`: who read what, with which answer, so nothing is read twice).
+   `verify_apply ready DIR` leaves out what you hold (patterns in `DIR/hold.txt`) and decisions on works a build has separated since. Dump, dry run, one curation run number, build, read the gate's list, the steps after a build, then look whether it did what was meant.
+
+**Two kinds of page.** A well-known writer is one person: the work is roles, first years and doubles. A common name is many people: separate
+them first, by subject, co-authors, a biography or the author's own list. Publisher or year alone does not separate two namesakes. What fits
+nobody stays unclear.
+
+**What is not verified by "verified":** the title, the person and their role. A first year is a fact of its own, with its own proof.
+
+### Trial, 2026-12-27: 20 authors, 1,344 books
+
+10 famous, 5 common names, 5 mid-size; files in `.data/catalog/verify/trial-1`.
+
+- Verified 380, one source 555, fix 115, someone else's 99, look closer 91, unclear 104. Counting pages both readers named as a source group
+  would lift about 90 from one source to verified.
+- The old book-by-book mark (section 4): 58 of the books it had passed did not pass here (27 agreed faults, 8 a namesake's, 23 disputed or unclear).
+  Such a book is a starting point, not a locked fact, until its author has been read.
+- The four worst common names: 44 of 252 books passed. One page held 12 people.
+- Gaps: 70 listed, 31 to add, 26 we already held, 13 not proven. Without the second reader 39 would have gone in wrongly or unproven.
+  Some of the 31 have a Bangla title turned from English letters by ear: the printed title comes first (section 2, step 4).
+- Own sample of 40 passed: no wrong author, title or role seen; one first year doubtful (a 2015 date on a volume that may be older).
+- Cost: about 115,000 tokens an author, 1,700 a book, both readers and the gaps together; a part took a reader 5 to 16 minutes.
+
+What was changed because of it:
+
+| Seen | Changed |
+|---|---|
+| Planted cards had empty fields, their numbers led nowhere and `find` named the real writer: every reader knew them. **The trial's score on planted books proves nothing** | a stranger's whole card is used, its records leave the lookup list; readers may not open the tool's code |
+| Readers' Wikipedia pages were not counted as a source | `proof` in the answer, counted when both name the group |
+| Selections by several publishers, a namesake's correct card, an editor shown as author: each reader marked them their own way | a table of cases in the brief |
+| A role stated only by a seventh record was hidden | all records shown, the later ones in short |
+| `find` missed Bangla books held in a library's Latin letters (6 false gaps) | also compares consonants across scripts |
+| Scanned title pages settled what no list could | the brief asks for them first on old books |
+
+Selections (user, 2026-12-27): "best" or "selected" works under one general title by different publishers are entries of their own; the same
+selection (same editor, or same contents) at another publisher is an edition: that needs a decision. The build keeps them apart by publisher (`is_publishers_choice`, text.py).
+
+### Learnt in later rounds
+
+| Seen | Rule |
+|---|---|
+| Readers opened hundreds of shop pages, one a second | 12 a reader, 5 seconds apart, stop at the first 429 or 403 |
+| Planted books passed by readers whose `why` said "sources only" | such an "ok" says nothing was seen wrong, not that it is right; it is counted apart, and "verified" rests on the two source groups |
+| Lists of gaps taken from a shop's author page | no source for gaps |
+| Bangla titles made from Latin letters by ear | wait until a page prints them |
+| Omnibus volumes and reprints with the reprint's year as first | the largest group of faults: a dated list by the author's Wikipedia page settles most |
+| A common name: one reader took the poet, the other the philosopher, and every "not theirs" turned round | read who both mean before their answers count (`aside.txt`); such a page is split by people first, then read again |
+| A year both readers "knew" | counts with a page only; one from memory goes to the third reader |
+| A reader went around a 429 by another address of the same company | the refusal closes the whole service; facts got that way are taken out |
+| A play named after the novel, a retelling named after the play | held back: a shared title would join them |
+| A year for "সমগ্র ৫" of one publisher after a build had separated the publishers | `ready` leaves decisions on separated works to be placed by hand |
+| The right author added beside the same name in Latin letters | a record that names them already keeps its own spelling |
+| The web search allowance of a session ran out at the third batch | open pages directly; plan two batches a session, or give readers the author's list to begin with |
+| A credit read from a "related books" block of a publisher's page | when several readers see one odd name on several books of one site, look for all records with that pair |
+| One reader told two namesakes apart, the other did not: both came under one tag and would have stayed one person | the tag carries both readers' words |
+| A list on Wikipedia in the author's own language (Coelho, Verne, Russell) gave sixty foreign titles as gaps | an original comes in only if it is popular or has a Bangla edition (D-095) |
+| A shortened school reader agreed as "one work" with the novel | held: a retelling by another writer is a work of its own |
+| The gate stopped a build for 11 moves nobody asked for: names no longer matched across scripts, two books apart that were one | accept what only came apart; a wrong separation is mended with a title patch in the second pass |
+| An audit list without the people on each side misled the auditor | a sample shows the title, the people, the year and the publisher of both sides |
+| Readers asked a company again after a refusal, by another address, in four rounds running, the brief notwithstanding | `verify_get` opens the pages and keeps the rule for them |
+| "১৩ কি টু সাকসেস" was about to join The Law of Success, because an old mix-up had put one copy there | `ready` holds a merge that touches an entry a reader called mixed; what is right goes into `allow.txt` |
+| First years were the weakest fact, and few open pages state them | `scans`: 41,000 scanned library books are matched to the cards by title and writer; readers open the title page and imprint. The list's own years are wrong too often (1929 for a writer born in 1930) and are not shown |
+| 28 readers with 30 shop pages each shared one queue of 5 seconds a page: over an hour of waiting in a 22-minute round, and one reader passed 7 of 14 planted books unread | 12 pages a reader; look at the planted books by reader before trusting a part |
+| A third of the scans open with blank leaves | `scans title` passes over them |
+| The last steps woke or started 21 agents for little | `settle --main` deals only disputes on person, role or title to two third readers; two fresh agents check all gaps, in one list without foreign originals and lines that have neither year nor publisher |
+| Both readers called a role by inference, neither saw a page | held: two guesses are not a proof |
+| Planted books showed: the author's name always in its main spelling | they take a spelling from the author's own records |
+| Wikimedia answered 403 to a nameless program | the agent name in the brief (D-069) |
+
+## 4b. Without the owner checking each step
+
+The owner cannot read at this speed and should not have to (2026-12-27). What stands in for their eye:
+
+| Risk | What holds it |
+|---|---|
+| a reader is careless | planted books; a reader who misses one is read again |
+| two readers share a mistake | a passed book needs two source groups besides; 40 a round are read against their pages, not from memory |
+| a fix is wrong | run number, dry run, `curate revoke --run N`; a dump before each build |
+| a build undoes a fix | the gate (`gate.py`): people and works that move without a decision stop the build |
+| errors creep back | each round also reads 20 books verified in earlier rounds; the error rate is written in the journal and compared |
+
+**Decided without asking:** what both readers name alike and a page proves; splitting namesakes that a biography or the author's own list tells apart;
+adding a missing book the second reader proved; parking everything unclear.
+**Never decided on a guess:** no proof means parked, and the entry stays as it is.
+**The owner is asked** (short, in plain words, with a proposal): the live site; a new kind of rule or source; removing books readers see in number;
+a round that failed its sample twice; spending far above the last round.
+**The owner gets** one short note a round: authors done, errors fixed, books added, error rate, what waits.
+
+**Order.** The 1,432 authors with 20 or more books, most read first; then the 6,299 with 5 to 19. The 15,750 with 2 to 4 and the 43,333 with one book
+are not worth a reader each: code compares them with publishers' lists and libraries, and only what disagrees is read. (Counts of 2026-12-27: 66,814 authors.)
 
 ## 5. Making a book rich
 
@@ -140,6 +267,9 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
 - Only one session or agent writes decisions at a time. Others read, and write files in a folder of their own.
 - Two readers are only two if neither can see the other: separate folders, separate scratch files, no shared answers.
 - Dry run, read it, then apply. Everything has a tag or a run number, and the way to undo it is written in the journal.
+- **The gate.** A build that would split or join people or works without a decision, a patch or a changed record stops before it writes and
+  lists the moves in `.data/catalog/gate/`. Read each: a wrong one gets a decision, then build again; when all are right, `build --accept-moves HASH`.
+  Never accept a list unread. It does not see works left out for lack of a second source.
 - After a build: the standard checks (RULES.md "Checking a rule change"), `slugs`, `series`, `pieces apply`, `trivia apply`,
   `enrich apply`, `ref link`, `ref books --apply`; then look whether what was meant to change did.
 - Say what was not done, what failed and what is uncertain. A number in a report is one that was counted.

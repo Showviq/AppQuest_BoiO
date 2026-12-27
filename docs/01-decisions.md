@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-113 | 2026-12-27 | The database is kept by verifying, not by rules: one author at a time, with their books and the ones we lack, by two readers who do not see each other. What passed may only change by a decision; joining rules place new records and suggest the rest. "One source" stays internal | Proposed |
 | D-112 | 2026-12-27 | No request returns "all readers" any more. The shared snapshot (up to 300 readers, 600 logs) is gone: each screen asks for the rows it shows, in pages by cursor, from an index that already holds them in order. `npm run scale` fills a throwaway database with 50,000 made-up readers and fails when a list reads too much, or returns another list than the plain definition | Accepted |
 | D-111 | 2026-12-26 | The right rail suggests three readers to follow, below the ad slot: one from each reason of Community › Readers in turn (D-081), leaving out those already followed; signed out, popular reviewers. Wide screens only, like the rest of the rail | Accepted |
 | D-110 | 2026-12-26 | "Which character are you?": 15 plainer questions, 36 characters, a short description in the result, and the latest result kept on the profile beside the characters a reader loves. Animations can be turned on where the system turned them off | Accepted |
@@ -119,6 +120,29 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ---
 
+### D-113 · Verified author by author (2026-12-27, Proposed)
+
+User: rules that run over everything at each build are cumbersome; the goal is to verify works, authors and publishers with facts, once.
+
+- **Why by author:** a book read alone can confirm a name and miss that it is another person. In the trial (20 authors, 1,344 books) 58 books
+  marked verified before did not pass once their author's whole page was read.
+- **In the same run:** the author's books we lack, from Wikipedia, Wikidata, Wikisource or a publisher, each checked by a second reader.
+- **Levels:** verified · checked, one source (internal, user's choice) · unchecked.
+- **Before results are locked:** the person-hint bug behind রফিকুল ইসলাম, a build that stops when something moves without a decision, and
+  stored groupings (`catalog.key_map`) treated as binding. No separate master layer for now.
+- **Done 2026-12-27:** the hint bug and the gate (`catalog/boio_catalog/gate.py`): a build stops, nothing written, when people or works move that
+  nobody decided. First use: it listed the 379 selections separated on purpose and three persons split off as a side effect.
+- **A third reader** for every book the two judge differently: two against one counts, one alone never.
+- **Run without the owner checking each step:** what is decided alone and what is asked: catalog/CATALOGING.md 4b.
+- **Selections** ("best", "selected") by different publishers are separate entries unless known to be the same (user).
+- **How good it is:** 80 corrections and 70 passed books were read again by someone who had not seen the first reading: 52 corrections and 41
+  passed books right, no title, person or role proven wrong, the rest not checkable on open pages. First years are the weakest fact
+  (one proven wrong, two doubtful). All merges of two batches were read again too: 1 of 303 was taken back as unproven.
+- **Pages are opened with one tool** (`verify_get`): asking readers to respect a site's refusal was not enough, the tool does it for them.
+- **Scanned title pages** (Digital Library of India at archive.org) are a source since batch 7: they state title, writer and often the first year.
+- Copied libraries without rights are not a source: their data repeats what we have, so it proves nothing, and partners would mind.
+- Process and trial: catalog/CATALOGING.md 4a.
+
 ### D-112 · Lists that cost the same with a million readers (2026-12-27)
 
 User: is the database ready for massive scale? Make it so. Until now every visitor downloaded one snapshot of all readers (D-037), and Popular (D-094)
@@ -134,7 +158,8 @@ sorted every review on each request. At 50,000 readers the snapshot took 4 secon
 - **Shared for 60 seconds:** only the popular rails on Home and Discover, in the memory of the server. Who may see each one is still checked for each visitor, so a block works at once.
 - **Private accounts** show no numbers to people they have not accepted.
 - **Checked by work, not time.** `npm run scale` counts the 8 KB blocks each list reads, which is the same on every computer, and compares each list with a slow, obviously right version of it.
-- **Not done:** copying activity to each follower's inbox, a separate search engine, a shared cache (Redis), read replicas. [Data architecture](08-data-architecture.md) §5 says at which measured number each is worth it.
+- **Not done:** copying activity to each follower's inbox, a separate search engine, a shared cache (Redis), read replicas. [Data architecture](08-data-architecture.md) §12 says at which measured number each is worth it.
+- **In plain words:** [How Boi-O stays fast](15-scaling.md).
 
 ### D-110 · A plainer quiz, kept on the profile (2026-12-26)
 
@@ -993,7 +1018,7 @@ the browser with the Demo label, as for the library.
 ### D-014 · Minimal deploy (real OTP)
 - **Why:** Applink only accepts calls from allow-listed IPs (`E1303`). Home IPs rotate (seen: .31 → .21 in minutes), so calls must come from a fixed IP.
 - **Where:** AWS `ap-south-1`, one `t4g.micro` (Ubuntu 24.04, 1 GB RAM + 2 GB swap). Account, instance and access details are kept outside the repo.
-- **Fixed IP (Applink allowed host):** `65.0.242.101` (Elastic IP).
+- **Fixed IP (Applink allowed host):** an Elastic IP; the address is in our private notes.
 - **URL:** https://65-0-242-101.sslip.io (Caddy, automatic HTTPS; no domain needed).
 - **Runs as:** systemd `boio` (`next start` on 127.0.0.1:3000) behind Caddy. Env in `/opt/boio/.env.production` (600, live Applink URLs, mock off). Users in `/opt/boio/.data/` (single process, fits D-010).
 - **SSH:** key-based only, port 22 restricted to the team's network.

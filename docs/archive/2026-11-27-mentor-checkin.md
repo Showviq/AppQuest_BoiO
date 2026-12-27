@@ -1,5 +1,7 @@
 # Check-in · 27 Nov 2026
 
+> Archived: USSD and `LOG` by SMS were dropped three days later (D-022).
+
 ## 1. Applink integration
 - **Working:** OTP sign-up. Phone → consent → Applink `/otp/request` → code → `/otp/verify` → account. Built to the published contract, with rate limits, attempt caps and expiry. Running against a local contract mock until credentials arrive.
 - **Planned:** OTP + Subscription for free membership; SMS for logging reading by text (`LOG 45`); USSD as an offline Boi Mela companion; CaaS for Pro pass and author tips.

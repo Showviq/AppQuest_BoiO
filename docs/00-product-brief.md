@@ -35,6 +35,6 @@
 3. Log progress and reviews in the app
 4. See and cancel the **Subscription** in Settings
 
-Planned: opt-in offers by SMS, paid extras by CaaS. Cut: ~~`LOG 45` by SMS~~, ~~USSD~~ (D-022).
+Built and tested on the mock: author tips by CaaS, opt-in offers by SMS (D-042). Cut: ~~`LOG 45` by SMS~~, ~~USSD~~ (D-022).
 
 See: [Decisions](01-decisions.md) · [Features](02-features.md) · [Business model](03-business-model.md) · [Applink](04-applink-integration.md) · [Roadmap](05-roadmap.md)

@@ -64,7 +64,8 @@ def main(argv=None) -> None:
     s.add_argument("--apply", action="store_true", help="match: write clean.author_match (default: dry run)")
     s.add_argument("--out", help="match: folder for 30-row sample files")
     sub.add_parser("wiki-lists", help="Bangla Wikipedia list pages of the big series (a few requests)")
-    sub.add_parser("build", help="rebuild catalog + serving from raw")
+    s = sub.add_parser("build", help="rebuild catalog + serving from raw")
+    s.add_argument("--accept-moves", metavar="HASH", help="let the moves the gate listed under this hash through (gate.py)")
     s = sub.add_parser("series", help="recompute collections / volumes / series on the live catalog (build does this too)")
     s.add_argument("--dry", action="store_true", help="print counts only, write nothing")
     sub.add_parser("slugs", help="assign URL slugs to works/people/publishers that lack one (run after build)")
@@ -255,7 +256,7 @@ def main(argv=None) -> None:
     elif a.cmd == "build":
         from .build import build
         with contextlib.redirect_stdout(Clock(sys.stdout)):
-            build(conn)
+            build(conn, accept_moves=a.accept_moves)
     elif a.cmd == "publishers-export":
         from .publishers import export_outreach
         print(export_outreach(conn, top=a.top, popular=a.popular))

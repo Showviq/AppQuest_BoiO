@@ -2,6 +2,8 @@
 
 _2026-12-11. Follows [07 Catalog plan](07-catalog-plan.md), D-029 to D-032. Rules stay in [catalog/RULES.md](../catalog/RULES.md)._
 
+> The plan of 2026-12-11, kept for its reasons; several parts are built or were replaced by later decisions. How the work is done today: [CATALOGING](../catalog/CATALOGING.md).
+
 What to fix in the work so far, what to add next, and how the catalog keeps improving without breaking. Order: fix what is wrong on pages, then fill gaps on popular books, then make every step repeatable.
 
 ## 1. Fix now (wrong or broken on pages)

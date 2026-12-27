@@ -15,21 +15,17 @@ By default OTP runs against the built-in Applink mock: any 014/019 number, code 
 To use real Applink, see [docs/04-applink-integration.md](docs/04-applink-integration.md#local-mock).
 
 ## Docs
-- [Product brief](docs/00-product-brief.md)
-- [Decisions](docs/01-decisions.md)
-- [Features](docs/02-features.md)
-- [Business model](docs/03-business-model.md)
-- [Applink integration](docs/04-applink-integration.md)
-- [Roadmap](docs/05-roadmap.md)
-- [Status](PROJECT_STATUS.md)
+**[docs/README.md](docs/README.md)** lists everything by question. The short way in: [product brief](docs/00-product-brief.md) · [decisions](docs/01-decisions.md) · [status](PROJECT_STATUS.md) · [how it stays fast](docs/15-scaling.md).
 
 ## Structure
 ```
-src/app/(app)/      Home, Discover, Library, Community, Profile, Book, Boi Mela
+src/app/(app)/      Home, Discover, Library, Community, Profile, Book …
 src/app/(auth)/     Join (OTP) and Sign in
 src/app/api/auth/   OTP request/verify, profile, login, logout, me
 src/app/api/dev/    Local Applink mock (dev only)
-src/server/         Applink client, OTP flow, session, user store
+src/server/         Applink client, OTP flow, session, catalog and reader queries
+db/                 App database migrations
+catalog/            Pipeline that builds the book catalog
 src/components/     Sheet, accordion, covers, stars, nav, toast
 ```
 

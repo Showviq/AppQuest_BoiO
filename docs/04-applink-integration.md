@@ -9,7 +9,7 @@ Applink runs on the **Banglalink** network (numbers starting 014 / 019). Every c
 | App created + approval email | ✅ Done |
 | App approved / credentials received | ✅ Done (live calls working) |
 | OTP built against local mock | ✅ 2026-11-26 |
-| Server with fixed IP deployed (65.0.242.101, D-014) | ✅ 2026-11-27 |
+| Server with fixed IP deployed (D-014) | ✅ 2026-11-27 |
 | OTP tested on real Applink | ✅ 2026-11-29 |
 | Subscription notification on real Applink | ✅ 2026-11-30 |
 | SMS, CaaS | Receive URLs set 2026-11-30 · code built and tested on the mock (D-042) · ⬜ live test |
@@ -64,7 +64,7 @@ Base: `https://65-0-242-101.sslip.io`. One receive URL per API, set once; it cha
 
 - **Before any CaaS charge:** the charging notification route must be live. It is the final result of a charge (`paidAmount`, `balanceDue`).
 - Sending URLs are in our server env: `APPLINK_SMS_SEND_URL` (offers), `APPLINK_CAAS_DEBIT_URL` and `APPLINK_CAAS_VERIFY_URL` (tips). Each unset = that feature off. Password reset by SMS also needs `BOIO_SMS_RESET=1` and stays off (D-021, D-022).
-- All sending needs `65.0.242.101` in allowed hosts.
+- All sending needs the server's fixed IP in allowed hosts.
 
 ## Use cases
 ### SMS: readers only receive, ৳2 per SMS, opt-in only (D-022)
