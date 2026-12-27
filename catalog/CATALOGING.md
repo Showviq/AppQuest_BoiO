@@ -266,6 +266,20 @@ translator credited as the author makes a foreign book look Bangla. `boio_catalo
 Learnt: do not match by sound to a person who has a Latin name (Jan Yager came out as Jane Igharo).
 Holy books and their commentaries, volumes of a set, and "the X-Files" kind of tie-in stay with a person.
 
+A decision on a book that is joined to another in the same build shows one build later.
+
+## 4d. Taking in books from abroad in bulk (D-114)
+
+1. Candidates from the Open Library dump by its own numbers: 100+ readers, or by a writer with such a book.
+2. Out by rule: textbooks, manuals, omnibuses, volumes, guides. Held already: the Open Library number, the title, the title inside a held
+   title, and the writer in Bangla letters or under a pen name.
+3. A reader reads every line. **A second reader reads every line again** for what Open Library leaves out: it often names only the lead
+   writer ("with …" is dropped), files a series as a book, and gives a reprint's year.
+4. A random 40, a separate reader who also searches what we hold. Two or more wrong stop the load: fix the cause in the whole file, then
+   40 others. The first load failed twice (3 and 3 wrong) and passed after the second full reading (0 wrong).
+5. A year only when two editions support it. Two writers of one name in the load itself get a `person_tag` each.
+6. A tag a wave, `purok add`, one build, the steps after it.
+
 ## 5. Making a book rich
 
 In order of worth to a reader: about · genre · first year · original title and language · series and place in it · contents · awards ·
