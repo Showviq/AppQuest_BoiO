@@ -138,6 +138,8 @@ User: rules that run over everything at each build are cumbersome; the goal is t
   passed books right, no title, person or role proven wrong, the rest not checkable on open pages. First years are the weakest fact
   (one proven wrong, two doubtful). All merges of two batches were read again too: 1 of 303 was taken back as unproven.
 - **Pages are opened with one tool** (`verify_get`): asking readers to respect a site's refusal was not enough, the tool does it for them.
+- **Scanned title pages** (Digital Library of India at archive.org) are a source since batch 7: they state title, writer and often the first year.
+- Copied libraries without rights are not a source: their data repeats what we have, so it proves nothing, and partners would mind.
 - Process and trial: catalog/CATALOGING.md 4a.
 
 ### D-110 · A plainer quiz, kept on the profile (2026-12-26)
