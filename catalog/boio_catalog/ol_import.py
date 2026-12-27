@@ -314,6 +314,7 @@ def assemble(out: Path, both: bool) -> None:
     second = answers(out, sorted(out.glob("s*/")))[0] if both else {}
     conn = connect()
     conn.execute("SET max_parallel_workers_per_gather = 0")
+    tagged = {t for (t,) in conn.execute("SELECT data->'person_tag'->>'tag' FROM raw.record WHERE source = 'purok' AND data ? 'person_tag'")}
     alias = defaultdict(set)
     for i, t in conn.execute("SELECT entity_id::text, text FROM catalog.alias WHERE entity_type = 'person'"):
         if re.search("[A-Za-z]", t):
@@ -369,7 +370,9 @@ def assemble(out: Path, both: bool) -> None:
             if "A" in f and pen_name(c["author"], name):      # somebody else's page than the one looked up
                 hit = alias.get(letters(name), set())
                 pid, how, namesake = (next(iter(hit)), "name after the reader's correction", False) if len(hit) == 1 else (None, None, False)
-            if pid:
+            if "ol-" + c["ak"] in tagged:                      # a namesake we already told apart by this tag
+                d["person_tag"] = {"name": name, "tag": "ol-" + c["ak"]}
+            elif pid:
                 d |= {"person_id": pid, "person_basis": how}
             elif namesake or "N" in f:
                 d["person_tag"] = {"name": name, "tag": "ol-" + c["ak"]}
