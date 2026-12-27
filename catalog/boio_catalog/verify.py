@@ -268,14 +268,23 @@ def settled(x: dict, y: dict, c: dict, confirmed: bool, groups=()) -> tuple[dict
     return x, y, outcome(x, y, confirmed, groups)
 
 
-def settle(out: Path, parts: int) -> None:
+MAIN = {"author", "role", "title", "translator", "editor", "mixed"}
+
+
+def in_main(x: dict, y: dict) -> bool:
+    """The two differ on whose book it is, or one of them faults the person, the role or the title: not a year or an original title alone."""
+    return x["whose"] != y["whose"] and "other" in (x["whose"], y["whose"]) or any(i.get("prop") in MAIN for z in (x, y) for i in z.get("issues") or ())
+
+
+def settle(out: Path, parts: int, main_only: bool = False) -> None:
     """The books the two readers judged differently, with both answers, for a third reader: c1, c2 … (brief, section 6).
     Books dealt before are not dealt again."""
     open_ = defaultdict(dict)
     for r in rows(out / "result" / "parked.jsonl"):
         if r["why"] in ("readers differ", "same fault, other words", "part of it agreed, the rest open",
                         "not theirs, but the readers differ on what is wrong", "first year after an edition we hold", "first year from memory only"):
-            open_[r["author"]][r["a"]["id"]] = r
+            if not main_only or in_main(r["a"], r["b"]):
+                open_[r["author"]][r["a"]["id"]] = r
     done = {(f.name.split(".")[0], x["id"]) for f in out.glob("c[0-9]*/*.open.jsonl") for x in rows(f) if "reader_1" in x}
     todo = []
     for who, items in sorted(open_.items()):
@@ -342,7 +351,7 @@ def main() -> None:
     s = sub.add_parser("find"); s.add_argument("dir", type=Path); s.add_argument("titles", nargs="+"); s.add_argument("--by"); s.add_argument("--limit", type=int, default=15)  # noqa: E702
     s = sub.add_parser("check"); s.add_argument("dir", type=Path)  # noqa: E702
     s = sub.add_parser("collect"); s.add_argument("dir", type=Path)  # noqa: E702
-    s = sub.add_parser("settle"); s.add_argument("dir", type=Path); s.add_argument("--parts", type=int, default=3)  # noqa: E702
+    s = sub.add_parser("settle"); s.add_argument("dir", type=Path); s.add_argument("--parts", type=int, default=3); s.add_argument("--main", action="store_true", help="leave out books disputed on a year alone")  # noqa: E702
     a = ap.parse_args()
     if a.cmd == "export":
         export(a.out, a.authors, a.parts)
@@ -353,7 +362,7 @@ def main() -> None:
         print("\n".join(bad[:40]) or "0 problems")
         sys.exit(1 if bad else 0)
     elif a.cmd == "settle":
-        settle(a.dir, a.parts)
+        settle(a.dir, a.parts, a.main)
     else:
         collect(a.dir)
 

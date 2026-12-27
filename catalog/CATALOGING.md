@@ -149,7 +149,7 @@ confirms both. Never in a circle: a book used to tell who the author is, is not 
 
 5. **Decide** `python -m boio_catalog.verify_apply decide DIR`: only what both readers say in the same words becomes a decision, the rest is parked.
    Read the list of merges, splits, titles and years before it is applied; it is short enough.
-6. **Third look** `verify settle DIR --parts N` deals the disputed books with both answers to a third reader (`cN`, brief section 6);
+6. **Third look** `verify settle DIR --parts N [--main]` deals the disputed books with both answers to a third reader (`cN`, brief section 6);
    `collect` and `decide` again. Two against one counts, one alone never.
 7. **Gaps.** Only for an author whose identity is clear. Reader B checks A's list: opens the page, looks again in `held.tsv`.
    `verify_apply gaps DIR` writes the proven ones for `purok add … --tag purok:verify-<round>`; `not proven` stays in the round's files.
@@ -196,7 +196,7 @@ selection (same editor, or same contents) at another publisher is an edition: th
 
 | Seen | Rule |
 |---|---|
-| Readers opened hundreds of shop pages, one a second | 30 a reader, 5 seconds apart, stop at the first 429 or 403 |
+| Readers opened hundreds of shop pages, one a second | 12 a reader, 5 seconds apart, stop at the first 429 or 403 |
 | Planted books passed by readers whose `why` said "sources only" | such an "ok" says nothing was seen wrong, not that it is right; it is counted apart, and "verified" rests on the two source groups |
 | Lists of gaps taken from a shop's author page | no source for gaps |
 | Bangla titles made from Latin letters by ear | wait until a page prints them |
@@ -217,6 +217,10 @@ selection (same editor, or same contents) at another publisher is an edition: th
 | Readers asked a company again after a refusal, by another address, in four rounds running, the brief notwithstanding | `verify_get` opens the pages and keeps the rule for them |
 | "১৩ কি টু সাকসেস" was about to join The Law of Success, because an old mix-up had put one copy there | `ready` holds a merge that touches an entry a reader called mixed; what is right goes into `allow.txt` |
 | First years were the weakest fact, and few open pages state them | `scans`: 41,000 scanned library books are matched to the cards by title and writer; readers open the title page and imprint. The list's own years are wrong too often (1929 for a writer born in 1930) and are not shown |
+| 28 readers with 30 shop pages each shared one queue of 5 seconds a page: over an hour of waiting in a 22-minute round, and one reader passed 7 of 14 planted books unread | 12 pages a reader; look at the planted books by reader before trusting a part |
+| A third of the scans open with blank leaves | `scans title` passes over them |
+| The last steps woke or started 21 agents for little | `settle --main` deals only disputes on person, role or title to two third readers; two fresh agents check all gaps, in one list without foreign originals and lines that have neither year nor publisher |
+| Both readers called a role by inference, neither saw a page | held: two guesses are not a proof |
 | Planted books showed: the author's name always in its main spelling | they take a spelling from the author's own records |
 | Wikimedia answered 403 to a nameless program | the agent name in the brief (D-069) |
 

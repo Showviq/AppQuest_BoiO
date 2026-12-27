@@ -28,7 +28,12 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
   the imprint: প্রথম প্রকাশ / প্রথম সংস্করণ with a year is the best proof of a first year (Bengali year + 593; from পৌষ/১৭ on + 594). That is `proof` `scan`.
   A later সংস্করণ proves only that the book is older. About 8 books a reader, so choose: a doubtful first year, writer or role.
 - A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
-  Shop pages: only for a book you doubt, at most 30 in all, 5 seconds apart; the first 429 or 403 ends it.
+  Shop pages: 12 a reader, all readers wait in one queue, so ask for them early and in one command. First the books that look wrong, then
+  plausible ones that rest on one shop record: strangers' books have hidden there. The first 429 or 403 ends it.
+  Quicker and nearer the source: the publisher's own feed (`kathaprokash.com/products.json`; its book pages open empty) and
+  `archive.org/details/ID`, which names a scan's writer when the picture shows blank leaves.
+- The folder where background commands leave their output is shared: open your own file by its full name, never with a wildcard. Three readers
+  saw another's answers that way, and an answer that was seen first counts as one reading, not two.
   This holds for every site: a 403, 406 or 429 closes the whole service for you, all its other addresses, feeds and
   mirrors of the same company too. Going around a refusal spoils the answer: it is taken out again.
 - An author with many books comes as `<id>-1`, `<id>-2` …: judge your part; only the reader of `-1` lists gaps.
@@ -116,7 +121,7 @@ Read `DIR/aN/*.gaps.jsonl` (only that file) and write `<author>.gapcheck.jsonl` 
 
 ## 6. Third reader (folder `DIR/cN`)
 Each `<author>.open.jsonl`: line 1 the author, then the books two readers judged differently, with `reader_1` and `reader_2`.
-Give your own answer to each book by the rules of section 2; section 0 holds too (30 shop pages in all). Neither reader is right by default.
+Give your own answer to each book by the rules of section 2; section 0 holds too (12 shop pages in all). Neither reader is right by default.
 - Open a page when they differ on a fact: whose book, what the first year is, author or editor. Judge without one only when the card itself settles it (a typing error, words of the title).
 - When a reader is right, use their words in `should_be` (the same name, year, title), so that the two answers match. List every fault you accept from either.
 - When they differ on something small (a year or two between two good pages, a style of spelling, a reprint that only may be one): `ok`.

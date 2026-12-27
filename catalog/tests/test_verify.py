@@ -48,6 +48,13 @@ class Verify(unittest.TestCase):
 
 
 class Dealing(unittest.TestCase):
+    def test_main_disputes(self):
+        """Batch 7: half of the open books differed on a year alone; those wait."""
+        self.assertFalse(verify.in_main(ans(), ans("this", "wrong", "first_year", "orig_title")))
+        self.assertTrue(verify.in_main(ans(), ans("this", "wrong", "first_year", "role")))
+        self.assertTrue(verify.in_main(ans("other"), ans("unclear")))
+        self.assertFalse(verify.in_main(ans("unclear"), ans()))
+
     def test_a_second_deal_leaves_the_first_alone(self):
         """Batch 6: with a folder number missing, new disputes landed in the folder of a reader still at work."""
         with tempfile.TemporaryDirectory() as d:
