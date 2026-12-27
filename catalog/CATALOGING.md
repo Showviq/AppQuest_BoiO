@@ -270,7 +270,8 @@ A decision on a book that is joined to another in the same build shows one build
 
 ## 4d. Taking in books from abroad in bulk (D-114)
 
-1. Candidates from the Open Library dump by its own numbers: 100+ readers, or by a writer with such a book.
+1. Candidates from the local Open Library dump (`.data/catalog/openlibrary/dump-DATE`), never from its search API: it asks not to be used
+   for bulk work (waves 1 and 2 did). 100+ readers, or by a writer with such a book.
 2. Out by rule: textbooks, manuals, omnibuses, volumes, guides. Held already: the Open Library number, the title, the title inside a held
    title, and the writer in Bangla letters or under a pen name.
 3. A reader reads every line. **A second reader reads every line again** for what Open Library leaves out: it often names only the lead
