@@ -247,6 +247,25 @@ a round that failed its sample twice; spending far above the last round.
 **Order.** The 1,432 authors with 20 or more books, most read first; then the 6,299 with 5 to 19. The 15,750 with 2 to 4 and the 43,333 with one book
 are not worth a reader each: code compares them with publishers' lists and libraries, and only what disagrees is read. (Counts of 2026-12-27: 66,814 authors.)
 
+## 4c. The original of a translation: the process
+
+A book with only Bangla editions and no translator credit is taken for a Bangla original (`_original`, build.py), so a
+translator credited as the author makes a foreign book look Bangla. `boio_catalog/originals.py`, briefs `original-reader.md` and
+`original-author-reader.md`:
+
+1. `candidates --out DIR`: books with a sign that they are translations, and listed books whose original is unknown.
+2. **Marked Bangla:** `deal DIR --lang bn`, one card a book. **Unknown:** `deal-authors DIR`, one card a writer with their books: the
+   language of a writer settles most of them. About one card in ten is a planted one with a known answer.
+3. Two readers a part, who do not see each other. `collect`, `collect-authors`. Only what both say is used, never a `low`.
+4. **Language:** agreement is enough. **Original title:** agreement and a record (Open Library, Wikidata, a held copy). **Translator
+   credited as the author:** agreement and a record, or both `high`; the original writer and the translator are patched on the record, and
+   the book joins the held work when exactly one fits. Volumes are left for a person.
+5. A book in English whose title a shop typed in Bangla letters gets the language on the record (`lang`), not an original.
+6. Books an author round has read are locked: only an empty original may be filled.
+
+Learnt: do not match by sound to a person who has a Latin name (Jan Yager came out as Jane Igharo).
+Holy books and their commentaries, volumes of a set, and "the X-Files" kind of tie-in stay with a person.
+
 ## 5. Making a book rich
 
 In order of worth to a reader: about · genre · first year · original title and language · series and place in it · contents · awards ·

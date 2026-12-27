@@ -4,6 +4,8 @@ credited as the author, a foreign author without a language) and works with an u
     python -m boio_catalog.originals candidates --out DIR [--ol FILE …]   signals → DIR/cand.jsonl (reads only)
     python -m boio_catalog.originals deal DIR --lang bn|unknown --parts N    cards for two blind readers a part
     python -m boio_catalog.originals collect DIR                             their answers compared → DIR/result.jsonl
+    python -m boio_catalog.originals deal-authors DIR --parts N              one card a writer (unknown originals)
+    python -m boio_catalog.originals collect-authors DIR                     those answers, one line a book
 
 Signals (none is proof; two blind readers decide, `briefs/original-reader.md`):
   sound    the Bangla title sounds and spells like the Latin title of a foreign original (ours, Wikidata's, Open Library's)
@@ -258,24 +260,26 @@ def deal_authors(d: Path, parts: int) -> None:
     print("writers", len(by), "books", sum(map(len, by.values())), "planted", len(fake), "parts", parts)
 
 
+def _lines(p: Path) -> list[dict]:
+    return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
 def collect(d: Path) -> None:
     """Both readers' answers → DIR/result.jsonl (agree / differ) and each reader's score on the planted cards."""
     key = json.loads((d / "key.json").read_text(encoding="utf-8"))
     A = {"a": {}, "b": {}}
     card = {}
     for g in sorted(d.glob("[ab][0-9]*")):
-        for x in (g / "cards.jsonl").open(encoding="utf-8"):
-            x = json.loads(x)
+        for x in _lines(g / "cards.jsonl"):
             card[x["n"]] = x
         seen, score = set(), Counter()
-        for ln, x in enumerate((g / "answers.jsonl").open(encoding="utf-8"), 1):
-            x = json.loads(x)
+        for x in _lines(g / "answers.jsonl"):
             k = key[str(x["n"])]
             seen.add(x["n"])
             A[g.name[0]][x["n"]] = x
             if "planted" in k:
                 score[f"{k['planted']} → {x['v']}"] += 1
-        miss = {json.loads(x)["n"] for x in (g / "cards.jsonl").open(encoding="utf-8")} - seen
+        miss = {x["n"] for x in _lines(g / "cards.jsonl")} - seen
         print(g.name, "answers", len(seen), "missing", len(miss), dict(score))
     st = Counter()
     with (d / "result.jsonl").open("w", encoding="utf-8") as fh:
@@ -289,6 +293,48 @@ def collect(d: Path) -> None:
             o = a["v"] if same else "differ"
             st[o if same else f"differ: {' / '.join(sorted((a['v'], b['v'])))}"] += 1
             fh.write(json.dumps({"n": n, "work": k["work"], "outcome": o, "card": card[n], "a": a, "b": b}, ensure_ascii=False) + "\n")
+    for k, v in st.most_common():
+        print(f"  {k}: {v}")
+
+
+def collect_authors(d: Path) -> None:
+    """The writer cards' answers → DIR/result.jsonl, one line a book. A language stands only when both readers
+    gave the same one and neither was unsure; what a reader said of a single book wins over the writer's language."""
+    key = json.loads((d / "key.json").read_text(encoding="utf-8"))
+    ans, card = {"a": {}, "b": {}}, {}
+    for g in sorted(d.glob("[ab][0-9]*")):
+        cards = _lines(g / "cards.jsonl")
+        score, seen = Counter(), set()
+        for x in _lines(g / "answers.jsonl"):
+            ans[g.name[0]][x["n"]] = x
+            seen.add(x["n"])
+            planted = key[str(x["n"])].get("planted")
+            if planted:
+                score["no answer" if not x.get("lang") else "right" if x["lang"] == planted else f"{planted} → {x['lang']}"] += 1
+        card |= {x["n"]: x for x in cards}
+        print(g.name, "answers", len(seen), "missing", len(cards) - len(seen), dict(score))
+
+    def said(x: dict, i: int) -> str | None:
+        one = (x.get("except") or {})
+        return one[str(i)] if str(i) in one else x.get("lang")
+
+    st = Counter()
+    with (d / "result.jsonl").open("w", encoding="utf-8") as fh:
+        for n, a in sorted(ans["a"].items()):
+            b, k = ans["b"].get(n), key[str(n)]
+            if not b or "planted" in k:
+                continue
+            for i, work in enumerate(k["works"], 1):
+                la, lb = said(a, i), said(b, i)
+                low = "low" in (a.get("sure"), b.get("sure"))
+                o = ("nobody knows" if not la and not lb else "one reader only" if not la or not lb
+                     else "differ" if la != lb else "low" if low else "agreed")
+                st[o] += 1
+                t = [(x.get("titles") or {}).get(str(i)) for x in (a, b)]
+                fh.write(json.dumps({"n": n, "work": work, "person": k["person"], "outcome": o, "lang": la if o == "agreed" else None,
+                                     "langs": [la, lb], "titles": t, "name": card[n].get("latin") or card[n]["name"],
+                                     "book": card[n]["books"][i - 1], "sure": [a.get("sure"), b.get("sure")],
+                                     "why": [a.get("why"), b.get("why")]}, ensure_ascii=False) + "\n")
     for k, v in st.most_common():
         print(f"  {k}: {v}")
 
@@ -307,6 +353,8 @@ def main() -> None:
     s = sp.add_parser("deal-authors")
     s.add_argument("dir", type=Path)
     s.add_argument("--parts", type=int, default=4)
+    s = sp.add_parser("collect-authors")
+    s.add_argument("dir", type=Path)
     s = sp.add_parser("collect")
     s.add_argument("dir", type=Path)
     a = ap.parse_args()
@@ -314,6 +362,8 @@ def main() -> None:
         deal(a.dir, a.lang, a.parts, set(), a.limit)
     if a.cmd == "deal-authors":
         deal_authors(a.dir, a.parts)
+    if a.cmd == "collect-authors":
+        collect_authors(a.dir)
     if a.cmd == "collect":
         collect(a.dir)
     if a.cmd == "candidates":

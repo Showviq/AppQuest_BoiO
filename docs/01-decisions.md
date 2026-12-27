@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-114 | 2026-12-27 | A foreign book without a Bangla edition comes in when it is popular (100+ readers at Open Library, or two signs of D-095) or when its writer has a popular one (then with 3+ editions and 5+ readers); no limit per author. The original language of a book may rest on two readers who do not see each other and agree; an original title also needs a record at Open Library, Wikidata or a held copy | Accepted |
 | D-113 | 2026-12-27 | The database is kept by verifying, not by rules: one author at a time, with their books and the ones we lack, by two readers who do not see each other. What passed may only change by a decision; joining rules place new records and suggest the rest. "One source" stays internal | Proposed |
 | D-112 | 2026-12-27 | No request returns "all readers" any more. The shared snapshot (up to 300 readers, 600 logs) is gone: each screen asks for the rows it shows, in pages by cursor, from an index that already holds them in order. `npm run scale` fills a throwaway database with 50,000 made-up readers and fails when a list reads too much, or returns another list than the plain definition | Accepted |
 | D-111 | 2026-12-26 | The right rail suggests three readers to follow, below the ad slot: one from each reason of Community › Readers in turn (D-081), leaving out those already followed; signed out, popular reviewers. Wide screens only, like the rest of the rail | Accepted |
@@ -251,7 +252,7 @@ User: long term, our own database where everything is clean, every entry checked
 - **Next:** reading on by popularity; sources for first year, original title and original language, which mostly have none
   recorded; then a "verified" mark in the app, if wanted.
 
-### D-095 · What the catalog takes in, Bangla first (2026-12-25, Accepted)
+### D-095 · What the catalog takes in, Bangla first (2026-12-25, Accepted; tiers 3 and 4 widened by D-114)
 
 User: Bangla first, English books in addition; keep track of books that have no Bangla edition; proper rules for what
 to include (cooking, health, self-help). The rules: catalog/RULES.md "What we take in".

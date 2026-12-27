@@ -1825,6 +1825,24 @@ def same_original(title: str, orig_title: str | None, orig_lang: str | None) -> 
     return orig_title
 
 
+def said_originals(conn) -> dict[str, tuple[str | None, str]]:
+    """purok source_id → (orig_title, orig_lang) as the line itself says (`orig_lang`, `orig_title`: a translation
+    added in its English edition, CATALOGING.md 4c). Without it the English edition would pass for the original."""
+    return {s: (clean(t), lang) for s, t, lang in conn.execute(
+        """SELECT source_id, data->>'orig_title', data->>'orig_lang' FROM raw.record
+           WHERE source = 'purok' AND data->>'orig_lang' IS NOT NULL AND NOT data ? 'retired'""")}
+
+
+def with_said(found: tuple[str | None, str | None], title: str, said: list[tuple[str | None, str]]) -> tuple[str | None, str | None]:
+    """The original found from the editions, corrected by our own lines when they all name one language."""
+    langs = {lang for _t, lang in said}
+    if len(langs) != 1:
+        return found
+    lang = langs.pop()
+    kept = found[0] if found[1] == lang else None
+    return next((t for t, _l in said if t), kept or (title if lang == "en" and not is_bangla(title) else None)), lang
+
+
 def _work_original(metas: list, g: list, title: str, translated_author: set, ed_wd: dict, wd: dict,
                    wd_stats: Counter | None = None) -> tuple[str | None, str | None, str | None]:
     """(orig_title, orig_lang, Wikidata QID) of a work: from its editions (_original), overridden
@@ -2477,6 +2495,8 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     ed_meta = []
     credit_src: list = []   # (edition, person, role, source, source_id, name as the record spells it)
     ed_hint: list = []   # per edition: Cand.work_hint (authorless grouping only)
+    ed_said: list = []   # per edition: (orig_title, orig_lang) our own lines state
+    said_orig = said_originals(conn)
     used_isbn: set[str] = set()
     for g, eid in zip(ed_groups, eid_list):
         cs = [cands[i] for i in g]
@@ -2588,6 +2608,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
                          row["year"], None, row["edition_stmt"], row["pages"], row["lang"],
                          row["format"], row["price"], row.get("price_date"), extra])
         ed_hint.append(next((c.work_hint for c in cs if c.work_hint), None))
+        ed_said.append([said_orig[c.source_id] for c in cs if c.source == "purok" and c.source_id in said_orig])
         ed_meta.append((eid, tkey(row["title"]), first_author, pub_id, ol_work, row["year"], subjects,
                         row["title"], row["title_rom"], row["subtitle"],
                         [(c.source, s) for c in cs for s in c.subjects], author_pids,
@@ -3061,6 +3082,8 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
                 years.append(oly)
         subtitle = next((m[9] for m in metas if m[9]), None)
         orig_title, orig_lang, wq = _work_original(metas, g, title, translated_author, ed_wd, wd, wd_stats)
+        if not (wq and wd_original(wd["works"][wq], title)):
+            orig_title, orig_lang = with_said((orig_title, orig_lang), title, [o for i in g for o in ed_said[i]])
         rej = {q for i in g for q in rej_q.get(i, ())}
         dq = {dec_q[i] for i in g if i in dec_q}
         if len(dq) == 1 and wq not in dq:   # work_wikidata decision: its item, even if not fetched
