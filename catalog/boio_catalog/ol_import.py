@@ -107,6 +107,14 @@ def evidence(eds: list[dict]) -> list[str]:
     return out
 
 
+AUDIO = re.compile(r"audio|cassette|\bcd\b|mp3|sound recording|playaway", re.I)
+
+
+def audio_only(eds: list[dict]) -> bool:
+    """Every edition is a recording: a printed book may still exist (The Never War) or not (a cassette course), so a reader decides."""
+    return bool(eds) and all(AUDIO.search(e.get("format") or "") for e in eds)
+
+
 def first_year(eds: list[dict]) -> tuple[int | None, bool]:
     """(earliest year, does a second edition of that year or the next say the same)"""
     ys = sorted(int(m[0]) for e in eds if (m := re.search(r"\b(1[5-9]|20)\d\d\b", e["date"] or "")) and int(m[0]) <= 2027)
@@ -114,7 +122,7 @@ def first_year(eds: list[dict]) -> tuple[int | None, bool]:
 
 
 def _editions(db, work: str) -> list[dict]:
-    cols = ("ol", "title", "subtitle", "langs", "isbn", "publishers", "date", "library", "cover", "by_statement", "series")
+    cols = ("ol", "title", "subtitle", "langs", "isbn", "publishers", "date", "library", "cover", "by_statement", "series", "format")
     out = [dict(zip(cols, r)) for r in db.execute(f"SELECT {','.join(cols)} FROM edition WHERE work = ?", (work,))]
     for e in out:
         for k in ("langs", "isbn", "publishers", "series"):
@@ -219,7 +227,7 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
                       "langs": sorted({x for e in eds for x in e["langs"]}), "evidence": evidence(eds),
                       "publisher": next((p for e in eng for p in e["publishers"]), None),
                       "cover": wcover if wcover in covers else (covers or [wcover])[0],
-                      "isbn_held": hit, "same_title": same[:3]})
+                      "isbn_held": hit, "same_title": same[:3], "audio": audio_only(eds)})
         st["to read"] += 1
     ids = {i for w in writers.values() for i in w["how"]}
     held = defaultdict(list)
@@ -261,6 +269,7 @@ def deal(out: Path, parts: int) -> None:
             note += [f"series: {str(c['series'] or c['note'])[:50]}"] if c["series"] or c["note"] else []
             note += [f"work title: {c['work_title'][:70]}"] if key(c["work_title"]) != key(c["title"]) else []
             note += [f"ISBN HELD ON: {c['isbn_held'][1]}"] if c["isbn_held"] else []
+            note += ["AUDIO ONLY"] if c.get("audio") else []
             note += [f"SAME TITLE HELD x{i}: {z[1]} / {z[2] or ''} ({z[3][:40]})" for i, z in enumerate(c["same_title"], 1)]
             lines.append("\t".join([str(c["n"]), c["title"], str(c["year"] or "-"), f"{c['readers']}rd {c['eds']}ed", c["publisher"] or "", "; ".join(note)]))
         heaps[i].append("\n".join(lines))

@@ -27,6 +27,11 @@ class Rules(unittest.TestCase):
         self.assertEqual(I.first_year([e("a", [], y="1977"), e("b", [], y="1997")]), (1977, False))
         self.assertEqual(I.isbn13("0140449132"), "9780140449136")
 
+    def test_audio_only(self):
+        self.assertTrue(I.audio_only([{"format": "Audio CD"}, {"format": "MP3 CD"}]))
+        self.assertFalse(I.audio_only([{"format": "Audio CD"}, {"format": None}]))
+        self.assertFalse(I.audio_only([]))
+
     def test_pen_names(self):
         self.assertTrue(I.pen_name("Eleanor Burford", "Victoria Holt"))
         for a, b in (("Mbiti, John S.", "John S. Mbiti"), ("Lisa Jane Smith", "L. J. Smith"), ("川上弘美", "Hiromi Kawakami")):

@@ -8,6 +8,7 @@ Your folder has `cards.txt`, one block a writer:
   somebody else). Bangla title first, then [original or romanised title].
 - a line a book (a name after `with` may be a narrator or illustrator), tab separated: number, title, first year Open Library knows (often a reprint's), readers and editions, a publisher, notes
   (`title page:` what the book itself says about who made it, `SAME TITLE HELD`, `ISBN HELD ON`, series, subtitle).
+  `AUDIO ONLY` = Open Library lists recordings only: keep it when you know the printed book, else `X notbook` (a cassette or CD course).
 
 For EVERY line, from your own knowledge:
 1. **Held already?** Compare by meaning, by sound and by other titles of the same book (UK/US, before and after a reissue).
