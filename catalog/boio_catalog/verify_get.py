@@ -19,7 +19,7 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 REFUSED = {403, 406, 429}
 GAP = {"wikimedia": 2, "rokomari": 5}       # seconds between two pages of one company; others 1
-MOST = {"rokomari": 30, "archive": 24}                     # pages a reader
+MOST = {"rokomari": 30, "archive": 36}                     # pages a reader
 ONE = {**dict.fromkeys(("wikipedia", "wikidata", "wikisource", "wikibooks", "wikiquote"), "wikimedia"),
        **dict.fromkeys(("googleapis", "googleusercontent", "gstatic", "youtube"), "google")}
 AGENT = "Mozilla/5.0 (compatible; page reader)"

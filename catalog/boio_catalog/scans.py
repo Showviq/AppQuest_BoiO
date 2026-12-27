@@ -116,16 +116,22 @@ def title(folder: Path, idents: list[str]) -> None:
     from .verify_get import _httpx, get
     for i in idents:
         pages = []
-        for n in range(3):
+        for n in range(9):          # a third of the scans open with empty leaves: they are passed over
+            if len(pages) == 3:
+                break
             what, page = get(folder, f"https://archive.org/download/{i}/page/n{n}_w500.jpg", _httpx)
             if page is None:
                 print(f"{i} page {n}: {what}")
                 break
             try:
-                pages.append(Image.open(io.BytesIO(page.read_bytes())).convert("L"))
+                p = Image.open(io.BytesIO(page.read_bytes())).convert("L")
+                if sum(p.histogram()[:128]) > 0.002 * p.width * p.height:
+                    pages.append(p)
             except OSError:
                 print(f"{i} page {n}: not a picture")
-        if pages:
+        if not pages:
+            print(f"{i}: nothing printed on its first leaves")
+        else:
             h = min(1000, max(p.height for p in pages))
             pages = [p.resize((max(1, p.width * h // p.height), h)) for p in pages]
             sheet, x = Image.new("L", (sum(p.width for p in pages), h), 255), 0
