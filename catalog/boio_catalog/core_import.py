@@ -2,6 +2,7 @@
 
     python -m boio_catalog.core_import --db boio_core_trial trial      # hide records readers confirmed, place them again, count
     python -m boio_catalog.core_import place [--source purok] [--dry-run]
+    python -m boio_catalog.core_import doubles --out FILE [--part 1/4] # pages that may be one book, for a reader
 
 A record is put on a book only on evidence that names it (a shared ISBN or outside number the title or a name agrees with, or the same title
 with the same person); two possible books, or evidence that disagrees with itself, become a question (desk.task) and the record waits.
@@ -168,8 +169,10 @@ def edition(h: Held, c, w: str, seen) -> str | None:
         if (mine and theirs and not mine & theirs) or (o.format or "") != (c.format or "") and "ebook" in (o.format, c.format):
             continue
         if not o.year or not c.year or o.year == c.year:
-            out.append((record_order(o), h.edition[k]))
-    return min(out)[1] if out else None
+            out.append((not (o.year and c.year), record_order(o), h.edition[k]))
+    if out and min(out)[0] and len({e for *_, e in out}) > 1:      # no year to tell two printings apart
+        return None
+    return min(out)[2] if out else None
 
 
 def who(h: Held, c, w: str | None) -> list[tuple]:
@@ -278,11 +281,30 @@ def trial(conn, show: int, sample: int) -> None:
             print("     ", x)
 
 
+def doubles(conn, out: str, part: int, parts: int) -> None:
+    """Pages that may be one book: every placed record asked where it would go today; another book than its own is a question, for a reader. Changes nothing."""
+    h, found = Held(conn), defaultdict(Counter)
+    shown = {w for (w,) in conn.execute("SELECT id::text FROM catalog.work")}
+    apart = {frozenset(r) for r in conn.execute("SELECT a::text, b::text FROM desk.pair WHERE verdict = 'different'")}
+    for k in sorted(h.work)[part::parts]:
+        if (w := h.work[k]) in shown and k in h.recs:
+            v, got, _, why = place(h, h.recs[k], k)
+            if v == "here" and got != w and got in shown and frozenset((w, got)) not in apart:
+                found[tuple(sorted((w, got)))][f"{why}: {k[0]}:{k[1]}"] += 1
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        for (a, b), why in sorted(found.items()):
+            say = lambda w: [f"{h.recs[k].title} / {', '.join(h.names(h.recs[k]))[:60]} / {h.recs[k].publisher or ''} / {h.recs[k].year or ''}" for k in h.on[w][:3]]
+            f.write(json.dumps({"a": a, "b": b, "why": list(why)[:4], "a_is": say(a), "b_is": say(b)}, ensure_ascii=False) + "\n")
+    print(f"{len(found)} pairs that may be one book, in {out}")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--db")
-    p.add_argument("step", choices=("trial", "place"))
+    p.add_argument("step", choices=("trial", "place", "doubles"))
+    p.add_argument("--out")
+    p.add_argument("--part", default="1/1", help="doubles: 1/4, 2/4 …")
     p.add_argument("--source")
     p.add_argument("--show", type=int, default=6)
     p.add_argument("--sample", type=int, default=0)
@@ -293,6 +315,9 @@ def main() -> None:
     with (copy_of(a.db) if a.db else connect()) as c:
         if a.step == "trial":
             return trial(c, a.show, a.sample)
+        if a.step == "doubles":
+            i, n = map(int, a.part.split("/"))
+            return doubles(c, a.out, i - 1, n)
         ids = {tuple(r) for r in c.execute("""SELECT r.source, r.source_id FROM clean.record r WHERE (%s::text IS NULL OR r.source = %s)
             AND NOT EXISTS (SELECT 1 FROM core.record_link l WHERE l.source = r.source AND l.source_id = r.source_id)""", (a.source, a.source))}
         if not ids:

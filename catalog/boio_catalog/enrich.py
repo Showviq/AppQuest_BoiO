@@ -1232,7 +1232,7 @@ LIVE = """SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id), e.field, coalesce
                  coalesce(r.new_id, e.entity_id) AS id, e.field, e.lang, e.value
           FROM catalog.enrichment e LEFT JOIN catalog.redirect r ON r.old_id = e.entity_id
           WHERE e.revoked_at IS NULL AND e.tier IN (1, 2) AND e.entity_type = %s
-          ORDER BY coalesce(r.new_id, e.entity_id), e.field, coalesce(e.lang, ''), e.created_at DESC"""
+          ORDER BY coalesce(r.new_id, e.entity_id), e.field, coalesce(e.lang, ''), e.created_at DESC, r.new_id NULLS FIRST, e.id DESC"""
 
 
 # Tier-3 photos shown with a credit line (D-061): Creative Commons Attribution licences allow any use that
@@ -1241,7 +1241,7 @@ CREDIT_LICENSE = re.compile(r"(?i)^CC BY(-SA)? \d(\.\d)?( [a-z]{2})?$")
 CREDITED = """SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id)) coalesce(r.new_id, e.entity_id) AS id, e.value
               FROM catalog.enrichment e LEFT JOIN catalog.redirect r ON r.old_id = e.entity_id
               WHERE e.revoked_at IS NULL AND e.tier = 3 AND e.entity_type = 'person' AND e.field = 'photo'
-              ORDER BY coalesce(r.new_id, e.entity_id), e.created_at DESC"""
+              ORDER BY coalesce(r.new_id, e.entity_id), e.created_at DESC, r.new_id NULLS FIRST, e.id DESC"""
 
 
 # Fact sources that name the author themselves: a publisher's author page (RULES.md "Publisher author pages").
@@ -1251,7 +1251,7 @@ OWN_PAGE_BIOS = """SELECT id FROM (SELECT DISTINCT ON (coalesce(r.new_id, e.enti
                                            coalesce(r.new_id, e.entity_id)::text AS id, e.facts
                                     FROM catalog.enrichment e LEFT JOIN catalog.redirect r ON r.old_id = e.entity_id
                                     WHERE e.revoked_at IS NULL AND e.tier = 1 AND e.entity_type = 'person' AND e.field = 'bio'
-                                    ORDER BY coalesce(r.new_id, e.entity_id), e.lang, e.created_at DESC) b
+                                    ORDER BY coalesce(r.new_id, e.entity_id), e.lang, e.created_at DESC, r.new_id NULLS FIRST, e.id DESC) b
                    WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(b.facts) f WHERE f->>'src' = ANY(%s))"""
 
 
@@ -1427,7 +1427,9 @@ def main(argv=None) -> None:
     elif a.cmd == "apply":
         from .db import has_core
         if has_core(conn):      # the pages take bios, summaries and photos from catalog.enrichment themselves
+            from .desk import finish
             from .pages import remake
+            finish(conn, [])        # what was edited in the app goes in first
             print("pages:", dict(remake(conn)))
             conn.commit()
             return

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import psycopg
 
+from boio_catalog import desk
 from boio_catalog.core_fill import copy_of
 
 NAME = os.environ.get("CORE_TRIAL_DB", "boio_core_trial")
@@ -103,6 +104,38 @@ class ReaderMoves(unittest.TestCase):
         self.go()
         self.assertEqual(self.c.execute("SELECT rating FROM library.entry WHERE user_id = %s AND work_id = %s", (u, a)).fetchone()[0], 3, "the new rating stays with their book")
         self.assertEqual(self.c.execute("SELECT count(*) FROM library.entry WHERE user_id = %s AND work_id = %s", (u, b)).fetchone()[0], 1, "the dropped one is back")
+
+    def test_the_desk_end_to_end(self):
+        """A line is applied, pages and shelves follow; an edit in the app is taken in; undone, everything is back; the same edit taken back too."""
+        if not self.c.execute("SELECT to_regclass('desk.intake')").fetchone()[0]:
+            self.skipTest("the copy has no core")
+        one = lambda q, *a: self.c.execute(q, a).fetchone()
+        desk.finish(self.c, [])
+        a, b, u = one("""SELECT x.work_id::text, y.work_id::text, x.user_id FROM library.entry x JOIN catalog.work p ON p.id = x.work_id
+            CROSS JOIN LATERAL (SELECT e.work_id FROM library.entry e JOIN catalog.work w ON w.id = e.work_id WHERE e.work_id <> x.work_id AND NOT EXISTS
+              (SELECT 1 FROM desk.pair d WHERE d.a IN (e.work_id, x.work_id) AND d.b IN (e.work_id, x.work_id))
+              AND (SELECT count(*) FROM core.external_id i WHERE i.scheme = 'wikidata' AND i.thing_id IN (e.work_id, x.work_id)) < 2 ORDER BY e.work_id LIMIT 1) y
+            ORDER BY x.work_id LIMIT 1""")
+        start = self.state()
+        title = one("SELECT title FROM catalog.work WHERE id = %s", a)[0]
+        sets, no = desk.apply(self.c, [{"action": "merge_work", "from": a, "into": b, "reason": "test"}], "test")
+        self.assertEqual(no, [])
+        desk.finish(self.c, sets)
+        self.assertIsNone(one("SELECT 1 FROM catalog.work WHERE id = %s", a), "the page is gone")
+        self.assertEqual(one("SELECT new_id::text FROM catalog.redirect WHERE old_id = %s", a)[0], b, "its address leads on")
+        self.assertEqual(one("SELECT count(*) FROM library.entry WHERE work_id = %s", a)[0], 0, "no shelf holds the old id")
+        self.assertIsNotNone(one("SELECT 1 FROM library.entry WHERE work_id = %s AND user_id = %s", b, u), "the reader has the book")
+        # an edit in the app, before anybody ran intake
+        self.c.execute("INSERT INTO catalog.override (entity_type, entity_id, field, value, editor) VALUES ('work', %s, 'title', '\"পরীক্ষার নাম\"', 'test')", (b,))
+        old = one("SELECT title FROM catalog.work WHERE id = %s", b)[0]
+        desk.finish(self.c, [])
+        self.assertEqual(one("SELECT title FROM catalog.work WHERE id = %s", b)[0], "পরীক্ষার নাম")
+        self.c.execute("DELETE FROM catalog.override WHERE editor = 'test' AND entity_id = %s", (b,))
+        desk.finish(self.c, [])
+        self.assertEqual(one("SELECT title FROM catalog.work WHERE id = %s", b)[0], old, "taken back in the app")
+        desk.finish(self.c, [desk.undo(self.c, sets[0], "test", "test")])
+        self.assertEqual(one("SELECT title FROM catalog.work WHERE id = %s", a)[0], title, "the page is back")
+        self.same(start, self.state())
 
 
 if __name__ == "__main__":

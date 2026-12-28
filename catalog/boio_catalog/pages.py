@@ -440,7 +440,7 @@ def publishers(conn, ids: set | None) -> Counter:
         EXISTS (SELECT 1 FROM catalog.edition c WHERE c.publisher_id = p.id) OR EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_type = 'publisher' AND o.entity_id = p.id))""", a)]
     counts, best, agg, prefixes = defaultdict(Counter), {}, defaultdict(Counter), defaultdict(set)
     for p, name, src, k in q("""SELECT publisher_id::text, publisher_said, source, count(*) FROM core.record_link
-            WHERE publisher_id = ANY(%s::uuid[]) AND publisher_said IS NOT NULL GROUP BY 1, 2, 3""", (mine,)):
+            WHERE publisher_id = ANY(%s::uuid[]) AND publisher_said IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC, 2, 3""", (mine,)):
         counts[p][name] += k
         if name not in best or cleaning.SOURCES and {"nanl": 1, "ol_edition": 2, "rokomari": 3, "purok": 4}[src] < {"nanl": 1, "ol_edition": 2, "rokomari": 3, "purok": 4}[best[name]]:
             best[name] = src
@@ -702,6 +702,8 @@ if __name__ == "__main__":
     p.add_argument("what", choices=("all", "facts"))
     a = p.parse_args()
     with connect() as c:
+        from .desk import finish
+        print("first:", dict(finish(c, [])))
         if a.what == "facts":
             print("facts changed:", refresh_facts(c))
         print("rows changed:", dict(remake(c)))

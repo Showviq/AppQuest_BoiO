@@ -101,8 +101,8 @@ def outside(conn, thing: str, scheme: str, v: str) -> None:
     conn.execute("INSERT INTO core.external_id (thing_id, scheme, value) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (thing, scheme, v))
 
 
-def credits(conn, src: str, sid: str, field: str, op: str, v, basis: str) -> None:
-    """Who made the book of one record: `set` says all the people of a role, `drop` takes one name off."""
+def credits(conn, src: str, sid: str, field: str, op: str, v, basis: str, ids: dict | None = None) -> None:
+    """Who made the book of one record: `set` says all the people of a role, `drop` takes one name off. ids: name → the person, when the reader knows."""
     role, fold_name = ROLE[field], Normalizer(conn)
     held = conn.execute("""SELECT c.id, c.name, c.role, c.role_said, e.work_id::text FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id
         LEFT JOIN core.credit c USING (source, source_id) WHERE l.source = %s AND l.source_id = %s ORDER BY c.position, c.id""", (src, sid)).fetchall()
@@ -116,15 +116,16 @@ def credits(conn, src: str, sid: str, field: str, op: str, v, basis: str) -> Non
         conn.execute("UPDATE core.credit SET role = 'none', basis = %s WHERE id = ANY(%s)", (basis, hit))
         return
     want = {fold_name(n): (n, i) for i, n in enumerate([v] if isinstance(v, str) else v or [])}
+    known = {fold_name(n): now(conn, p, "person") for n, p in (ids or {}).items()}
     for i, n, r, said in rows:
         w = want.pop(fold_name(n), None)
         if w:       # the name is printed there already, perhaps under another role
-            conn.execute("UPDATE core.credit SET role = %s, position = %s, basis = %s, person_id = coalesce(person_id, %s) WHERE id = %s",
-                         (role, w[1], basis, None if one(conn, "SELECT person_id FROM core.credit WHERE id = %s", i) else named(conn, n, work)[0], i))
+            conn.execute("UPDATE core.credit SET role = %s, position = %s, basis = %s, person_id = coalesce(%s, person_id, %s) WHERE id = %s",
+                         (role, w[1], basis, known.get(fold_name(n)), None if known.get(fold_name(n)) or one(conn, "SELECT person_id FROM core.credit WHERE id = %s", i) else named(conn, n, work)[0], i))
         elif r == role:
             conn.execute("UPDATE core.credit SET role = 'none', basis = %s WHERE id = %s", (basis, i))
     for n, i in want.values():
-        who, how = named(conn, n, work)
+        who, how = (known[fold_name(n)], "told") if fold_name(n) in known else named(conn, n, work)
         conn.execute("INSERT INTO core.credit (source, source_id, role_said, name, role, position, person_id, basis) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                      (src, sid, role, n, role, i, who, basis))
         if how == "most books":
@@ -215,7 +216,7 @@ def line(conn, o: dict, who: str) -> None:
     elif a == "patch":
         src, sid, f = o["source"], str(o["source_id"]), o["field"]
         if f in ROLE:
-            credits(conn, src, sid, f, o["op"], o["value"], who)
+            credits(conn, src, sid, f, o["op"], o["value"], who, o.get("persons"))
         elif f in ("isbns", "claimed_isbns"):
             e = edition(conn, f"{src}:{sid}")
             if o["op"] == "drop":
@@ -375,10 +376,16 @@ def undo(conn, s: int, who: str, why: str) -> int:
 
 
 def finish(conn, sets: list[int]) -> Counter:
-    """The pages these change sets touch, remade; readers' shelves follow."""
+    """The pages these change sets touch, remade; readers' shelves follow. What was edited in the app meanwhile is taken in first: a remake
+    writes the page from the core, and an edit the core has not heard of would be gone from it."""
+    more, no = intake(conn)
+    for i, why in no:
+        print(f"{i}: {why}")
+    sets = [*sets, *more]
     n = pages.remake(conn, **pages.touched(conn, sets)) if sets else Counter()
     if one(conn, "SELECT to_regclass('ops.id_move')"):
         n["reader rows"] = one(conn, "SELECT ops.reconcile_catalog_ids()")
+    n["app edits taken in"] = len(more)
     return +n
 
 
