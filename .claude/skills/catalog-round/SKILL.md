@@ -10,7 +10,7 @@ Read `catalog/WORKPLAN.md` first, every time, and follow "A session". `catalog/C
 
 - Default: 2,500 books of wide reading in 4 parts, covers in the background, then the second look at earlier flags. A lane given by the user
   replaces that. **A deep round or an import is started only when the user names it**: each costs millions of tokens.
-- Never two rounds or two builds at once: `ref.work_claim` and `internal/active-work.md` say what is in hand.
+- Never two rounds at once: `ref.work_claim` and `internal/active-work.md` say what is in hand.
 - Readers are agents with a brief and one folder each; give wide readers the cheaper model.
 - Local catalog only. No push, merge, snapshot or deploy.
 - End with `progress --write`, the journal, `internal/active-work.md`, a commit, and one short note: read, flagged, corrected, and what is left. No dates.

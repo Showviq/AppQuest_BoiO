@@ -243,6 +243,7 @@ def fill(conn) -> None:
     bad = {k: n for k, q in CHECKS.items() if (n := conn.execute(q).fetchone()[0])}
     for k, q in REPORT.items():
         print(f"  {k}: {conn.execute(q).fetchone()[0]}")
+    conn.execute((SQL_DIR / "core" / "shown.sql").read_text(encoding="utf-8"))
     if bad:
         conn.rollback()
         raise SystemExit("nothing kept: " + ", ".join(f"{k}: {n}" for k, n in bad.items()))

@@ -624,6 +624,7 @@ def remake(conn, works: set | None = None, people_: set = frozenset(), publisher
     whole = works is None and not people_ and not publishers_
     q("SET LOCAL max_parallel_workers_per_gather = 0")
     q("SET LOCAL jit = off")
+    q("SET LOCAL core.pages = 'on'")       # sql/core/shown.sql lets nobody else empty these tables
     n["redirect"] = redirects(conn)
     if whole:
         n += books(conn, None) + people(conn, None)

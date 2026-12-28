@@ -116,6 +116,13 @@ class ReaderMoves(unittest.TestCase):
             self.assertEqual((len(sets), n(c)), (1, before))
             c.rollback()
 
+    def test_the_old_build_is_refused(self):
+        if not self.c.execute("SELECT to_regprocedure('core.keep_shown()')").fetchone()[0]:
+            self.skipTest("no guard here yet")
+        self.c.execute("SET LOCAL session_replication_role = replica")      # as the build does
+        with self.assertRaisesRegex(psycopg.errors.RaiseException, "written from the core"):
+            self.c.execute("DELETE FROM catalog.contribution")
+
     def test_the_desk_end_to_end(self):
         """A line is applied, pages and shelves follow; an edit in the app is taken in; undone, everything is back; the same edit taken back too."""
         if not self.c.execute("SELECT to_regclass('desk.intake')").fetchone()[0]:

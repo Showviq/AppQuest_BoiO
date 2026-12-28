@@ -4,7 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
-| D-120 | 2026-12-29 | The catalog is corrected, not rebuilt: a small permanent core (what exists, what belongs together, what we corrected), every change logged and undoable, pages worked out from it; rules only place new records and suggest | Accepted, in work |
+| D-120 | 2026-12-29 | The catalog is corrected, not rebuilt: a small permanent core (what exists, what belongs together, what we corrected), every change logged and undoable, pages worked out from it; rules only place new records and suggest | Accepted |
 | D-119 | 2026-12-28 | Trilogies and series are shown as a series, in order, and a collection of whole books is linked to those books: its page lists them, theirs says where they are also collected. Named by one reader and agreed by a second. The collection keeps its own ratings. An anthology of single stories or poems gets no such links. Colouring books, planners, reports and other things that are no books leave the catalog | Accepted |
 | D-118 | 2026-12-28 | A book has one shown title, the same in both languages: Bangla for a book first written in Bangla, the usual English title for every other book that has one (The Alchemist, not দ্য আলকেমিস্ট), Bangla where none is known. Arabic, Urdu, Persian and Sanskrit books keep their Bangla titles. Writers of Bangla are shown in Bangla letters in the Bangla view and English letters in the English view; other writers in English letters in both. The other spelling is a second line in search results and on the book's page, and always found by search. Changes what D-051 and D-052 show, not what they store | Accepted |
 | D-117 | 2026-12-28 | Every listed book is read once by one reader (exceptions only, planted books), most read first, in an order and without dates; only what is flagged and the most read writers get two blind readers. "Read once" is internal and never shown as verified. What is done is counted from registers by `boio_catalog.progress` (catalog/WORKPLAN.md) | Proposed |
@@ -127,14 +127,19 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ---
 
-### D-120 · The catalog is corrected, not rebuilt (2026-12-29, Accepted, in work)
+### D-120 · The catalog is corrected, not rebuilt (2026-12-29, Accepted)
 
 User: why build by rules every time when every book has been read once; keep a permanent layer, with merging, splitting and undoing made easy.
 
 - **Why:** each build grouped 400,000 records anew and laid 22,000 decisions over the result, so a corrected record could move a page nobody touched.
 - **What:** `core` holds things, links and fixed values; `desk` the log, readings, compared pairs and tasks; `catalog.*` and `serving.*` are worked out
   from them. How: [16-catalog-core.md](16-catalog-core.md).
-- **When:** all books at once, before the deep checking, since books share authors and publishers. Until the switch the build makes the live catalog.
+- **When:** all books at once, before the deep checking, since books share authors and publishers. Switched on the local catalog on 2026-12-29; the live
+  site gets it with the next snapshot.
+- **Proven on real data:** random corrections, each with its own small remake, give the same 1.5 million rows as one full remake; undone in random order,
+  everything is as it was. Readers' shelves, reviews and follows move with a merge and come back with its undo (migration 0027).
+- **New records** go to a book only on evidence that names it: of 27,459 records of confirmed books, hidden and placed again, 0.24% went to another
+  page, and many of those pages are doubles we have not joined yet.
 - Replaces "no separate master layer for now" of D-113: that reviewer's condition, many namesakes to separate book by book, is met.
 
 ### D-113 · Verified author by author (2026-12-27, Proposed)
@@ -423,7 +428,7 @@ to include (cooking, health, self-help). The rules: catalog/RULES.md "What we ta
 - Stars stay on books and volumes: a second star score for the whole would compete with them. The series page shows the average of its books' ratings (each reader's own average first, so one reader of 40 volumes counts once), hidden under 5 readers.
 - Home shows the catalog's popular books and today's covers, sent with the page; a copy kept in the browser is only a fallback.
 - One written review per reader and series (spoiler flag, hearts, comments: the same threads as book reviews through `library.review_ref`). Writing again edits it.
-- A merged series passes its hearts and reviews on (`ops.reconcile_series_ids`, called by `ops.reconcile_catalog_ids`).
+- A merged series passes its hearts and reviews on (`ops.reconcile_catalog_ids`).
 
 ### D-066 · Who suggests, who decides (2026-12-22)
 - Signed-in readers suggest; staff approve in the review queue. A later librarian role (invited, or earned by approved suggestions) may apply safe fixes; merges, removals and kinds stay with staff.
