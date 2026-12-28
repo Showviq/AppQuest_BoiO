@@ -48,7 +48,7 @@ async function main() {
     );
     await client.query("DELETE FROM library.book_character_in");
     await client.query("INSERT INTO library.book_character_in SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(entity_type text, entity_id uuid, character_id text, pos smallint)", [JSON.stringify(places)]);
-    await client.query("SELECT ops.reconcile_character_ids()");
+    await client.query("SELECT ops.reconcile_catalog_ids()");
     // A place that is not on the site shows its people nowhere: say so.
     const lost = await client.query(`SELECT DISTINCT entity_type, entity_id FROM library.book_character_in i
       WHERE NOT EXISTS (SELECT 1 FROM serving.book_search b WHERE i.entity_type = 'work' AND b.work_id = i.entity_id AND b.visibility = 'listed')
