@@ -55,7 +55,7 @@ A session that stops loses nothing: answers are in the folders, and only the par
 5. **The gate stops nearly every build once.** Read its list. The tables of the stopped build stay in `build_stage`: join `catalog.credit_source` and
    `build_stage.credit_source` on source, source_id and name to see the records that move. The usual cause: a namesake was split off, and records
    with the name in Latin letters no longer say who is meant. The writer's own: set `authors` to the Bangla name (`$D/mend.jsonl`, same run).
-   Really unsure whose: right to stand apart. Then `build --accept-moves HASH`; fewer moves than the list are accepted too.
+   Really unsure whose: right to stand apart. Then `build --resume --accept-moves HASH` (nothing mended) or `build --accept-moves HASH` (after a decision); fewer moves than the list are accepted too.
 6. `bash after_build.sh` (10 to 15 minutes; it ends with the search refresh, so doubles seen before that may be old).
 7. Look at a dozen of the corrected books in the database. Tests in four parts at once.
 

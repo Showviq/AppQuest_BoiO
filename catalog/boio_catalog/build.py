@@ -54,6 +54,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from itertools import groupby
+from pathlib import Path
 
 from . import decisions, dups, gate
 from .db import get_state
@@ -807,25 +808,29 @@ class Resolver:
         return len(votes)
 
     def flush(self, conn) -> None:
-        with conn.cursor() as cur:
-            cur.execute("CREATE TEMP TABLE _km (natural_key text, id uuid) ON COMMIT DROP")
-            with cur.copy("COPY _km FROM STDIN") as cp:
-                for k, i in self.key_updates:
-                    cp.write_row((k, i))
+        flush_ids(conn, self.etype, self.key_updates, self.redirects)
+
+
+def flush_ids(conn, etype: str, key_updates: list, redirects: list) -> None:
+    with conn.cursor() as cur:
+        cur.execute("CREATE TEMP TABLE _km (natural_key text, id uuid) ON COMMIT DROP")
+        with cur.copy("COPY _km FROM STDIN") as cp:
+            for k, i in key_updates:
+                cp.write_row((k, i))
+        cur.execute(
+            """INSERT INTO catalog.key_map (entity_type, natural_key, id)
+               SELECT DISTINCT ON (natural_key) %s, natural_key, id FROM _km
+               ON CONFLICT (entity_type, natural_key) DO UPDATE SET id = EXCLUDED.id""",
+            (etype,),
+        )
+        cur.execute("DROP TABLE _km")
+        for old, new in redirects:
+            cur.execute("UPDATE catalog.redirect SET new_id = %s WHERE new_id = %s", (new, old))
             cur.execute(
-                """INSERT INTO catalog.key_map (entity_type, natural_key, id)
-                   SELECT DISTINCT ON (natural_key) %s, natural_key, id FROM _km
-                   ON CONFLICT (entity_type, natural_key) DO UPDATE SET id = EXCLUDED.id""",
-                (self.etype,),
+                """INSERT INTO catalog.redirect (entity_type, old_id, new_id, reason) VALUES (%s, %s, %s, 'merged')
+                   ON CONFLICT (old_id) DO UPDATE SET new_id = EXCLUDED.new_id""",
+                (etype, old, new),
             )
-            cur.execute("DROP TABLE _km")
-            for old, new in self.redirects:
-                cur.execute("UPDATE catalog.redirect SET new_id = %s WHERE new_id = %s", (new, old))
-                cur.execute(
-                    """INSERT INTO catalog.redirect (entity_type, old_id, new_id, reason) VALUES (%s, %s, %s, 'merged')
-                       ON CONFLICT (old_id) DO UPDATE SET new_id = EXCLUDED.new_id""",
-                    (self.etype, old, new),
-                )
 
 
 # ───────────────────────── build ─────────────────────────
@@ -2087,7 +2092,8 @@ def _adaptation_links(ed_meta: list, editions: list, review: list, tkey) -> list
     return rows
 
 
-def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
+def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse: bool = False) -> dict:
+    """rehearse: everything up to the gate, nothing live; `resume` puts that same build live."""
     t0 = time.monotonic()
     read_at = conn.execute("SELECT clock_timestamp()").fetchone()[0]     # what is decided from now on is for the next build
     cands, ol = extract(conn)
@@ -3401,7 +3407,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     conn.execute("ANALYZE build_stage.person, build_stage.publisher, build_stage.edition, build_stage.work, build_stage.field_source")
     # Author profiles and Boi-O summaries (catalog.enrichment, RULES.md): before the overrides,
     # so people's edits (an owner's own bio) win
-    from .enrich import apply as enrich_apply, review_items as enrich_review
+    from .enrich import apply as enrich_apply
     enrich_stats = enrich_apply(conn, "build_stage")
     # before the overrides too: a year a person or a reader set stays
     conn.execute("CREATE INDEX ON build_stage.edition (work_id)")
@@ -3436,12 +3442,91 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         sets = exclude_sets(conn, "build_stage")   # after it: a volume that just left is no volume to read instead
     print(f"write: sets of volumes, excluded {sets}")
     print(f"write: not backed, excluded {not_backed} in {time.monotonic() - t_ex:.0f}s")
+    stats = {
+        "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
+        "review_items": len(review), "not_backed": not_backed, "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
+        "visibility": dict(vis_stats), "entries": dict(entry_stats), "types": dict(type_stats), "overrides": applied, "enrichment": enrich_stats, "decisions": {k: v for k, v in dstats.items() if v},
+        "build_seconds": round(time.monotonic() - t0), "peak_mb": _mem(peak=True),
+    }
+    _keep_stage(conn, {
+        "read_at": read_at.isoformat(), "tables": [(t, cols) for t, cols, _ in tables], "review": review, "stats": stats,
+        "ids": [(x.etype, x.key_updates, x.redirects) for x in (p_ids, b_ids, e_ids, w_ids, s_ids)]})
+    if rehearse:
+        with conn.transaction():
+            try:
+                print(f"rehearsal: {gate.check(conn, 'build_stage', accept_moves)}. Nothing written; to put this build live: build --resume")
+            except gate.Moved as e:
+                print(f"rehearsal: {e}")
+        return stats
+    return _go_live(conn, refresh, accept_moves)
+
+
+# What a build reads: something newer than the kept stage makes it stale.
+STAGE_READS = {"catalog.decision": ("created_at", "revoked_at"), "catalog.override": ("created_at",), "clean.patch": ("created_at", "revoked_at"),
+               "raw.record": ("fetched_at",), "catalog.enrichment": ("created_at", "revoked_at"), "catalog.redirect": ("created_at",),
+               "catalog.key_map": ("created_at",), "clean.person_name_bn": ("created_at", "revoked_at"), "clean.person_name_en": ("created_at", "revoked_at"),
+               "clean.work_title_en": ("created_at", "revoked_at"), "clean.author_match": ("matched_at",), "clean.spelling_unsure": ("created_at",),
+               "catalog.owner": ("created_at",)}
+
+
+def _code() -> str:
+    """The code that makes a stage: every module but the ones beside it, which may be mended between a stop and a resume."""
+    import hashlib
+    beside = {"__main__.py", "gate.py", "curate.py", "progress.py", "second_look.py", "series_look.py", "snapshot.py", "verify.py"}
+    return hashlib.sha1(b"".join(f.read_bytes() for f in sorted(Path(__file__).parent.glob("*.py")) if f.name not in beside)).hexdigest()
+
+
+def _live_state(conn) -> list:
+    """What tells one live catalog from another: the build behind it, and the count of edits (a deleted one leaves no date)."""
+    return [conn.execute("SELECT state->>'read_at' FROM raw.crawl_state WHERE source = %s", (gate.STATE,)).fetchone(),
+            conn.execute("SELECT count(*) FROM catalog.override").fetchone()]
+
+
+def _keep_stage(conn, state: dict) -> None:
+    """The staged build with all it still has to write, so that a stop at the gate loses nothing. Unlogged like the stage: after a
+    crash of the database both are empty, and `resume` refuses."""
+    text = json.dumps({**state, "code": _code(), "live": _live_state(conn)}, ensure_ascii=False, default=str)
     with conn.transaction():
+        conn.execute("CREATE UNLOGGED TABLE build_stage.kept (state json NOT NULL)")
+        conn.execute("INSERT INTO build_stage.kept VALUES (%s)", (text,))
+
+
+def kept_stage(conn) -> dict:
+    """The build waiting at the gate; raises when there is none or when something it read has changed."""
+    if conn.execute("SELECT to_regclass('build_stage.kept')").fetchone()[0] is None:
+        raise RuntimeError("resume: no build is waiting at the gate; run `build`")
+    row = conn.execute("SELECT state FROM build_stage.kept").fetchone()
+    if row is None:
+        raise RuntimeError("resume: the waiting build was lost (the database stopped); run `build`")
+    st = row[0]
+    if st["code"] != _code():
+        raise RuntimeError("resume: the build's code has changed since; run `build`")
+    if json.loads(json.dumps(_live_state(conn), default=str)) != st["live"]:
+        raise RuntimeError("resume: another build went live, or edits were taken away since; run `build`")
+    conn.execute("SET LOCAL max_parallel_workers_per_gather = 0")
+    for t, cols in STAGE_READS.items():
+        n = conn.execute(f"SELECT count(*) FROM {t} WHERE " + " OR ".join(f"{c} >= %(t)s" for c in cols), {"t": st["read_at"]}).fetchone()[0]
+        if n:
+            raise RuntimeError(f"resume: {n} rows of {t} are newer than the waiting build; run `build`")
+    return st
+
+
+def resume(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
+    """Puts the build that waits at the gate live, without building it again."""
+    return _go_live(conn, refresh, accept_moves)
+
+
+def _go_live(conn, refresh: bool, accept_moves: str | None) -> dict:
+    from .enrich import review_items as enrich_review
+    t0 = time.monotonic()
+    with conn.transaction():
+        st = kept_stage(conn)
         gate.check(conn, "build_stage", accept_moves)
+    review, tables = st["review"], st["tables"]
     with conn.transaction():
-        gate.record(conn, read_at)
-        for r in (p_ids, b_ids, e_ids, w_ids, s_ids):
-            r.flush(conn)
+        gate.record(conn, st["read_at"])
+        for etype, key_updates, redirects in st["ids"]:
+            flush_ids(conn, etype, key_updates, redirects)
         # Open (undecided) items that this build no longer produces are stale; decided ones stay.
         review += enrich_review(get_state(conn, "enrich"))   # ambiguous enrich links (kept open across builds)
         # Books a publisher's page left unclear (`site_book`) come from the import, not from here: they stay.
@@ -3454,7 +3539,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
                 (kind, key, json.dumps(payload, ensure_ascii=False)),
             )
         t_lock = time.monotonic()
-        swap = [(t, cols) for t, cols, _ in tables if t != "field_source"]
+        swap = [(t, cols) for t, cols in tables if t != "field_source"]
         conn.execute("SET LOCAL session_replication_role = replica")   # no per-row FK triggers
         for t, _ in reversed(swap):
             conn.execute(f"DELETE FROM catalog.{t}")
@@ -3479,7 +3564,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     t_vac = time.monotonic()
     conn.autocommit = True
     try:
-        conn.execute("VACUUM (ANALYZE) " + ", ".join(f"catalog.{t}" for t, _, _ in tables))
+        conn.execute("VACUUM (ANALYZE) " + ", ".join(f"catalog.{t}" for t, _ in tables))
     finally:
         conn.autocommit = False
     print(f"write: vacuumed in {time.monotonic() - t_vac:.0f}s")
@@ -3487,13 +3572,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         t_ref = time.monotonic()
         refresh_serving(conn)
         print(f"write: serving.book_search refreshed in {time.monotonic() - t_ref:.0f}s (concurrently: reads not blocked)")
-    stats = {
-        "candidates": n_cands, "excluded": dict(ol["excluded"]), "moved": dict(ol["moved"]), **counts, "script_links": n_script, "wikidata_person_links": len(wd_links),
-        "review_items": len(review), "not_backed": not_backed, "registry_edition_match": dict(reg_stats), "work_merges": dict(merged), "series": series_stats,
-        "visibility": dict(vis_stats), "entries": dict(entry_stats), "types": dict(type_stats), "overrides": applied, "enrichment": enrich_stats, "decisions": {k: v for k, v in dstats.items() if v},
-        "swap_seconds": round(swap_s, 1),
-        "seconds": round(time.monotonic() - t0), "peak_mb": _mem(peak=True),
-    }
+    stats = {**st["stats"], "swap_seconds": round(swap_s, 1), "live_seconds": round(time.monotonic() - t0)}
     print("build:", stats)
     return stats
 

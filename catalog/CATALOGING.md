@@ -316,8 +316,11 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
 - Two readers are only two if neither can see the other: separate folders, separate scratch files, no shared answers.
 - Dry run, read it, then apply. Everything has a tag or a run number, and the way to undo it is written in the journal.
 - **The gate.** A build that would split or join people or works without a decision, a patch or a changed record stops before it writes and
-  lists the moves in `.data/catalog/gate/`. Read each: a wrong one gets a decision, then build again; when all are right, `build --accept-moves HASH`.
-  Never accept a list unread. It does not see works left out for lack of a second source.
+  lists the moves in `.data/catalog/gate/`; read `moves-HASH.txt`, which gives names and titles. All right: `build --resume --accept-moves HASH` puts
+  that same build live, without building again. One wrong: a decision for each wrong one together, then `build --accept-moves HASH`.
+  `--resume` refuses when a decision, a record or the build's code is newer than the waiting build. Never accept a list unread.
+  Corrections take away what tied two spellings of a name together, so after a big batch expect wrong splits and mend them all at once.
+  The gate does not see works left out for lack of a second source.
 - After a build: the standard checks (RULES.md "Checking a rule change"), `slugs`, `series`, `pieces apply`, `trivia apply`,
   `enrich apply`, `ref link`, `ref books --apply`; then look whether what was meant to change did.
 - Say what was not done, what failed and what is uncertain. A number in a report is one that was counted.

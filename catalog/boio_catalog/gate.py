@@ -2,7 +2,8 @@
 
 Before the swap the staged build is compared with the catalog, record by record: did the records of one person or one work
 come apart, or did two become one? Moves nobody asked for are written to .data/catalog/gate/moves-<hash>.json and the build stops
-with the catalog untouched. After reading the file: `build --accept-moves <hash>`; the hash names that list, and any move not on it stops the build again;
+with the catalog untouched; moves-<hash>.txt says the same in names and titles. The finished build is kept: after reading the file,
+`build --resume --accept-moves <hash>` puts it live. `build --rehearse` stops here always. The hash names that list, and any move not on it stops the build again;
 moves mended since may be missing.
 
 Not seen here: works left out for lack of a second source (the catalog holds no record of them).
@@ -21,6 +22,10 @@ KINDS = {
     "work": ("SELECT DISTINCT c.source, c.source_id, '' AS part, e.work_id::text AS id FROM {s}.credit_source c "
              "JOIN {s}.edition e ON e.id = c.edition_id"),
 }
+
+
+class Moved(RuntimeError):
+    """Something moved that nobody asked for."""
 
 
 def moves(pairs, touched=frozenset(), decided=frozenset()) -> list[dict]:
@@ -90,11 +95,33 @@ def check(conn, stage: str, accept: str | None = None) -> dict:
     path = DATA_DIR / "gate" / f"moves-{h}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
-    raise RuntimeError(f"gate: moved without a decision: {n}. Nothing written. Read {path}, then decide, or build --accept-moves {h}")
+    path.with_suffix(".txt").write_text(describe(conn, stage, found), encoding="utf-8")
+    raise Moved(f"moved without a decision: {n}. Nothing written. Read {path.with_suffix('.txt')}. "
+                f"All right: build --resume --accept-moves {h}. One wrong: a decision, then build --accept-moves {h}")
 
 
-def record(conn, read_at) -> None:
+def describe(conn, stage: str, found: dict) -> str:
+    """The moves for a reader: every page or book concerned, before and after, with its names and titles."""
+    def about(kind: str, s: str, i: str) -> str:
+        if kind == "person":
+            row = conn.execute(f"""SELECT string_agg(DISTINCT c.name, '; '), string_agg(DISTINCT left(w.title, 40), '; ') FROM {s}.credit_source c
+                JOIN {s}.edition e ON e.id = c.edition_id JOIN {s}.work w ON w.id = e.work_id WHERE c.person_id = %s""", (i,)).fetchone()
+        else:
+            row = conn.execute(f"""SELECT w.title, string_agg(DISTINCT c.role || ' ' || c.name, '; ') FROM {s}.work w LEFT JOIN {s}.edition e ON e.work_id = w.id
+                LEFT JOIN {s}.credit_source c ON c.edition_id = e.id WHERE w.id = %s GROUP BY 1""", (i,)).fetchone()
+        return f"{(row[0] or '-')[:200]} | {(row[1] or '-')[:300]}" if row and (row[0] or row[1]) else "-"
+    out = []
+    for kind, ms in found.items():
+        for m in ms:
+            a, b = ("catalog", stage) if m["what"] == "split" else (stage, "catalog")
+            words = ("was one", "comes apart into") if m["what"] == "split" else ("becomes one", "out of")
+            out.append(f"{kind} {m['what']} {m['id']}\n  {words[0]}: {about(kind, a, m['id'])}\n  {words[1]}:")
+            out += [f"    {n:>4}  {about(kind, b, i)}" for i, n in [(m["keeps"], m["records"]), *m["moved"].items()]]
+    return "\n".join(out) + "\n"
+
+
+def record(conn, read_at: str) -> None:
     """In the swap's transaction: the next build compares from the moment this one read its decisions."""
     conn.execute("""INSERT INTO raw.crawl_state (source, state) VALUES (%s, %s)
                     ON CONFLICT (source) DO UPDATE SET state = EXCLUDED.state, updated_at = now()""",
-                 (STATE, json.dumps({"read_at": read_at.isoformat()})))
+                 (STATE, json.dumps({"read_at": read_at})))
