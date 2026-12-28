@@ -21,6 +21,7 @@ What is real, demo or missing right now: [Project status](../PROJECT_STATUS.md).
 | What a tap on a book does | [14 Reading model](14-reading-model.md) |
 | Limits and spam | [09 Trust and safety](09-trust-and-safety.md) |
 | **The book catalog** | |
+| What comes next, and where it stands | [WORKPLAN](../catalog/WORKPLAN.md) |
 | How to add or check books | [CATALOGING](../catalog/CATALOGING.md), then [RULES](../catalog/RULES.md) |
 | Commands and tables | [catalog/README](../catalog/README.md) |
 | Where facts come from and how they are cleaned | [12 Clean sources](12-clean-sources.md) · [13 Reference registry](13-reference-registry.md) |

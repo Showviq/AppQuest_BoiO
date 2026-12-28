@@ -2,7 +2,7 @@
 
 The whole job on one page: what we take in, how a record becomes a book, how we know it is right, how it gets rich, and how
 our own database grows out of it. Read this first; follow the links for the detail. `RULES.md` says what the pipeline does,
-this file says what the cataloguer does. Status: proposed (D-095, D-096).
+this file says what the cataloguer does; **what comes next is in [WORKPLAN.md](WORKPLAN.md)**. Status: proposed (D-095, D-096).
 
 ## The aim
 
@@ -245,7 +245,7 @@ a round that failed its sample twice; spending far above the last round.
 **The owner gets** one short note a round: authors done, errors fixed, books added, error rate, what waits.
 
 **Order.** The 1,432 authors with 20 or more books, most read first; then the 6,299 with 5 to 19. The 15,750 with 2 to 4 and the 43,333 with one book
-are not worth a reader each: code compares them with publishers' lists and libraries, and only what disagrees is read. (Counts of 2026-12-27: 66,814 authors.)
+are not worth a deep round each: the wide reading (WORKPLAN.md, D-117) looks at every book once, and only what it flags is read again. (Counts of 2026-12-27: 66,814 authors.)
 
 ## 4c. The original of a translation: the process
 
