@@ -20,7 +20,7 @@ from . import pages
 from .alalc import is_alalc, to_bangla
 from .core_fill import copy_of
 from .core_pages import record_order
-from .text import Normalizer, bundle_marker, is_bangla, is_generic_title, isbn13, names_compatible, strip_title_tags, title_phon_keys
+from .text import Normalizer, bundle_marker, is_bangla, is_generic_title, is_publishers_choice, isbn13, names_compatible, strip_title_tags, title_phon_keys
 
 ROLES = (("authors", "author"), ("translators", "translator"), ("editors", "editor"), ("narrators", "narrator"))
 
@@ -42,6 +42,11 @@ class Held:
         self.people = defaultdict(list)          # record → [(person, name, role)]
         for s, i, p, n, r in q("SELECT source, source_id, person_id::text, name, role FROM core.credit WHERE source IS NOT NULL AND role <> 'none'"):
             self.people[(s, i)].append((p, n, r))
+        self.norm.prime(list({n for xs in self.people.values() for _, n, _ in xs}))
+        self.spelt = defaultdict(Counter)        # a printed name → who it was, and how often
+        for xs in self.people.values():
+            for p, n, _ in xs:
+                self.spelt[self.norm(n)][p] += 1
         for k, c in self.recs.items():
             if k in self.work:
                 self.add(k, c)
@@ -65,6 +70,14 @@ class Held:
     def names(self, c) -> list[str]:
         return [n for f, _ in ROLES for n in getattr(c, f, None) or ()]
 
+    def known(self, name: str, but=None) -> Counter:
+        """The people printed with this very spelling, in any book (`but`: not counting this record)."""
+        n = Counter(self.spelt.get(self.norm(name), ()))
+        for p, m, _ in self.people.get(but, ()):
+            if self.norm(m) == self.norm(name):
+                n[p] -= 1
+        return +n
+
 
 def same_person(a: list[str], b: list[str]) -> bool:
     return any(names_compatible(x, y) for x in a for y in b)
@@ -77,8 +90,14 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
     mine, tk = h.names(c), {h.key(t) for t in h.titles(c)} - {None, ""}
     sound = set(title_phon_keys(c.title))
 
+    who_me = {p for n in mine for p in h.known(n, hide)}
+
     def names_of(w):
         return [n for k in seen(h.on[w]) for _, n, _ in h.people[k]]
+
+    def theirs(w) -> bool:
+        """Does a person of this book stand on the record? By the spelling, or by a spelling we know of them (Farhad Mazhar = ফরহাদ মজহার)."""
+        return any(p in who_me for k in seen(h.on[w]) for p, _, _ in h.people[k]) or same_person(mine, names_of(w))
 
     def title_agrees(k) -> bool:
         o = h.recs[k]
@@ -101,7 +120,7 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
     ol = {h.work[k] for k in seen(h.by_ol[c.ol_work])} if c.ol_work else set()
     if len(ol) == 1:
         w = next(iter(ol))
-        if not mine or not names_of(w) or same_person(mine, names_of(w)) or any(title_agrees(k) for k in seen(h.on[w])):
+        if not mine or not names_of(w) or theirs(w) or any(title_agrees(k) for k in seen(h.on[w])):
             return "here", w, edition(h, c, w, seen), "same Open Library work"
     elif ol:
         return "ask", None, None, "its Open Library work is on two books"
@@ -112,7 +131,14 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
             if bundle_marker(c.title, bool(c.isbns)):
                 break
             ws = {h.work[k] for t in keys for k in seen(index[t])}
-            ws = {w for w in ws if same_person(mine, names_of(w))}
+            ws = {w for w in ws if theirs(w)}
+            own = {w for w in ws if c.publisher and any(h.recs[k].publisher and h.norm(h.recs[k].publisher) == h.norm(c.publisher) for k in seen(h.on[w]))}
+            if ws and is_publishers_choice(c.title):      # শ্রেষ্ঠ গল্প: every publisher chooses its own
+                if not own:
+                    return ("ask", None, None, "a selection, and no publisher named") if not c.publisher else ("new", None, None, "another publisher's selection")
+                ws = own
+            elif len(ws) > 1:
+                ws = own or ws
             if len(ws) == 1:
                 w = next(iter(ws))
                 if how == "same sound and person" and any(is_bangla(h.recs[k].title or "") == is_bangla(c.title or "") for k in seen(h.on[w])):
@@ -141,23 +167,23 @@ def edition(h: Held, c, w: str, seen) -> str | None:
         theirs = {isbn13(x) for x in o.isbns} - {None}
         if (mine and theirs and not mine & theirs) or (o.format or "") != (c.format or "") and "ebook" in (o.format, c.format):
             continue
-        if o.year and c.year and o.year == c.year:
+        if not o.year or not c.year or o.year == c.year:
             out.append((record_order(o), h.edition[k]))
     return min(out)[1] if out else None
 
 
-def who(conn, h: Held, c, w: str | None) -> list[tuple]:
+def who(h: Held, c, w: str | None) -> list[tuple]:
     """[(role, position, name, person or None, sure)]: someone of the book itself first, else the only person printed so, else the one with most books."""
     out = []
     on = [x for k in h.on[w] for x in h.people[k]] if w else []
     for f, role in ROLES:
         for i, n in enumerate(getattr(c, f, None) or ()):
-            here = Counter(p for p, m, _ in on if names_compatible(n, m))
+            known = h.known(n)
+            here = Counter(p for p, m, _ in on if p in known) or Counter(p for p, m, _ in on if names_compatible(n, m))
             if here:
                 out.append((role, i, n, here.most_common(1)[0][0], len(here) == 1))
                 continue
-            rows = conn.execute("SELECT person_id::text, count(*) FROM core.credit WHERE person_id IS NOT NULL AND catalog.norm(name) = catalog.norm(%s) GROUP BY 1 ORDER BY 2 DESC, 1", (n,)).fetchall()
-            out.append((role, i, n, rows[0][0] if rows else None, len(rows) < 2))
+            out.append((role, i, n, min(known, key=lambda p: (-known[p], p)) if known else None, len(known) < 2))
     return out
 
 
@@ -184,11 +210,12 @@ def put(conn, h: Held, c, by: str) -> tuple[int, str]:
                                 GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1""", (c.publisher,)).fetchone()
             house = r[0] if r else str(one("INSERT INTO core.thing (kind) VALUES ('publisher') RETURNING id"))
         conn.execute("INSERT INTO core.record_link (source, source_id, edition_id, publisher_id, publisher_said, basis) VALUES (%s, %s, %s, %s, %s, %s)", (*k, e, house, c.publisher, by))
-        for role, i, n, p, sure in who(conn, h, c, w if v == "here" else None):
+        for role, i, n, p, sure in who(h, c, w if v == "here" else None):
             p = p or str(one("INSERT INTO core.thing (kind) VALUES ('person') RETURNING id"))
             conn.execute("""INSERT INTO core.credit (source, source_id, role_said, name, role, position, person_id, basis) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                             ON CONFLICT (source, source_id, role_said, name) DO NOTHING""", (*k, role, n, role, i, p, by))
             h.people[k].append((p, n, role))
+            h.spelt[h.norm(n)][p] += 1
             if not sure:
                 conn.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('which namesake', %s, %s, %s) ON CONFLICT (key) DO NOTHING",
                              (p, json.dumps({"name": n, "record": k, "work": w}, ensure_ascii=False), f"namesake {k[0]} {k[1]} {n}"))
@@ -236,7 +263,8 @@ def trial(conn, show: int, sample: int) -> None:
             eds["right" if e == h.edition[k] or (e is None and not mates) else "a second edition" if e is None else "WRONG EDITION"] += 1
             on = [x for y in h.on[w] if y != k for x in h.people[y]]
             for p, name, _ in h.people[k]:
-                m = Counter(q for q, y, _ in on if names_compatible(name, y))
+                known = h.known(name, k)
+                m = Counter(q for q, y, _ in on if q in known) or Counter(q for q, y, _ in on if names_compatible(name, y))
                 people["not on the book yet" if not m else "right" if m.most_common(1)[0][0] == p else "WRONG PERSON"] += 1
     total = sum(n.values())
     print(f"{total} records hidden and placed again, {time.monotonic() - t0:.0f} s")

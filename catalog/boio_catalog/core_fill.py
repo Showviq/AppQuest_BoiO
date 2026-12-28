@@ -105,12 +105,12 @@ FILL = [
     # one outside number, two things: the lower id keeps it, the pair waits as a task
     ("outside numbers", """INSERT INTO core.external_id (thing_id, scheme, value) SELECT DISTINCT ON (scheme, value) entity_id, scheme, value
         FROM catalog.identifier WHERE scheme IN ('ol_work', 'ol_author', 'wikidata') ORDER BY scheme, value, entity_id"""),
-    ("outside numbers without a page", """INSERT INTO core.external_id (thing_id, scheme, value) SELECT DISTINCT ON (scheme, value) entity_id, scheme, value
-        FROM build_stage.identifier i JOIN held h ON h.id = i.entity_id WHERE scheme IN ('ol_work', 'ol_author', 'wikidata')
-        ORDER BY scheme, value, entity_id ON CONFLICT DO NOTHING"""),
     # a person's item may be ours alone (a decision, an override), never printed by a source
     ("people's own items", """INSERT INTO core.external_id (thing_id, scheme, value) SELECT DISTINCT ON (wikidata_qid) id, 'wikidata', wikidata_qid FROM catalog.person p
         WHERE wikidata_qid IS NOT NULL ORDER BY wikidata_qid, id ON CONFLICT DO NOTHING"""),
+    ("outside numbers without a page", """INSERT INTO core.external_id (thing_id, scheme, value) SELECT DISTINCT ON (scheme, value) entity_id, scheme, value
+        FROM build_stage.identifier i JOIN held h ON h.id = i.entity_id WHERE scheme IN ('ol_work', 'ol_author', 'wikidata')
+        ORDER BY scheme, value, entity_id ON CONFLICT DO NOTHING"""),
     ("items taken off", """DELETE FROM core.external_id x USING (SELECT DISTINCT ON (entity_id) entity_id, value FROM catalog.override
         WHERE entity_type = 'person' AND field = 'wikidata_qid' ORDER BY entity_id, id DESC) o
         WHERE x.thing_id = o.entity_id AND x.scheme = 'wikidata' AND (o.value IS NULL OR o.value = 'null')"""),

@@ -57,7 +57,7 @@ from itertools import groupby
 from pathlib import Path
 
 from . import decisions, dups, gate
-from .db import get_state
+from .db import get_state, no_core
 from . import publishers as pubs
 from . import ol_covers, purok
 from .text import uninvert_name
@@ -2099,6 +2099,8 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
     whole: on a copy, for core_fill: stop with everything staged, books that get no page and every name a record prints included."""
     if whole and conn.info.dbname == "boio_catalog":
         raise RuntimeError("whole: only on a copy of the catalog")
+    if not whole:
+        no_core(conn, "corrections: desk apply; new records: core_import place; all pages: pages all")
     gc.disable()   # millions of rows that hold no cycles: the collector only walked them again and again; gc.collect() below still runs
     t0 = time.monotonic()
     conn.execute("SET jit = off")   # compiling a query took longer than it saved
@@ -3532,6 +3534,7 @@ def kept_stage(conn) -> dict:
 
 def resume(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     """Puts the build that waits at the gate live, without building it again."""
+    no_core(conn, "no build goes live any more")
     return _go_live(conn, refresh, accept_moves)
 
 

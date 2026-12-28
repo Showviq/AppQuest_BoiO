@@ -8,12 +8,11 @@ export PYTHONIOENCODING=utf-8 PGOPTIONS="-c max_parallel_workers_per_gather=0"
 PY="L:/LEARNING/Learning CS/blink-app-quest/catalog/.venv/Scripts/python"; V=../.data/catalog/verify; D=$V/batch-8
 ```
 
-**Cost.** About 100,000 tokens an author, nearly all of it the readers: 100 authors are about 10 million tokens, an hour of reading and half an
-hour of build. Ask the owner before a round; half a round (50 authors, 7 parts) is the default while their weekly limit is tight.
+**Cost.** About 100,000 tokens an author, nearly all of it the readers: 100 authors are about 10 million tokens, and about an hour of reading. Ask the owner before a round; half a round (50 authors, 7 parts) is the default while their weekly limit is tight.
 
 ## 1. Choose and deal
 1. `$V/ranked.txt` has the 1,000 most-read authors: `id|rank|books|books so far|name`. Take the next ranks, about 350 books a part:
-   `awk -F'|' 'NR>417 && NR<=467{print $1}' $V/ranked.txt > $D/authors.txt`. Leave out who is in `ref.author_round`; an id a build has moved is in `catalog.redirect`.
+   `awk -F'|' 'NR>417 && NR<=467{print $1}' $V/ranked.txt > $D/authors.txt`. Leave out who is in `ref.author_round`; an id that was merged is in `catalog.redirect`.
 2. `$PY -m boio_catalog.verify export --out $D --authors $D/authors.txt --parts 7`. A worktree has a `.data` of its own: copy
    `.data/catalog/verify/` and `gate/` over first. The list of scans is `$V/scans/items.jsonl`; `$PY -m boio_catalog.scans fetch` gets it anew.
 3. Copy the last round's `ROUND.md` to `$D/` and correct it (searches allowed or not, minutes, pages a reader).
@@ -46,21 +45,16 @@ A session that stops loses nothing: answers are in the folders, and only the par
 3. `$PY -m boio_catalog.verify_apply ready $D`, read what it leaves out, then `cat $D/extra.jsonl >> $D/result/apply.jsonl`.
 4. `$PY -m boio_catalog.verify_apply gaps $D`; read `result/missing.jsonl`, save the good lines as `result/add.jsonl`.
 
-## 5. Apply and build
+## 5. Apply
 1. Dump the database (`pg_dump -Fc` in the container, into the main checkout's `.data/catalog/`), and list it with `pg_restore -l`.
-2. `curate apply $D/result/apply.jsonl --dry-run` must be all ok.
-3. `$PY -m boio_catalog.verify_apply store $D` · `curate run start --mode mixed` · `curate apply … --run N` · `purok add $D/result/add.jsonl --tag purok:verify-batch-8`
-   (`curate` and `purok` are `$PY -m boio_catalog …`).
-4. `$PY -m boio_catalog build`, in the background, never two at once, from the branch that has `gate.py`.
-5. **The gate stops nearly every build once.** Read its list. The tables of the stopped build stay in `build_stage`: join `catalog.credit_source` and
-   `build_stage.credit_source` on source, source_id and name to see the records that move. The usual cause: a namesake was split off, and records
-   with the name in Latin letters no longer say who is meant. The writer's own: set `authors` to the Bangla name (`$D/mend.jsonl`, same run).
-   Really unsure whose: right to stand apart. Then `build --resume --accept-moves HASH` (nothing mended) or `build --accept-moves HASH` (after a decision); fewer moves than the list are accepted too.
-6. `bash after_build.sh` (10 to 15 minutes; it ends with the search refresh, so doubles seen before that may be old).
-7. Look at a dozen of the corrected books in the database. Tests in four parts at once.
+2. `$PY -m boio_catalog.desk apply $D/result/apply.jsonl --who batch-8 --dry-run` must be all ok.
+3. `$PY -m boio_catalog.verify_apply store $D`, then the same `desk apply` without `--dry-run`. The books show at once; it prints the change set numbers.
+4. Missing books: `purok add $D/result/add.jsonl --tag purok:verify-batch-8`, `clean run`, `$PY -m boio_catalog.core_import place --dry-run`, read it, then without.
+5. `bash close_session.sh`.
+6. Look at a dozen of the corrected books in the database. One wrong: `desk undo N`. Tests in parts at once.
 
 ## 6. Close
-Journal (counts, gate, slips, "Needs a look"), `curate run finish N --journal …`, `internal/active-work.md` (next rank), new lessons into CATALOGING.md 4a,
+Journal (counts, gate, slips, "Needs a look"), `internal/active-work.md` (next rank), new lessons into CATALOGING.md 4a,
 the round's folder into the main checkout's `.data/catalog/verify/`. One short note to the owner. The live site, merging and pushing: only when they say so.
 
 ## Ideas not done yet

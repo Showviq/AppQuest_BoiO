@@ -20,7 +20,8 @@ from collections import Counter
 import psycopg
 
 from . import pages
-from .text import Normalizer
+from .series import SERIES_PHON_MIN
+from .text import Normalizer, title_phon_keys
 
 ROLE = {"authors": "author", "editors": "editor", "translators": "translator", "narrators": "narrator"}
 MERGE = {"merge_work": ("from", "into"), "merge_edition": ("from", "into"), "same_series": ("series", "into"), "same_person": ("a", "b"), "same_publisher": ("a", "b"),
@@ -129,6 +130,13 @@ def credits(conn, src: str, sid: str, field: str, op: str, v, basis: str) -> Non
         if how == "most books":
             conn.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('which namesake', %s, %s, %s) ON CONFLICT (key) DO NOTHING",
                          (who, json.dumps({"name": n, "record": [src, sid], "work": work}, ensure_ascii=False), f"namesake {src} {sid} {n}"))
+
+
+def spellings(conn, names: list) -> tuple[list, list]:
+    """(folded names, sounds) a series is searched by."""
+    names = [x for x in names if x]
+    sounds = dict.fromkeys(k for x in names for k in title_phon_keys(x, min_len=SERIES_PHON_MIN))
+    return [f for (f,) in conn.execute("SELECT DISTINCT f FROM unnest(%s::text[]) x, catalog.series_fold(x) f WHERE length(f) >= 2 ORDER BY 1", (names,))], list(sounds)
 
 
 def of_person(conn, person: str, works: list, role: str | None = None) -> list[int]:
@@ -244,7 +252,8 @@ def line(conn, o: dict, who: str) -> None:
         value(conn, w, "kind", "collection", who)
     elif a == "series_new":
         s = new(conn, "series")
-        q("INSERT INTO core.series (id, title, title_rom, kind) VALUES (%s, %s, %s, %s)", (s, o["title"], o.get("title_rom"), o.get("kind") or "story"))
+        names, phon = spellings(conn, [o["title"], o.get("title_rom")])
+        q("INSERT INTO core.series (id, title, title_rom, kind, names, phon) VALUES (%s, %s, %s, %s, %s, %s)", (s, o["title"], o.get("title_rom"), o.get("kind") or "story", names, phon))
         for i, w in enumerate(o["works"], 1):
             q("INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)", (s, now(conn, w, "work"), str(i), i, who))
     elif a == "series_add":
@@ -256,7 +265,11 @@ def line(conn, o: dict, who: str) -> None:
         q("DELETE FROM core.series_book WHERE series_id = %s AND work_id = %s", (now(conn, o["series"], "series"), now(conn, o["work"], "work")))
     elif a in ("series_name", "series_kind"):
         f = "title" if a == "series_name" else "kind"
-        q(f"UPDATE core.series SET {f} = %s WHERE id = %s", (o[f], now(conn, o["series"], "series")))
+        s = now(conn, o["series"], "series")
+        q(f"UPDATE core.series SET {f} = %s WHERE id = %s", (o[f], s))
+        if f == "title":        # still found by its old name
+            old = q("SELECT names FROM core.series WHERE id = %s", (s,)).fetchone()[0]
+            q("UPDATE core.series SET names = %s, phon = %s WHERE id = %s", (*spellings(conn, [*old, o[f]]), s))
     elif a == "not_person":
         if not q("UPDATE core.credit SET role = 'none', basis = %s WHERE person_id = %s AND role <> 'none'", (who, now(conn, o["person"], "person"))).rowcount:
             raise No("credited nowhere")

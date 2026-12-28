@@ -15,11 +15,13 @@ A missing book is a gap. A wrong book is a broken promise.
 |---|---|---|---|
 | `raw.record` | what a source said, word for word | importers, `purok add` | edited |
 | `clean.record`, `clean.patch` | the same record tidied, and our corrections to it with a reason | `clean run`, `curate` | a guess |
-| `catalog.*` | books, editions, people: what the app shows | `build` only | written by hand |
+| `core.*` | our truth: what exists, what belongs together, what we corrected (docs/16) | `desk` only | a change without who and why |
+| `catalog.*` | books, editions, people: what the app shows | worked out from the layers above | written by hand |
 | `ref.*` | our own database: each fact, who says it, who checked it | `ref …` | a fact without its source |
 
-Fix a mistake where it was made: one bad record → a patch; two books wrongly joined or apart → a decision; the same mistake
-many times → a rule (RULES.md), with its test. Never correct the catalog tables themselves: the next build would undo it.
+Fix a mistake where it was made: one record's text → a patch; joined, apart, whose, which value → a correction in core (`desk apply` takes both);
+the same mistake many times → find them all and correct them in one change set, and teach the importer (RULES.md), with its test.
+Never correct the catalog tables themselves: the next remake of that page would undo it.
 
 ## 1. What to add
 
@@ -132,7 +134,7 @@ It reads the database and writes files only. DIR is a new folder a round, `../.d
 **How the three help each other.** Proven books say who the author is → the author says which other books are theirs → a publisher's list
 confirms both. Never in a circle: a book used to tell who the author is, is not then proven by that author.
 
-1. **Choose** by readership; about 350 books a reader; an author with more than 300 is dealt in parts. A build may run meanwhile: `decide` follows ids that moved.
+1. **Choose** by readership; about 350 books a reader; an author with more than 300 is dealt in parts. Corrections may go on meanwhile: `decide` follows ids that moved.
 2. **Export** `export --out DIR --authors FILE --parts N` (a file of person ids). Folders `aN` and `bN` hold the same books in another order,
    with planted strangers' books among them. `held.tsv` is everything we hold, also what the catalog leaves out.
 3. **Read.** Two agents a part, each told only its own folder. Who is the author, whose is each book, what is wrong, what proves it.
@@ -157,7 +159,7 @@ confirms both. Never in a circle: a book used to tell who the author is, is not 
    A printed bibliography is worth ten web lists: Buddhadeva Bose's (archive.org) gave 53 books at once.
 8. **Sample.** Whoever runs the round reads 40 random passed books. Two or more wrong: find the cause, fix it, read the round again.
 9. **Keep and apply.** `verify_apply store DIR` first (`ref.author_round`, `ref.work_round`: who read what, with which answer, so nothing is read twice).
-   `verify_apply ready DIR` leaves out what you hold (patterns in `DIR/hold.txt`) and decisions on works a build has separated since. Dump, dry run, one curation run number, build, read the gate's list, the steps after a build, then look whether it did what was meant.
+   `verify_apply ready DIR` leaves out what you hold (patterns in `DIR/hold.txt`) and decisions on works that were separated since. Dump, `desk apply … --dry-run`, `desk apply … --who <round>`, `close_session.sh`, then look whether it did what was meant.
 
 **Two kinds of page.** A well-known writer is one person: the work is roles, first years and doubles. A common name is many people: separate
 them first, by subject, co-authors, a biography or the author's own list. Publisher or year alone does not separate two namesakes. What fits
@@ -233,8 +235,8 @@ The owner cannot read at this speed and should not have to (2026-12-27). What st
 |---|---|
 | a reader is careless | planted books; a reader who misses one is read again |
 | two readers share a mistake | a passed book needs two source groups besides; 40 a round are read against their pages, not from memory |
-| a fix is wrong | run number, dry run, `curate revoke --run N`; a dump before each build |
-| a build undoes a fix | the gate (`gate.py`): people and works that move without a decision stop the build |
+| a fix is wrong | dry run, a change set with a number, `desk undo N`; a dump before each round |
+| something moves that nobody asked for | nothing moves by itself: only a change set moves a book or a person, and it lists every row (`desk show N`) |
 | errors creep back | each round also reads 20 books verified in earlier rounds; the error rate is written in the journal and compared |
 
 **Decided without asking:** what both readers name alike and a page proves; splitting namesakes that a biography or the author's own list tells apart;
@@ -289,11 +291,11 @@ be used for bulk work. `ol_local index DUMP` makes `ol.sqlite` (works with 5+ re
 5. **Before the load**, tie each line to the writer we hold: compare `author_ol` with the persons in `scored.json`. Skipped once, a build
    would have split Kazantzakis. This step also finds books held in Bangla that the reader could not see (Gorky's মা).
 6. **A random 40** go to a separate reader (`briefs/ol-sample.md`). Two or more wrong stop the load: fix the cause in the whole file, then 40 others.
-7. A tag a wave, `purok add`, `ol_import record`, one build, the steps after it; then see that every line landed on the right person.
+7. A tag a wave, `purok add`, `ol_import record`, `clean run`, `core_import place`, `close_session.sh`; then see that every line landed on the right person.
 8. **Ebooks and audiobooks** of these books (D-115): `ol_formats scan`, `assemble`, `purok add --tag purok:ol-formats`.
 9. **Covers:** `covers ol --minutes N` copies them from the bulk files on archive.org, gently, over days. Square ones are kept. Wide ones wait
-   for a look (`covers.LANDSCAPE`): of 94, 41 were covers and the rest photos. Beside a build or `after_build.sh`
-   always with `--no-apply` (the next build applies them): its closing refresh locks the search view, and on 2026-12-28 stopped a series step.
+   for a look (`covers.LANDSCAPE`): of 94, 41 were covers and the rest photos. Beside `close_session.sh`
+   always with `--no-apply` (then `covers apply`): its closing refresh locks the search view, and on 2026-12-28 stopped a series step.
 
 ## 5. Making a book rich
 
@@ -311,22 +313,15 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
 
 ## 6. Working safely
 
-- Raw first, then decisions, then **one build**. Dump the database before it. One build at a time, nothing heavy beside it.
+- Raw first, then `clean run`, then `core_import place`, then corrections. Dump the database before a round. Nothing heavy beside it.
 - Only one session or agent writes decisions at a time. Others read, and write files in a folder of their own.
 - Two readers are only two if neither can see the other: separate folders, separate scratch files, no shared answers.
 - Dry run, read it, then apply. Everything has a tag or a run number, and the way to undo it is written in the journal.
-- **The gate.** A build that would split or join people or works without a decision, a patch or a changed record stops before it writes and
-  lists the moves in `.data/catalog/gate/`; read `moves-HASH.txt`, which gives names and titles. All right: `build --resume --accept-moves HASH` puts
-  that same build live, without building again. One wrong: a decision for each wrong one together, then `build --accept-moves HASH`.
-  `--resume` refuses when a decision, a record or the build's code is newer than the waiting build. Never accept a list unread.
-  Corrections take away what tied two spellings of a name together, so after a big batch expect wrong splits and mend them all at once:
-  `build --people` stops after the people (some 4 minutes, nothing staged) and names those the gate would name.
-  A build with nothing new can still move a few: the last build's own result is read back (a checked line's person, the books of a decided
-  work), so what it changed can take one more build to settle. Read those moves like any other.
-  The gate does not see works left out for lack of a second source.
-- `after_build.sh` runs the steps after a build. Stopped halfway, run it again: it goes on with the step that failed.
-- After a build: the standard checks (RULES.md "Checking a rule change"), `slugs`, `series`, `pieces apply`, `trivia apply`,
-  `enrich apply`, `ref link`, `ref books --apply`; then look whether what was meant to change did.
+- **Corrections** go through `desk apply FILE.jsonl --who <round>`, dry run first. They show at once, readers' shelves and reviews move along, and
+  `desk undo N` puts everything back exactly. It refuses when a later change rests on that one, and names it: undo that first.
+- `desk intake` takes in what staff changed in the app and what came with `snapshot pull`. Run it before a round.
+- `close_session.sh` does once what need not happen a page at a time: addresses, categories, shown titles, search. Stopped halfway, run it again: it goes on
+  with the step that failed.
 - Say what was not done, what failed and what is uncertain. A number in a report is one that was counted.
 
 ## 6a. One writer under two spellings: the process
@@ -334,7 +329,7 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
 The scorer finds the pairs, readers decide, the web settles what the records cannot, a person says yes. Rules: RULES.md
 "Near-misspelt names" (D-099). All steps are `python -m boio_catalog name-score …`; none of them writes to the database.
 
-1. **Before.** No catalog build running. After a build start again from `people`: ids and books have moved.
+1. **Before.** Nobody else correcting. After merges and splits start again from `people`: ids and books have moved.
 2. **Score.** `people`, `pairs`, `train`. Never tune the scorer on pairs that were read to test it.
 3. **Deal.** `queue --backed --folder queue-N`. Records that chain together are one card. Only groups with something besides the
    name: reading the rest costs much and may join nobody. Pairs we already know are two people are hidden among them (controls),
@@ -362,7 +357,7 @@ The scorer finds the pairs, readers decide, the web settles what the records can
 10. **Last look.** Fresh readers with the web try to break a random 100. Two or more wrong: find the cause, fix it, draw another 100.
     What they cannot prove goes to `held.jsonl`. 2026-12-25: 0 wrong, 11 not proven.
 11. **Apply,** with the owner's yes for this run. Back up the decision tables, `curate run start`, `curate apply joins.jsonl --run N --dry-run`, read it, apply. `curate revoke
-    --run N` undoes it all. It shows after the next build.
+    --run N` undoes it all. With a core: `desk apply`, `desk undo`; it shows at once.
 12. **Web for the rest** (`wanting.jsonl`), a few searchers at a time: a page with a biography beside books of both sides joins; a shop's
     list without one does not. 2026-12-25: 20 of 100, then under a stricter rule 5 of 143:
     dear for what it gives, and a session has 1,000 searches. Best kept for writers with many readers.
@@ -392,7 +387,7 @@ First round (2026-12-26): of 1,000 pages 46% had a text; of those, 64% gave an A
 |---|---|
 | each session | staff notes and reader reports, the review queue, new NANL records and publishers' sites |
 | each load | the sample gate, study material read by title, magazines and bundles taken out |
-| each build | counts before and after, 30 random new merges read, books that vanished explained |
+| each import | counts before and after, 30 random placements read, the questions in `desk.task` answered |
 | each week | the next 1,000 books read by two readers; 30 earlier actions read again |
 | each month | sources asked again for what they lacked; disputed and unsourced facts, most popular first |
 

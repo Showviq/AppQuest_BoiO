@@ -56,15 +56,15 @@ Covers run beside all of it and cost no reading:
 
 ## A session
 
-1. **Look.** `internal/active-work.md`, then `python -m boio_catalog.progress`. Nothing in hand? No build running? Then start; one round at a time.
+1. **Look.** `internal/active-work.md`, then `python -m boio_catalog.progress`. Nothing in hand? `desk intake`. Then start; one round at a time.
 2. **Covers** in the background.
 3. **Wide reading.** From `catalog/`, V = the main checkout's `.data/catalog/verify`:
    `progress deal $V/wide/wN --books 2500 --parts 4`; one agent a part with `briefs/wide-reader.md`, the cheaper model;
    `progress collect` (a part that noticed fewer than half its planted books is read again), then `progress record`. Do not deal and record at the same time: a round dealt meanwhile repeats the one being recorded.
 4. **Second look** at the flags of the last rounds (`boio_catalog.second_look`: `deal`, a fresh reader with `briefs/second-look.md`, `decide`, read the lines,
-   `record`); what is agreed goes into one curation run (`curate apply OUT/apply.jsonl --run N`). `parked.tsv` waits for a source.
+   `record`); what is agreed is applied at once (`desk apply OUT/apply.jsonl --who <round>`, dry run first). `parked.tsv` waits for a source.
    **Series and collections** after new writers or many new books: `boio_catalog.series_look` (`deal`, briefs `series-look.md`; `check`, `series-check.md`; `decide`).
-5. **Build** once a day at most, when corrections or new books wait: `build`, the gate, `build --resume` when its list is right (`CATALOGING.md` 6), `after_build.sh`. Nothing is added to raw meanwhile.
+5. **`close_session.sh`** once, when corrections or new books came in. There is no build any more (`../docs/16-catalog-core.md`).
 6. **Close.** `progress --write internal/catalog-state` (main checkout), the journal, `internal/active-work.md`, commit. What refused goes into `sources.md`.
 
 The registers are written after every part: a session that breaks off loses that part only.
@@ -76,7 +76,7 @@ stops where its budget ends; the next one goes on from the registers. Compared w
 (an estimate until it has been done once), import 1.5, deep round 10.
 
 **When tokens are short**, leave out from the bottom: foreign books first, then deep rounds, then the second look. The wide reading goes on last of all.
-Every few rounds of wide reading are followed by a second look at their flags and one build, so that flags do not pile up.
+Every few rounds of wide reading are followed by a second look at their flags, so that flags do not pile up.
 
 ## Keeping it honest
 
@@ -84,7 +84,7 @@ Every few rounds of wide reading are followed by a second look at their flags an
   should have seen: change the brief before going on.
 - **The same fault ten times is a rule**, not ten corrections: `internal/catalog-curation/backlog.md`, then RULES.md with a test.
 - **A second source is the way to verified.** The cheapest are lists read by code: publishers' own catalogs, library lists, printed bibliographies.
-- **A backup away from this computer** after each build. All dumps lie on one disk with the database.
+- **A backup away from this computer** after each round. All dumps lie on one disk with the database.
 - **The live site** gets a snapshot when the owner says so; the plan never pushes, merges or deploys by itself.
 
 ## Not built yet

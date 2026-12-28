@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
+from weakref import WeakKeyDictionary
 
 from . import clean as cleaning
 from . import enrich, ol_covers, publishers as pubs, purok
@@ -21,7 +22,7 @@ from .build import (COVER_SOURCE, DESCRIPTION_LICENSE, DISPLAY_DESCRIPTION_SOURC
 from .core_pages import ROLES, edition_credits, edition_row, record_order, work_row
 from .core_pages2 import edition_publisher, listing, person_name
 from .en_names import load_names as load_en_names
-from .text import is_bangla, strip_title_tags
+from .text import is_academic, is_bangla, strip_title_tags
 
 SCHEME = {"nanl": "nanl", "rokomari": "rokomari_id", "ol_edition": "ol_edition", "purok": "purok"}
 WORK = ("id", "title", "title_rom", "subtitle", "orig_lang", "orig_title", "first_year", "extra", "description", "description_source", "description_url",
@@ -127,8 +128,19 @@ def raw(conn, source: str, ids, what: str = "data") -> dict:
     return dict(conn.execute(f"SELECT source_id, {what} FROM raw.record WHERE source = %s AND source_id = ANY(%s)", (source, ids)).fetchall()) if ids else {}
 
 
+_ONCE: WeakKeyDictionary = WeakKeyDictionary()
+
+
+def once(conn, name: str, read):
+    """Small tables that no correction changes, read once per connection: a session makes many small remakes."""
+    held = _ONCE.setdefault(conn, {})
+    if name not in held:
+        held[name] = read()
+    return held[name]
+
+
 def facts(conn, name: str) -> set:
-    return {k for (k,) in conn.execute("SELECT key FROM core.fact WHERE name = %s", (name,))}
+    return once(conn, "fact " + name, lambda: {k for (k,) in conn.execute("SELECT key FROM core.fact WHERE name = %s", (name,))})
 
 
 # ───────────── writing ─────────────
@@ -186,11 +198,11 @@ def books(conn, works: set | None) -> Counter:
     published = raw(conn, "wikidata_work_facts", (x for w in ids for x in s.outside[w]["wikidata"]), "data->'published'")
     article = raw(conn, "wikipedia", (x for w in ids for x in s.outside[w]["wikidata"]))
     olw = raw(conn, "ol_work", (c.ol_work for cs in s.recs.values() for c in cs))
-    said = {i: (clean_text(t), lang) for i, t, lang in q("""SELECT source_id, data->>'orig_title', data->>'orig_lang' FROM raw.record
-        WHERE source = 'purok' AND data->>'orig_lang' IS NOT NULL AND NOT data ? 'retired'""")}
+    said = once(conn, "said", lambda: {i: (clean_text(t), lang) for i, t, lang in q("""SELECT source_id, data->>'orig_title', data->>'orig_lang' FROM raw.record
+        WHERE source = 'purok' AND data->>'orig_lang' IS NOT NULL AND NOT data ? 'retired'""")})
     writers = {p for cr in s.people.values() for p, r in cr if r == "author"}
     life = {p: (d, qid) for p, d, qid in q("SELECT id::text, died, wikidata_qid FROM catalog.person WHERE id = ANY(%s::uuid[])", (list(writers),))}
-    languages = author_languages(conn)
+    languages = once(conn, "languages", lambda: author_languages(conn))
     title_en = dict(q("SELECT work_id::text, title_en FROM clean.work_title_en WHERE revoked_at IS NULL" + ("" if works is None else " AND work_id = ANY(%s)"),
                       () if works is None else (ids,)).fetchall())
     summary = defaultdict(dict)
@@ -199,7 +211,7 @@ def books(conn, works: set | None) -> Counter:
         if f == "description" and lang in ("bn", "en"):
             summary[w][lang] = v.get("text")
     off, no_cover = covers_off(conn)
-    copy = dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok'").fetchall())
+    copy = once(conn, "copies", lambda: dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok'").fetchall()))
     media = {}
     for e, u in q("SELECT entity_id::text, url FROM clean.publisher_media WHERE kind = 'cover' ORDER BY entity_id, site"):
         media.setdefault(e, u)
@@ -278,9 +290,9 @@ def books(conn, works: set | None) -> Counter:
             t["identifier"] += {("edition", e, {"alt": "isbn13_alt", "claimed": "isbn_claimed"}[k], x) for x, k in s.isbn[e] if k != "own"}
             t["edition alias"] += [(e, a, "romanized") for c in cs for a in c.aliases]
             best = {}
-            for c in cs:
+            for c in cs:       # of one source the newest record's picture
                 if c.cover and c.cover not in off:
-                    best.setdefault(COVER_SOURCE["ol_edition" if ol_covers.cover_id(c.cover) else c.source], c.cover)
+                    best[COVER_SOURCE["ol_edition" if ol_covers.cover_id(c.cover) else c.source]] = c.cover
             if e in media and media[e] not in off:
                 best.setdefault(COVER_SOURCE["purok"], media[e])
             t["cover"] += [] if e in no_cover else [(e, src, url, rights, copy.get(url)) for (src, rights), url in best.items()]
@@ -358,7 +370,7 @@ def people(conn, ids: set | None) -> Counter:
             for x in (d.get("name"), *(d.get("alternate_names") or [])):
                 if isinstance(x, str) and (x := clean_text(x)):
                     spell[p][x] += 1
-    bn_of, en_of = load_names(conn), load_en_names(conn)
+    bn_of, en_of = once(conn, "names bn", lambda: load_names(conn)), once(conn, "names en", lambda: load_en_names(conn))
     lim2, a2 = ("", ()) if ids is None else (" WHERE id = ANY(%s::uuid[])", (some,))
     said = defaultdict(list)
     for p, f, lang, v in q(f"SELECT id::text, field, lang, value FROM ({enrich.LIVE}) x{lim2}", ("person", *a2)):
@@ -368,7 +380,7 @@ def people(conn, ids: set | None) -> Counter:
     photo = {}
     for p, u, page in q("SELECT entity_id::text, url, page FROM clean.publisher_media WHERE kind = 'photo' ORDER BY entity_id, site"):
         photo.setdefault(p, {"url": u, "page": page, "license": None, "artist": None, "source": "publisher"})
-    copy = dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok' AND source IN ('commons', 'publisher_photo')").fetchall())
+    copy = once(conn, "photo copies", lambda: dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok' AND source IN ('commons', 'publisher_photo')").fetchall()))
     rows, alias = [], []
     for p in mine:
         d = ol.get(next(iter(out[p]["ol_author"]), None)) or {}
@@ -435,10 +447,10 @@ def publishers(conn, ids: set | None) -> Counter:
     for p, b in q("SELECT split_part(key, ' ', 1), split_part(key, ' ', 2) FROM core.fact WHERE name = 'isbn block'"):
         prefixes[p].add(b)
     # what a house is, is judged by all its books, those without a page too
-    q("CREATE TEMP TABLE IF NOT EXISTS house_ed (pub uuid, id uuid, work_id uuid, lang text, self boolean)")
+    q("CREATE TEMP TABLE IF NOT EXISTS house_ed (pub uuid, id uuid, work_id uuid, lang text, self boolean, title text)")
     q("TRUNCATE house_ed")
-    q("""INSERT INTO house_ed SELECT publisher_id, id, work_id, lang, extra->>'publisher_status' IN ('confirmed_self', 'likely_self') FROM catalog.edition WHERE publisher_id = ANY(%s::uuid[])""", (mine,))
-    q("""INSERT INTO house_ed SELECT DISTINCT ON (l.edition_id) l.publisher_id, e.id, e.work_id, r.data->>'lang', false FROM core.record_link l
+    q("""INSERT INTO house_ed SELECT publisher_id, id, work_id, lang, extra->>'publisher_status' IN ('confirmed_self', 'likely_self'), NULL FROM catalog.edition WHERE publisher_id = ANY(%s::uuid[])""", (mine,))
+    q("""INSERT INTO house_ed SELECT DISTINCT ON (l.edition_id) l.publisher_id, e.id, e.work_id, r.data->>'lang', false, r.data->>'title' FROM core.record_link l
          JOIN core.edition e ON e.id = l.edition_id JOIN core.thing t ON t.id = e.id AND t.status = 'withheld' JOIN clean.record r ON r.source = l.source AND r.source_id = l.source_id
          WHERE l.publisher_id = ANY(%s::uuid[]) ORDER BY l.edition_id, l.source, l.source_id""", (mine,))
     q("ANALYZE house_ed")
@@ -455,7 +467,9 @@ def publishers(conn, ids: set | None) -> Counter:
             WHERE x.v IS NOT NULL GROUP BY 1, 2, 3"""):
         agg[p][k + v] = c
     eds, works = [], {}
-    for p, w, vis, hint in q("""SELECT DISTINCT e.pub::text, e.work_id::text, coalesce(w.visibility, 'hidden'), w.kind_hint FROM house_ed e LEFT JOIN catalog.work w ON w.id = e.work_id"""):
+    for p, w, vis, hint, title in q("""SELECT DISTINCT ON (e.pub, e.work_id) e.pub::text, e.work_id::text, coalesce(w.visibility, 'hidden'), w.kind_hint, e.title
+                                       FROM house_ed e LEFT JOIN catalog.work w ON w.id = e.work_id ORDER BY e.pub, e.work_id, e.title"""):
+        hint = "academic" if title and is_academic(title) else hint
         eds.append((None, w, None, None, None, None, p))
         works[w] = (w, *[None] * 9, vis, hint)
     alias: list = []
@@ -514,6 +528,7 @@ def set_facts(conn, name: str, keys: set) -> int:
     conn.execute("DELETE FROM core.fact WHERE name = %s AND key = ANY(%s)", (name, list(old - keys)))
     with conn.cursor() as cur:
         cur.executemany("INSERT INTO core.fact VALUES (%s, %s)", [(name, k) for k in keys - old])
+    _ONCE.setdefault(conn, {}).pop("fact " + name, None)
     return len(old ^ keys)
 
 
@@ -560,7 +575,7 @@ def keep_ties(conn) -> int:
             row, seen = edition_row(order), {}
             for x in order:
                 if x.cover:
-                    seen.setdefault(x.source, x.cover)
+                    seen[x.source] = x.cover
             score = sum(row[f] == v for f, v in zip(fields, old[e])) + len(set(seen.values()) & cover[e])
             if best is None or score > best[0]:
                 best = (score, c, row, order)
@@ -629,13 +644,17 @@ def remake(conn, works: set | None = None, people_: set = frozenset(), publisher
     n += books(conn, works)
     who |= texts(before, works)
     house |= texts(houses, works)
+    life = lambda: set(q("SELECT id::text, died, wikidata_qid FROM catalog.person WHERE id = ANY(%s::uuid[])", (list(who),)).fetchall())
+    was = life()
     n += people(conn, who)
     # an author's life years, language and "mostly translated" show on all their books
     old, now = facts(conn, "translated author"), {p for (p,) in q(TRANSLATED.format("AND c.person_id = ANY(%s::uuid[])"), (list(who),))}
     set_facts(conn, "translated author", (old - who) | now)
-    more = works | texts("""SELECT DISTINCT e.work_id::text FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id WHERE c.role = 'author'
-                            AND c.person_id = ANY(%s::uuid[])""", who)
-    n += books(conn, more)
+    turned = {i for i, *_ in was ^ life()} | ((old & who) ^ now)
+    more = texts("""SELECT DISTINCT e.work_id::text FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id WHERE c.role = 'author'
+                            AND c.person_id = ANY(%s::uuid[])""", turned)
+    if more:
+        n += books(conn, more)
     house |= texts(houses, more)
     n += publishers(conn, house) + all_series(conn)
     broken(conn)
@@ -671,3 +690,19 @@ def broken(conn) -> None:
     for child, col, parent in (("edition", "work_id", "work"), ("edition", "publisher_id", "publisher"), ("contribution", "edition_id", "edition"), ("contribution", "person_id", "person")):
         if k := conn.execute(f"SELECT count(*) FROM catalog.{child} c WHERE c.{col} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM catalog.{parent} p WHERE p.id = c.{col})").fetchone()[0]:
             raise RuntimeError(f"pages: {k} catalog.{child}.{col} lead to no {parent}; nothing written")
+
+
+if __name__ == "__main__":
+    import argparse
+    import sys
+
+    from .db import connect
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description="Every page from the core (about 6 minutes). `facts` first works out the whole-catalog facts again: after an import, or now and then.")
+    p.add_argument("what", choices=("all", "facts"))
+    a = p.parse_args()
+    with connect() as c:
+        if a.what == "facts":
+            print("facts changed:", refresh_facts(c))
+        print("rows changed:", dict(remake(c)))
+        c.commit()

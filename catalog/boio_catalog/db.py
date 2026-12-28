@@ -71,3 +71,14 @@ def set_state(conn: psycopg.Connection, source: str, state: dict) -> None:
         (source, json.dumps(state)),
     )
     conn.commit()
+
+
+def has_core(conn) -> bool:
+    """Does the core (D-120) hold the truth here? Then catalog.* is made from it (pages.py) and corrections go through desk.py."""
+    return conn.execute("SELECT to_regclass('core.thing')").fetchone()[0] is not None
+
+
+def no_core(conn, instead: str) -> None:
+    """The old build's ways of writing the catalog stop where the core is: they would undo what was corrected there."""
+    if has_core(conn):
+        raise SystemExit(f"this catalog has a core (docs/16-catalog-core.md): {instead}")

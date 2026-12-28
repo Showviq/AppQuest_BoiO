@@ -1890,6 +1890,8 @@ def cmd_apply(conn, path: str, run_id: int | None, dry: bool, by: str = ACTOR) -
             raise CurateError(f"no run {run_id}")
     text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
     out, n = [], Counter()
+    from .db import has_core
+    core = has_core(conn)      # there, answers to staff notes and queue items are taken in by `desk intake`; corrections go to `desk apply`
     for ln, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
@@ -1897,6 +1899,10 @@ def cmd_apply(conn, path: str, run_id: int | None, dry: bool, by: str = ACTOR) -
             obj = json.loads(line)
         except json.JSONDecodeError as e:
             out.append({"line": ln, "ok": False, "error": f"bad JSON: {e}"})
+            n["error"] += 1
+            continue
+        if core and obj.get("action") not in ("decide", "note", "rule_change", "audited_ok"):
+            out.append({"line": ln, "ok": False, "error": "this catalog has a core: boio_catalog.desk apply takes this line"})
             n["error"] += 1
             continue
         for attempt in range(12):

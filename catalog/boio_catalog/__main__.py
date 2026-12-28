@@ -6,7 +6,7 @@ import contextlib
 import sys
 import time
 
-from .db import connect, migrate
+from .db import connect, migrate, no_core
 
 
 class Clock:
@@ -255,6 +255,7 @@ def main(argv=None) -> None:
         from .sources import wikilists
         wikilists.fetch(conn)
     elif a.cmd == "series":
+        no_core(conn, "series are kept in it: desk apply with series_new, series_add, series_drop")
         from .series import run
         run(conn, dry=a.dry)
     elif a.cmd == "build":

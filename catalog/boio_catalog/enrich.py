@@ -1425,6 +1425,12 @@ def main(argv=None) -> None:
     elif a.cmd == "load":
         cmd_load(conn, a.file, a.tag)
     elif a.cmd == "apply":
+        from .db import has_core
+        if has_core(conn):      # the pages take bios, summaries and photos from catalog.enrichment themselves
+            from .pages import remake
+            print("pages:", dict(remake(conn)))
+            conn.commit()
+            return
         apply(conn)
     elif a.cmd == "revoke":
         cmd_revoke(conn, a.tag)

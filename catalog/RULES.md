@@ -431,7 +431,7 @@ replaces it with the title as written in English letters; build keeps the source
   1's kept), 4,155 left; 40 random read, 0 wrong.
 
 ### Shown titles and names (D-118)
-What a page shows is chosen last, by `boio_catalog.titles` (a step of `after_build.sh`), and kept apart in
+What a page shows is chosen last, by `boio_catalog.titles` (a step of `close_session.sh`), and kept apart in
 `catalog.title_shown` and `catalog.person_script`. `catalog.work.title` stays the title books are matched by, so
 showing another title never joins, splits or relinks a book; pipeline steps read `built_title`, pages `title`.
 
