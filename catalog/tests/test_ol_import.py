@@ -32,6 +32,28 @@ class Rules(unittest.TestCase):
         self.assertFalse(I.audio_only([{"format": "Audio CD"}, {"format": None}]))
         self.assertFalse(I.audio_only([]))
 
+    def test_what_vouches_for_a_book_with_few_editions(self):
+        def ed(pub="Viking", isbn=("9780670000000",), library=0):
+            return {"isbn": list(isbn), "publishers": [pub], "library": library}
+        self.assertTrue(I.vouched("popular", 64, [ed()]))                       # one edition, but read (Magic of the Lost Story)
+        self.assertTrue(I.vouched("known", 0, [ed(library=1)]))                 # nobody read it: a house and a library
+        self.assertTrue(I.vouched("known", 0, [ed(), ed("Orion Books")]))
+        self.assertTrue(I.vouched("popular", 0, [ed(), ed()]))
+        for tier, readers, eds in (("known", 0, [ed(), ed()]), ("popular", 0, [ed()]), ("popular", 64, [ed(isbn=())]),
+                                   ("popular", 64, [ed("CreateSpace"), ed("Lulu.com")]), ("popular", 0, [])):
+            self.assertFalse(I.vouched(tier, readers, eds), (tier, readers, eds))
+
+    def test_institutions_and_foreign_titles(self):
+        for n in ("United States", "DK Publishing", "[author not identified]", "Museum of Modern Art Staff"):
+            self.assertTrue(I.NO_WRITER.search(n), n)
+        for n in ("Ruskin Bond", "Church Lady", "Dorothy Dunnett"):
+            self.assertFalse(I.NO_WRITER.search(n), n)
+        none, eng = [{"langs": []}], [{"langs": ["eng"]}]
+        self.assertTrue(I.foreign_title("Las Claves del Pensamiento Positivo", none))
+        self.assertTrue(I.foreign_title("Dziewczyna, Która Igrała z Ogniem", none))
+        self.assertFalse(I.foreign_title("Dziewczyna, Która Igrała z Ogniem", eng))
+        self.assertFalse(I.foreign_title("Binya's Blue Umbrella", none))
+
     def test_pen_names(self):
         self.assertTrue(I.pen_name("Eleanor Burford", "Victoria Holt"))
         for a, b in (("Mbiti, John S.", "John S. Mbiti"), ("Lisa Jane Smith", "L. J. Smith"), ("川上弘美", "Hiromi Kawakami")):

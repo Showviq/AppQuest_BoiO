@@ -30,6 +30,9 @@ ROLE = re.compile(r"\b(narrat\w+|reader|read by|performer)\b", re.I)
 SAID = re.compile(r"\b(?:narrated|read|performed)(?:,? \w+ and \w+)? by:? ([^;/\[\]()]+)", re.I)
 NOT_NAME = re.compile(r"\d|\b(the|author|authors|full|cast|various|others|et al|readers?|narrators?|books?|audio|unabridged|digest|company|theatre|group|inc|with|introduction)\b", re.I)
 
+SCHOOL = re.compile(r"longman|pearson|macmillan education|cengage|heinemann (elt|english|educ)|penguin readers|\belt\b|bookworms|graded|black cat", re.I)
+MILL = re.compile(r"ebookslib|nuvision|1st world|kessinger|bibliobazaar|general books|createspace|lulu|project gutenberg|digireads|start publishing", re.I)
+
 
 def fmt(physical: str | None) -> str | None:
     """'ebook', 'audiobook' or None (print, unknown, or a book with a disc)."""
@@ -45,6 +48,7 @@ def person(s: str) -> str | None:
     if m := re.fullmatch(r"([^,]+), ([^,]+)", s):
         s = f"{m[2]} {m[1]}"
     s = re.sub(r"\b([A-Z]) (?=[A-Z])", r"\1. ", s)            # the strip above took the dot of "Ochlan, P. J."
+    s = re.sub(r"\bMc([a-z])", lambda m: "Mc" + m[1].upper(), s)
     ok = 2 <= len(s.split()) <= 4 and not NOT_NAME.search(s) and all(w[0].isupper() or w in ("de", "van", "von", "la", "le", "da", "del", "bin", "al") for w in s.split())
     return s if ok else None
 
@@ -87,7 +91,10 @@ def choose(line: dict, eds: list[dict], read_by: dict[str, list[str]], held: set
                "abridged or dramatised" if CUT.search(f"{e['title']} {e['subtitle'] or ''} {e['by_statement'] or ''}") else
                "another title" if key(e["title"]) != key(line["title"]) else
                "no ISBN of its own" if not isbn else
-               "no publisher" if not e["publishers"] else
+               "no publisher" if not e["publishers"] or re.search(r"unknown|not (stated|identified)|^[\d\W]+$", e["publishers"][0], re.I) else
+               "simplified for learners" if isbn.startswith("9780194") or SCHOOL.search(e["publishers"][0]) else
+               "made-up ISBN" if isbn.startswith("9785555") else
+               "free text repackaged" if MILL.search(e["publishers"][0]) else
                "ISBN already in the catalog" if isbn in held else None)
         if why:
             left[f"{f}: {why}"] += 1

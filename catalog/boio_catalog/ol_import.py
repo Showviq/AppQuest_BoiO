@@ -15,12 +15,14 @@ import re
 import sqlite3
 import unicodedata
 from collections import Counter, defaultdict
+from itertools import groupby
 from pathlib import Path
 
 from .db import connect
 from .text import name_key
 
 POPULAR, EDITIONS = 100, 3          # D-114: a popular book; another work of its writer needs this many editions
+FEW_READERS = 5                     # below this, readers are no sign
 KNOWN_READERS = 50                  # below this a book needs evidence beside Open Library's own page (`evidence`)
 
 SETS = re.compile(r"\b(box(ed)?[- ]?set|(gift|book|paperback|hardcover) set|\d+[- ]books?\b|\d+ (novels|volumes|vols)|omnibus|"
@@ -107,6 +109,35 @@ def evidence(eds: list[dict]) -> list[str]:
     return out
 
 
+MILL = re.compile(r"createspace|independently|lulu|kessinger|bibliobazaar|nabu|general books|1st world|nuvision|ebookslib|authorhouse|xlibris|"
+                  r"iuniverse|blurb|forgotten books|wentworth|palala|legare|franklin classics|dodo press|unknown|not identified", re.I)
+
+NO_WRITER = re.compile(r"^(united states|great britain|anonymous|various|bible|catholic church|church of|walt disney( company)?|mojang|betty crocker|dk|supersummary)\b"
+                       r"|not identified|dorling|publish(ing|ers)|\b(staff|editors|magazine|museum|company|inc|ltd|department|university|association|society|institute)\b\.?$", re.I)
+FOREIGN = re.compile(r"\b(el|los|las|del|una|y|der|das|und|ein|eine|dem|les|des|et|une|dans|il|gli|della|di|e|o|os|do|da|em|het|een|och|og|ve|w|z|i|na|que|con|para|por|mit|von|im)\b", re.I)
+
+
+def foreign_title(title: str, eds: list[dict]) -> bool:
+    """No edition says it is English, and the title does not look it: letters English lacks, or two foreign little words."""
+    if any("eng" in e["langs"] for e in eds):
+        return False
+    return bool(re.search(r"[^\x00-\x7f’‘“”–—é…]", title)) or len(FOREIGN.findall(title)) >= 2
+
+
+def vouched(tier: str, readers: int, eds: list[dict]) -> str | None:
+    """Why a popular or known writer's (author_score) work is taken to be a real book, however few editions it has; None = nothing
+    does. Open Library makes a work of every stray record, so the fewer the readers, the more the records must say."""
+    real = {letters(p)[:8] for e in eds if e["isbn"] for p in e["publishers"][:1] if letters(p) and not MILL.search(p)}
+    library = any(e["library"] for e in eds)
+    if len(real) >= 2 or (real and library):
+        return "two signs"
+    if readers >= FEW_READERS and (real or library):
+        return "readers and one sign"
+    if tier == "popular" and real and sum(bool(e["isbn"]) for e in eds) >= 2:
+        return "a popular writer, two ISBNs"
+    return None
+
+
 AUDIO = re.compile(r"audio|cassette|\bcd\b|mp3|sound recording|playaway", re.I)
 
 
@@ -130,6 +161,16 @@ def _editions(db, work: str) -> list[dict]:
     return out
 
 
+def _all_editions(db):
+    """Every edition as `_editions` gives them, with its work, sorted by work, in one pass."""
+    cols = ("work", "ol", "title", "subtitle", "langs", "isbn", "publishers", "date", "library", "cover", "by_statement", "series", "format")
+    for r in db.execute(f"SELECT {','.join(cols)} FROM edition NOT INDEXED ORDER BY work"):
+        e = dict(zip(cols, r))
+        for k in ("langs", "isbn", "publishers", "series"):
+            e[k] = [x for x in json.loads(e[k] or "[]") if isinstance(x, str)]
+        yield e
+
+
 def decide(conn, rows: list[tuple]) -> None:
     """(ol, status, reason, readers, dump, tag): the first decision stays, but `waiting` gives way."""
     with conn.cursor() as cur:
@@ -139,13 +180,15 @@ def decide(conn, rows: list[tuple]) -> None:
     conn.commit()
 
 
-def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bool) -> None:
-    db, conn, day = sqlite3.connect(dump / "ol.sqlite"), connect(), dump.name.removeprefix("dump-")
+def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bool, scored: Path | None = None) -> None:
+    """scored: author_score's list; then every work of a popular or known writer that something vouches for (`vouched`)."""
+    db, conn, day = sqlite3.connect(dump / ("ol-authors.sqlite" if scored else "ol.sqlite")), connect(), dump.name.removeprefix("dump-")
     conn.execute("SET max_parallel_workers_per_gather = 0")
     done = {o for (o,) in conn.execute("SELECT ol FROM ref.ol_work WHERE status <> 'waiting'")}
     works = {r[0]: r for r in db.execute("SELECT ol, readers, title, subtitle, authors, subjects, cover FROM work")}
     popular = {a for r in works.values() if r[1] >= POPULAR for a in json.loads(r[4])[:1]}
     names = {o: (n, json.loads(alt or "[]")) for o, n, alt in db.execute("SELECT ol, name, alt FROM author")}
+    tier = {r["ol"]: r["tier"] for r in json.loads(scored.read_text(encoding="utf-8")) if r["tier"] != "other"} if scored else {}
     todo = sorted((r for r in works.values() if lo <= r[1] <= hi and r[0] not in done), key=lambda r: (-r[1], r[0]))
 
     # what we hold: ISBNs, titles, and the person a writer is here
@@ -173,12 +216,26 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
             bylatin[letters(t)].add(i)
 
     st, cards, settled, writers, seen = Counter(), [], [], {}, {}
+    if scored:      # a stray record of a book already decided, taken or not, is no new book
+        for r in works.values():
+            if r[0] in done and (a := json.loads(r[4])[:1]) and key(r[2]):
+                seen.setdefault((a[0], key(r[2])), r[0])
+    copies: dict[str, str] = {}
+    editions, signs = {}, {}
+    if scored:      # one sorted pass over the table (a lookup per work is a disk seek each), keeping only what passes
+        want = {r[0]: (tier[a[0]], r[1]) for r in todo if (a := [x for x in json.loads(r[4]) if x in names and names[x][0]]) and a[0] in tier}
+        for w, es in groupby(_all_editions(db), key=lambda e: e["work"]):
+            if w in want and (sign := vouched(*want[w], es := list(es))):
+                editions[w], signs[w] = es, sign
+        st["nothing vouches for it (no decision)"] = len(want) - len(signs)
     for ol, rd, wt, wsub, authors, subjects, wcover in todo:
         who = [a for a in json.loads(authors) if a in names and names[a][0]]
-        if rd < POPULAR and (not who or who[0] not in popular):
+        if scored and (not who or who[0] not in tier) or not scored and rd < POPULAR and (not who or who[0] not in popular):
             continue                                            # not in D-114's scope: no decision, another rule may want it
-        eds = _editions(db, ol)
-        if rd < POPULAR and len(eds) < EDITIONS:
+        eds = editions.pop(ol, []) if scored else _editions(db, ol)
+        if not scored and rd < POPULAR and len(eds) < EDITIONS:
+            continue
+        if scored and ol not in signs:
             continue
         if limit and len(cards) >= limit:
             break
@@ -187,6 +244,9 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
             settled.append((ol, status, why[:300], rd, day, None))
         if not who:
             settle("left_out", "rule: no writer at Open Library")
+            continue
+        if scored and NO_WRITER.search(names[who[0]][0]):
+            settle("left_out", "rule: an institution, not a writer")
             continue
         eng = [e for e in eds if "eng" in e["langs"]]
         if not eng and not any(e["langs"] for e in eds):
@@ -199,7 +259,7 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
         raw = [e["title"] for e in eng if key(e["title"]) == best] or [wt or ""]
         title, note = clean_title(wt if key(wt) == best else max(raw, key=raw.count))
         sub = wsub or next((e["subtitle"] for e in eng if e["subtitle"]), None) or ""
-        if why := by_rule(title, sub, json.loads(subjects)):
+        if why := by_rule(title, sub, json.loads(subjects)) or (scored and foreign_title(title, eds) and "no English edition") or None:
             settle("left_out", "rule: " + why)
             continue
         name = names[who[0]][0]
@@ -207,6 +267,12 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
             settle("left_out", f"rule: the same title and writer as {seen[k]}")
             continue
         seen[k] = ol
+        if scored:
+            mine = {x for e in eds for x in e["isbn"]}
+            if twin := next((copies[x] for x in mine if x in copies), None):
+                settle("left_out", f"rule: shares an ISBN ({twin})")
+                continue
+            copies |= dict.fromkeys(mine, ol)
         hit = next((isbns[i] for e in eds for x in e["isbn"] if (i := isbn13(x)) in isbns), None)
         last = letters(name.split()[-1])
         same = titles.get(key(title), [])
@@ -226,6 +292,7 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
                       "year": y, "year_sure": sure, "eds": len(eds), "readers": rd, "subjects": json.loads(subjects)[:4],
                       "langs": sorted({x for e in eds for x in e["langs"]}), "evidence": evidence(eds),
                       "publisher": next((p for e in eng for p in e["publishers"]), None),
+                      **({"tier": tier[who[0]], "sign": signs[ol]} if scored else {}),
                       "cover": wcover if wcover in covers else (covers or [wcover])[0],
                       "isbn_held": hit, "same_title": same[:3], "audio": audio_only(eds)})
         st["to read"] += 1
@@ -236,6 +303,14 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
         held[p].append([t, r, o])
     for w in writers.values():
         w["held"] = [[i, h, *person[i], held[i]] for i, h in w.pop("how").items() if i in person and held[i]]
+    if scored:      # held under the writer's Bangla name (এলফ্রিডে ইয়েলিনেক, The Piano Teacher): the same person and title
+        have = {ak: {key(t) for h in w["held"] if h[1] in ("id", "name") for x in h[4] for t in x if t} - {""} for ak, w in writers.items()}
+        for c in cards:
+            if key(c["title"]) in have[c["ak"]]:
+                st["to read"] -= 1
+                st["held: title held by the same person"] += 1
+                settled.append((c["ol"], "held", "title held by the same person", c["readers"], day, None))
+        cards = [{**c, "n": i} for i, c in enumerate((c for c in cards if key(c["title"]) not in have[c["ak"]]), 1)]
     out.mkdir(parents=True, exist_ok=True)
     (out / "cand.json").write_text(json.dumps(cards, ensure_ascii=False), encoding="utf-8")
     (out / "authors.json").write_text(json.dumps(writers, ensure_ascii=False), encoding="utf-8")
@@ -424,6 +499,7 @@ def main() -> None:
     s.add_argument("--min", type=int, required=True)
     s.add_argument("--max", type=int, default=10**9)
     s.add_argument("--limit", type=int)
+    s.add_argument("--scored", type=Path, help="author_score's scored.json: by the writer's tier, whatever the readers and editions")
     s.add_argument("--write", action="store_true", help="put what the rules settle into ref.ol_work")
     s = sp.add_parser("deal")
     s.add_argument("out", type=Path)
@@ -437,7 +513,7 @@ def main() -> None:
     s.add_argument("--dump", required=True, help="date of the dump")
     a = ap.parse_args()
     if a.cmd == "select":
-        select(a.dump, a.out, a.min, a.max, a.limit, a.write)
+        select(a.dump, a.out, a.min, a.max, a.limit, a.write, a.scored)
     elif a.cmd == "deal":
         deal(a.out, a.parts)
     elif a.cmd == "assemble":

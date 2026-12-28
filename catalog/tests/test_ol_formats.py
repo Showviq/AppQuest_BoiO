@@ -41,7 +41,8 @@ class ChooseTest(unittest.TestCase):
 
     def test_left_out(self):
         eds = [ed("OL1M", "9781", langs=["ger"]), ed("OL2M", "9782", title="Rebecca (abridged)"), ed("OL3M", "9783", title="Jamaica Inn"),
-               ed("OL4M", "9784", "eBook"), ed("OL5M", "9784", "Paperback"), ed("OL6M", "9786")]
+               ed("OL4M", "9784", "eBook"), ed("OL5M", "9784", "Paperback"), ed("OL6M", "9786"),
+               ed("OL7M", "9780194225434", publishers=["Oxford University Press"]), ed("OL8M", "9785555771940"), ed("OL9M", "9787", "eBook", publishers=["NuVision Publications"])]
         self.assertEqual(self.pick(eds, held=["9786"])[0], [])      # 9784 is the printed book's ISBN
 
     def test_line_is_accepted_and_an_author_who_reads_is_spelled_as_the_author(self):
