@@ -51,7 +51,7 @@ class Core(unittest.TestCase):
 
     def setUp(self):
         self.db.rollback()
-        self.db.execute("TRUNCATE " + ", ".join(f"core.{t}" for t in TABLES) + ", desk.change, desk.change_set, desk.pair, desk.reading, desk.task RESTART IDENTITY")
+        self.db.execute("TRUNCATE " + ", ".join(f"core.{t}" for t in TABLES) + ", desk.change, desk.change_set, desk.pair, desk.reading, desk.task, desk.intake RESTART IDENTITY")
         self.db.execute("SELECT setval('ids', 1)")
         self.db.commit()
 
