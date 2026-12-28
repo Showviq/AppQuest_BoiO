@@ -106,6 +106,9 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
             if fold(arg) == fold(c["title"]) and arg == c["title"]:
                 park.append("the title is the same")
                 continue
+            if re.search(r"\d", c["title"]) and not re.search(r"\d", arg) and (not is_bangla(c["title"]) or parse_title(c["title"]).vol_key != parse_title(arg).vol_key):
+                park.append(f"the title would lose its number in the series: {arg}")
+                continue
             at = [r for r in refs if fold(data.get(r, {}).get("title")) == fold(c["title"])]
             for s, i in at:
                 patch(s, i, "set", "title", arg)
@@ -148,8 +151,7 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
                 if fold(arg) not in {fold(n) for n in have}:
                     patch(s, i, "set", LIST[v[1]], [*have, arg])
         elif code == "X":
-            out += [{"action": "set", "entity_type": "work", "id": c["id"], "field": "kind_hint", "value": "academic"},
-                    {"action": "unlist", "id": c["id"]}] if arg in ("guide", "textbook") else []
+            out += [{"action": "unlist", "id": c["id"]}] if arg in ("guide", "textbook") else []   # the kind itself is computed, not edited
             if arg not in ("guide", "textbook"):
                 park.append(f"not a book for us: {arg}")
         elif code == "O":
@@ -178,7 +180,7 @@ def decide(out: Path) -> bool:
     data = {(s, i): d for s, i, d in conn.execute("SELECT r.source, r.source_id, r.data FROM clean.record r JOIN unnest(%s::text[], %s::text[]) q(s, i) ON r.source = q.s AND r.source_id = q.i",
                                                   ([k[0] for k in keys], [k[1] for k in keys]))}
     added = sorted({a[1] for c in cards.values() if not c["fake"] for a in said[c["n"]] if a[0] == "ADD"})
-    known = {x for (x,) in conn.execute("SELECT name_bn FROM catalog.person WHERE name_bn = ANY(%s)", (added,))}
+    known = {x for (x,) in conn.execute("SELECT unnest(ARRAY[name_bn, name_rom]) FROM catalog.person WHERE name_bn = ANY(%s) OR name_rom = ANY(%s)", (added, added))}
     for x in added:
         if x not in known:
             print("NEW NAME", x, "- a page of their own under another spelling? Then write that spelling in out.tsv")

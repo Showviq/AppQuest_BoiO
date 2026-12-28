@@ -14,13 +14,14 @@ n	D	number	one book with that line (say it once, on either line). Not: volumes, 
 n	DROP	name as shown	this person did not make this book in any role
 n	ROLE	name as shown	from	to	author, translator or editor (three fields: the name, the old role, the right role)
 n	ADD	name	role	who is missing, in Bangla letters as Bangla books print the name; only when you are certain
-n	N	label	the book is by ANOTHER person of the same name: one short English word for that person (poet, physicist, islamic). The same label for all their books
+n	N	label	the book is by ANOTHER person of the same name: one short English word for that person (poet, physicist, islamic). The same label for all their books. The people of the page are the ones most books
+			belong to: give the label to the OTHERS, never to them
 n	O	original title	language code	the original of a translation, when you are certain (Life of Pi	en)
 n	X	guide	exam guide, solved papers, job test book; or `textbook` for a school or college textbook. Language courses, manuals and children's primers stay
 n	P	why	something is wrong, but you cannot say what is right
 ```
 - Bangla spelling: correct only a plain typing slip (বুষ্টির → বৃষ্টির). Old spellings, dialect, a poet's coinage and a publisher's own transliteration of a
-  foreign name stay. Take off: the title repeated in Latin letters in brackets, the author's name after a dash, sales words.
+  foreign name stay. Take off: the title repeated in Latin letters in brackets, the author's name after a dash, sales words. A series name with a number stays: the place in the series is read from it.
 - W: a name on two kinds of books is not yet two people. `N` only when period, subject or place cannot be one life; else `P`.
 - A wrong name whose right owner you know: `DROP` the one and `ADD` the other.
 - When you only suspect: `P`. When the first reader merely did not know the book: `NO`.

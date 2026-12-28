@@ -32,6 +32,11 @@ class SecondLook(unittest.TestCase):
         a, b = {**C, "title": "রচনাবলী ১ম খণ্ড"}, {**C, "n": 2, "id": "w2", "title": "রচনাবলী ২য় খণ্ড"}
         self.assertEqual(acts([["D", "2"]], a, {1: a, 2: b}), ([], ["doubles with different volumes"]))
 
+    def test_a_book_of_a_series_keeps_its_number(self):
+        c = {**C, "title": "Famous Five: 13: Five Go To Mystery Moor"}
+        got, park = acts([["T", "Five Go to Mystery Moor"]], c)
+        self.assertEqual((got, len(park)), ([], 1))
+
     def test_selections_are_never_joined(self):
         a, b = {**C, "title": "শ্রেষ্ঠ কবিতা"}, {**C, "n": 2, "id": "w2", "title": "সুভাষ দাসের শ্রেষ্ঠ কবিতা"}
         self.assertEqual(acts([["D", "2"]], a, {1: a, 2: b}), ([], ["doubles that are selections"]))
