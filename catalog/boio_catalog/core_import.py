@@ -21,6 +21,7 @@ from . import pages
 from .alalc import is_alalc, to_bangla
 from .core_fill import copy_of
 from .core_pages import record_order
+from .db import opened
 from .text import Normalizer, bundle_marker, is_bangla, is_generic_title, is_publishers_choice, isbn13, names_compatible, strip_title_tags, title_phon_keys
 
 ROLES = (("authors", "author"), ("translators", "translator"), ("editors", "editor"), ("narrators", "narrator"))
@@ -195,6 +196,7 @@ def put(conn, h: Held, c, by: str) -> tuple[int, str]:
     k = (c.source, c.source_id)
     one = lambda sql, *a: conn.execute(sql, a).fetchone()[0]
     v, w, e, why = place(h, c)
+    opened(conn)
     with conn.transaction():
         s = one("SELECT desk.begin('import', %s, %s)", by, why)
         if v == "ask":

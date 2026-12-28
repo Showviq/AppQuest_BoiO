@@ -20,6 +20,7 @@ from collections import Counter
 import psycopg
 
 from . import pages
+from .db import opened
 from .series import SERIES_PHON_MIN
 from .text import Normalizer, title_phon_keys
 
@@ -295,6 +296,7 @@ def text(conn, src: str, sid: str, field: str, v, why: str, who: str) -> None:
 def apply(conn, lines: list[dict], who: str) -> tuple[list, list]:
     """→ (change sets made, [(line number, why not)]). Pages are not remade here."""
     done, no = [], []
+    opened(conn)
     for i, o in enumerate(lines, 1):
         try:
             with conn.transaction():
@@ -368,6 +370,7 @@ def intake(conn) -> tuple[list, list]:
 
 
 def undo(conn, s: int, who: str, why: str) -> int:
+    opened(conn)
     with conn.transaction():
         u = one(conn, "SELECT desk.undo(%s, %s, %s)", s, who, why)
         conn.execute("SET CONSTRAINTS ALL IMMEDIATE")

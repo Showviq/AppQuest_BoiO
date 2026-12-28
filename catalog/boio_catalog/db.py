@@ -18,6 +18,12 @@ def connect() -> psycopg.Connection:
     return psycopg.connect(os.environ.get("CATALOG_DATABASE_URL", DEFAULT_URL))
 
 
+def opened(conn: psycopg.Connection) -> None:
+    """Opens the caller's transaction. Without one, `with conn.transaction()` is itself the outermost and commits when it ends:
+    a dry run of the desk was kept that way (2026-12-29)."""
+    conn.execute("SELECT 1")
+
+
 def migrate(conn: psycopg.Connection, serving: bool = True) -> None:
     for f in sorted(SQL_DIR.glob("*.sql")):
         if not serving and "serving" in f.name:

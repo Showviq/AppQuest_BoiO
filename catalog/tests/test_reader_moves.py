@@ -105,6 +105,17 @@ class ReaderMoves(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT rating FROM library.entry WHERE user_id = %s AND work_id = %s", (u, a)).fetchone()[0], 3, "the new rating stays with their book")
         self.assertEqual(self.c.execute("SELECT count(*) FROM library.entry WHERE user_id = %s AND work_id = %s", (u, b)).fetchone()[0], 1, "the dropped one is back")
 
+    def test_a_dry_run_keeps_nothing(self):
+        n = lambda c: c.execute("SELECT count(*) FROM desk.change_set").fetchone()[0]
+        with copy_of(NAME) as c:        # fresh: nothing has opened a transaction yet
+            w = c.execute("SELECT id::text FROM catalog.work LIMIT 1").fetchone()[0]
+            before = n(c)
+            c.rollback()
+            sets, _ = desk.apply(c, [{"action": "set", "entity_type": "work", "id": w, "field": "first_year", "value": 1950}], "test")
+            c.rollback()
+            self.assertEqual((len(sets), n(c)), (1, before))
+            c.rollback()
+
     def test_the_desk_end_to_end(self):
         """A line is applied, pages and shelves follow; an edit in the app is taken in; undone, everything is back; the same edit taken back too."""
         if not self.c.execute("SELECT to_regclass('desk.intake')").fetchone()[0]:
