@@ -1250,10 +1250,18 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
 def person_hints(conn) -> tuple[dict[str, list[str]], dict[str, str]]:
     """purok source_id → the name nodes of the person the line was checked against (`person_id`: the same
     Wikidata item, shared books or life years; CATALOGING.md), as catalog.key_map holds them now; and
-    source_id → the credit it speaks of (`person_role`: on a writer's translations the translator)."""
+    source_id → the credit it speaks of (`person_role`: on a writer's translations the translator).
+    A line whose name a clean.patch took out of that role, or put in another, no longer speaks of it: Walt Whitman, set as the
+    author in Premendra Mitra's place, became Premendra Mitra (2026-12-28)."""
     from .decisions import follow
     rows = conn.execute("""SELECT source_id, data->>'person_id', coalesce(data->>'person_role', 'authors') FROM raw.record
                            WHERE source = 'purok' AND data->>'person_id' IS NOT NULL AND NOT data ? 'retired'""").fetchall()
+    moved = {s for (s,) in conn.execute("""SELECT r.source_id FROM raw.record r JOIN clean.patch p ON p.source = r.source AND p.source_id = r.source_id
+        AND p.revoked_at IS NULL AND p.field IN ('authors', 'translators', 'editors')
+        CROSS JOIN LATERAL (SELECT coalesce(r.data->>'person_role', 'authors') f) x
+        WHERE r.source = 'purok' AND r.data->>'person_id' IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.data->x.f) n
+          WHERE (p.op = 'drop' AND p.field = x.f AND p.value = n) OR (p.op = 'set' AND p.field <> x.f AND p.value @> n))""")}
+    rows = [r for r in rows if r[0] not in moved]
     want = {s: i for s, i, _r in rows}
     redirect = dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect WHERE entity_type = 'person'").fetchall())
     now = {s: follow(redirect, i) for s, i in want.items()}

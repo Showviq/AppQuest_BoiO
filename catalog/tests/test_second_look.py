@@ -28,6 +28,10 @@ class SecondLook(unittest.TestCase):
         got, _ = acts([["DROP", "সুভাষ দাস"], ["ADD", "সুকুমার রায়", "author"]])
         self.assertEqual([(x["op"], x["value"]) for x in got], [("drop", "সুভাষ দাস"), ("set", ["সুকুমার রায়"])])
 
+    def test_two_added_names_both_stay(self):
+        got, _ = acts([["ADD", "ক", "author"], ["ADD", "খ", "author"]])
+        self.assertEqual(got[-1]["value"], ["সুভাষ দাস", "ক", "খ"])
+
     def test_volumes_are_never_joined(self):
         a, b = {**C, "title": "রচনাবলী ১ম খণ্ড"}, {**C, "n": 2, "id": "w2", "title": "রচনাবলী ২য় খণ্ড"}
         self.assertEqual(acts([["D", "2"]], a, {1: a, 2: b}), ([], ["doubles with different volumes"]))

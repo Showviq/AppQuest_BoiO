@@ -99,7 +99,14 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
     out, park = [], []
     why = " / ".join(c["said"])
     refs = sorted({(s, i) for _p, _r, s, i, *_ in recs})
-    patch = lambda s, i, op, field, value: out.append({"action": "patch", "source": s, "source_id": i, "op": op, "field": field, "value": value})
+    data = {r: {k: list(v) if isinstance(v, list) else v for k, v in data.get(r, {}).items()} for r in refs}   # as it stands after each line below
+
+    def patch(s, i, op, field, value) -> None:
+        out.append({"action": "patch", "source": s, "source_id": i, "op": op, "field": field, "value": value})
+        if field in LIST.values():
+            data[(s, i)][field] = value if op == "set" else [n for n in data[(s, i)].get(field) or [] if n != value]
+
+    title_of = {r: d.get("title") for r, d in data.items()}
     for code, *v in ans:
         arg = v[0] if v else ""
         if code == "T":
@@ -109,7 +116,7 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
             if re.search(r"\d", c["title"]) and not re.search(r"\d", arg) and (not is_bangla(c["title"]) or parse_title(c["title"]).vol_key != parse_title(arg).vol_key):
                 park.append(f"the title would lose its number in the series: {arg}")
                 continue
-            at = [r for r in refs if fold(data.get(r, {}).get("title")) == fold(c["title"])]
+            at = [r for r in refs if fold(title_of[r]) == fold(c["title"])]
             for s, i in at:
                 patch(s, i, "set", "title", arg)
             if not at:
@@ -145,9 +152,8 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
             if v[1] not in LIST:
                 park.append(f"role {v[1]}")
                 continue
-            gone = {(x["source"], x["source_id"], x["value"]) for x in out if x.get("op") == "drop" and x["field"] == LIST[v[1]]}
             for s, i in refs:
-                have = [n for n in data.get((s, i), {}).get(LIST[v[1]]) or [] if (s, i, n) not in gone]
+                have = data[(s, i)].get(LIST[v[1]]) or []
                 if fold(arg) not in {fold(n) for n in have}:
                     patch(s, i, "set", LIST[v[1]], [*have, arg])
         elif code == "X":
