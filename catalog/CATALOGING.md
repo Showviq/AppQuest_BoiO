@@ -292,8 +292,8 @@ be used for bulk work. `ol_local index DUMP` makes `ol.sqlite` (works with 5+ re
 7. A tag a wave, `purok add`, `ol_import record`, one build, the steps after it; then see that every line landed on the right person.
 8. **Ebooks and audiobooks** of these books (D-115): `ol_formats scan`, `assemble`, `purok add --tag purok:ol-formats`.
 9. **Covers:** `covers ol --minutes N` copies them from the bulk files on archive.org, gently, over days. Square ones are kept. Wide ones wait
-   for a look (`covers.LANDSCAPE`): of 94, 41 were covers and the rest photos. It ends with a refresh of the search view, so it must not
-   end while a build writes.
+   for a look (`covers.LANDSCAPE`): of 94, 41 were covers and the rest photos. Beside a build or `after_build.sh`
+   always with `--no-apply` (the next build applies them): its closing refresh locks the search view, and on 2026-12-28 stopped a series step.
 
 ## 5. Making a book rich
 

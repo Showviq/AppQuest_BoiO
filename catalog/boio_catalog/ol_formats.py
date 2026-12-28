@@ -119,7 +119,9 @@ def assemble(dump: Path, out: Path) -> None:
     conn, t0 = connect(), time.time()
     lines = {i[3:]: {"id": i, "title": t, "authors": a or [], "isbn": n} for i, t, a, n in conn.execute(
         """SELECT source_id, data->>'title', data->'authors', data->>'isbn' FROM raw.record
-           WHERE source = 'purok' AND source_id ~ '^ol:OL[0-9]+W$' AND NOT data ? 'retired'""")}
+           WHERE source = 'purok' AND source_id ~ '^ol:OL[0-9]+W$' AND NOT data ? 'retired'
+             AND source_id NOT IN (SELECT data->>'edition_of' FROM raw.record WHERE source = 'purok' AND data ? 'edition_of')""")}
+    # A book whose editions were loaded is done: with those held, a second recording of the same publisher would look like a new one.
     held = {x for (x,) in conn.execute("SELECT isbn13 FROM catalog.edition WHERE isbn13 IS NOT NULL UNION SELECT value FROM catalog.identifier WHERE scheme = 'isbn13_alt'")}
     conn.close()
     read_by = {r["ol"]: r["narrators"] for r in map(json.loads, (out / "narrators.jsonl").open(encoding="utf-8"))}
