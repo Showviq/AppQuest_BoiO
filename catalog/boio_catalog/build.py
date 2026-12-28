@@ -3489,6 +3489,7 @@ def _keep_stage(conn, state: dict) -> None:
     with conn.transaction():
         conn.execute("CREATE UNLOGGED TABLE build_stage.kept (state json NOT NULL)")
         conn.execute("INSERT INTO build_stage.kept VALUES (%s)", (text,))
+    conn.commit()   # the reads above opened a transaction, so the block was only a savepoint: a stop at the gate took the kept build with it
 
 
 def kept_stage(conn) -> dict:
