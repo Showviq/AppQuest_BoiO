@@ -18,6 +18,14 @@ class Gate(unittest.TestCase):
         self.assertEqual(moves(pairs, decided={"b"}), [])
         self.assertEqual(len(moves(pairs, touched={("a", "a")})), 1)      # a patch on what stayed explains nothing
 
+    def test_equal_halves(self):
+        # the changed half is the one that moved, whatever id the build made for it
+        for other in ("0", "z"):
+            pairs = [("m", "m", 1), ("m", other, 1)]
+            self.assertEqual(moves(pairs, touched={("m", other)}), [])
+            self.assertEqual(moves(pairs, touched={("m", "m")}), [])
+            self.assertEqual([x["moved"] for x in moves(pairs)], [{other: 1}])
+
     def test_accepting_is_for_one_list(self):
         one = {"person": moves([("a", "x1", 5), ("a", "x2", 1)])}
         again = {"person": moves([("a", "y1", 5), ("a", "y2", 1)])}       # the next build makes other new ids

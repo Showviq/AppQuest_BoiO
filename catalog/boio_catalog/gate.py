@@ -34,8 +34,10 @@ def moves(pairs, touched=frozenset(), decided=frozenset()) -> list[dict]:
         for i, parts in side.items():
             if len(parts) < 2 or i in decided:
                 continue
-            rank = sorted(parts, key=lambda p: (-parts[p], p))
-            loose = [p for p in rank[1:] if p not in decided and ((i, p) if what == "split" else (p, i)) not in touched]
+            asked = lambda p: p in decided or ((i, p) if what == "split" else (p, i)) in touched  # noqa: B023,E731
+            # of two equal halves the one somebody changed is what moved: by the new id, which is random, the same build passed or stopped
+            rank = sorted(parts, key=lambda p: (-parts[p], asked(p), p != i, p))
+            loose = [p for p in rank[1:] if not asked(p)]
             if loose:
                 out.append({"what": what, "id": i, "keeps": rank[0], "records": parts[rank[0]], "moved": {p: parts[p] for p in loose}})
     return sorted(out, key=lambda m: (-sum(m["moved"].values()), m["id"]))
