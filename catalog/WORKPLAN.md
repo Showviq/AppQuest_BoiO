@@ -12,7 +12,7 @@ says **what comes next**. The numbers are never written here: `python -m boio_ca
 | checked | two blind readers, one source group | about 1,700 to 2,000 |
 | **verified** | two blind readers and two independent source groups | the same, and a second source |
 
-The month's goal is **100% read** and the most-read books **verified**. Not 100% verified: most unread books rest on one source, and no amount
+The goal is **100% read** and the most-read books **verified**. Not 100% verified: most unread books rest on one source, and no amount
 of reading makes a second one. "Read once" is an internal mark: no page may show it as verified.
 
 ## The three streams and their registers
@@ -41,7 +41,7 @@ Lanes from the top; inside a lane the most-read writers first, Bangla originals 
 | 2 | **Wide reading** of what nobody has read | the only way to reach every book |
 | 3 | **Second look** at what the wide reading flagged | a flag is one reader's word: nothing is changed on it alone |
 | 4 | **Deep rounds** (`briefs/author-round.md`), for writers with the most faults and most readers: `progress next` | the only way to "verified", ten times the cost |
-| 5 | New Bangla books: registry and publishers' shops, once a month | keeps the catalog alive |
+| 5 | New Bangla books: registry and publishers' shops, when `sources.md` says a visit is due | keeps the catalog alive |
 | 6 | Foreign books by popular writers, 5 to 19 Open Library readers; then by known writers | after the Bangla books are read |
 | - | Not: works with no reader at Open Library | mostly junk |
 
@@ -50,8 +50,8 @@ Covers run beside all of it and cost no reading:
 1. `covers ol --minutes 60 --no-apply` until nothing is left.
 2. The popular foreign books from Wikidata (`purok:intl-1`, about 7,000 without a cover): match them to the local Open Library index by title and
    writer, take its cover number. Same writer and title only; a random 40 looked at.
-3. Publishers' own pictures, at the monthly visit.
-4. A cover on the wrong book: a contact sheet of 100 random covers with their titles, once a week.
+3. Publishers' own pictures, at the same visits.
+4. A cover on the wrong book: a contact sheet of 100 random covers with their titles, every fifth round.
 5. No open source has a picture of most registry-only and old library books. They keep the drawn cover until the publisher or a reader gives one.
 
 ## A session
@@ -61,32 +61,25 @@ Covers run beside all of it and cost no reading:
 3. **Wide reading.** From `catalog/`, V = the main checkout's `.data/catalog/verify`:
    `progress deal $V/wide/wN --books 2500 --parts 4`; one agent a part with `briefs/wide-reader.md`, the cheaper model;
    `progress collect` (a part that noticed fewer than half its planted books is read again), then `progress record`.
-4. **Second look** at the flags of the last rounds; what is agreed goes into one curation run.
+4. **Second look** at the flags of the last rounds (`boio_catalog.second_look`: `deal`, a fresh reader with `briefs/second-look.md`, `decide`, read the lines,
+   `record`); what is agreed goes into one curation run (`curate apply OUT/apply.jsonl --run N`). `parked.tsv` waits for a source.
 5. **Build** once a day at most, when corrections or new books wait: `build`, the gate, `after_build.sh`. Nothing is added to raw meanwhile.
 6. **Close.** `progress --write internal/catalog-state` (main checkout), the journal, `internal/active-work.md`, commit. What refused goes into `sources.md`.
 
 The registers are written after every part: a session that breaks off loses that part only.
 
-## The month
+## No dates, only an order
 
-About 153,000 unread books on 2026-12-28.
+How far a session gets depends on the tokens there are, so nothing here has a date. A session takes the next piece from the top of the order and
+stops where its budget ends; the next one goes on from the registers. Compared with each other, a book costs: wide reading 1, second look about 1.5
+(an estimate until it has been done once), import 1.5, deep round 10.
 
-| Week | Wide reading | Beside it |
-|---|---|---|
-| 1 | 40,000, most-read first | write the converter for step 4; covers 1 and 2; rules for faults code can find |
-| 2 | 40,000 | second look at week 1, build; one deep round |
-| 3 | 40,000 | second look at week 2, build; one deep round |
-| 4 | the rest | second look, build; monthly visit to registry and publishers; audit |
-
-Cost: 29 million tokens for the wide reading (about 1 million a day), about 7 million for the second look (a fifth of the books are flagged, an
-estimate until it has been done once), 5 to 10 million for each deep round. **When the weekly limit is tight, deep rounds go first, then the second look;
-the wide reading goes on.** At half the pace the month becomes two: nothing else changes.
-
-After the month: new books are read as they come in, deep rounds go on, one a week, and the share of verified books is the number to watch.
+**When tokens are short**, leave out from the bottom: foreign books first, then deep rounds, then the second look. The wide reading goes on last of all.
+Every few rounds of wide reading are followed by a second look at their flags and one build, so that flags do not pile up.
 
 ## Keeping it honest
 
-- **Planted books** in every part. **An audit a week**: 40 random books read once are read by a deep reader; more than 4 with a fault the wide reading
+- **Planted books** in every part. **An audit every fifth round**: 40 random books read once are read by a deep reader; more than 4 with a fault the wide reading
   should have seen: change the brief before going on.
 - **The same fault ten times is a rule**, not ten corrections: `internal/catalog-curation/backlog.md`, then RULES.md with a test.
 - **A second source is the way to verified.** The cheapest are lists read by code: publishers' own catalogs, library lists, printed bibliographies.
@@ -97,7 +90,7 @@ After the month: new books are read as they come in, deep rounds go on, one a we
 
 - Step 4's converter: agreed flags → `curate` lines (title, role, double, not a book). Until then a session writes them by hand.
 - Matching `purok:intl-1` to Open Library covers.
-- A sheet of covers with titles for the weekly look.
+- A sheet of covers with titles for that look.
 
 ## The trial, 2026-12-28
 

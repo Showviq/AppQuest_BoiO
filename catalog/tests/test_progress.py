@@ -33,13 +33,12 @@ class Answers(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
-    def test_days_left_from_the_last_two_weeks(self):
+    def test_compared_with_the_last_two_weeks(self):
         h = [{"day": "2026-11-01", "left": 9000}, {"day": "2026-12-20", "left": 1000}]
-        self.assertEqual(p.pace(h, 500, date(2026, 12, 25)), "100 a day since 2026-12-20: all read by 2026-12-30")
+        self.assertEqual(p.pace(h, 500, date(2026, 12, 25)), "500 fewer unread than on 2026-12-20")
 
-    def test_no_history_and_no_progress(self):
-        self.assertIn("no pace", p.pace([], 5, date(2026, 12, 25)))
-        self.assertIn("no progress", p.pace([{"day": "2026-12-20", "left": 5}], 5, date(2026, 12, 25)))
+    def test_no_history(self):
+        self.assertIn("no earlier count", p.pace([], 5, date(2026, 12, 25)))
 
 
 class Line(unittest.TestCase):

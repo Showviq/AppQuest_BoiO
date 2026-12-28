@@ -64,16 +64,12 @@ def connect_():
 
 
 def pace(history: list[dict], left: int, today: date) -> str:
-    """'600 a day since 2026-12-01, all read by 2027-03-01', from the oldest row of the last 14 days."""
+    """'3,000 read since 2026-12-01', from the oldest row of the last 14 days. No forecast: it depends on the tokens there are."""
     old = [h for h in history if 0 < (today - date.fromisoformat(h["day"])).days <= 14]
     if not old:
-        return "no pace yet (one more day of history needed)"
+        return "no earlier count to compare with"
     first = min(old, key=lambda h: h["day"])
-    days = (today - date.fromisoformat(first["day"])).days
-    rate = (first["left"] - left) / days
-    if rate <= 0:
-        return f"no progress since {first['day']}"
-    return f"{rate:,.0f} a day since {first['day']}: all read by {date.fromordinal(today.toordinal() + round(left / rate))}"
+    return f"{first['left'] - left:,} fewer unread than on {first['day']}"
 
 
 def state(write: Path | None) -> None:
@@ -101,7 +97,7 @@ def state(write: Path | None) -> None:
     out = [f"# The catalog now ({today})", "", "Written by `python -m boio_catalog.progress --write`. Do not edit: change the registers. Plan: catalog/WORKPLAN.md.", "",
            "## Reading and verifying", "", "| Level | Books | Share | Bangla originals | Popularity 2+ |", "|---|---|---|---|---|"]
     out += [f"| {k} | {n[k][0]:,} | {pct(n[k][0], total[0])} | {n[k][1]:,} | {n[k][2]:,} |" for k in ORDER if k in n]
-    out += [f"| **listed** | {total[0]:,} | | {total[1]:,} | {total[2]:,} |", "", f"- {authors} writers read by two blind readers. Pace: {pace(past, left, today)}.",
+    out += [f"| **listed** | {total[0]:,} | | {total[1]:,} | {total[2]:,} |", "", f"- {authors} writers read by two blind readers. {left:,} books left to read; {pace(past, left, today)}.",
             "- In hand: " + (", ".join(f"{r} ({k:,} books, since {d})" for r, k, d in claims) or "nothing") + f". Open curation runs: {runs}.",
             "", "## Covers", "", f"- Listed books with a copy of our own {cov[0]:,}, only the source's picture {cov[1]:,}, none {cov[2]:,} ({cov[3]:,} of popularity 2+, {cov[4]:,} Bangla originals).",
             "- Pictures asked for: " + ", ".join(f"{s} {k:,}" for s, k in files) + ".",

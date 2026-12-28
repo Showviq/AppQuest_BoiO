@@ -13,4 +13,4 @@ Read `catalog/WORKPLAN.md` first, every time, and follow "A session". `catalog/C
 - Never two rounds or two builds at once: `ref.work_claim` and `internal/active-work.md` say what is in hand.
 - Readers are agents with a brief and one folder each; give wide readers the cheaper model.
 - Local catalog only. No push, merge, snapshot or deploy.
-- End with `progress --write`, the journal, `internal/active-work.md`, a commit, and one short note: read, flagged, corrected, what is left and by when.
+- End with `progress --write`, the journal, `internal/active-work.md`, a commit, and one short note: read, flagged, corrected, and what is left. No dates.
