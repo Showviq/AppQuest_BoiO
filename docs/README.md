@@ -18,6 +18,7 @@ What is real, demo or missing right now: [Project status](../PROJECT_STATUS.md).
 | Phone sign-up, billing and SMS | [04 Applink integration](04-applink-integration.md) |
 | The app database | [08 Data architecture](08-data-architecture.md) · [db/README](../db/README.md) |
 | Why it stays fast, in plain words | [15 How Boi-O stays fast](15-scaling.md) |
+| What the catalog permanently keeps, and how to correct and undo | [16 Catalog core](16-catalog-core.md) |
 | What a tap on a book does | [14 Reading model](14-reading-model.md) |
 | Limits and spam | [09 Trust and safety](09-trust-and-safety.md) |
 | **The book catalog** | |
