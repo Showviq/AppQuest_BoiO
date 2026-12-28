@@ -109,7 +109,7 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 
 .venv/Scripts/python -m boio_catalog wiki-lists            # 1 request: series lists
 
-.venv/Scripts/python -m boio_catalog build             # ~16 min, peak ~1.7 GB: run one at a time (includes series)
+.venv/Scripts/python -m boio_catalog build             # ~21 min, peak ~2.6 GB: run one at a time (includes series)
 .venv/Scripts/python -m boio_catalog build --rehearse  # up to the gate, nothing live; then `build --resume [--accept-moves HASH]`
 .venv/Scripts/python -m boio_catalog series [--dry]    # ~35 s: recompute kinds, series and contents alone
 .venv/Scripts/python -m boio_catalog slugs             # after every build that changed works
