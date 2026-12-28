@@ -55,15 +55,17 @@ def edition_row(records: list) -> dict:
 
 
 def edition_credits(records: list, credits: dict, added: list) -> list[tuple]:
-    """[(person, role)] in the order shown: for each printed role one record speaks, the best that has it."""
+    """[(person, role)] in the order shown: for each printed role one record speaks, the best whose names we have placed.
+    An author printed as their own translator is the author only."""
     out = []
     for said in ROLES:
-        have = [c for c in records if credits.get((c.source, c.source_id, said))]
+        have = [c for c in records if any(r != "none" for _, _, r in credits.get((c.source, c.source_id, said), ()))]
         if said == "author":
             have.sort(key=lambda c: (not any(is_bangla(a) for a in c.authors), record_order(c)))
         if have:
             c = have[0]
-            out += [(p, r) for _, p, r in sorted(credits[(c.source, c.source_id, said)]) if r != "none"]
+            authors = {p for p, r in out if r == "author"} if said == "translator" else ()
+            out += [(p, r) for _, p, r in sorted(credits[(c.source, c.source_id, said)]) if r != "none" and p not in authors]
     out += [(p, r) for _, p, r in sorted(added) if r != "none"]
     return list(dict.fromkeys(out))
 
@@ -114,7 +116,8 @@ def compare(conn, real) -> int:
     t0 = time.monotonic()
     say = lambda x: print(f"{time.monotonic() - t0:5.0f} s  {x}", flush=True)
     stats: Counter = Counter()
-    link = {(s, i): str(e) for s, i, e in conn.execute("SELECT source, source_id, edition_id FROM core.record_link")}
+    link = {(s, i): str(e) for s, i, e in conn.execute("""SELECT source, source_id, edition_id FROM core.record_link l
+        JOIN core.thing t ON t.id = l.edition_id AND t.status = 'live'""")}
     recs, words = defaultdict(list), []
     for src in cleaning.SOURCES:
         cs = cleaning.read(conn, src, stats)
@@ -133,7 +136,7 @@ def compare(conn, real) -> int:
     for t, f, v in conn.execute("SELECT thing_id, field, value FROM core.fixed_value"):
         fixed[str(t)][f] = v
     works = defaultdict(list)
-    for e, w in conn.execute("SELECT id, work_id FROM core.edition"):
+    for e, w in conn.execute("SELECT id, work_id FROM core.edition JOIN core.thing t USING (id) WHERE t.status = 'live'"):
         works[str(w)].append(str(e))
     rows, people, ties = {}, {}, {}
     for e, cs in recs.items():

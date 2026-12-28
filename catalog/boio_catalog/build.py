@@ -2093,9 +2093,12 @@ def _adaptation_links(ed_meta: list, editions: list, review: list, tkey) -> list
     return rows
 
 
-def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse: bool = False, people_only: bool = False) -> dict:
+def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse: bool = False, people_only: bool = False, whole: bool = False) -> dict:
     """rehearse: everything up to the gate, nothing live; `resume` puts that same build live.
-    people_only: stop after step 3 and say which people the gate would name; a build that waits at the gate stays."""
+    people_only: stop after step 3 and say which people the gate would name; a build that waits at the gate stays.
+    whole: on a copy, for core_fill: stop with everything staged, books that get no page and every name a record prints included."""
+    if whole and conn.info.dbname == "boio_catalog":
+        raise RuntimeError("whole: only on a copy of the catalog")
     gc.disable()   # millions of rows that hold no cycles: the collector only walked them again and again; gc.collect() below still runs
     t0 = time.monotonic()
     conn.execute("SET jit = off")   # compiling a query took longer than it saved
@@ -2642,7 +2645,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
                 for name in names:
                     k = pkey(norm, name, c)
                     pid = node_pid.get("n:" + k) if k else None
-                    if pid and (pid, role) in seen_pr:
+                    if pid and (whole or (pid, role) in seen_pr):
                         credit_src.append((eid, pid, role, c.source, c.source_id, name))
         ol_work = next((c.ol_work for c in cs if c.ol_work), None)
         subjects = list(dict.fromkeys(s for c in cs for s in c.subjects))
@@ -3445,6 +3448,9 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
     del sres
     print(f"series: {series_stats} in {time.monotonic() - t_series:.0f}s ({_mem()} MB)")
 
+    if whole:
+        print(f"whole: staged in build_stage, nothing left out ({time.monotonic() - t0:.0f}s, {_mem(peak=True)} MB at the peak)")
+        return {"whole": True}
     # out before the swap: writing 120,000 one-shop works into catalog.* only to delete them took minutes
     t_ex = time.monotonic()
     with conn.transaction():
