@@ -61,6 +61,9 @@ DECLARE
   -- trailing edition / paper / marketing tags (never adaptation words: কিশোর, সংক্ষিপ্ত, abridged …)
   bn_q constant text := $q$(?:নতুন|দাওযাহ|দাওয়াহ|পরিমার্জিত|পরিবর্ধিত|সংশোধিত|সংশোধিত|ও|সর্বশেষ|অখণ্ড|অখন্ড|রঙিন|ছাত্র|বিশেষ|শোভন|সুলভ|প্রথম|দ্বিতীয|তৃতীয|চতুর্থ|পঞ্চম|ষষ্ঠ|সপ্তম|অষ্টম|নবম|দশম|[০-৯0-9]+(?:ম|য|র্থ|ষ্ঠ|তম)?|[০-৯0-9]+-[০-৯0-9]+)$q$;
   en_q constant text := $q$(?:\d+(?:st|nd|rd|th)?|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|new|revised|updated|international|global|special|deluxe|south|asian?|indian|student|anniversary|bengali|bangla|english|classics?|hardbound|full-colou?r|colou?r|premium|reprint)$q$;
+  -- What every tag below ends in. The two patterns that take a tag off try each space of the title, half of the time
+  -- a key takes; one title in eight ends like this, so the others do without them. A new tag needs its ending here.
+  tag_end constant text := $q$(?:\)|সাদা|নিউজ|নিউজপ্রিন্ট|অফসেট|ডিমাই|প্রিমিযাম|হোযাইট|ব্যাক|সংস্কর[ণন]|edition|অখণ্ড|অখন্ড|সম্পূর্ণ|সম্পুর্ণ)\s*$$q$;
   tag text;
 BEGIN
   tag := '(?:\(\s*(?:সাদা|নিউজ|নিউজপ্রিন্ট|অফসেট|ডিমাই|প্রিমিযাম|হোযাইট|পেপার ?ব্যাক|রঙিন|বোর্ড[^)]*|রকমারি কালেকশন|[^)]*পুরস্কারপ্রাপ্ত[^)]*'
@@ -78,12 +81,14 @@ BEGIN
   -- the same words right after a parenthesis: "মোকসুদুল মো’মিনীন (১-৩ খণ্ড) সাদা" = "… (১-৩ খণ্ড) নিউজ"
   s := regexp_replace(s, '\)\s*(?:সাদা|নিউজ|নিউজপ্রিন্ট|অফসেট|ডিমাই|প্রিমিযাম|হোযাইট)\s*$', ')');
   FOR i IN 1..2 LOOP
-    s := regexp_replace(s, '^(.*\S)\s*' || tag || '\s*$', '\1', 'i');
+    IF s ~* tag_end THEN
+      s := regexp_replace(s, '^(.*\S)\s*' || tag || '\s*$', '\1', 'i');
+    END IF;
     s := regexp_replace(s, '(\S)[\s\-–—,:|]+$', '\1');   -- separator left behind ("X: A Novel - 2nd Edition")
     -- novel tag (same rule as text.strip_subtitle_tag): ": A Novel", "- A Novel", "(Novel)",
     -- "(উপন্যাস)", ": উপন্যাস"; never a bare "… a novel" / "… উপন্যাস", nor after a collection
     -- or volume word (রচনাবলী ১ম খণ্ড (উপন্যাস) names a sub-volume)
-    IF s !~* '(?:সমগ্র|রচনাবলী|রচনাবলি|রচনাসমগ্র|সংকলন|অমনিবাস|খণ্ড|খন্ড|collection|omnibus)\S*\s*(?:[:|\-–—]\s*)?\(?\s*উপন্যাস\s*\)?\s*$' THEN
+    IF s ~* '(?:\)|a novel|উপন্যাস)\s*$' AND s !~* '(?:সমগ্র|রচনাবলী|রচনাবলি|রচনাসমগ্র|সংকলন|অমনিবাস|খণ্ড|খন্ড|collection|omnibus)\S*\s*(?:[:|\-–—]\s*)?\(?\s*উপন্যাস\s*\)?\s*$' THEN
       s := regexp_replace(s, '^(.*\S)\s*(?:\(\s*(?:an? )?novel\s*\)|(?:[:\-–—,|]|\.{2,}|…)\s*a novel|\(\s*উপন্যাস\s*\)'
                           || '|(?:[:|]|\s[-–—])\s*উপন্যাস)\s*$', '\1', 'i');
     END IF;
