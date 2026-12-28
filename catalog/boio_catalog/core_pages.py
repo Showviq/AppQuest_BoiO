@@ -12,6 +12,7 @@ import time
 from collections import Counter, defaultdict
 
 from . import clean as cleaning
+from . import purok
 from .alalc import displayable, is_alalc, title_lexicon, to_bangla
 from .build import (_original, _pick, _PAPER, author_languages, first_year, same_original, said_originals, wd_original, with_said)
 from .db import connect
@@ -29,9 +30,24 @@ def record_order(c) -> tuple:
     return c.prio, c.source, (len(c.source_id), c.source_id)
 
 
-def most_common(values) -> list:
-    """Most used first; equally used: the first met, so the caller's order decides."""
-    return [v for v, _ in Counter(values).most_common()]
+def most_common(values, tie=None):
+    """The most used value; equally used: the first met, so the caller's order decides (`tie`: compare() asks for today's)."""
+    n = Counter(values)
+    if not n:
+        return None
+    top = max(n.values())
+    return tie if n.get(tie) == top else next(v for v in n if n[v] == top)
+
+
+def reprint_year(year: int, o_lang: str | None, eds: list, died: list) -> bool:
+    """The earliest edition we hold cannot be the first (build.REPRINT_YEARS): of a translation only Bangla editions have that
+    year, or every author was dead for more than three years (a checked list of first editions may still say so)."""
+    then = [(e, recs) for e, _, recs in eds if e["pub_year"] == year]
+    bn = [e["lang"] == "bn" or is_bangla(e["title"]) for e, _ in then]
+    if o_lang and o_lang != "bn" and any(bn) and all(bn):
+        return True
+    return bool(died) and None not in died and year > max(died) + 3 and not any(
+        c.source == purok.SOURCE and c.source_id.startswith("wl:") for _, recs in then for c in recs)
 
 
 def edition_row(records: list) -> dict:
@@ -55,13 +71,14 @@ def edition_credits(records: list, credits: dict, added: list) -> list[tuple]:
 def work_row(eds: list, facts: dict) -> dict:
     """eds: the book's editions in their fixed order, each (row, credits, records)."""
     titles = [_PAPER.sub("", e["title"]) or e["title"] for e, _, _ in eds if e["title"]]
-    title = most_common([t for t in titles if is_bangla(t)] or titles)[0]
+    today = facts.get("today") or {}
+    title = most_common([t for t in titles if is_bangla(t)] or titles, today.get("title"))
     lib = None
     if not is_bangla(title) and is_alalc(title) and not adaptation(title):
         shown = to_bangla(strip_title_tags(title) or title)
         if shown and displayable(shown, facts["lexicon"]):
             lib, title = title, shown
-    roms = most_common(e["title_rom"] for e, _, _ in eds if e["title_rom"])
+    rom = most_common((e["title_rom"] for e, _, _ in eds if e["title_rom"]), today.get("title_rom"))
     metas = []
     for e, cr, recs in eds:
         tr = tuple(p for p, r in cr if r == "translator") or (("?",) if any(c.translators for c in recs) else ())
@@ -82,9 +99,13 @@ def work_row(eds: list, facts: dict) -> dict:
             o_lang = facts["author_lang"](next(iter(au)))
     years = [e["pub_year"] for e, _, recs in eds if e["pub_year"] and not all(c.edition_of for c in recs)]
     years += [facts["ol_year"]] if facts["ol_year"] else []
-    return {"title": title, "title_rom": (facts["title_en"] if is_bangla(title) else None) or lib or (roms[0] if roms else None),
+    year = first_year(years, facts["published"])
+    if year and year != (facts["published"] or {}).get("year") and reprint_year(
+            year, o_lang, eds, [facts["died"](p) for p in {p for m in metas for p in m[11]}]):
+        year = None
+    return {"title": title, "title_rom": (facts["title_en"] if is_bangla(title) else None) or lib or rom,
             "subtitle": next((e["subtitle"] for e, _, _ in eds if e["subtitle"]), None),
-            "orig_title": o_title, "orig_lang": o_lang, "first_year": first_year(years, facts["published"])}
+            "orig_title": o_title, "orig_lang": o_lang, "first_year": year}
 
 
 # ───────────── the whole catalog against today's ─────────────
@@ -94,9 +115,14 @@ def compare(conn, real) -> int:
     say = lambda x: print(f"{time.monotonic() - t0:5.0f} s  {x}", flush=True)
     stats: Counter = Counter()
     link = {(s, i): str(e) for s, i, e in conn.execute("SELECT source, source_id, edition_id FROM core.record_link")}
-    recs = defaultdict(list)
+    recs, words = defaultdict(list), []
     for src in cleaning.SOURCES:
-        for c in cleaning.read(conn, src, stats):
+        cs = cleaning.read(conn, src, stats)
+        if src == purok.SOURCE:
+            purok.place_formats(cs)      # an ebook or audiobook is called what its book is called
+        for c in cs:
+            if c.title and is_bangla(c.title):
+                words.append(c.title)
             if (e := link.get((c.source, c.source_id))):
                 recs[e].append(c)
     say(f"{len(link)} linked records")
@@ -127,6 +153,8 @@ def compare(conn, real) -> int:
                 a = next(x for x, _ in EDITION if COLUMN.get(x, x) == f)
                 best = {getattr(c, a) for c in recs[r[0]] if getattr(c, a) is not None}
                 diff["edition." + f + (" (tie)" if today in best else "")].append((r[0], today, ours))
+                if today in best:
+                    rows[r[0]][f] = today     # settle ties today's way, so that what follows shows real differences only
     today_cr = defaultdict(set)
     for e, p, r in conn.execute("SELECT edition_id::text, person_id::text, role FROM catalog.contribution"):
         today_cr[e].add((p, r))
@@ -144,36 +172,72 @@ def compare(conn, real) -> int:
                     bn[p] += 1
                     tr[p] += has
     translated = {p for p, n in bn.items() if tr[p] * 10 >= n * 3}
-    lexicon = title_lexicon(r["title"] for r in rows.values() if r["title"] and is_bangla(r["title"]))
+    lexicon = title_lexicon(words)   # every record we hold, books without a page too
     q = {str(t): v for t, v in conn.execute("SELECT thing_id, min(value) FROM core.external_id WHERE scheme = 'wikidata' GROUP BY 1")}
     item = dict(real.execute("SELECT source_id, data FROM raw.record WHERE source = 'wikidata_work'").fetchall())
     published = {k: d for k, d in real.execute("SELECT source_id, data->'published' FROM raw.record WHERE source = 'wikidata_work_facts'") if d}
     ol_works, _ = cleaning.ol_lookups(real)
     said, lang_of, title_en = said_originals(real), author_languages(real), load_titles(conn)
     say("outside facts read")
-    out = {}
+    died = {str(p): d for p, d in conn.execute("SELECT id, died FROM catalog.person")}
+    fields = ["title", "title_rom", "subtitle", "orig_title", "orig_lang", "first_year"]
+    now = {r[0]: dict(zip(fields, r[1:])) for r in conn.execute(f"SELECT id::text, {', '.join(fields)} FROM catalog.work")}
+    out, tied = {}, Counter()
     for w, es in works.items():
         es.sort(key=lambda e: record_order(recs[e][0]))
         olw = next((c.ol_work for e in es for c in recs[e] if c.ol_work), None)
-        out[w] = work_row([(rows[e], people[e], recs[e]) for e in es], {
+        facts = {
             "lexicon": lexicon, "translated": translated, "wikidata": item.get(q.get(w)), "published": published.get(q.get(w)),
             "said": [said[c.source_id] for e in es for c in recs[e] if c.source == "purok" and c.source_id in said],
-            "author_lang": lambda p: lang_of.get(q.get(p)), "title_en": title_en.get(w), "ol_year": ol_works.get(olw, {}).get("first_year")})
+            "author_lang": lambda p: lang_of.get(q.get(p)), "title_en": title_en.get(w), "ol_year": ol_works.get(olw, {}).get("first_year"), "died": died.get}
+        eds = [(rows[e], people[e], recs[e]) for e in es]
+        ours, out[w] = work_row(eds, facts), work_row(eds, facts | {"today": now[w]})
+        tied.update(f for f in fields if ours[f] != out[w][f] and f not in fixed[w])
         out[w].update({f: v for f, v in fixed[w].items() if f in out[w]})
     say(f"{len(out)} books worked out")
-    fields = ["title", "title_rom", "subtitle", "orig_title", "orig_lang", "first_year"]
-    for r in conn.execute(f"SELECT id::text, {', '.join(fields)} FROM catalog.work"):
-        for f, today in zip(fields, r[1:]):
-            ours = out[r[0]][f]
-            if ours != today:
-                same = {_PAPER.sub("", rows[e][f] or "") for e in works[r[0]]} if f in ("title", "title_rom", "subtitle") else ()
-                diff["book." + f + (" (tie)" if today in same else "")].append((r[0], today, ours))
-    bad = {x[0] for k, v in diff.items() if k.startswith("book") and "tie" not in k for x in v}
+    kind = dict(conn.execute("SELECT id::text, kind FROM catalog.work WHERE kind IS NOT NULL").fetchall())
+
+    def why(w: str, f: str, today) -> str | None:
+        """The known reason a value is not today's; None: we cannot say."""
+        es = works[w]
+        authors = {p for e in es for p, x in people[e] if x == "author"}
+        if f == "first_year":
+            if any("died" in fixed[p] for p in authors):
+                return "a death year we corrected now counts"
+            if "orig_lang" in fixed[w]:
+                return "an original language we corrected now counts"
+            if out[w]["orig_lang"] != now[w]["orig_lang"]:
+                return "follows the original language"
+            if len({c.ol_work for e in es for c in recs[e] if c.ol_work}) > 1:
+                return "tie: several Open Library works"
+        if f in ("orig_lang", "orig_title"):
+            if kind.get(w) == "periodical":
+                return "a magazine issue has no original"
+            if f == "orig_title" and out[w]["orig_lang"] != now[w]["orig_lang"]:
+                return "follows the original language"
+            if f == "orig_title" and out[w]["title"] != now[w]["title"]:
+                return "follows the title"
+            if f == "orig_title" and "title" in fixed[w]:
+                return "the title we corrected"
+        if f == "subtitle" and today in {rows[e]["subtitle"] for e in es}:
+            return "tie: several subtitles"
+        if f in ("title", "title_rom"):
+            conv = {to_bangla(strip_title_tags(rows[e]["title"]) or rows[e]["title"]) for e in es if not is_bangla(rows[e]["title"]) and is_alalc(rows[e]["title"])}
+            if today in conv or today in {rows[e]["title"] for e in es}:
+                return "tie: several library titles"
+        return None
+
+    print("ties the fixed order settles otherwise than today:", dict(tied))
+    for w, t in now.items():
+        for f in fields:
+            if out[w][f] != t[f]:
+                diff[f"book.{f}: {why(w, f, t[f]) or 'UNEXPLAINED'}"].append((w, t[f], out[w][f]))
+    bad = {x[0] for k, v in diff.items() if "UNEXPLAINED" in k for x in v}
     for k, v in sorted(diff.items()):
-        print(f"{k:28} {len(v):>7}")
-        for x in v[:: max(1, len(v) // 4)][:4]:
-            print("      ", str(x)[:230])
-    print(f"books that differ beyond a tie: {len(bad)} of {len(out)} = {100 * len(bad) / len(out):.2f}% (rethink above 0.5%)")
+        print(f"{k:62} {len(v):>7}")
+        for x in v[:: max(1, len(v) // 7)][:7]:
+            "UNEXPLAINED" in k and print("      ", str(x)[:230])
+    print(f"books that differ without a known reason: {len(bad)} of {len(out)} = {100 * len(bad) / len(out):.2f}% (rethink above 0.5%)")
     return len(bad)
 
 
