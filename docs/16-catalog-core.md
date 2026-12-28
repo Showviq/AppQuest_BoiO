@@ -13,7 +13,7 @@ sources, one book at a time. Rules place new records and suggest; they never mov
 | Desk: who changed, who read, what waits | `desk` | the log trigger, readers, rules |
 | Shown: what the app reads | `catalog`, `serving` | worked out from the two above, never by hand |
 
-Tables and their rules: `catalog/sql/030_core.sql`.
+Tables and their rules: `catalog/sql/core/core.sql` (in its own folder, so that a build does not create them in the real database before the switch).
 
 ## Actions
 Everything happens inside a change set: `SELECT desk.begin(action, who, why)`, then the change, in one transaction. A write outside one is refused.

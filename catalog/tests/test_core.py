@@ -36,7 +36,7 @@ class Core(unittest.TestCase):
         cls.main.execute(f"CREATE DATABASE {NAME}")
         info = cls.main.info
         cls.db = psycopg.connect(host=info.host, port=info.port, user=info.user, password=info.password, dbname=NAME)
-        cls.db.execute((ROOT / "sql" / "030_core.sql").read_text(encoding="utf-8"))
+        cls.db.execute((ROOT / "sql" / "core" / "core.sql").read_text(encoding="utf-8"))
         cls.db.commit()
 
     @classmethod
