@@ -21,6 +21,7 @@ export const workHref = (h: Pick<WorkHit, "work_id" | "slug" | "edition_id">) =>
 
 const ROLE: Record<string, [string, string]> = {
   translator: ["Translator", "অনুবাদক"],
+  narrator: ["Narrator", "কণ্ঠশিল্পী"],
   editor: ["Editor", "সম্পাদক"],
   illustrator: ["Illustrator", "চিত্রকর"],
 };

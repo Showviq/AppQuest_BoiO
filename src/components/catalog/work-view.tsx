@@ -97,6 +97,7 @@ const ROLES: [string, [string, string]][] = [
   ["translator", ["Translators", "অনুবাদক"]],
   ["editor", ["Editors", "সম্পাদক"]],
   ["illustrator", ["Illustrators", "চিত্রকর"]],
+  ["narrator", ["Narrated by", "কণ্ঠে"]],
 ];
 type Person = Work["authors"][number];
 
@@ -194,7 +195,8 @@ export function WorkView({
   const edCredits: Person[] = [];
   for (const c of ed.credits ?? []) {
     const p = byId.get(c.id);
-    if (!p || authorIds.has(c.id)) continue; // the author is in the header, whatever role a record gives them
+    // the author is in the header, whatever role a record gives them; reading their own audiobook is worth saying
+    if (!p || (authorIds.has(c.id) && c.role !== "narrator")) continue;
     const role = c.role === "author" ? p.role : c.role; // a minority "author" is shown as the work shows them
     if (!edCredits.some((x) => x.id === p.id && x.role === role)) edCredits.push({ ...p, role });
   }

@@ -136,6 +136,7 @@ def is_blank_book(rgb) -> bool:
     return sum(abs(a - b) for a, b in zip(px, _BLANK_BOOK)) / len(px) < BLANK_BOOK_DIFF
 
 
+SQUARE = 0.88                            # height / width from here to 1.1 is a square cover
 LANDSCAPE_FRAME = b"landscape-frame-1"   # in the key, as PHOTO_CROP
 
 
@@ -152,7 +153,7 @@ def portrait_frame(rgb):
 
 def shrink(data: bytes, kind: str = "cover") -> dict:
     """Source bytes → {status, key, width, height, bytes, note}; writes the WebP files when ok.
-    kind "cover": portrait, scaled by width. kind "landscape": a cover named in LANDSCAPE (portrait_frame). kind "photo" (an author's portrait): a square around the
+    kind "cover": portrait, scaled by width. kind "open library": as cover, and a square one is framed whole. kind "landscape": a cover named in LANDSCAPE (portrait_frame). kind "photo" (an author's portrait): a square around the
     face (face_square), for the round frame."""
     from PIL import Image, ImageStat, UnidentifiedImageError
     try:
@@ -163,12 +164,14 @@ def shrink(data: bytes, kind: str = "cover") -> dict:
     w, h = im.size
     if min(w, h) < MIN_SIDE:
         return {"status": "placeholder", "width": w, "height": h, "note": f"tiny {w}x{h}"}
-    if kind == "cover" and not 1.1 <= h / w <= 2.2:   # covers are portrait; a square or landscape image is a logo or banner
+    if kind == "open library" and h / w < 1.1:         # square: picture books, audio boxes; wider: often a photo or a T-shirt, so looked at
+        kind = "landscape" if h / w >= SQUARE else kind
+    if kind in ("cover", "open library") and not 1.1 <= h / w <= 2.2:   # covers are portrait; a square or landscape image is a logo or banner
         return {"status": "placeholder", "width": w, "height": h, "note": f"not portrait {w}x{h}"}
     rgb = im.convert("RGB")
     if max(ImageStat.Stat(rgb.convert("L")).stddev) < 6:
         return {"status": "placeholder", "width": w, "height": h, "note": "blank"}
-    if kind == "cover" and is_blank_book(rgb):
+    if kind in ("cover", "open library") and is_blank_book(rgb):
         return {"status": "placeholder", "width": w, "height": h, "note": BLANK_BOOK_NOTE}
     if kind == "photo":
         rgb = rgb.crop(face_square(rgb))
@@ -361,7 +364,7 @@ def mirror_ol(conn, minutes: float, limit: int | None = None) -> Counter:
                 r.setdefault(k, None)
         if rows:
             _save(conn, rows)
-    stats = ol_covers.mirror(items, USER_AGENT, shrink, save, minutes)
+    stats = ol_covers.mirror(items, USER_AGENT, lambda data, url: shrink(data, "landscape" if url in LANDSCAPE else "open library"), save, minutes)
     stats["placeholder (shared image)"] = mark_placeholders(conn)
     print(f"covers ol: {dict(stats)}")
     return stats

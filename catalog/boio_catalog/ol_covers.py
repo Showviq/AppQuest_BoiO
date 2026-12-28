@@ -161,7 +161,7 @@ def mirror(items: list[tuple[str, str]], agent: str, shrink, save, minutes: floa
                 if data is None:
                     st["not in the bulk files (shown from Open Library)"] += 1
                     continue
-                res = shrink(data, "cover") | {"http_status": 200, "url": url, "source": source}
+                res = shrink(data, url) | {"http_status": 200, "url": url, "source": source}
                 rows.append(res)
                 st[res["status"]] += 1
         except Refused as e:

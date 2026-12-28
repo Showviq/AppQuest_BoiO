@@ -115,7 +115,22 @@ def _part(d: Path, kind: str, keep: set[str]) -> None:
     db.close()
 
 
-def index(d: Path) -> None:
+def by_authors(d: Path, scored: Path) -> None:
+    """ol-authors.sqlite: every work of the popular and known writers (author_score.py), however few readers it has."""
+    extra = {r["ol"].encode() for r in json.loads(scored.read_text(encoding="utf-8")) if r["tier"] != "other"}
+    out, t0 = d / "part-ids.txt", time.time()
+    find = re.compile(rb'"/authors/(OL\d+A)"')
+    with gzip.open(_file(d, "works"), "rb") as fh, out.open("wb") as o:
+        for line in fh:
+            if any(a in extra for a in find.findall(line)):
+                o.write(line.split(b"\t", 2)[1].rsplit(b"/", 1)[-1] + b"\n")
+    ids = set(out.read_text().split())
+    print(f"{len(extra):,} writers, {len(ids):,} works, {time.time() - t0:.0f}s", flush=True)
+    out.unlink()
+    index(d, ids, "ol-authors.sqlite")
+
+
+def index(d: Path, only: set[str] | None = None, name: str = "ol.sqlite") -> None:
     red = {}
     with gzip.open(_file(d, "redirects"), "rb") as fh:
         for line in fh:
@@ -129,15 +144,15 @@ def index(d: Path) -> None:
                 break
             k = red[k]
         n[k] += v
-    n = {k: v for k, v in n.items() if v >= MIN_READERS}
-    print(f"works with {MIN_READERS}+ readers: {len(n):,}; redirects {len(red):,}", flush=True)
+    n = {k: v for k, v in n.items() if v >= MIN_READERS} if only is None else {k: n.get(k, 0) for k in only}
+    print(f"works: {len(n):,}; redirects {len(red):,}", flush=True)
     keep = set(n) | {o for o, w in red.items() if w in n}
     jobs = [Process(target=_part, args=(d, k, keep)) for k in ("work", "edition")]
     [j.start() for j in jobs]
     [j.join() for j in jobs]
     if any(j.exitcode for j in jobs):
         raise SystemExit("a part failed")
-    tmp = d / "ol.tmp.sqlite"
+    tmp = d / f"{name}.tmp"
     tmp.unlink(missing_ok=True)
     db = sqlite3.connect(tmp)
     for k, cols in SCHEMA.items():
@@ -167,7 +182,7 @@ def index(d: Path) -> None:
     for k in SCHEMA:
         print(k, f"{db.execute(f'SELECT count(*) FROM {k}').fetchone()[0]:,}")
     db.close()
-    tmp.replace(d / "ol.sqlite")
+    tmp.replace(d / name)
     for k in ("work", "edition"):
         (d / f"part-{k}.sqlite").unlink()
 
@@ -176,8 +191,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("index").add_argument("dir", type=Path)
+    s = sp.add_parser("authors")
+    s.add_argument("dir", type=Path)
+    s.add_argument("scored", type=Path)
     a = ap.parse_args()
-    index(a.dir)
+    index(a.dir) if a.cmd == "index" else by_authors(a.dir, a.scored)
 
 
 if __name__ == "__main__":

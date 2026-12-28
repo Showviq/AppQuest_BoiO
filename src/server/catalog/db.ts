@@ -193,7 +193,7 @@ export type Edition = {
   offers: Offer[];
   /** Who this edition credits (catalog.contribution): person ids and roles, in credit order. */
   credits: { id: string; role: string }[];
-  /** Data level for the edition rule (D-034): 1 cover + ISBN, 2 cover, 3 ISBN, 4 neither. */
+  /** Data level for the edition rule (D-034): 1 cover + ISBN, 2 cover, 3 ISBN, 4 neither, 5 ebook or audiobook. */
   level: number;
 };
 
@@ -1438,7 +1438,8 @@ async function loadWork(id: string): Promise<Work | null> {
               (SELECT ${cover.url} FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where} ORDER BY ${cover.order} LIMIT 1) AS cover_url,
               coalesce((SELECT json_agg(json_build_object('id', c.person_id, 'role', c.role) ORDER BY c.role, c.position)
                         FROM catalog.contribution c WHERE c.edition_id = e.id), '[]') AS credits,
-              CASE WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where})
+              CASE WHEN e.format IN ('ebook', 'audiobook') THEN 5 -- never the edition shown first when a printed one exists (D-115)
+                   WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where})
                    THEN CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END
                    ELSE CASE WHEN e.isbn13 IS NOT NULL THEN 3 ELSE 4 END END AS level,
               coalesce((SELECT array_agg(i.value) FROM catalog.identifier i

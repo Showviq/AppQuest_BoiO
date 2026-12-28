@@ -156,16 +156,19 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
 ), ed AS (
   SELECT e.work_id,
          count(*)                                           AS edition_count,
-         min(e.pub_year)                                    AS min_year,
+         -- year, publisher and popularity are the printed book's where there is one, not an ebook's or audiobook's (D-115)
+         coalesce(min(e.pub_year) FILTER (WHERE p.printed), min(e.pub_year)) AS min_year,
          max(e.pages)                                       AS pages,
          mode() WITHIN GROUP (ORDER BY e.lang)              AS lang,
-         mode() WITHIN GROUP (ORDER BY e.publisher_id)      AS publisher_id,
+         coalesce(mode() WITHIN GROUP (ORDER BY e.publisher_id) FILTER (WHERE p.printed),
+                  mode() WITHIN GROUP (ORDER BY e.publisher_id)) AS publisher_id,
          string_agg(DISTINCT e.title, ' ')                  AS edition_titles,
          string_agg(DISTINCT e.title_rom, ' ')              AS edition_titles_rom,
          max((e.extra->>'isbn_registered')::date)           AS registered,
          -- a publisher counted once: a store listing one book several times adds nothing
-         count(DISTINCT coalesce(e.publisher_id::text, e.id::text)) AS publisher_count
+         greatest(count(DISTINCT coalesce(e.publisher_id::text, e.id::text)) FILTER (WHERE p.printed), 1) AS publisher_count
   FROM catalog.edition e
+  CROSS JOIN LATERAL (SELECT e.format IS DISTINCT FROM 'ebook' AND e.format IS DISTINCT FROM 'audiobook' AS printed) p
   GROUP BY e.work_id
 ), ver AS (     -- works with at least one edition in the national ISBN registry (NANL)
   SELECT DISTINCT e.work_id
@@ -261,12 +264,13 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id
   GROUP BY e.work_id
 ), cvl AS (
-  -- Covered editions in that language, with their data level (1 = cover and ISBN, 2 = cover only).
+  -- Covered editions in that language, with their data level (1 = cover and ISBN, 2 = cover only,
+  -- 3 = an ebook's or audiobook's, shown only when no printed edition has one).
   -- A work whose shown language has no cover gets the generated cover, not another language's.
   -- The URL is our stored copy's key when there is one (D-061); only an Open Library cover shows without one.
   -- rk: a Rokomari cover (watermarked); any other cover is preferred, per edition and per work (D-061).
   SELECT DISTINCT ON (e.id) e.work_id, e.id AS edition_id, coalesce(c.file, c.url) AS url,
-         CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END AS lvl, (c.source = 'rokomari') AS rk
+         CASE WHEN e.format IN ('ebook', 'audiobook') THEN 3 WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END AS lvl, (c.source = 'rokomari') AS rk
   FROM catalog.edition e
   JOIN catalog.work w ON w.id = e.work_id
   JOIN wl ON wl.work_id = e.work_id

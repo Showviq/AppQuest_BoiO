@@ -74,7 +74,7 @@ class Conn:
 class PersonTagTest(unittest.TestCase):
     def lines(self, decisions):
         tags = {}
-        own_tags(Conn(key_map=[("n:সুনীল", "aaaaaaaa")], decision=decisions,
+        own_tags(Conn(narrators=[], key_map=[("n:সুনীল", "aaaaaaaa")], decision=decisions,
                       record=[("wl:1", {"name": "সুনীল", "tag": "p-bbbbbbbb"}), ("wl:2", {"name": "সুনীল", "tag": "poet"})]), tags, str.lower)
         return tags
 

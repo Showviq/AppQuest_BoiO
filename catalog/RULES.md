@@ -748,7 +748,8 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   `covers apply` adds them: covers as source `publisher`; photos only for people with no Wikidata photo.
 - **Books printed wider than tall** (`covers.LANDSCAPE`): a landscape picture is refused as a banner or logo, unless its
   address is on this short list, added after a look at the picture. It is shown whole and upright, with blurred bands
-  above and below: turned on its side the title cannot be read, and a crop cuts names off.
+  above and below: turned on its side the title cannot be read, and a crop cuts names off. A **square** cover from Open Library
+  (height at least 0.88 of the width: picture books, audio boxes) is kept and framed the same way; a shop's square picture is a logo.
 - **Publishers' own shops** (`sources/site_books.py`, D-077): each book page gives facts (title, people, ISBN, year,
   pages) and the cover's address; descriptions are never kept. Each book becomes a `purok` record (`basis: source`, the
   page as its evidence, id `site:<site>:<page>`). One reader per site, slower where asked; a site that answers 403 or
@@ -822,6 +823,13 @@ outside that range.
 Format (paperback, hardcover, e-book, audiobook) shows as a badge only when a source states it
 (Rokomari title, Open Library). The national registry has no binding field, so about half the
 editions have none. Never inferred from price or pages: "Suggest an edit" and librarians fill it in.
+
+**Ebooks and audiobooks** (D-115) are editions of the book. A line of ours for one (`kind: edition`) names its format, an ISBN of
+its own and the book's line (`edition_of`), and no author: it takes the book's title and never changes what the book is called, its
+first year, publisher, popularity or shown edition; its cover shows only when no printed edition has one. A **narrator** is credited
+only on an audiobook, and only when the record names them as one ("X (Narrator)", "read by X"). A narrator is a person apart from a
+writer of the same name, except where the author reads their own book. From Open Library (`ol_formats`): English, unabridged, the
+book's title, a stated format, one per publisher and format; an ISBN that a printed edition also carries is not an ebook's.
 
 Credits are per edition (`catalog.contribution`). The page lists this edition's credits, and the
 work's other credits folded under "Credited on other editions".

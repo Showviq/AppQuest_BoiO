@@ -82,6 +82,12 @@ class ShrinkTest(unittest.TestCase):
         with Image.open(covers.path_of(r["key"], 256)) as im:
             self.assertEqual(im.size, (256, 384))
 
+    def test_open_librarys_square_covers_are_kept(self):
+        self.assertEqual(covers.shrink(png(400, 400), "open library")["status"], "ok")        # a picture book, framed whole
+        self.assertEqual(covers.shrink(png(600, 400), "open library")["status"], "placeholder")   # wide: only after a look
+        self.assertEqual(covers.shrink(png(400, 400))["status"], "placeholder")               # a shop's square is a logo
+        self.assertEqual(covers.shrink(png(260, 390), "open library")["key"], covers.shrink(png(260, 390))["key"])
+
     def test_photo_square_any_shape(self):
         r = covers.shrink(png(400, 300), "photo")   # landscape: fine for a photo
         self.assertEqual(r["status"], "ok")

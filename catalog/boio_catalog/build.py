@@ -122,6 +122,7 @@ class Cand:
     authors: list[str] = field(default_factory=list)
     translators: list[str] = field(default_factory=list)
     editors: list[str] = field(default_factory=list)
+    narrators: list[str] = field(default_factory=list)   # who reads an audiobook: never its author (D-115)
     publisher: str | None = None
     year: int | None = None
     date: str | None = None
@@ -147,6 +148,7 @@ class Cand:
                                       # 8 out of scope: neither Bangla nor English (a clean.patch, RULES "Visibility")
     work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
                                       # still keeps authorless editions apart in work grouping
+    edition_of: str | None = None     # purok only: the source_id of our line for the book this ebook or audiobook is of (D-115)
     joins: str | None = None          # purok only: "source:source_id" of the record this book was matched with
     credits: str | None = None        # purok: 'publisher' = a person checked them on the publisher's page (purok.set_credits_right)
     wikidata: str | None = None       # purok only: the Wikidata item of the work this record was made from
@@ -560,7 +562,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
             for r, names in split.items():
                 setattr(c, r, names)
             moved["credit with role labels split"] += 1
-    for role in ("authors", "translators", "editors"):
+    for role in ("authors", "translators", "editors", "narrators"):
         houses = [a for a in getattr(c, role) if is_house_credit(a)]
         if houses:
             setattr(c, role, [a for a in getattr(c, role) if a not in houses])
@@ -568,7 +570,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
                 c.publisher = next((h for h in houses if publisher_core(h)), None)
                 c.flags |= 4 if c.publisher else 0
             moved[f"house credited as {role[:-1]}"] += 1
-    for role in ("authors", "translators", "editors"):
+    for role in ("authors", "translators", "editors", "narrators"):
         names = getattr(c, role)
         kept, orgs = office_credits(names)
         kept = [n for n in kept if not is_group_credit(n) and not is_junk_credit(n)]
@@ -600,7 +602,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
     # "Bangladesh Bureau of Statistics") and personal names (a self-published author).
     if c.publisher and not pubs.is_institution_name(c.publisher) and not pubs.looks_personal(c.publisher):
         pk = pubs.name_key(c.publisher)
-        for role in ("authors", "translators", "editors"):
+        for role in ("authors", "translators", "editors", "narrators"):
             names = getattr(c, role)
             kept = [n for n in names if not (n.strip().lower() == c.publisher.strip().lower()
                                              or (pk and pubs.name_key(n) == pk and pubs.names_alike(n, c.publisher)))]
@@ -609,7 +611,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
                 moved[f"own publisher credited as {role[:-1]}"] += 1
     # Library-style "Surname, Given" (Ganguli, Taraknath) → "Given Surname", so it joins the
     # writer's other spellings.
-    for role in ("authors", "translators", "editors"):
+    for role in ("authors", "translators", "editors", "narrators"):
         names = getattr(c, role)
         flipped = [uninvert_name(n) for n in names]
         if flipped != names:
@@ -624,7 +626,7 @@ def clean_record(c: Cand, moved: Counter) -> bool:
     name no person, a distributor in the publisher field, the bundle flag. False: no title, not kept."""
     if not c.title:
         return False
-    fixed = {f: [fix_typing(n) for n in getattr(c, f)] for f in ("authors", "translators", "editors")}
+    fixed = {f: [fix_typing(n) for n in getattr(c, f)] for f in ("authors", "translators", "editors", "narrators")}
     fixed |= {f: fix_typing(getattr(c, f)) for f in ("title", "publisher")}
     if any(getattr(c, f) != v for f, v in fixed.items()):
         for f, v in fixed.items():
@@ -1280,6 +1282,17 @@ def own_tags(conn, tags: dict, norm=None) -> None:
                 lapsed += 1
                 continue
             tags.setdefault(("purok", sid, t["name"]), t["tag"])
+    # A narrator is the author only where the author reads their own book; else a person apart: the actor John Lee is no
+    # writer of that name (D-115). The same narrator name is one person.
+    for sid, names, authors, tag in conn.execute("""
+            SELECT e.source_id, e.data->'narrators', b.data->'authors', b.data->'person_tag'
+            FROM raw.record e JOIN raw.record b ON b.source = 'purok' AND b.source_id = e.data->>'edition_of'
+            WHERE e.source = 'purok' AND e.data->>'kind' = 'edition' AND e.data ? 'narrators'"""):
+        for n in names or []:
+            if n not in (authors or []):
+                tags[("purok", sid, n)] = "narrator"
+            elif tag and tag.get("name") == n and tag.get("tag"):
+                tags[("purok", sid, n)] = tag["tag"]
     print(f"people: {lapsed} tags of our own lines lapsed (a decision joins the two)")
 
 
@@ -2073,6 +2086,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
     wiki_work, wiki_ed = _wikipedia(conn)
     wd = _wikidata(conn, set(dec.work_wikidata.values()) | {c.wikidata for c in cands if c.wikidata})
+    print(f"extract: {purok.place_formats(cands)} ebooks and audiobooks of ours whose book is gone left out")
     print(f"extract: {len(cands)} candidates, excluded {dict(ol['excluded'])}, {dict(ol['moved'])}  ({time.monotonic() - t0:.0f}s, {_mem()} MB)")
     print(f"decisions: {dec.counts()}" + (f", unusable {dict(dec.skipped)}" if dec.skipped else ""))
     dstats: Counter = Counter()   # what the decisions did (build stats)
@@ -2082,14 +2096,14 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     norm = Normalizer(conn)
     norm.prime(
         [c.title for c in cands] + [c.title_rom for c in cands] + [c.publisher for c in cands]
-        + [person_key_text(n) for c in cands for n in c.authors + c.translators + c.editors]
+        + [person_key_text(n) for c in cands for n in c.authors + c.translators + c.editors + c.narrators]
         + [n for a in ol["authors"].values() for n in [a["name"], *a["alt"]] if n]
     )
     tkey = Normalizer(conn, "catalog.title_key")
     tkey.prime([c.title for c in cands])
     if dec.not_person:   # names decided not to be people (decision not_person): drop the credit
         for c in cands:
-            for role in ("authors", "translators", "editors"):
+            for role in ("authors", "translators", "editors", "narrators"):
                 names = getattr(c, role)
                 hit = [(n, dec.not_person.get("n:" + (node_name_key(norm, n) or ""))) for n in names]
                 if role == "authors" and not any(not lab for _, lab in hit):
@@ -2236,7 +2250,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         for i in g:
             c = cands[i]
             nodes = [pnode(n, c) for n in c.authors]
-            for n in c.translators + c.editors:
+            for n in c.translators + c.editors + c.narrators:
                 pnode(n, c)
             nodes = [n for n in nodes if n]
             if len(nodes) == 1:
@@ -2495,6 +2509,8 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
     ed_meta = []
     credit_src: list = []   # (edition, person, role, source, source_id, name as the record spells it)
     ed_hint: list = []   # per edition: Cand.work_hint (authorless grouping only)
+    ed_of: list = []     # (edition index, source_id of the book's own line): our ebook and audiobook lines
+    ed_line: dict[str, int] = {}   # source_id of one of our lines → its edition index
     ed_said: list = []   # per edition: (orig_title, orig_lang) our own lines state
     said_orig = said_originals(conn)
     used_isbn: set[str] = set()
@@ -2545,6 +2561,8 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         esrc = sorted([c for c in cs if c.editors], key=lambda c: c.prio)
         if esrc:
             roles += [("editor", n, esrc[0]) for n in esrc[0].editors]
+        if nsrc := next((c for c in cs if c.narrators), None):
+            roles += [("narrator", n, nsrc) for n in nsrc.narrators]
         # the edition's publisher and its status (self-published, filled from the ISBN block …)
         pub_name, pstat = pubs.edition_publisher(cs, row["publisher"], [n for _, n, _ in roles], p_blocks.owner, norm)
         if not pub_name and any(c.publisher_src for c in cs):
@@ -2595,7 +2613,8 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
         # every record of the edition that names a credited person (catalog.credit_source): a wrong
         # credit becomes a patch dropping that name on each of them (clean.credit_targets)
         for c in cs:
-            for role, names in (("author", c.authors), ("translator", c.translators), ("editor", c.editors)):
+            for role, names in (("author", c.authors), ("translator", c.translators), ("editor", c.editors),
+                                ("narrator", c.narrators)):
                 for name in names:
                     k = pkey(norm, name, c)
                     pid = node_pid.get("n:" + k) if k else None
@@ -2608,8 +2627,14 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
                          row["year"], None, row["edition_stmt"], row["pages"], row["lang"],
                          row["format"], row["price"], row.get("price_date"), extra])
         ed_hint.append(next((c.work_hint for c in cs if c.work_hint), None))
+        for c in cs:
+            if c.source == purok.SOURCE:
+                ed_line[c.source_id] = len(ed_hint) - 1
+                if c.edition_of:
+                    ed_of.append((len(ed_hint) - 1, c.edition_of))
         ed_said.append([said_orig[c.source_id] for c in cs if c.source == "purok" and c.source_id in said_orig])
-        ed_meta.append((eid, tkey(row["title"]), first_author, pub_id, ol_work, row["year"], subjects,
+        ed_meta.append((eid, tkey(row["title"]), first_author, pub_id, ol_work,
+                        None if all(c.edition_of for c in cs) else row["year"], subjects,   # a recording's year is not the book's
                         row["title"], row["title_rom"], row["subtitle"],
                         [(c.source, s) for c in cs for s in c.subjects], author_pids,
                         [(c.description, c.offer_url) for c in cs
@@ -2748,6 +2773,9 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None) -> dict:
 
     for g in split_out:
         join(g.idxs + g.into, "decision: split_edition")
+    for idx, of in ed_of:
+        if idx not in split_idx and of in ed_line:
+            join([ed_line[of], idx], "our ebook or audiobook of the book")
     # merge_work decisions: every edition of `from` joins `into` (whose id survives: w_ids prefer)
     for f, t, _ in dec.merge_work:
         a, b = work_idxs(f), work_idxs(t)

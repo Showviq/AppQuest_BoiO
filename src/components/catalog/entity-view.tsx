@@ -18,6 +18,7 @@ const COUNTRY: Record<string, [string, string]> = { BD: ["Bangladesh", "বা�
 const ROLE: Record<string, [string, string]> = {
   author: ["Books", "বই"],
   translator: ["Translated", "অনূদিত"],
+  narrator: ["Narrated", "কণ্ঠ দিয়েছেন"],
   editor: ["Edited", "সম্পাদিত"],
   illustrator: ["Illustrated", "চিত্রিত"],
 };

@@ -210,7 +210,7 @@ def wiki(out: Path) -> None:
         save()
     print("looked up by name:", len(ask), "found", sum(bool(p) for p in st["page"].values()), flush=True)
     fame(rows, st)
-    open_ = [r["page"] for r in rows if r["page"] and views_matter(r)]
+    open_ = [r["page"] for r in sorted(rows, key=lambda r: not views_matter(r)) if r["page"] and (views_matter(r) or r["tier"] != "other")]
     for k, field in (("en", "title"), ("bn", "bn")):
         ask = [t for t in dict.fromkeys(p[field] for p in open_ if p[field]) if t not in st[k]]
         for b in batches(ask):
@@ -226,7 +226,7 @@ def names_of(r: dict) -> list[str]:
 
 
 def views_matter(r: dict) -> bool:
-    """Page views are only asked for where they could move the writer to another tier."""
+    """Page views are asked for first where they could move the writer to another tier, and not at all for the rest of `other`."""
     return tier(r | {"views": 0}) != tier(r | {"views": 10 ** 9})
 
 
@@ -245,9 +245,9 @@ def fame(rows: list[dict], st: dict) -> None:
     for r in rows:
         p = r["page"] = page_of(r, st["page"])
         r["langs"] = max(p["langs"] if p else 0, r.get("langs") or 0)
-        r["views_en"] = st["en"].get(p["title"], 0) if p else 0
-        r["views_bn"] = st["bn"].get(p["bn"], 0) if p and p["bn"] else 0
-        r["views"] = r["views_en"] + 20 * r["views_bn"]         # a Bangla view is our own readers: weighs more
+        r["views_en"] = st["en"].get(p["title"]) if p else None  # None: no page, or not asked
+        r["views_bn"] = st["bn"].get(p["bn"]) if p and p["bn"] else None
+        r["views"] = (r["views_en"] or 0) + 20 * (r["views_bn"] or 0)         # a Bangla view is our own readers: weighs more
         r["points"], r["tier"] = points(r), tier(r)
 
 
@@ -274,7 +274,7 @@ def score(dump: Path, out: Path) -> None:
         print(t, dict(n[t]))
     (out / "scored.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
     cols = ("tier", "name", "bangla", "shop", "langs", "views_en", "views_bn", "readers", "books", "held", "ol")
-    (out / "score.tsv").write_text("\n".join("\t".join(str(x) for x in r) for r in [cols] + [[r[c] for c in cols] for r in sorted(
+    (out / "score.tsv").write_text("\n".join("\t".join("" if x is None else str(x) for x in r) for r in [cols] + [[r[c] for c in cols] for r in sorted(
         rows, key=lambda r: (order[r["tier"]], -sum(r["points"].values()), -r["readers"]))]), encoding="utf-8")
 
 

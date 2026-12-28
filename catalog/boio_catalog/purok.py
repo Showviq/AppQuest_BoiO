@@ -27,7 +27,8 @@ from .text import Normalizer, clean, is_bangla, isbn13, names_compatible, same_n
 
 SOURCE = "purok"
 BASES = ("list", "gap", "source")
-KINDS = ("work", "volume", "issue")
+KINDS = ("work", "volume", "issue", "edition")   # edition: an ebook or audiobook of a book we have a line for (D-115)
+FORMATS = ("ebook", "audiobook")
 LISTED = {"masud_rana": "মাসুদ রানা", "tin_goyenda": "তিন গোয়েন্দা"}   # lists of books; ব্যোমকেশ's names stories
 MAX_GAP = 10          # more numbers missing than this: the last number is more likely a misread title
 TEXTBOOKS = re.compile(r"excel publishing|এক্সেল পাবলি|বাংলামেড|একাডেমিক প্রেস", re.I)   # as serving.work_backed
@@ -47,11 +48,18 @@ def problems(d: dict) -> list[str]:
         out.append("no title")
     if d.get("basis") in ("list", "source") and not re.match(r"https?://", d.get("url") or ""):
         out.append("a listed or sourced record needs the url it was read from")
+    if d.get("kind") == "edition":
+        if d.get("format") not in FORMATS or not d.get("edition_of") or not isbn13(d.get("isbn")):
+            out.append("an edition needs its format (ebook, audiobook), its book (edition_of) and an ISBN")
+        if any(d.get(f) for f in ROLES.values()):
+            out.append("an edition names no author: they are its book's")
+    if d.get("narrators") and d.get("format") != "audiobook":
+        out.append("only an audiobook has narrators")
     if not any(d.get(f) for f in (*ROLES.values(), "publisher")):
         out.append("nobody named: no author, translator, editor or publisher")
     if d.get("cover") and d.get("basis") != "source":
         out.append("a cover comes only from the publisher's own page")
-    for f in ROLES.values():
+    for f in (*ROLES.values(), "narrators"):
         if d.get(f) is not None and not (isinstance(d[f], list) and all(isinstance(x, str) and x.strip() for x in d[f])):
             out.append(f"{f} must be a list of names")
     return out
@@ -66,8 +74,23 @@ def cand(sid: str, d: dict):
     return Cand(SOURCE, sid, title=title, title_rom=clean(d.get("title_en")),
                 authors=list(d.get("authors") or []), translators=list(d.get("translators") or []),
                 editors=list(d.get("editors") or []), publisher=clean(d.get("publisher")), year=d.get("year"),
-                pages=d.get("pages"), isbns=[x] if (x := isbn13(d.get("isbn"))) else [], cover=d.get("cover") or (OL_COVER.format(d["cover_ol"]) if d.get("cover_ol") else None), joins=d.get("joins"), credits=d.get("credits"), wikidata=d.get("wikidata"),
+                pages=d.get("pages"), isbns=[x] if (x := isbn13(d.get("isbn"))) else [], cover=d.get("cover") or (OL_COVER.format(d["cover_ol"]) if d.get("cover_ol") else None), joins=d.get("joins"), credits=d.get("credits"),
+                narrators=list(d.get("narrators") or []), format=d.get("format"), edition_of=d.get("edition_of"), wikidata=d.get("wikidata"),
                 subjects=["Magazine"] if d.get("kind") == "issue" else [], lang=d.get("lang") or ("bn" if is_bangla(title) else None))
+
+
+def place_formats(cands: list) -> int:
+    """An ebook or audiobook line takes its book's title and language as they stand now (patched, corrected), so it never
+    changes what the book is called; in place. One whose book is gone is left out. → how many were."""
+    book = {c.source_id: c for c in cands if c.source == SOURCE and not c.edition_of}
+    n = len(cands)
+    cands[:] = [c for c in cands if not c.edition_of or c.edition_of in book]
+    for c in cands:
+        if c.edition_of:
+            b = book[c.edition_of]
+            c.title, c.title_rom, c.subtitle, c.lang = b.title, b.title_rom, b.subtitle, b.lang or c.lang
+            c.work_hint = c.edition_of        # no author on the line: two such "Selected Poems" of one house stay two books
+    return n - len(cands)
 
 
 def gap_title(base: str, position: str | None, n: int, parts: bool) -> str:
@@ -347,7 +370,7 @@ def _attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
             g.clear()
             told += 1
     ed_groups[:] = [g for g in ed_groups if g]
-    mine = [g for g in ed_groups if all(cands[i].source == SOURCE for i in g)]
+    mine = [g for g in ed_groups if all(cands[i].source == SOURCE and not cands[i].edition_of for i in g)]
     if not mine:
         return told
 
