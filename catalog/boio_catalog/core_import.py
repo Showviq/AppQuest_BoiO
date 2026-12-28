@@ -49,6 +49,11 @@ class Held:
         for xs in self.people.values():
             for p, n, _ in xs:
                 self.spelt[self.norm(n)][p] += 1
+        self.houses = defaultdict(Counter)       # a printed publisher → which house it was, and how often
+        said = q("SELECT publisher_said, publisher_id::text, count(*) FROM core.record_link WHERE publisher_id IS NOT NULL AND publisher_said IS NOT NULL GROUP BY 1, 2").fetchall()
+        self.norm.prime(list({n for n, *_ in said}))
+        for n, p, k in said:
+            self.houses[self.norm(n)][p] += k
         for k, c in self.recs.items():
             if k in self.work:
                 self.add(k, c)
@@ -101,6 +106,14 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
         """Does a person of this book stand on the record? By the spelling, or by a spelling we know of them (Farhad Mazhar = ফরহাদ মজহার)."""
         return any(p in who_me for k in seen(h.on[w]) for p, _, _ in h.people[k]) or same_person(mine, names_of(w))
 
+    writers = [n for n in c.authors or ()]
+    wrote = {p for n in writers for p in h.known(n, hide)}
+
+    def another_writer(w) -> bool:
+        """Only the translator or editor is shared: শ্রেষ্ঠ গল্প by Gorky and by Chekhov, both translated by Mashiul Alam."""
+        on = [(p, n) for k in seen(h.on[w]) for p, n, _ in h.people[k]]
+        return bool(writers and on and not any(p in wrote for p, _ in on) and not same_person(writers, [n for _, n in on]))
+
     def title_agrees(k) -> bool:
         o = h.recs[k]
         return bool(tk & ({h.key(t) for t in h.titles(o)} - {None, ""}) or sound & set(title_phon_keys(o.title)))
@@ -143,6 +156,8 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
                 ws = own or ws
             if len(ws) == 1:
                 w = next(iter(ws))
+                if another_writer(w):
+                    return "ask", w, None, "the same title and translator or editor, another author"
                 if how == "same sound and person" and any(is_bangla(h.recs[k].title or "") == is_bangla(c.title or "") for k in seen(h.on[w])):
                     return "ask", w, None, "sounds like it, spelt otherwise in the same script"
                 return "here", w, edition(h, c, w, seen), how
@@ -211,9 +226,9 @@ def put(conn, h: Held, c, by: str) -> tuple[int, str]:
             conn.execute("INSERT INTO core.edition (id, work_id) VALUES (%s, %s)", (e, w))
         house = None
         if c.publisher:
-            r = conn.execute("""SELECT publisher_id::text FROM core.record_link WHERE publisher_id IS NOT NULL AND catalog.norm(publisher_said) = catalog.norm(%s)
-                                GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1""", (c.publisher,)).fetchone()
-            house = r[0] if r else str(one("INSERT INTO core.thing (kind) VALUES ('publisher') RETURNING id"))
+            seen = h.houses[h.norm(c.publisher)]
+            house = min(seen, key=lambda p: (-seen[p], p)) if seen else str(one("INSERT INTO core.thing (kind) VALUES ('publisher') RETURNING id"))
+            seen[house] += 1
         conn.execute("INSERT INTO core.record_link (source, source_id, edition_id, publisher_id, publisher_said, basis) VALUES (%s, %s, %s, %s, %s, %s)", (*k, e, house, c.publisher, by))
         for role, i, n, p, sure in who(h, c, w if v == "here" else None):
             p = p or str(one("INSERT INTO core.thing (kind) VALUES ('person') RETURNING id"))

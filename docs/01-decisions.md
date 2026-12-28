@@ -138,8 +138,8 @@ User: why build by rules every time when every book has been read once; keep a p
   site gets it with the next snapshot.
 - **Proven on real data:** random corrections, each with its own small remake, give the same 1.5 million rows as one full remake; undone in random order,
   everything is as it was. Readers' shelves, reviews and follows move with a merge and come back with its undo (migration 0027).
-- **New records** go to a book only on evidence that names it: of 27,459 records of confirmed books, hidden and placed again, 0.24% went to another
-  page, and many of those pages are doubles we have not joined yet.
+- **New records** go to a book only on evidence that names it: of 27,627 records of confirmed books, hidden and placed again, 0.18% (50) went to another
+  page, and most of those pages are doubles we have not joined yet; 4.8% became a question, 7% a second page.
 - Replaces "no separate master layer for now" of D-113: that reviewer's condition, many namesakes to separate book by book, is met.
 
 ### D-113 · Verified author by author (2026-12-27, Proposed)

@@ -1,5 +1,5 @@
-"""Readers' rows follow a merge and go back when it is undone (db/migrations/0027). Runs on a copy with readers in it,
-CORE_TRIAL_DB (default boio_core_trial), inside a transaction that is rolled back; skipped without one."""
+"""Readers' rows follow a merge and go back when it is undone (db/migrations/0027). Runs on a database with readers and a core in it
+(the catalog; or a copy, CORE_TRIAL_DB), inside a transaction that is rolled back; skipped without one."""
 import os
 import random
 import unittest
@@ -9,8 +9,10 @@ import psycopg
 
 from boio_catalog import desk
 from boio_catalog.core_fill import copy_of
+from boio_catalog.db import connect
 
-NAME = os.environ.get("CORE_TRIAL_DB", "boio_core_trial")
+NAME = os.environ.get("CORE_TRIAL_DB")
+open_db = lambda: copy_of(NAME) if NAME else connect()
 SQL = Path(__file__).parents[2] / "db" / "migrations" / "0027_moves_that_undo.sql"
 SKIP = {"updated_at", "feed_at"}
 
@@ -18,12 +20,14 @@ SKIP = {"updated_at", "feed_at"}
 class ReaderMoves(unittest.TestCase):
     def setUp(self):
         try:
-            self.cm = copy_of(NAME)
+            self.cm = open_db()
             self.c = self.cm.__enter__()
         except (psycopg.OperationalError, SystemExit) as e:
-            self.skipTest(f"no copy {NAME}: {e}")
+            self.skipTest(f"no such database: {e}")
         self.addCleanup(self.c.close)
         self.addCleanup(self.c.rollback)
+        if not self.c.execute("SELECT to_regclass('desk.change_set')").fetchone()[0]:
+            self.skipTest("no core here")
         if not self.c.execute("SELECT to_regclass('ops.id_move')").fetchone()[0]:
             self.c.execute(SQL.read_text(encoding="utf-8"))
         self.c.execute("SELECT ops.reconcile_catalog_ids()")
@@ -107,7 +111,7 @@ class ReaderMoves(unittest.TestCase):
 
     def test_a_dry_run_keeps_nothing(self):
         n = lambda c: c.execute("SELECT count(*) FROM desk.change_set").fetchone()[0]
-        with copy_of(NAME) as c:        # fresh: nothing has opened a transaction yet
+        with open_db() as c:        # fresh: nothing has opened a transaction yet
             w = c.execute("SELECT id::text FROM catalog.work LIMIT 1").fetchone()[0]
             before = n(c)
             c.rollback()
