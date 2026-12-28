@@ -17,7 +17,8 @@ n	ADD	name	role	who is missing, in Bangla letters as Bangla books print the name
 n	N	label	the book is by ANOTHER person of the same name: one short English word for that person (poet, physicist, islamic). The same label for all their books. The people of the page are the ones most books
 			belong to: give the label to the OTHERS, never to them
 n	O	original title	language code	the original of a translation, when you are certain (Life of Pi	en)
-n	X	guide	exam guide, solved papers, job test book; or `textbook` for a school or college textbook. Language courses, manuals and children's primers stay
+n	X	guide	exam guide, solved papers, job test book; or `textbook` for a school or college textbook. Language courses, manuals and children's primers stay.
+			`form` for what nobody reads as a book: blank registers, notebooks, calendars, forms, single issues of a magazine or a monthly bulletin, annual reports. Colouring books: `P colouring book` (no rule yet)
 n	P	why	something is wrong, but you cannot say what is right
 ```
 - Bangla spelling: correct only a plain typing slip (বুষ্টির → বৃষ্টির). Old spellings, dialect, a poet's coinage and a publisher's own transliteration of a

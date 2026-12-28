@@ -60,7 +60,7 @@ Covers run beside all of it and cost no reading:
 2. **Covers** in the background.
 3. **Wide reading.** From `catalog/`, V = the main checkout's `.data/catalog/verify`:
    `progress deal $V/wide/wN --books 2500 --parts 4`; one agent a part with `briefs/wide-reader.md`, the cheaper model;
-   `progress collect` (a part that noticed fewer than half its planted books is read again), then `progress record`.
+   `progress collect` (a part that noticed fewer than half its planted books is read again), then `progress record`. Do not deal and record at the same time: a round dealt meanwhile repeats the one being recorded.
 4. **Second look** at the flags of the last rounds (`boio_catalog.second_look`: `deal`, a fresh reader with `briefs/second-look.md`, `decide`, read the lines,
    `record`); what is agreed goes into one curation run (`curate apply OUT/apply.jsonl --run N`). `parked.tsv` waits for a source.
 5. **Build** once a day at most, when corrections or new books wait: `build`, the gate, `after_build.sh`. Nothing is added to raw meanwhile.
@@ -88,7 +88,6 @@ Every few rounds of wide reading are followed by a second look at their flags an
 
 ## Not built yet
 
-- Step 4's converter: agreed flags → `curate` lines (title, role, double, not a book). Until then a session writes them by hand.
 - Matching `purok:intl-1` to Open Library covers.
 - A sheet of covers with titles for that look.
 

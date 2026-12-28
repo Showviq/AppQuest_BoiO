@@ -75,6 +75,9 @@ def deal(out: Path, rounds: list[Path], parts: int) -> None:
     print(f"{len(rows)} lines, {sum(r['fake'] for r in rows)} made-up flags, {len(done & ({*flags, *pair}))} looked at before, parts {[len(t) for t in text.values()]}")
 
 
+NO_BOOK = ("guide", "textbook", "form")   # form: registers, notebooks, calendars, single issues
+
+
 def answers(out: Path) -> tuple[dict[int, dict], dict[int, list[list[str]]], list[str]]:
     cards = {c["n"]: c for c in map(json.loads, (out / "cards.jsonl").read_text(encoding="utf-8").splitlines())}
     said, bad = defaultdict(list), []
@@ -88,7 +91,9 @@ def answers(out: Path) -> tuple[dict[int, dict], dict[int, list[list[str]]], lis
                 bad.append(f"r{p}: {x[:90]}")
             else:
                 said[int(z[0])].append(z[1:])
-        silent = [n for n, c in cards.items() if c["part"] == p and n not in said and c["said"]]
+    paired = {int(a[1]) for answers in said.values() for a in answers if a[0] == "D" and a[1].isdigit()}  # a pair is said once
+    for p in sorted({c["part"] for c in cards.values()}):
+        silent = [n for n, c in cards.items() if c["part"] == p and n not in said and n not in paired and c["said"]]
         if silent:
             bad.append(f"r{p}: {len(silent)} lines without an answer: {silent[:12]}")
     return cards, said, bad
@@ -157,8 +162,8 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
                 if fold(arg) not in {fold(n) for n in have}:
                     patch(s, i, "set", LIST[v[1]], [*have, arg])
         elif code == "X":
-            out += [{"action": "unlist", "id": c["id"]}] if arg in ("guide", "textbook") else []   # the kind itself is computed, not edited
-            if arg not in ("guide", "textbook"):
+            out += [{"action": "unlist", "id": c["id"]}] if arg in NO_BOOK else []   # the kind itself is computed, not edited
+            if arg not in NO_BOOK:
                 park.append(f"not a book for us: {arg}")
         elif code == "O":
             out.append({"action": "set", "entity_type": "work", "id": c["id"], "field": "orig_title", "value": arg})
