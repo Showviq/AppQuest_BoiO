@@ -38,6 +38,9 @@ CREATE TABLE core.series (                              -- no source record stat
   title_rom text,
   kind      text NOT NULL,
   about     jsonb,
+  names     text[] NOT NULL DEFAULT '{}',               -- other spellings, for search
+  phon      text[] NOT NULL DEFAULT '{}',
+  basis     text NOT NULL DEFAULT 'staff',
   k         text NOT NULL GENERATED ALWAYS AS ('series') STORED,
   FOREIGN KEY (id, k) REFERENCES core.thing (id, kind) DEFERRABLE INITIALLY DEFERRED
 );
@@ -153,6 +156,16 @@ CREATE TABLE core.fixed_value (                         -- JSON null: known to b
   PRIMARY KEY (thing_id, field)
 );
 
+-- ───────────── kept for the formulas, not truth ─────────────
+
+-- Whole-catalog facts a single page needs: words of real titles, authors who are mostly translated, institutions.
+-- pages.refresh_facts() makes them anew; no log.
+CREATE TABLE core.fact (
+  name text NOT NULL,
+  key  text NOT NULL,
+  PRIMARY KEY (name, key)
+);
+
 -- ───────────── the desk ─────────────
 
 CREATE TABLE desk.change_set (
@@ -161,6 +174,7 @@ CREATE TABLE desk.change_set (
   who    text NOT NULL,
   why    text NOT NULL,
   undoes bigint UNIQUE REFERENCES desk.change_set (id),
+  depth  int NOT NULL DEFAULT 0,                        -- 0 a change, 1 its undo, 2 the undo of that; even and not undone: it stands
   at     timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
@@ -170,8 +184,12 @@ CREATE TABLE desk.change (
   tbl    text NOT NULL,
   before jsonb,
   after  jsonb,
+  k_old  text,                                          -- the row's key, before and after: every change of one row
+  k_new  text,
   CHECK (before IS NOT NULL OR after IS NOT NULL)
 );
+CREATE INDEX ON desk.change (tbl, k_old);
+CREATE INDEX ON desk.change (tbl, k_new);
 CREATE INDEX ON desk.change (set_id);
 
 CREATE TABLE desk.pair (                                -- two things compared once
@@ -208,9 +226,20 @@ CREATE TABLE desk.task (
   at       timestamptz NOT NULL DEFAULT now()
 );
 
+-- What people wrote in the app (catalog.override, catalog.decision) and what became of it here: one row each, done once.
+CREATE TABLE desk.intake (
+  src    text NOT NULL CHECK (src IN ('override', 'decision')),
+  id     bigint NOT NULL,
+  set_id bigint REFERENCES desk.change_set (id),        -- null: nothing to do, or not possible (why says it)
+  why    text,
+  PRIMARY KEY (src, id)
+);
+
 -- ───────────── guards ─────────────
 
 -- Every write is logged under the change set named in the transaction: SELECT desk.begin(action, who, why).
+CREATE FUNCTION desk.key(r jsonb, cols text[]) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT string_agg(r->>c, '|' ORDER BY n) FROM unnest(cols) WITH ORDINALITY x(c, n) $$;
+
 CREATE FUNCTION desk.log() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE s bigint := nullif(current_setting('desk.set', true), '')::bigint;
 BEGIN
@@ -218,8 +247,9 @@ BEGIN
     RAISE EXCEPTION 'core.% is changed only inside a change set: SELECT desk.begin(action, who, why)', TG_TABLE_NAME;
   END IF;
   IF TG_OP = 'UPDATE' AND to_jsonb(OLD) = to_jsonb(NEW) THEN RETURN NULL; END IF;
-  INSERT INTO desk.change (set_id, tbl, before, after) VALUES (s, TG_TABLE_NAME,
-    CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END, CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END);
+  INSERT INTO desk.change (set_id, tbl, before, after, k_old, k_new) VALUES (s, TG_TABLE_NAME,
+    CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END, CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END,
+    CASE WHEN TG_OP <> 'INSERT' THEN desk.key(to_jsonb(OLD), TG_ARGV) END, CASE WHEN TG_OP <> 'DELETE' THEN desk.key(to_jsonb(NEW), TG_ARGV) END);
   RETURN NULL;
 END $$;
 
@@ -266,7 +296,9 @@ BEGIN
       ('thing', NULL), ('edition', 'work_id'), ('series', 'id'), ('record_link', 'edition_id,publisher_id'), ('credit', 'person_id,on_id'),
       ('isbn', 'edition_id'), ('external_id', 'thing_id'), ('series_book', 'series_id,work_id,set_publisher'), ('contents', 'work_id,holds_work'),
       ('work_link', 'a,b'), ('fixed_value', 'thing_id')) x(name, cols) LOOP
-    EXECUTE format('CREATE TRIGGER log AFTER INSERT OR UPDATE OR DELETE ON core.%I FOR EACH ROW EXECUTE FUNCTION desk.log()', t.name);
+    EXECUTE format('CREATE TRIGGER log AFTER INSERT OR UPDATE OR DELETE ON core.%I FOR EACH ROW EXECUTE FUNCTION desk.log(%s)', t.name,
+                   (SELECT string_agg(quote_literal(a.attname), ',' ORDER BY a.attnum) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+                    WHERE i.indrelid = ('core.' || t.name)::regclass AND i.indisprimary));
     IF t.cols IS NOT NULL THEN
       EXECUTE format('CREATE CONSTRAINT TRIGGER no_link_to_merged AFTER INSERT OR UPDATE ON core.%I DEFERRABLE INITIALLY DEFERRED '
                      'FOR EACH ROW EXECUTE FUNCTION core.no_link_to_merged(%s)', t.name,
@@ -278,7 +310,8 @@ END $$;
 CREATE FUNCTION desk.begin(action text, who text, why text, undoes bigint DEFAULT NULL) RETURNS bigint LANGUAGE plpgsql AS $$
 DECLARE s bigint;
 BEGIN
-  INSERT INTO desk.change_set (action, who, why, undoes) VALUES (action, who, why, undoes) RETURNING id INTO s;
+  INSERT INTO desk.change_set (action, who, why, undoes, depth)
+    VALUES (action, who, why, undoes, coalesce((SELECT o.depth + 1 FROM desk.change_set o WHERE o.id = $4), 0)) RETURNING id INTO s;
   PERFORM set_config('desk.set', s::text, true);        -- for this transaction only
   RETURN s;
 END $$;
@@ -293,13 +326,36 @@ CREATE FUNCTION desk.own_columns(tbl text) RETURNS text LANGUAGE sql STABLE AS $
   WHERE attrelid = ('core.' || quote_ident(tbl))::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
 $$;
 
--- Puts back every row a change set touched, last first. A row changed since stops the undo and nothing is changed.
+-- Puts back every row a change set touched, last first. A row changed since stops the undo and nothing is changed; looking the same
+-- again (5 → 7 → 9 → 7) is not enough. So the last change that stands can always be undone, and from there every other.
 CREATE FUNCTION desk.undo(target bigint, who text, why text) RETURNS bigint LANGUAGE plpgsql AS $$
 DECLARE c record; s bigint; n int; later text; cols text; key text;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM desk.change_set WHERE id = target) THEN RAISE EXCEPTION 'no change set %', target; END IF;
+  IF EXISTS (SELECT 1 FROM desk.change_set WHERE undoes = target) THEN RAISE EXCEPTION 'undo %: undone already', target; END IF;
   s := desk.begin('undo', who, why, target);
+  SELECT string_agg(DISTINCT l.set_id::text, ', ') INTO later FROM desk.change m JOIN desk.change l ON l.tbl = m.tbl AND l.id > m.id AND l.set_id <> target
+    AND (l.k_old IN (m.k_old, m.k_new) OR l.k_new IN (m.k_old, m.k_new)) JOIN desk.change_set x ON x.id = l.set_id AND x.depth % 2 = 0
+    WHERE m.set_id = target AND NOT EXISTS (SELECT 1 FROM desk.change_set u WHERE u.undoes = x.id);
+  IF later IS NOT NULL THEN RAISE EXCEPTION 'undo %: changed since by change set %; undo that first', target, later; END IF;
+  -- what it made is gone after this: no later change that stands may have used it, even if nothing leads to it at the moment
+  SELECT string_agg(DISTINCT l.set_id::text, ', ') INTO later FROM desk.change m
+    JOIN desk.change l ON l.id > m.id AND l.set_id <> target
+     AND CASE m.tbl WHEN 'thing' THEN position(m.k_new IN concat(l.before::text, l.after::text)) > 0
+                    ELSE l.tbl = 'credit' AND m.k_new IN (concat_ws('|', l.before->>'source', l.before->>'source_id'), concat_ws('|', l.after->>'source', l.after->>'source_id')) END
+    JOIN desk.change_set x ON x.id = l.set_id AND x.depth % 2 = 0
+    WHERE m.set_id = target AND m.before IS NULL AND m.tbl IN ('thing', 'record_link') AND NOT EXISTS (SELECT 1 FROM desk.change_set u WHERE u.undoes = x.id);
+  IF later IS NOT NULL THEN RAISE EXCEPTION 'undo %: change set % uses what it made; undo that first', target, later; END IF;
   FOR c IN SELECT * FROM desk.change WHERE set_id = target ORDER BY id DESC LOOP
+    IF c.tbl = 'patch' THEN                                  -- a record's text (clean.patch): ours off, the one before it on again
+      UPDATE clean.patch SET revoked_at = now(), revoked_by = 'desk:' || s WHERE tag = 'desk:' || target AND revoked_at IS NULL
+        AND source = c.after->>'source' AND source_id = c.after->>'source_id' AND field = c.after->>'field';
+      IF NOT FOUND THEN RAISE EXCEPTION 'undo %: the % of record % was changed since; undo that first', target, c.after->>'field', c.after->>'source_id'; END IF;
+      UPDATE clean.patch SET revoked_at = NULL, revoked_by = NULL WHERE revoked_by = 'desk:' || target
+        AND source = c.after->>'source' AND source_id = c.after->>'source_id' AND field = c.after->>'field';
+      INSERT INTO desk.change (set_id, tbl, after, k_new) VALUES (s, 'patch', c.after, c.k_new);
+      CONTINUE;
+    END IF;
     cols := desk.own_columns(c.tbl); key := desk.by_key(c.tbl);
     IF c.after IS NULL THEN
       EXECUTE format('INSERT INTO core.%1$I (%2$s) SELECT %2$s FROM jsonb_populate_record(NULL::core.%1$I, $1)', c.tbl, cols) USING c.before;
@@ -311,8 +367,7 @@ BEGIN
     END IF;
     GET DIAGNOSTICS n = ROW_COUNT;
     IF n <> 1 THEN
-      SELECT string_agg(DISTINCT set_id::text, ', ') INTO later FROM desk.change WHERE id > c.id AND tbl = c.tbl AND before = c.after AND set_id NOT IN (target, s);
-      RAISE EXCEPTION 'undo %: a row of core.% was changed since by change set %; undo that first', target, c.tbl, coalesce(later, '?');
+      RAISE EXCEPTION 'undo %: a row of core.% is not as it left it', target, c.tbl;
     END IF;
   END LOOP;
   RETURN s;

@@ -1,0 +1,407 @@
+"""Corrections go into the core here, and nowhere else. docs/16-catalog-core.md.
+
+    python -m boio_catalog.desk apply corrections.jsonl --who reader:batch-8 [--dry-run]
+    python -m boio_catalog.desk intake                            # what was edited in the app or came from the live site
+    python -m boio_catalog.desk undo 1234 --why "two people after all"
+    python -m boio_catalog.desk show 1234
+
+One line is one correction, one change set, one undo; the lines are those of `curate apply`. After the lines the pages they touch are
+remade (pages.remake). A line that cannot be done says why and changes nothing; the others are done.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from collections import Counter
+
+import psycopg
+
+from . import pages
+from .text import Normalizer
+
+ROLE = {"authors": "author", "editors": "editor", "translators": "translator", "narrators": "narrator"}
+MERGE = {"merge_work": ("from", "into"), "merge_edition": ("from", "into"), "same_series": ("series", "into"), "same_person": ("a", "b"), "same_publisher": ("a", "b"),
+         "merge_person": ("from", "into"), "merge_publisher": ("from", "into")}
+FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint"},
+          "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en", "awards", "genres", "photo"},
+          "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
+          "edition": {"publisher_id", "publisher_status", "title", "pub_year", "lang", "format", "pages"}}
+TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags", "format", "pages", "publisher", "ol_work"}
+
+
+class No(Exception):
+    """This line cannot be done; the message says why."""
+
+
+def one(conn, sql: str, *a):
+    r = conn.execute(sql, a).fetchone()
+    return r[0] if r else None
+
+
+def now(conn, i: str, kind: str | None = None) -> str:
+    """An id as it is today: a thing merged since is where it went."""
+    for _ in range(50):
+        r = conn.execute("SELECT status, merged_into::text, kind FROM core.thing WHERE id = %s", (i,)).fetchone()
+        if not r:
+            raise No(f"no {kind or 'thing'} {i}")
+        if r[0] != "merged":
+            if kind and r[2] != kind:
+                raise No(f"{i} is a {r[2]}, not a {kind}")
+            return str(i)
+        i = r[1]
+    raise No(f"{i}: merged in a circle")
+
+
+def new(conn, kind: str) -> str:
+    return str(one(conn, "INSERT INTO core.thing (kind) VALUES (%s) RETURNING id", kind))
+
+
+def edition(conn, ref: str) -> str:
+    """An edition by its id or by one of its records: rokomari:123, OL5400053M."""
+    if re.fullmatch(r"[0-9a-f-]{36}", ref):
+        return now(conn, ref, "edition")
+    src, sid = ("ol_edition", "/books/" + ref.rsplit("/", 1)[-1]) if re.fullmatch(r"(/books/)?OL\d+M", ref) else ref.split(":", 1)
+    if not (e := one(conn, "SELECT edition_id::text FROM core.record_link WHERE source = %s AND source_id = %s", src, sid)):
+        raise No(f"no edition holds {ref}")
+    return e
+
+
+def named(conn, name: str, work: str) -> tuple[str, str]:
+    """(person, how they were found) for a name a reader gives. Someone of that spelling on this book, else the only person ever
+    printed with it, else the one with most books (a task asks whether it is them), else someone new."""
+    n: Counter = Counter()
+    here = set()
+    for p, k, on in conn.execute("""SELECT c.person_id::text, count(*), bool_or(e.work_id = %s) FROM core.credit c JOIN core.thing t ON t.id = c.person_id AND t.status <> 'merged'
+            LEFT JOIN core.record_link l USING (source, source_id) LEFT JOIN core.edition e ON e.id = coalesce(l.edition_id, c.on_id)
+            WHERE catalog.norm(c.name) = catalog.norm(%s) GROUP BY 1""", (work, name)):
+        n[p] = k
+        if on:
+            here.add(p)
+    pool = {p: n[p] for p in here} or n
+    if not pool:
+        return new(conn, "person"), "new"
+    best = min(pool, key=lambda p: (-pool[p], p))
+    return best, "only one" if len(pool) == 1 else "most books"
+
+
+def value(conn, thing: str, field: str, v, basis: str) -> None:
+    conn.execute("""INSERT INTO core.fixed_value (thing_id, field, value, basis) VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (thing_id, field) DO UPDATE SET value = excluded.value, basis = excluded.basis""", (thing, field, json.dumps(v, ensure_ascii=False), basis))
+
+
+def outside(conn, thing: str, scheme: str, v: str) -> None:
+    """A thing has one Wikidata item, an item one thing."""
+    if (other := one(conn, "SELECT thing_id::text FROM core.external_id WHERE scheme = %s AND value = %s", scheme, v)) and other != thing:
+        raise No(f"{v} is on {other}: the same one? merge them, or take it off there first")
+    conn.execute("DELETE FROM core.external_id WHERE thing_id = %s AND scheme = %s AND value <> %s", (thing, scheme, v))
+    conn.execute("INSERT INTO core.external_id (thing_id, scheme, value) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (thing, scheme, v))
+
+
+def credits(conn, src: str, sid: str, field: str, op: str, v, basis: str) -> None:
+    """Who made the book of one record: `set` says all the people of a role, `drop` takes one name off."""
+    role, fold_name = ROLE[field], Normalizer(conn)
+    held = conn.execute("""SELECT c.id, c.name, c.role, c.role_said, e.work_id::text FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id
+        LEFT JOIN core.credit c USING (source, source_id) WHERE l.source = %s AND l.source_id = %s ORDER BY c.position, c.id""", (src, sid)).fetchall()
+    if not held:
+        raise No(f"no edition holds {src} {sid}")
+    work, rows = held[0][4], [r[:4] for r in held if r[0]]
+    if op == "drop":
+        hit = [i for i, n, r, _ in rows if r == role and fold_name(n) == fold_name(v)]
+        if not hit:
+            raise No(f"{src} {sid} has no {role} {v}")
+        conn.execute("UPDATE core.credit SET role = 'none', basis = %s WHERE id = ANY(%s)", (basis, hit))
+        return
+    want = {fold_name(n): (n, i) for i, n in enumerate([v] if isinstance(v, str) else v or [])}
+    for i, n, r, said in rows:
+        w = want.pop(fold_name(n), None)
+        if w:       # the name is printed there already, perhaps under another role
+            conn.execute("UPDATE core.credit SET role = %s, position = %s, basis = %s, person_id = coalesce(person_id, %s) WHERE id = %s",
+                         (role, w[1], basis, None if one(conn, "SELECT person_id FROM core.credit WHERE id = %s", i) else named(conn, n, work)[0], i))
+        elif r == role:
+            conn.execute("UPDATE core.credit SET role = 'none', basis = %s WHERE id = %s", (basis, i))
+    for n, i in want.values():
+        who, how = named(conn, n, work)
+        conn.execute("INSERT INTO core.credit (source, source_id, role_said, name, role, position, person_id, basis) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                     (src, sid, role, n, role, i, who, basis))
+        if how == "most books":
+            conn.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('which namesake', %s, %s, %s) ON CONFLICT (key) DO NOTHING",
+                         (who, json.dumps({"name": n, "record": [src, sid], "work": work}, ensure_ascii=False), f"namesake {src} {sid} {n}"))
+
+
+def of_person(conn, person: str, works: list, role: str | None = None) -> list[int]:
+    """The credits of one person on these books."""
+    return [i for (i,) in conn.execute("""SELECT c.id FROM core.credit c LEFT JOIN core.record_link l USING (source, source_id)
+        LEFT JOIN core.edition e ON e.id = coalesce(l.edition_id, c.on_id) WHERE c.person_id = %s AND (e.work_id = ANY(%s::uuid[]) OR c.on_id = ANY(%s::uuid[]))
+        AND c.role <> 'none' AND (%s::text IS NULL OR c.role = %s)""", (person, works, works, role, role))]
+
+
+def apart(conn, a: str, b: str, why: str, who: str) -> None:
+    conn.execute("""INSERT INTO desk.pair (a, b, verdict, why, who) VALUES (least(%s::uuid, %s::uuid), greatest(%s::uuid, %s::uuid), 'different', %s, %s)
+                    ON CONFLICT (a, b) DO UPDATE SET verdict = excluded.verdict, why = excluded.why, who = excluded.who, at = now()""", (a, b, a, b, why, who))
+
+
+def line(conn, o: dict, who: str) -> None:
+    """One correction, inside a change set already begun."""
+    a, q = o["action"], conn.execute
+    why = o.get("reason") or a
+    if a in MERGE:
+        x, y = MERGE[a]
+        kind = {"merge_work": "work", "same_series": "series", "merge_edition": "edition"}.get(a) or a.split("_", 1)[1]
+        gone, stays = (edition if kind == "edition" else lambda c, i: now(c, i, kind))(conn, o[x]), now(conn, o[y], kind)
+        if gone == stays:
+            raise No("one already")
+        if x == "a":            # "the same": the one with more books stays
+            size = {i: one(conn, "SELECT count(*) FROM core.credit WHERE person_id = %s" if kind == "person" else "SELECT count(*) FROM core.record_link WHERE publisher_id = %s", i)
+                    for i in (gone, stays)}
+            gone, stays = sorted((gone, stays), key=lambda i: (size[i], i))
+        q("SELECT desk.merge(%s, %s)", (gone, stays))
+    elif a.startswith("not_same_"):
+        if not (o.get("a") and o.get("b")):
+            raise No("name the two by id; one spelling of a person is a split_person with its books")
+        x, y = now(conn, o["a"]), now(conn, o["b"])
+        if x == y:
+            raise No("they are one thing now: split it")
+        apart(conn, x, y, why, who)
+    elif a == "split_person":
+        p, works = now(conn, o["person"], "person"), [now(conn, w, "work") for w in o["works"]]
+        if not (ids := of_person(conn, p, works)):
+            raise No("no credit of theirs on these books")
+        onto = now(conn, o["into"], "person") if o.get("into") else None
+        n = str(one(conn, "SELECT desk.split_person(%s, %s, %s)", p, ids, onto))
+        apart(conn, p, n, why, who)
+    elif a == "drop_credit":
+        if not (ids := of_person(conn, now(conn, o["person"], "person"), [now(conn, o["work"], "work")], o.get("role") or "author")):
+            raise No("not credited there")
+        q("DELETE FROM core.credit WHERE id = ANY(%s) AND on_id IS NOT NULL", (ids,))
+        q("UPDATE core.credit SET role = 'none', basis = %s WHERE id = ANY(%s)", (who, ids))
+    elif a == "translator_credit":
+        w, t = now(conn, o["work"], "work"), now(conn, o["into"], "work")
+        for p in o.get("people") or []:
+            q("UPDATE core.credit SET role = 'translator', basis = %s WHERE id = ANY(%s)", (who, of_person(conn, now(conn, p, "person"), [w], "author")))
+        if w != t:
+            q("SELECT desk.merge(%s, %s)", (w, t))
+    elif a == "split_edition":
+        w = now(conn, o["work"], "work")
+        q("SELECT desk.split_work(%s, %s::uuid[], %s)", (w, [edition(conn, e) for e in o["editions"]], now(conn, o["into"], "work") if o.get("into") else None))
+    elif a == "move_record":
+        q("SELECT desk.move_record(%s, %s, %s)", (o["source"], o["source_id"], edition(conn, o["into"]) if o.get("into") else None))
+    elif a == "set":
+        kind, f, v = o["entity_type"], o["field"], o["value"]
+        t = now(conn, o["id"], kind)
+        if kind == "work" and f in ("series", "series_pos"):
+            raise No("a place in a series: series_add")
+        if f not in FIELDS.get(kind, ()):
+            raise No(f"a {kind} has no {f}")
+        if f == "publisher_id" and v:
+            v = now(conn, v, "publisher")
+        if f == "wikidata_qid" and v:
+            outside(conn, t, "wikidata", v)
+            q("DELETE FROM core.fixed_value WHERE thing_id = %s AND field = %s", (t, f))
+        else:
+            value(conn, t, f, v, who)
+    elif a == "unset":
+        q("DELETE FROM core.fixed_value WHERE thing_id = %s AND field = %s", (now(conn, o["id"]), o["field"]))
+    elif a == "patch":
+        src, sid, f = o["source"], str(o["source_id"]), o["field"]
+        if f in ROLE:
+            credits(conn, src, sid, f, o["op"], o["value"], who)
+        elif f in ("isbns", "claimed_isbns"):
+            e = edition(conn, f"{src}:{sid}")
+            if o["op"] == "drop":
+                q("DELETE FROM core.isbn WHERE edition_id = %s AND isbn = %s", (e, o["value"]))
+            for x in o["value"] if o["op"] == "set" else ():
+                free = not one(conn, "SELECT 1 FROM core.isbn WHERE isbn = %s AND kind = 'own'", x)
+                first = not one(conn, "SELECT 1 FROM core.isbn WHERE edition_id = %s AND kind = 'own'", e)
+                q("INSERT INTO core.isbn (isbn, edition_id, kind) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                  (x, e, "claimed" if f == "claimed_isbns" or not free else "own" if first else "alt"))
+        elif f in TEXT_FIELDS and o["op"] == "set":
+            text(conn, src, sid, f, o["value"], why, who)
+            if f == "publisher" and o["value"]:
+                at = [p for (p,) in q("""SELECT publisher_id::text FROM core.record_link WHERE publisher_id IS NOT NULL AND catalog.norm(publisher_said) = catalog.norm(%s)
+                                         GROUP BY 1 ORDER BY count(*) DESC, 1""", (o["value"],))]
+                q("UPDATE core.record_link SET publisher_id = %s, publisher_said = %s, basis = %s WHERE source = %s AND source_id = %s",
+                  (at[0] if at else new(conn, "publisher"), o["value"], who, src, sid))
+        else:
+            raise No(f"a record's {f} is not changed this way")
+    elif a in ("work_wikidata", "person_wikidata"):
+        kind = a.split("_")[0]
+        outside(conn, now(conn, o[kind], kind), "wikidata", o["qid"])
+    elif a == "not_work_wikidata":
+        if not q("DELETE FROM core.external_id WHERE thing_id = %s AND scheme = 'wikidata' AND value = %s", (now(conn, o["work"], "work"), o["qid"])).rowcount:
+            raise No(f"{o['qid']} is not on it")
+    elif a == "work_relation":
+        q("INSERT INTO core.work_link (a, b, kind, detail) VALUES (%s, %s, %s, %s) ON CONFLICT (a, b, kind) DO UPDATE SET detail = excluded.detail",
+          (now(conn, o["work"], "work"), now(conn, o["original"], "work"), o.get("kind") or "adaptation_of", o.get("detail")))
+    elif a == "holds":
+        w = now(conn, o["work"], "work")
+        q("DELETE FROM core.contents WHERE work_id = %s", (w,))
+        for i, x in enumerate(o["items"], 1):
+            q("INSERT INTO core.contents (work_id, position, text, author, holds_work, basis) VALUES (%s, %s, %s, %s, %s, %s)",
+              (w, i, x["title"], x.get("author"), now(conn, x["work"], "work") if x.get("work") else None, who))
+        value(conn, w, "kind", "collection", who)
+    elif a == "series_new":
+        s = new(conn, "series")
+        q("INSERT INTO core.series (id, title, title_rom, kind) VALUES (%s, %s, %s, %s)", (s, o["title"], o.get("title_rom"), o.get("kind") or "story"))
+        for i, w in enumerate(o["works"], 1):
+            q("INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)", (s, now(conn, w, "work"), str(i), i, who))
+    elif a == "series_add":
+        n = o.get("pos")
+        q("""INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)
+             ON CONFLICT (series_id, work_id) DO UPDATE SET number = excluded.number, sort = excluded.sort, basis = excluded.basis""",
+          (now(conn, o["series"], "series"), now(conn, o["work"], "work"), None if n is None else f"{n:g}", n, who))
+    elif a == "series_drop":
+        q("DELETE FROM core.series_book WHERE series_id = %s AND work_id = %s", (now(conn, o["series"], "series"), now(conn, o["work"], "work")))
+    elif a in ("series_name", "series_kind"):
+        f = "title" if a == "series_name" else "kind"
+        q(f"UPDATE core.series SET {f} = %s WHERE id = %s", (o[f], now(conn, o["series"], "series")))
+    elif a == "not_person":
+        if not q("UPDATE core.credit SET role = 'none', basis = %s WHERE person_id = %s AND role <> 'none'", (who, now(conn, o["person"], "person"))).rowcount:
+            raise No("credited nowhere")
+    elif a == "audited_ok":
+        q("INSERT INTO desk.reading (thing_id, reader, verdict, at) VALUES (%s, %s, 'right', now())", (now(conn, o["id"]), who))
+    else:
+        raise No(f"no such action here: {a}")
+
+
+def text(conn, src: str, sid: str, field: str, v, why: str, who: str) -> None:
+    """What a source prints is corrected as a patch on its record (clean.patch), the one before it revoked; undo turns that round."""
+    s = one(conn, "SELECT current_setting('desk.set')")
+    if not one(conn, "SELECT 1 FROM clean.record WHERE source = %s AND source_id = %s", src, sid):
+        raise No(f"no record {src} {sid}")
+    conn.execute("UPDATE clean.patch SET revoked_at = now(), revoked_by = %s WHERE source = %s AND source_id = %s AND field = %s AND revoked_at IS NULL", (f"desk:{s}", src, sid, field))
+    conn.execute("INSERT INTO clean.patch (source, source_id, op, field, value, reason, tag, decided_by) VALUES (%s, %s, 'set', %s, %s, %s, %s, %s)",
+                 (src, sid, field, json.dumps(v, ensure_ascii=False), why[:500], f"desk:{s}", who))
+    conn.execute("INSERT INTO desk.change (set_id, tbl, after, k_new) VALUES (%s, 'patch', %s, %s)",
+                 (s, json.dumps({"source": src, "source_id": sid, "field": field, "value": v}, ensure_ascii=False), f"{src}|{sid}|{field}"))
+
+
+def apply(conn, lines: list[dict], who: str) -> tuple[list, list]:
+    """→ (change sets made, [(line number, why not)]). Pages are not remade here."""
+    done, no = [], []
+    for i, o in enumerate(lines, 1):
+        try:
+            with conn.transaction():
+                s = one(conn, "SELECT desk.begin(%s, %s, %s)", o["action"], who, (o.get("reason") or o["action"])[:1000])
+                line(conn, o, who)
+                conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+                conn.execute("SET CONSTRAINTS ALL DEFERRED")
+            done.append(s)
+        except (No, KeyError) as e:
+            no.append((i, str(e)))
+        except psycopg.Error as e:
+            no.append((i, str(e).split("\n")[0]))
+    return done, no
+
+
+def as_line(kind: str, s: str | None, o: str | None, d: dict) -> dict | None:
+    """A catalog.decision row as a line; None: nothing for the core (covers and "about them" are read from the row itself)."""
+    if kind in ("cover_block", "about_person"):
+        return None
+    if kind in ("same_person", "same_publisher") or kind.startswith("not_same_"):
+        return {"action": kind, "a": s, "b": o}
+    return {"action": kind} | {
+        "merge_work": {"from": s, "into": o}, "same_series": {"series": s, "into": o}, "series_drop": {"series": s, "work": o}, "series_add": {"series": s, "work": o, "pos": d.get("pos")},
+        "series_name": {"series": s, "title": d.get("title")}, "series_kind": {"series": s, "kind": d.get("kind")}, "holds": {"work": s, "items": d.get("items") or []},
+        "translator_credit": {"work": s, "into": o, "people": d.get("person_ids") or []}, "drop_credit": {"work": s, "person": o, "role": d.get("role") or "author"},
+        "work_wikidata": {"work": s, "qid": d.get("qid")}, "not_work_wikidata": {"work": s, "qid": d.get("qid")}, "person_wikidata": {"person": s, "qid": d.get("qid")},
+        "work_relation": {"work": s, "original": o, "kind": d.get("kind"), "detail": d.get("detail")}, "not_person": {"person": s},
+        "split_edition": {"work": o, "editions": [s], "into": d.get("into")},
+        "isbn_same_edition": {"action": "merge_edition", "from": f"{d.get('source')}:{d.get('source_id')}", "into": s},
+    }.get(kind, {})
+
+
+def intake(conn) -> tuple[list, list]:
+    """What staff, owners and the live site wrote since (catalog.override and catalog.decision), each once, as a correction here; what they took
+    back is undone. → (change sets, [(row, why not)]). An edition split off alone; several of one decision group go together."""
+    sets, no = [], []
+
+    def take(src: str, i: int, o: dict | None, who: str) -> None:
+        done, bad = apply(conn, [o], who) if o else ([], [])
+        why = bad[0][1] if bad else None if o else "read from the row itself"
+        conn.execute("INSERT INTO desk.intake (src, id, set_id, why) VALUES (%s, %s, %s, %s)", (src, i, done[0] if done else None, why))
+        sets.extend(done)
+        if bad:
+            no.append((f"{src} {i} {o['action']}", why))
+    for i, et, e, f, v, who, src in conn.execute("""SELECT id, entity_type, entity_id::text, field, value, editor, source FROM catalog.override o
+            WHERE NOT EXISTS (SELECT 1 FROM desk.intake d WHERE d.src = 'override' AND d.id = o.id) ORDER BY created_at, id""").fetchall():
+        take("override", i, {"action": "set", "entity_type": et, "id": e, "field": f, "value": v, "reason": f"edit in the app ({src or 'staff'})"}, src if (src or "").startswith("owner") else f"app:{who}")
+    groups: dict = {}
+    for i, k, s, o, d, who, note in conn.execute("""SELECT id, kind, subject_id::text, object_id::text, data, decided_by, note FROM catalog.decision o
+            WHERE revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM desk.intake d WHERE d.src = 'decision' AND d.id = o.id) ORDER BY id""").fetchall():
+        x = as_line(k, s, o, d or {})
+        if k == "split_edition" and (g := (d or {}).get("group")):
+            groups.setdefault((g, o), []).append((i, x, who, note))
+            continue
+        take("decision", i, x and x | {"reason": note or k}, f"app:{who}")
+    for rows in groups.values():
+        first, x, who, note = rows[0]
+        take("decision", first, x | {"editions": [e for _, y, *_ in rows for e in y["editions"]], "reason": note or "split_edition"}, f"app:{who}")
+        for i, *_ in rows[1:]:
+            conn.execute("INSERT INTO desk.intake (src, id, why) VALUES ('decision', %s, %s)", (i, f"with {first}"))
+    # taken back in the app: undone here, unless something later rests on it
+    for src, i, s in conn.execute("""SELECT d.src, d.id, d.set_id FROM desk.intake d WHERE d.set_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM desk.change_set u WHERE u.undoes = d.set_id)
+            AND NOT EXISTS (SELECT 1 FROM catalog.override o WHERE d.src = 'override' AND o.id = d.id)
+            AND NOT EXISTS (SELECT 1 FROM catalog.decision o WHERE d.src = 'decision' AND o.id = d.id AND o.revoked_at IS NULL) ORDER BY d.set_id DESC""").fetchall():
+        try:
+            sets.append(undo(conn, s, "app", "taken back in the app"))
+        except psycopg.Error as e:
+            no.append((f"{src} {i} taken back", str(e).split("\n")[0]))
+    return sets, no
+
+
+def undo(conn, s: int, who: str, why: str) -> int:
+    with conn.transaction():
+        u = one(conn, "SELECT desk.undo(%s, %s, %s)", s, who, why)
+        conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        conn.execute("SET CONSTRAINTS ALL DEFERRED")
+    return u
+
+
+def finish(conn, sets: list[int]) -> Counter:
+    """The pages these change sets touch, remade; readers' shelves follow."""
+    n = pages.remake(conn, **pages.touched(conn, sets)) if sets else Counter()
+    if one(conn, "SELECT to_regclass('ops.id_move')"):
+        n["reader rows"] = one(conn, "SELECT ops.reconcile_catalog_ids()")
+    return +n
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("step", choices=("apply", "intake", "undo", "show"))
+    p.add_argument("what", nargs="?")
+    p.add_argument("--who", default="staff")
+    p.add_argument("--why", default="")
+    p.add_argument("--dry-run", action="store_true")
+    a = p.parse_args()
+    from .db import connect
+    with connect() as c:
+        t0 = time.monotonic()
+        if a.step == "show":
+            print(c.execute("SELECT action, who, why, at, undoes FROM desk.change_set WHERE id = %s", (a.what,)).fetchone())
+            for r in c.execute("SELECT tbl, before, after FROM desk.change WHERE set_id = %s ORDER BY id", (a.what,)):
+                print("  ", *r)
+            return
+        if a.step == "undo":
+            sets, no = [undo(c, int(a.what), a.who, a.why)], []
+        elif a.step == "intake":
+            sets, no = intake(c)
+        else:
+            with open(a.what, encoding="utf-8") as f:
+                sets, no = apply(c, [json.loads(x) for x in f if x.strip()], a.who)
+        for i, why in no:
+            print(f"{'line ' if isinstance(i, int) else ''}{i}: {why}")
+        print(f"{len(sets)} done ({sets[0]}..{sets[-1]}), {len(no)} not" if sets else f"none done, {len(no)} not")
+        if a.dry_run:
+            c.rollback()
+            return
+        print("pages:", dict(finish(c, sets)), f"{time.monotonic() - t0:.0f} s")
+        c.commit()
+
+
+if __name__ == "__main__":
+    main()

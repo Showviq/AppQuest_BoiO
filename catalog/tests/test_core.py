@@ -1,5 +1,6 @@
 """The core's six actions: whatever is done, undoing gives back exactly the rows of before, or refuses and changes nothing.
 Runs in a database of its own on the catalog's server, made and dropped here."""
+import os
 import random
 import sys
 import unittest
@@ -14,8 +15,8 @@ sys.path.insert(0, str(ROOT))
 from boio_catalog.db import connect  # noqa: E402
 
 TABLES = ("thing", "edition", "series", "record_link", "credit", "isbn", "external_id", "series_book", "contents", "work_link", "fixed_value")
-NAME = "boio_core_test"
-SEED = 7
+NAME = os.environ.get("CORE_TEST_DB", "boio_core_test")
+SEED = int(os.environ.get("CORE_TEST_SEED", "7"))
 
 
 def server():
@@ -37,6 +38,9 @@ class Core(unittest.TestCase):
         info = cls.main.info
         cls.db = psycopg.connect(host=info.host, port=info.port, user=info.user, password=info.password, dbname=NAME)
         cls.db.execute((ROOT / "sql" / "core" / "core.sql").read_text(encoding="utf-8"))
+        # new ids the same in every run, so that a failure can be looked into (CORE_TEST_SEED)
+        cls.db.execute("CREATE SEQUENCE ids")
+        cls.db.execute("ALTER TABLE core.thing ALTER id SET DEFAULT md5(nextval('ids')::text)::uuid")
         cls.db.commit()
 
     @classmethod
@@ -47,7 +51,8 @@ class Core(unittest.TestCase):
 
     def setUp(self):
         self.db.rollback()
-        self.db.execute("TRUNCATE " + ", ".join(f"core.{t}" for t in TABLES) + ", desk.change, desk.change_set, desk.pair, desk.reading, desk.task")
+        self.db.execute("TRUNCATE " + ", ".join(f"core.{t}" for t in TABLES) + ", desk.change, desk.change_set, desk.pair, desk.reading, desk.task RESTART IDENTITY")
+        self.db.execute("SELECT setval('ids', 1)")
         self.db.commit()
 
     # ── helpers
@@ -169,7 +174,7 @@ class Core(unittest.TestCase):
             return kind, [("SELECT desk.move_record('s', %s, %s)", (r, rnd.choice((None, rnd.choice(self.ids("edition"))))))]
         w = rnd.choice(self.ids("work"))
         return "set", [("INSERT INTO core.fixed_value VALUES (%s, 'title', %s, 't') ON CONFLICT (thing_id, field) DO UPDATE SET value = EXCLUDED.value",
-                        (w, str(rnd.randint(1, 99))))]
+                        (w, str(rnd.randint(1, 3))))]
 
     def test_random_changes_undone_in_any_order(self):
         rnd = random.Random(SEED)
@@ -189,19 +194,20 @@ class Core(unittest.TestCase):
             left = list(sets)
             while left:                       # any order; a refused undo changes nothing and is tried again later
                 rnd.shuffle(left)
-                again = []
+                again, why = [], []
                 for s in left:
                     now = self.state() if rnd.random() < .2 else None
                     try:
                         self.undo(s)
                         done_all += 1
-                    except psycopg.Error:
+                    except psycopg.Error as e:
                         self.db.rollback()
+                        why.append(str(e).split("\n")[0])
                         refused_all += 1
                         again.append(s)
                         if now:
                             self.assertEqual(self.state(), now)
-                self.assertLess(len(again), len(left), "undos that can never be done")
+                self.assertLess(len(again), len(left), f"undos that can never be done: {why}")
                 left = again
             self.assertEqual(self.state(), start)
         self.assertGreater(done_all, 200)

@@ -1,0 +1,286 @@
+"""New records find their place in the core. docs/16-catalog-core.md, "New records".
+
+    python -m boio_catalog.core_import --db boio_core_trial trial      # hide records readers confirmed, place them again, count
+    python -m boio_catalog.core_import place [--source purok] [--dry-run]
+
+A record is put on a book only on evidence that names it (a shared ISBN or outside number the title or a name agrees with, or the same title
+with the same person); two possible books, or evidence that disagrees with itself, become a question (desk.task) and the record waits.
+Everything else is a new book. Placing never moves what is placed already.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import sys
+import time
+from collections import Counter, defaultdict
+
+from . import pages
+from .alalc import is_alalc, to_bangla
+from .core_fill import copy_of
+from .core_pages import record_order
+from .text import Normalizer, bundle_marker, is_bangla, is_generic_title, isbn13, names_compatible, strip_title_tags, title_phon_keys
+
+ROLES = (("authors", "author"), ("translators", "translator"), ("editors", "editor"), ("narrators", "narrator"))
+
+
+class Held:
+    """Every record that has a place, by what a new one could share with it."""
+
+    def __init__(self, conn, more: list = ()):
+        q = conn.execute
+        self.edition, self.house, self.work = {}, {}, {}
+        for s, i, e, p, w in q("SELECT l.source, l.source_id, l.edition_id::text, l.publisher_id::text, e.work_id::text FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id"):
+            k = (s, i)
+            self.edition[k], self.house[k], self.work[k] = e, p, w
+        self.recs = {(c.source, c.source_id): c for c in pages.records(conn, None)}
+        self.key, self.norm = Normalizer(conn, "catalog.title_key"), Normalizer(conn)
+        self.key.prime([t for c in (*self.recs.values(), *more) for t in self.titles(c)])
+        self.norm.prime([c.publisher for c in (*self.recs.values(), *more) if c.publisher])
+        self.by_isbn, self.by_ol, self.by_title, self.by_sound, self.on = (defaultdict(list) for _ in range(5))
+        self.people = defaultdict(list)          # record → [(person, name, role)]
+        for s, i, p, n, r in q("SELECT source, source_id, person_id::text, name, role FROM core.credit WHERE source IS NOT NULL AND role <> 'none'"):
+            self.people[(s, i)].append((p, n, r))
+        for k, c in self.recs.items():
+            if k in self.work:
+                self.add(k, c)
+
+    @staticmethod
+    def titles(c) -> list[str]:
+        t = c.title or ""
+        return [t] + ([x] if not is_bangla(t) and is_alalc(t) and (x := to_bangla(strip_title_tags(t) or t)) else [])
+
+    def add(self, k, c) -> None:
+        for x in {isbn13(x) for x in c.isbns} - {None}:
+            self.by_isbn[x].append(k)
+        if c.ol_work:
+            self.by_ol[c.ol_work].append(k)
+        for t in {self.key(t) for t in self.titles(c)} - {None, ""}:
+            self.by_title[t].append(k)
+        for t in title_phon_keys(c.title):
+            self.by_sound[t].append(k)
+        self.on[self.work[k]].append(k)
+
+    def names(self, c) -> list[str]:
+        return [n for f, _ in ROLES for n in getattr(c, f, None) or ()]
+
+
+def same_person(a: list[str], b: list[str]) -> bool:
+    return any(names_compatible(x, y) for x in a for y in b)
+
+
+def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
+    """(verdict, work, edition, why): verdict 'here', 'new' or 'ask'. hide: this record as if we had never seen it."""
+    me = (c.source, c.source_id)
+    seen = lambda ks: [k for k in ks if k != me and k != hide]
+    mine, tk = h.names(c), {h.key(t) for t in h.titles(c)} - {None, ""}
+    sound = set(title_phon_keys(c.title))
+
+    def names_of(w):
+        return [n for k in seen(h.on[w]) for _, n, _ in h.people[k]]
+
+    def title_agrees(k) -> bool:
+        o = h.recs[k]
+        return bool(tk & ({h.key(t) for t in h.titles(o)} - {None, ""}) or sound & set(title_phon_keys(o.title)))
+
+    # a number names the book, when the title or a person agrees with it: ISBNs are used twice, and mistyped
+    found: dict[str, str] = {}
+    odd = []
+    for x in {isbn13(x) for x in c.isbns} - {None}:
+        for k in seen(h.by_isbn[x]):
+            if title_agrees(k) or (same_person(mine, [n for _, n, _ in h.people[k]]) and not (tk and len(tk) and is_bangla(c.title or "") == is_bangla(h.recs[k].title or ""))):
+                found.setdefault(h.work[k], h.edition[k])
+            else:
+                odd.append(k)
+    if len(found) == 1:
+        w, e = next(iter(found.items()))
+        return "here", w, e, "same isbn"
+    if len(found) > 1:
+        return "ask", None, None, "its ISBN is on two books"
+    ol = {h.work[k] for k in seen(h.by_ol[c.ol_work])} if c.ol_work else set()
+    if len(ol) == 1:
+        w = next(iter(ol))
+        if not mine or not names_of(w) or same_person(mine, names_of(w)) or any(title_agrees(k) for k in seen(h.on[w])):
+            return "here", w, edition(h, c, w, seen), "same Open Library work"
+    elif ol:
+        return "ask", None, None, "its Open Library work is on two books"
+
+    # the same title by the same person
+    if mine:
+        for how, keys, index in (("same title and person", tk, h.by_title), ("same sound and person", {s for s in sound if len(s) >= 5}, h.by_sound)):
+            if bundle_marker(c.title, bool(c.isbns)):
+                break
+            ws = {h.work[k] for t in keys for k in seen(index[t])}
+            ws = {w for w in ws if same_person(mine, names_of(w))}
+            if len(ws) == 1:
+                w = next(iter(ws))
+                if how == "same sound and person" and any(is_bangla(h.recs[k].title or "") == is_bangla(c.title or "") for k in seen(h.on[w])):
+                    return "ask", w, None, "sounds like it, spelt otherwise in the same script"
+                return "here", w, edition(h, c, w, seen), how
+            if ws:
+                return "ask", None, None, f"{len(ws)} books of that title and person"
+    elif tk and not is_generic_title(c.title):
+        ws = {h.work[k] for t in tk for k in seen(h.by_title[t]) if c.publisher and h.recs[k].publisher and h.norm(c.publisher) == h.norm(h.recs[k].publisher)}
+        if len(ws) == 1:
+            return "here", next(iter(ws)), edition(h, c, next(iter(ws)), seen), "same title and publisher, no name printed"
+        if ws:
+            return "ask", None, None, f"{len(ws)} books of that title and publisher"
+    if odd:
+        return "ask", None, None, "its ISBN is on another book"
+    return "new", None, None, "nothing like it here"
+
+
+def edition(h: Held, c, w: str, seen) -> str | None:
+    """The edition of the book it is: same publisher and year, no other ISBN. None: an edition we do not have."""
+    mine, out = {isbn13(x) for x in c.isbns} - {None}, []
+    for k in seen(h.on[w]):
+        o = h.recs[k]
+        if o.source == c.source or not (o.publisher and c.publisher and h.norm(o.publisher) == h.norm(c.publisher)):
+            continue
+        theirs = {isbn13(x) for x in o.isbns} - {None}
+        if (mine and theirs and not mine & theirs) or (o.format or "") != (c.format or "") and "ebook" in (o.format, c.format):
+            continue
+        if o.year and c.year and o.year == c.year:
+            out.append((record_order(o), h.edition[k]))
+    return min(out)[1] if out else None
+
+
+def who(conn, h: Held, c, w: str | None) -> list[tuple]:
+    """[(role, position, name, person or None, sure)]: someone of the book itself first, else the only person printed so, else the one with most books."""
+    out = []
+    on = [x for k in h.on[w] for x in h.people[k]] if w else []
+    for f, role in ROLES:
+        for i, n in enumerate(getattr(c, f, None) or ()):
+            here = Counter(p for p, m, _ in on if names_compatible(n, m))
+            if here:
+                out.append((role, i, n, here.most_common(1)[0][0], len(here) == 1))
+                continue
+            rows = conn.execute("SELECT person_id::text, count(*) FROM core.credit WHERE person_id IS NOT NULL AND catalog.norm(name) = catalog.norm(%s) GROUP BY 1 ORDER BY 2 DESC, 1", (n,)).fetchall()
+            out.append((role, i, n, rows[0][0] if rows else None, len(rows) < 2))
+    return out
+
+
+def put(conn, h: Held, c, by: str) -> tuple[int, str]:
+    """One record into the core, one change set. A question keeps it out (record_link says why) until it is answered."""
+    k = (c.source, c.source_id)
+    one = lambda sql, *a: conn.execute(sql, a).fetchone()[0]
+    v, w, e, why = place(h, c)
+    with conn.transaction():
+        s = one("SELECT desk.begin('import', %s, %s)", by, why)
+        if v == "ask":
+            conn.execute("INSERT INTO core.record_link (source, source_id, not_a_book_reason, publisher_said, basis) VALUES (%s, %s, %s, %s, %s)", (*k, "waits: " + why, c.publisher, by))
+            conn.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('place a record', %s, %s, %s) ON CONFLICT (key) DO NOTHING",
+                         (w, json.dumps({"record": k, "title": c.title, "why": why}, ensure_ascii=False), f"place {k[0]} {k[1]}"))
+            return s, v
+        if not w:
+            w = str(one("INSERT INTO core.thing (kind) VALUES ('work') RETURNING id"))
+        if not e:
+            e = str(one("INSERT INTO core.thing (kind) VALUES ('edition') RETURNING id"))
+            conn.execute("INSERT INTO core.edition (id, work_id) VALUES (%s, %s)", (e, w))
+        house = None
+        if c.publisher:
+            r = conn.execute("""SELECT publisher_id::text FROM core.record_link WHERE publisher_id IS NOT NULL AND catalog.norm(publisher_said) = catalog.norm(%s)
+                                GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1""", (c.publisher,)).fetchone()
+            house = r[0] if r else str(one("INSERT INTO core.thing (kind) VALUES ('publisher') RETURNING id"))
+        conn.execute("INSERT INTO core.record_link (source, source_id, edition_id, publisher_id, publisher_said, basis) VALUES (%s, %s, %s, %s, %s, %s)", (*k, e, house, c.publisher, by))
+        for role, i, n, p, sure in who(conn, h, c, w if v == "here" else None):
+            p = p or str(one("INSERT INTO core.thing (kind) VALUES ('person') RETURNING id"))
+            conn.execute("""INSERT INTO core.credit (source, source_id, role_said, name, role, position, person_id, basis) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (source, source_id, role_said, name) DO NOTHING""", (*k, role, n, role, i, p, by))
+            h.people[k].append((p, n, role))
+            if not sure:
+                conn.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('which namesake', %s, %s, %s) ON CONFLICT (key) DO NOTHING",
+                             (p, json.dumps({"name": n, "record": k, "work": w}, ensure_ascii=False), f"namesake {k[0]} {k[1]} {n}"))
+        for x in {isbn13(x) for x in c.isbns} - {None}:
+            taken = conn.execute("SELECT edition_id::text FROM core.isbn WHERE isbn = %s AND kind = 'own'", (x,)).fetchone()
+            has = conn.execute("SELECT 1 FROM core.isbn WHERE edition_id = %s AND kind = 'own'", (e,)).fetchone()
+            conn.execute("INSERT INTO core.isbn (isbn, edition_id, kind) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (x, e, "claimed" if taken and taken[0] != e else "alt" if has else "own"))
+        if c.ol_work:
+            conn.execute("INSERT INTO core.external_id (thing_id, scheme, value) VALUES (%s, 'ol_work', %s) ON CONFLICT DO NOTHING", (w, c.ol_work))
+        conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        conn.execute("SET CONSTRAINTS ALL DEFERRED")
+    h.edition[k], h.house[k], h.work[k], h.recs[k] = e, house, w, c
+    h.add(k, c)
+    return s, v
+
+
+def trial(conn, show: int, sample: int) -> None:
+    """Records of the books readers confirmed: each hidden in turn. Right: its own book again; new, when no other record is on that book."""
+    t0 = time.monotonic()
+    h = Held(conn)
+    print(f"{len(h.work)} placed records read, {time.monotonic() - t0:.0f} s", flush=True)
+    now = dict(conn.execute("SELECT id::text, coalesce(merged_into, id)::text FROM core.thing WHERE kind = 'work'").fetchall())
+    keys = set()
+    for w, rs in conn.execute("SELECT work_id::text, records FROM ref.work_round WHERE outcome = 'verified'"):
+        for r in rs:
+            k = tuple(r.split(":", 1))
+            if h.work.get(k) == now.get(w) and k in h.recs:
+                keys.add(k)
+    keys = sorted(keys)
+    if sample and len(keys) > sample:
+        keys = random.Random(1).sample(keys, sample)
+    n, by, ex, eds, people = Counter(), defaultdict(Counter), defaultdict(list), Counter(), Counter()
+    for k in keys:
+        c, w = h.recs[k], h.work[k]
+        alone = len(h.on[w]) == 1
+        v, got, e, why = place(h, c, k)
+        r = ("right" if v == "new" else "WRONG BOOK" if v == "here" else "asks") if alone else ("right" if got == w and v == "here" else "WRONG BOOK" if v == "here" else "a second page" if v == "new" else "asks")
+        n[r] += 1
+        by[why][r] += 1
+        if r != "right" and len(ex[(r, why)]) < show:
+            o = h.recs[h.on[got][0]] if got and got != w else h.recs[next(x for x in h.on[w] if x != k)] if not alone else None
+            ex[(r, why)].append(f"{k[0]}:{k[1]} «{c.title}» {', '.join(h.names(c))[:50]} | {(o.title + ' / ' + ', '.join(h.names(o))[:50]) if o else ''}")
+        if r == "right" and v == "here":
+            mates = any(h.edition[x] == h.edition[k] for x in h.on[w] if x != k)
+            eds["right" if e == h.edition[k] or (e is None and not mates) else "a second edition" if e is None else "WRONG EDITION"] += 1
+            on = [x for y in h.on[w] if y != k for x in h.people[y]]
+            for p, name, _ in h.people[k]:
+                m = Counter(q for q, y, _ in on if names_compatible(name, y))
+                people["not on the book yet" if not m else "right" if m.most_common(1)[0][0] == p else "WRONG PERSON"] += 1
+    total = sum(n.values())
+    print(f"{total} records hidden and placed again, {time.monotonic() - t0:.0f} s")
+    print("book:", {k: f"{v} ({v / total:.2%})" for k, v in n.most_common()})
+    print("edition, of those on the right book:", dict(eds), "| people:", dict(people))
+    for why, r in sorted(by.items(), key=lambda x: -sum(x[1].values())):
+        print(f"  {why}: {dict(r)}")
+    for (r, why), xs in ex.items():
+        print(f"{r} · {why}")
+        for x in xs:
+            print("     ", x)
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--db")
+    p.add_argument("step", choices=("trial", "place"))
+    p.add_argument("--source")
+    p.add_argument("--show", type=int, default=6)
+    p.add_argument("--sample", type=int, default=0)
+    p.add_argument("--dry-run", action="store_true")
+    a = p.parse_args()
+    from . import desk
+    from .db import connect
+    with (copy_of(a.db) if a.db else connect()) as c:
+        if a.step == "trial":
+            return trial(c, a.show, a.sample)
+        ids = {tuple(r) for r in c.execute("""SELECT r.source, r.source_id FROM clean.record r WHERE (%s::text IS NULL OR r.source = %s)
+            AND NOT EXISTS (SELECT 1 FROM core.record_link l WHERE l.source = r.source AND l.source_id = r.source_id)""", (a.source, a.source))}
+        if not ids:
+            return print("no record waits for a place")
+        h = Held(c)
+        sets, n = [], Counter()
+        for k in sorted(ids):
+            s, v = put(c, h, h.recs[k], "importer")
+            sets.append(s)
+            n[v] += 1
+        print(dict(n))
+        if a.dry_run:
+            return c.rollback()
+        print("pages:", dict(desk.finish(c, sets)))
+        c.commit()
+
+
+if __name__ == "__main__":
+    main()

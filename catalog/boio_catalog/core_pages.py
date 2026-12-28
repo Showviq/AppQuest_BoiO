@@ -55,13 +55,13 @@ def edition_row(records: list) -> dict:
 
 
 def edition_credits(records: list, credits: dict, added: list) -> list[tuple]:
-    """[(person, role)] in the order shown: for each printed role one record speaks, the best whose names we have placed.
+    """records in their order → [(person, role)] in the order shown: for each printed role one record speaks, the best whose names we have placed.
     An author printed as their own translator is the author only."""
     out = []
     for said in ROLES:
         have = [c for c in records if any(r != "none" for _, _, r in credits.get((c.source, c.source_id, said), ()))]
         if said == "author":
-            have.sort(key=lambda c: (not any(is_bangla(a) for a in c.authors), record_order(c)))
+            have.sort(key=lambda c: not any(is_bangla(a) for a in c.authors))
         if have:
             c = have[0]
             authors = {p for p, r in out if r == "author"} if said == "translator" else ()
@@ -76,10 +76,12 @@ def work_row(eds: list, facts: dict) -> dict:
     today = facts.get("today") or {}
     title = most_common([t for t in titles if is_bangla(t)] or titles, today.get("title"))
     lib = None
-    if not is_bangla(title) and is_alalc(title) and not adaptation(title):
-        shown = to_bangla(strip_title_tags(title) or title)
-        if shown and displayable(shown, facts["lexicon"]):
-            lib, title = title, shown
+    if not is_bangla(title):      # library spellings of one book: the most used one that reads as real Bangla words is shown in Bangla
+        n = Counter(titles)
+        for t in sorted(n, key=lambda t: (t != title, -n[t])):
+            if is_alalc(t) and not adaptation(t) and (shown := to_bangla(strip_title_tags(t) or t)) and displayable(shown, facts["lexicon"]):
+                lib, title = t, shown
+                break
     rom = most_common((e["title_rom"] for e, _, _ in eds if e["title_rom"]), today.get("title_rom"))
     metas = []
     for e, cr, recs in eds:

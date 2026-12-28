@@ -62,7 +62,7 @@ FILL = [
         FROM leads l JOIN live v ON v.id = l.id AND v.kind = l.entity_type WHERE NOT EXISTS (SELECT 1 FROM live o WHERE o.id = l.old_id)"""),
     ("editions", "INSERT INTO core.edition (id, work_id) SELECT id, work_id FROM catalog.edition"),
     ("editions without a page", "INSERT INTO core.edition (id, work_id) SELECT e.id, e.work_id FROM build_stage.edition e JOIN held h ON h.id = e.id"),
-    ("series", "INSERT INTO core.series (id, title, title_rom, kind, about) SELECT id, title, title_rom, coalesce(kind, 'unknown'), about FROM catalog.series"),
+    ("series", "INSERT INTO core.series (id, title, title_rom, kind, about, names, phon, basis) SELECT id, title, title_rom, coalesce(kind, 'unknown'), about, coalesce(names, '{}'), coalesce(phon, '{}'), coalesce(source, 'old build') FROM catalog.series"),
     ("record links", f"""INSERT INTO core.record_link (source, source_id, edition_id, publisher_id, publisher_said, basis)
         SELECT {SCHEME}, i.value, i.entity_id,
                CASE WHEN f.entity_id IS NOT NULL THEN e.publisher_id ELSE s.publisher_id END, r.data->>'publisher', 'old build'
@@ -108,6 +108,12 @@ FILL = [
     ("outside numbers without a page", """INSERT INTO core.external_id (thing_id, scheme, value) SELECT DISTINCT ON (scheme, value) entity_id, scheme, value
         FROM build_stage.identifier i JOIN held h ON h.id = i.entity_id WHERE scheme IN ('ol_work', 'ol_author', 'wikidata')
         ORDER BY scheme, value, entity_id ON CONFLICT DO NOTHING"""),
+    # a person's item may be ours alone (a decision, an override), never printed by a source
+    ("people's own items", """INSERT INTO core.external_id (thing_id, scheme, value) SELECT DISTINCT ON (wikidata_qid) id, 'wikidata', wikidata_qid FROM catalog.person p
+        WHERE wikidata_qid IS NOT NULL ORDER BY wikidata_qid, id ON CONFLICT DO NOTHING"""),
+    ("items taken off", """DELETE FROM core.external_id x USING (SELECT DISTINCT ON (entity_id) entity_id, value FROM catalog.override
+        WHERE entity_type = 'person' AND field = 'wikidata_qid' ORDER BY entity_id, id DESC) o
+        WHERE x.thing_id = o.entity_id AND x.scheme = 'wikidata' AND (o.value IS NULL OR o.value = 'null')"""),
     ("clashing numbers", """INSERT INTO desk.task (kind, thing_id, proposal, key) SELECT 'same number', i.entity_id,
           jsonb_build_object('scheme', i.scheme, 'value', i.value, 'also', x.thing_id), 'number:' || i.scheme || ':' || i.value || ':' || i.entity_id
         FROM catalog.identifier i JOIN core.external_id x USING (scheme, value) WHERE i.scheme IN ('ol_work', 'ol_author', 'wikidata') AND x.thing_id <> i.entity_id"""),
@@ -125,6 +131,11 @@ FILL = [
         FROM catalog.override o LEFT JOIN leads l ON l.entity_type = o.entity_type AND l.old_id = o.entity_id
         JOIN live v ON v.id = coalesce(l.id, o.entity_id)
         WHERE o.field NOT IN ('series', 'series_pos', 'wikidata_qid') ORDER BY 1, 2, o.id DESC"""),
+    # which works are collections or parts was read from titles and lists; a book's own kind is ours from here on
+    ("kinds", """INSERT INTO core.fixed_value (thing_id, field, value, basis) SELECT id, 'kind', to_jsonb(kind), 'old build' FROM catalog.work
+        WHERE kind IN ('collection', 'part') ON CONFLICT DO NOTHING"""),
+    ("what people decided before", """INSERT INTO desk.intake (src, id, why) SELECT 'override', id, 'in the first fill' FROM catalog.override
+        UNION ALL SELECT 'decision', id, 'in the first fill' FROM catalog.decision WHERE revoked_by IS DISTINCT FROM 'trial'"""),
     ("pairs kept apart", """INSERT INTO desk.pair (a, b, verdict, why, who, at)
         SELECT DISTINCT ON (1, 2) least(x.a, x.b), greatest(x.a, x.b), 'different', coalesce(d.note, d.kind), d.decided_by, d.created_at
         FROM catalog.decision d
