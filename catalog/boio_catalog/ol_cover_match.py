@@ -17,11 +17,14 @@ from .ol_formats import fmt
 from .ol_import import key
 
 
-def pick(title: str, eds: list[dict]) -> int | None:
-    """The cover of the edition most like the book: same title, English, on paper; the newest number is usually the best scan."""
+def pick(title: str, eds: list[dict], chosen: int | None = None) -> int | None:
+    """A cover of an English paper edition of that title: the one the work's page shows, else the first with an ISBN. Not the newest
+    upload: those brought "Coming soon" pictures, title pages and photographs of a book on a table (5 of 40)."""
     good = [e for e in eds if e["cover"] and e["cover"] > 0 and key(e["title"]) == key(title) and not fmt(e["format"])
             and (not e["langs"] or "eng" in e["langs"])]
-    return max(good, key=lambda e: ("eng" in e["langs"], bool(e["isbn"]), e["cover"]))["cover"] if good else None
+    if any(e["cover"] == chosen for e in good):
+        return chosen
+    return max(good, key=lambda e: ("eng" in e["langs"], bool(e["isbn"]), -e["cover"]))["cover"] if good else None
 
 
 def main() -> None:
@@ -41,17 +44,18 @@ def main() -> None:
     for name in ("ol.sqlite", "ol-authors.sqlite"):
         db = sqlite3.connect(f"file:{(a.dump / name).as_posix()}?mode=ro", uri=True)
         who = {ol: q for ol, q in db.execute("SELECT ol, wikidata FROM author WHERE wikidata IS NOT NULL") if q in qids}
-        by = defaultdict(set)
-        for ol, title, authors in db.execute("SELECT ol, title, authors FROM work"):
+        by, shown = defaultdict(set), {}
+        for ol, title, authors, cover in db.execute("SELECT ol, title, authors, cover FROM work"):
             for x in json.loads(authors or "[]"):
                 if x in who:
                     by[(who[x], key(title))].add(ol)
+                    shown[ol] = cover
         for i, d in want:
             works = {w for q in d["author_qids"] for t in {d["title_en"] or d["title"], d["title"]} for w in by.get((q, key(t)), ())}
             for w in works:
                 eds = [{"title": t, "langs": json.loads(l or "[]"), "isbn": json.loads(s or "[]"), "cover": c, "format": f}
                        for t, l, s, c, f in db.execute("SELECT title, langs, isbn, cover, format FROM edition WHERE work = ?", (w,))]
-                found[i].append((w, len(eds), pick(d["title_en"] or d["title"], eds)))
+                found[i].append((w, len(eds), pick(d["title_en"] or d["title"], eds, shown[w])))
     lines = []
     for i, d in want:
         got = {w: (k, c) for w, k, c in found[i]}
