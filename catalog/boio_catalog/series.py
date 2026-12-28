@@ -792,6 +792,28 @@ def series_fixes(conn) -> list[dict]:
              "into": (d or {}).get("into_keys") or i or []} for k, d, w, s, i in rows]
 
 
+def held_books(conn, works) -> dict[str, list[tuple[str, str | None]]]:
+    """Live `holds` decisions, the newest a collection: {collection: [(title, work or None)]}. Merges are followed; a book that
+    is gone, or became the collection itself, keeps its line without a link."""
+    into = dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect WHERE entity_type = 'work'").fetchall())
+
+    def now(i):
+        seen = set()
+        while i in into and i not in works and i not in seen:
+            seen.add(i)
+            i = into[i]
+        return i
+    out = {}
+    for c, d in conn.execute("SELECT subject_id::text, data FROM catalog.decision WHERE kind = 'holds' AND revoked_at IS NULL ORDER BY id"):
+        c, items = now(c), []
+        for x in (d or {}).get("items") or []:
+            w = now(x.get("work"))
+            items.append((x["title"], w if w in works and w != c else None))
+        if c in works and items:
+            out[c] = items
+    return out
+
+
 def _patch_dropped_authors(conn, schema: str) -> set:
     """(work, person) of author credits a person removed with a clean.patch (`drop` on a record's
     authors): series author inference must not add them back, as with drop_credit decisions."""
@@ -1206,10 +1228,20 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         nk = next((x for x, m in series_meta.items() if tkey(m[0]) == k), None) or f"o:{k}"
         series_meta.setdefault(nk, (name, None, "manual"))
         n = float(pos) if pos is not None else None
-        label = (bn_ordinal(int(n)) + " খণ্ড" if n is not None and n == int(n) and n > 0
-                 else (str(pos) if pos is not None else ""))
+        # a volume is "৩য় খণ্ড"; a story of its own (আশাপূর্ণা দেবীর সুবর্ণলতা) only has a number
+        label = ("" if n is None else bn_ordinal(int(n)) + " খণ্ড" if kind[w] != "single" and is_bangla(works[w][0]) and n == int(n) and n > 0
+                 else _digits(f"{n:g}", is_bangla(works[w][0])))
         entries[(nk, w)] = (label, n, kind[w] == "collection", "manual")
         stats["series entries from overrides"] += 1
+
+    # ── 2c'. what a book holds, set by a person with the links (decision `holds`; written in 4d): it is a collection ──
+    holds = held_books(conn, works)
+    for w in holds:
+        if w not in entry and w not in manual and kind[w] == "single":
+            kind[w] = "collection"
+            for (nk, x), e in list(entries.items()):
+                if x == w:
+                    entries[(nk, x)] = (e[0], e[1], True, *e[3:])
 
     # ── 2d. volumes sold together (RULES.md "Sets of volumes"): never a volume of the series. The
     # complete set stays, as the whole work, unless half its volumes are listed; a part of a set never does. ──
@@ -1505,6 +1537,13 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         content_src[w] = src
     stats["contents lists from Wikipedia and Wikisource"] = len(wiki_found)
 
+    # ── 4d. what a person says a book holds, with the books themselves: before every list above ──
+    for w, items in holds.items():
+        if w not in entry:
+            contents[w], content_src[w] = [(t, None, x) for t, x in items], "manual"
+            wiki_found.pop(w, None)
+    stats["contents lists set by hand"] = len(holds)
+
     # ── 5. link contents to works: the book at the story's own number in the series' list, else
     # title_key + the same author ──
     at_number: dict[tuple, list] = defaultdict(list)
@@ -1527,10 +1566,11 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         cauth = author_keys(cw)
         series_auth = cauth | (cfg_keys[content_cfg[cw]][1] if cw in content_cfg else set())
         out = []
-        for pos, (t, a, _) in enumerate(items, 1):
+        for pos, (t, a, linked) in enumerate(items, 1):
             k = tkey(t)
-            linked = None
-            if k and len(k) >= 3 and not (cw in wiki_found and cw in unlinked):
+            if linked:
+                n_linked += 1
+            elif k and len(k) >= 3 and not (cw in wiki_found and cw in unlinked):
                 need = ({name_fold(a)} - {None}) if a else cauth
                 ws = [x for x in by_title.get(k, ()) if x != cw and kind.get(x) != "collection"]
                 ok = [x for x in ws if author_keys(x) & need]

@@ -154,9 +154,11 @@ def deal(out: Path, books: int, parts: int, most: int = 0, at_random: bool = Fal
                                         (out.name, max(1, books // PLANT_EVERY)))]
     cards = cards_of(conn, ids + spare)
     plants, real = [cards[i] for i in spare if i in cards], [cards[i] for i in ids if i in cards]
+    if not real:
+        raise SystemExit("nothing left to deal")
     groups = defaultdict(list)
-    for c in real:
-        groups[(c["pid"], c["who"])].append(c)
+    for k, c in enumerate(real):
+        groups[(c["pid"], c["who"], 0 if c["pid"] else k // 100)].append(c)   # books that name no writer are no one page
     big = [g for g in groups if g[0] and len(groups[g]) >= 3]
     for p in plants:   # a well-known writer's book under somebody else's name: did the reader look?
         g = rnd.choice(big or list(groups))
@@ -171,9 +173,12 @@ def deal(out: Path, books: int, parts: int, most: int = 0, at_random: bool = Fal
     out.mkdir(parents=True, exist_ok=True)
     n, rows = 0, []
     for i, heap in enumerate(heaps, 1):
-        text = []
+        text, last = [], None
         for g in heap:
-            text.append(f"@ {g[1] or 'no author named'}")
+            head = f"@ {g[1]}" if g[1] and len(groups[g]) > 1 else "@ one book each: the writer stands in the line" if g[1] else "@ no writer named: say W and the name when you know it"
+            if head != last:
+                text.append(head)
+            last = head
             for c in groups[g]:
                 n += 1
                 c = {**c, "n": n, "part": i}

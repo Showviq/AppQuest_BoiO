@@ -11,7 +11,7 @@ For EVERY line, from your own knowledge:
    A few lines are planted: well-known books under a wrong name.
 2. **Roles.** A translator, editor or annotator who stands as the author; a foreign classic without its real author.
 3. **The title.** A misspelling, sales words, an author's or publisher's name inside it, letters that make no word. Old spelling is right.
-4. **Is it a book for this catalog?** Not: exam guides, school textbooks, solved papers, notebooks, calendars, forms, magazines' single issues.
+4. **Is it a book for this catalog?** Not: exam guides, school textbooks, solved papers, notebooks, calendars, forms, magazines' single issues, colouring books.
 5. **Twice?** The same book as another line under the same `@`, in another spelling or script. Volumes and "সমগ্র" beside single books are not doubles.
 6. **Foreign?** A translation without a sign of it (no original title, no translator).
 

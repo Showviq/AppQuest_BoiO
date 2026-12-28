@@ -43,6 +43,7 @@ drop_credit / cover_block (and approving wrong_author / wrong_cover) write clean
 source records that carry the credit or cover (tag = this action's source), and a decision only
 when no record can be traced (docs/12-clean-sources.md).
   {"action": "series_add" | "series_drop", "series": S, "work": W [, "pos": 5]}   same_series {series, into}
+  {"action": "holds", "work": W, "items": [{"title": "…", "work": W2 or null}, …]}   all a collection holds, in order
   {"action": "series_name", "series": S, "title": "…"}     series_kind {series, kind: story|set|parts|list}
       applied when the series are computed (`series`, `build`; series.series_fixes)
   {"action": "set", "entity_type": "work", "id": ID, "field": "visibility", "value": "hidden"}
@@ -96,7 +97,7 @@ KINDS = ("single", "collection", "part")
 DIRECT = {"merge_work", "not_same_work", "same_person", "not_same_person", "same_publisher", "not_same_publisher",
           "translator_credit", "drop_credit", "about_person", "cover_block", "work_relation", "work_wikidata", "not_work_wikidata", "person_wikidata", "set",
           "hide", "unlist", "set_kind", "audited_ok", "rule_change", "note", "patch", "split_person", "split_edition",
-          "series_add", "series_drop", "series_name", "series_kind", "same_series"}
+          "series_add", "series_drop", "series_name", "series_kind", "same_series", "holds"}
 
 # Confidence policy (playbook): which effects each confidence may have. Effects not listed under
 # medium/low need high. Medium = reversible and low impact (blocks a merge, leaves things apart).
@@ -1116,7 +1117,7 @@ def parse_line(obj) -> dict:
             "not_work_wikidata": ("work", "qid"), "person_wikidata": ("person", "qid"), "set": ("entity_type", "id", "field"), "audited_ok": ("entity_type", "id"),
             "patch": ("source", "source_id", "op", "field"),
             "series_add": ("series", "work"), "series_drop": ("series", "work"), "same_series": ("series", "into"),
-            "series_name": ("series", "title"), "series_kind": ("series", "kind")}
+            "series_name": ("series", "title"), "series_kind": ("series", "kind"), "holds": ("work", "items")}
     if o["action"] in ("not_same_person", "not_same_publisher") and o.get("a_key"):
         # a name variant (key_map node, "n:<norm>") wrongly inside the cluster b: split it out
         if not re.match(r"^n:\S", str(o["a_key"])):
@@ -1129,6 +1130,11 @@ def parse_line(obj) -> dict:
             raise CurateError(f"{k} must be a uuid")
         if k == "qid" and not QID_RE.match(str(o[k])):
             raise CurateError("bad QID")
+    if o["action"] == "holds":
+        its = o["items"]
+        if not (isinstance(its, list) and 2 <= len(its) <= 120 and all(isinstance(x, dict) and str(x.get("title") or "").strip()
+                and (x.get("work") is None or is_uuid(str(x["work"]))) for x in its)):
+            raise CurateError("holds needs items: 2 to 120 of {title, work (a uuid or null)}")
     if o["action"] == "series_kind" and o["kind"] not in ("story", "set", "parts", "list"):
         raise CurateError("series kind: story|set|parts|list")
     if o["action"] == "series_add" and o.get("pos") is not None and not (isinstance(o["pos"], (int, float)) and 0 < o["pos"] <= 5000):
@@ -1530,6 +1536,23 @@ def _direct(conn, o, by, aid) -> dict:
             res["noop"] = "same decision already live"
             return res
         res["decisions"].append(write_decision(conn, a, "work", x, "work", y, source=src, by=by, note=note))
+        return res
+    if a == "holds":
+        c = fw(conn, o["work"])
+        items = [{"title": str(x["title"]).strip(), "work": fw(conn, x["work"]) if x.get("work") else None} for x in o["items"]]
+        for i in (c, *(x["work"] for x in items if x["work"])):
+            if not exists(conn, "work", i):
+                raise CurateError(f"work {i} not found")
+        ids = [x["work"] for x in items if x["work"]]
+        if c in ids or len(set(ids)) != len(ids):
+            raise CurateError("a collection holds each book once, and never itself")
+        res["effects"].append(a)
+        res["entities"] = [("work", c)]
+        if q1(conn, "SELECT 1 x FROM catalog.decision WHERE kind = 'holds' AND subject_id = %s AND data = %s::jsonb AND revoked_at IS NULL",
+              (c, json.dumps({"items": items}, ensure_ascii=False))):
+            res["noop"] = "same decision already live"
+            return res
+        res["decisions"].append(write_decision(conn, a, "work", c, None, None, {"items": items}, source=src, by=by, note=note))
         return res
     if a == "same_series" or a.startswith("series_"):
         s = o["series"]

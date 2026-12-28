@@ -63,6 +63,7 @@ Covers run beside all of it and cost no reading:
    `progress collect` (a part that noticed fewer than half its planted books is read again), then `progress record`. Do not deal and record at the same time: a round dealt meanwhile repeats the one being recorded.
 4. **Second look** at the flags of the last rounds (`boio_catalog.second_look`: `deal`, a fresh reader with `briefs/second-look.md`, `decide`, read the lines,
    `record`); what is agreed goes into one curation run (`curate apply OUT/apply.jsonl --run N`). `parked.tsv` waits for a source.
+   **Series and collections** after new writers or many new books: `boio_catalog.series_look` (`deal`, briefs `series-look.md`; `check`, `series-check.md`; `decide`).
 5. **Build** once a day at most, when corrections or new books wait: `build`, the gate, `after_build.sh`. Nothing is added to raw meanwhile.
 6. **Close.** `progress --write internal/catalog-state` (main checkout), the journal, `internal/active-work.md`, commit. What refused goes into `sources.md`.
 
