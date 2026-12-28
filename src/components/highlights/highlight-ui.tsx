@@ -4,6 +4,7 @@
 // Private, drawn as a book page. Each highlight has its own page (/highlights/[id]). The form is
 // used by the + sheet, the book page (What readers say), /highlights and editing.
 
+import { By } from "@/components/names";
 import { Check, Ellipsis, EyeOff, Globe, ImageDown, Lock, Pencil, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -73,7 +74,7 @@ export function HighlightSource({
         <p className="text-sm leading-snug">
           <span aria-hidden className="text-ink-soft">— </span>
           <Link href={mockAuthorHref(authorSlugFor(book))} className="font-semibold text-ink underline-offset-4 hover:underline">
-            {book.author}
+            <By b={book} />
           </Link>
           <span className="text-ink-soft">, </span>
           <Link href={bookHref(h.bookId)} className="font-serif italic text-forest underline-offset-4 hover:underline">
@@ -348,7 +349,7 @@ export function HighlightBookPicker({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-serif">{book.title}</span>
-                <span className="block truncate text-xs text-ink-soft">{book.author}</span>
+                <span className="block truncate text-xs text-ink-soft"><By b={book} /></span>
               </span>
               <span className="shrink-0 text-sm tabular-nums text-ink-soft">{num(n)}</span>
             </button>
@@ -416,7 +417,7 @@ function HighlightDetails({ book, editing, onChange, onDone }: { book: Book; edi
         <BookCover book={book} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-serif text-lg leading-tight">{book.title}</p>
-          <p className="truncate text-sm text-ink-soft">{book.author}</p>
+          <p className="truncate text-sm text-ink-soft"><By b={book} /></p>
         </div>
         {onChange && (
           <Button type="button" variant="ghost" size="sm" onClick={onChange}>

@@ -141,6 +141,30 @@ function listsPageByCursor() {
   return found;
 }
 
+/**
+ * Which spelling of a writer's name is shown is decided in one place each (D-118): NAME in server/catalog/db.ts,
+ * lib/names.ts and components/names.tsx on screen. A book's title is the same in both languages.
+ */
+const NAMES_ALLOWED = {
+  "src/server/catalog/db.ts": "defines NAME",
+  "src/server/catalog/review.ts": "staff pages show what is stored",
+  "src/server/catalog/page-meta.ts": "link previews name both spellings",
+  "src/server/reader/talk.ts": "a notice about a page, publisher or person alike",
+  "src/server/reader/posts.ts": "authors who post here write in Bangla; the screen gets both spellings",
+  "src/lib/names.ts": "defines the rule",
+};
+function namesDecidedOnce() {
+  const found = [];
+  for (const f of SRC) {
+    if (rel(f) in NAMES_ALLOWED) continue;
+    lines(f).forEach((l, i) => {
+      if (/name_bn\s*\?\?\s*[\w.]*name_rom|coalesce\([\w.]*name_bn, ?[\w.]*name_rom\)/.test(l)) found.push(`${rel(f)}:${i + 1} picks a spelling itself: use useNames() or NAME()`);
+      if (/\bt\(\s*[\w.?]*titleAlt\b|["'`][^"'`]*\$\{[\w.?]*titleAlt/.test(l) && !/lib\/search\.ts$/.test(rel(f))) found.push(`${rel(f)}:${i + 1} another title for the English view: a book's title is the same in both`);
+    });
+  }
+  return found;
+}
+
 /** Relative links in the docs point to files that exist. */
 function docLinksResolve() {
   const docs = [
@@ -160,7 +184,7 @@ function docLinksResolve() {
   return found;
 }
 
-const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, commentsStayTrue, listsPageByCursor, docLinksResolve };
+const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, commentsStayTrue, listsPageByCursor, namesDecidedOnce, docLinksResolve };
 
 let failed = 0;
 for (const [name, guard] of Object.entries(GUARDS)) {

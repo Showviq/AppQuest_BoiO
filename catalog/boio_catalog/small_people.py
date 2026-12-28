@@ -293,7 +293,7 @@ def alalc_join(conn, out: Path) -> None:
     for wid, pid in _q(conn, "SELECT work_id::text, person_id::text FROM serving.work_author WHERE main"):
         wauth[wid].add(pid)
     by_tk = defaultdict(set)
-    for wid, k, vis in _q(conn, "SELECT work_id::text, title_key, visibility FROM serving.book_search WHERE title ~ '[ঀ-৿]'"):
+    for wid, k, vis in _q(conn, "SELECT work_id::text, title_key, visibility FROM serving.book_search WHERE built_title ~ '[ঀ-৿]'"):
         by_tk[k].add(wid)
     meet = []
     for wid, t, b, vis in conv_rows:

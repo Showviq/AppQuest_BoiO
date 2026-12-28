@@ -1,5 +1,6 @@
 "use client";
 
+import { useNames } from "@/components/names";
 import { ExternalImg } from "@/components/external-media";
 import { Avatar, portraitClass, portraitFrame, PortraitLetter } from "@/components/ui";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
@@ -179,10 +180,10 @@ export function AuthorFacts({ person }: { person: Person }) {
  * `portrait`: the large rounded rectangle of the author's own page (`size` is then its widest, 144).
  */
 export function AuthorPhoto({ person, size = 80, href, portrait }: { person: Person; size?: number; href?: string; portrait?: boolean }) {
+  const [name] = useNames().person(person);
   const t = useT();
   const ph = person.profile?.photo;
   if (!ph?.url) return null;
-  const name = person.name_bn ?? person.name_rom ?? "";
   const img = (
     // a photo that fails to load is reported; the initial takes its place
     <ExternalImg
@@ -193,7 +194,7 @@ export function AuthorPhoto({ person, size = 80, href, portrait }: { person: Per
       kind="photo"
       fallback={portrait ? <PortraitLetter name={person.name_rom ?? name} /> : <Avatar name={person.name_rom ?? name} size="lg" />}
       entity={{ type: "person", id: person.id }}
-      alt={t(`Photo of ${person.name_rom ?? name}`, `${name}-এর ছবি`)}
+      alt={t(`Photo of ${name}`, `${name}-এর ছবি`)}
       title={ph.license ?? undefined}
       width={size}
       height={portrait ? size * 1.25 : size}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useNames } from "@/components/names";
 import {
   BookOpen, ChevronRight, Clock, Drama, Library, PenTool, Search as SearchIcon, SearchX, Store, TrendingUp, UserRound, X,
 } from "lucide-react";
@@ -72,6 +73,7 @@ export default function SearchPage() {
 
 function SearchInner() {
   const t = useT();
+  const names = useNames();
   const n = useNum();
   const tr = useTerm();
   const router = useRouter();
@@ -183,7 +185,7 @@ function SearchInner() {
       kind: "book" as const,
       id: h.work_id,
       label: h.title,
-      alt: [h.title_rom, h.authors].filter(Boolean).join(" · "),
+      alt: [h.title_rom, names.by(h)].filter(Boolean).join(" · "),
       href: workHref(h),
       work: h,
     }));
@@ -200,7 +202,7 @@ function SearchInner() {
     const strong = seriesItems.filter((x) => x.series.strong).slice(0, 2);
     const weak = seriesItems.filter((x) => !x.series.strong).slice(0, 1);
     return [...strong, ...chars, ...bookItems, ...weak, ...rest].slice(0, 9);
-  }, [q, shelves, hints, bookHints, seriesHints, peopleHints, t, n]);
+  }, [q, shelves, hints, bookHints, seriesHints, peopleHints, t, n, names]);
   const mock = useMemo(() => searchAll(submitted, opts), [submitted, opts]);
   const results = useMemo(() => ({ ...mock, book: books }), [mock, books]);
   const authorPhotos = usePersonPhotos(mock.author.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
@@ -307,7 +309,7 @@ function SearchInner() {
                     >
                       {s.kind === "book" ? (
                         <span className="w-8 shrink-0">
-                          <CatalogCover id={s.work.work_id} title={s.work.title} author={s.work.authors ?? ""} url={s.work.cover_url} size="sm" fill />
+                          <CatalogCover id={s.work.work_id} title={s.work.title} author={s.work.authors ?? ""} authorEn={s.work.authors_en} url={s.work.cover_url} size="sm" fill />
                         </span>
                       ) : s.kind === "series" ? (
                         <SeriesStack covers={s.series.covers} size="sm" />
@@ -468,11 +470,11 @@ function SearchInner() {
                           <Row
                             key={b.work_id}
                             href={workHref(b)}
-                            lead={<CatalogCover id={b.work_id} title={b.title} author={b.authors ?? ""} url={b.cover_url} size="sm" />}
+                            lead={<CatalogCover id={b.work_id} title={b.title} author={b.authors ?? ""} authorEn={b.authors_en} url={b.cover_url} size="sm" />}
                           >
                             <p className="font-serif text-lg leading-snug">{b.title}</p>
                             <p className="break-words text-sm text-ink-soft">
-                              {[b.title_rom, b.authors].filter(Boolean).join(" · ")}
+                              {[b.title_rom, names.by(b)].filter(Boolean).join(" · ")}
                             </p>
                             {(b.year || b.no_bangla || (b.kind && b.kind !== "single")) && (
                               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">

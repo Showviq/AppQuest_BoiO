@@ -3,6 +3,7 @@
 // A single review (D-018). It can be hearted (not by their author) and, since D-028,
 // commented on (two levels); the reviewer can turn comments off from the ⋯ menu.
 
+import { By } from "@/components/names";
 import { Ellipsis, MessageCircle, MessageCircleOff, MessageSquareText, PenLine, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -130,7 +131,7 @@ export default function ReviewPage() {
           <span className="min-w-0 flex-1">
             <span className="block break-words font-serif text-2xl leading-tight">{book.title}</span>
             <span className="block truncate text-sm text-ink-soft">
-              {book.author}
+              <By b={book} />
                   {book.year ? <> · {num(book.year)}</> : null}
             </span>
           </span>

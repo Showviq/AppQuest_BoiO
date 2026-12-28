@@ -4,6 +4,7 @@
 // author's Books in Studio and a publisher's Manage. On those two pages their own name is filled in, and
 // the ISBN (or "no ISBN": many older Bangla books have none) and the cover are needed; a reader may leave both out.
 
+import { By } from "@/components/names";
 import { BookPlus, ImagePlus, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
@@ -105,7 +106,7 @@ export function BookRequestForm({ page, title: first = "", onSent }: { page?: { 
               {near.map((b) => (
                 <li key={b.id}>
                   <Link href={bookHref(b.slug ?? b.id)} className="block truncate py-1 hover:underline">
-                    <span className="font-serif">{b.title}</span> <span className="text-ink-soft">· {b.author}</span>
+                    <span className="font-serif">{b.title}</span> <span className="text-ink-soft">· <By b={b} /></span>
                   </Link>
                 </li>
               ))}

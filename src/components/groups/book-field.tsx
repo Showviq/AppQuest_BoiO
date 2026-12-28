@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { Search, X } from "lucide-react";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -32,7 +33,7 @@ export function BookField({ value, onChange, label, hide = [] }: { value?: strin
         <span className="w-9 shrink-0">{picked && <BookCover book={picked} size="sm" fill />}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-serif">{picked?.title ?? t("Book", "বই")}</span>
-          <span className="block truncate text-xs text-ink-soft">{picked?.author}</span>
+          <span className="block truncate text-xs text-ink-soft"><By b={picked} /></span>
         </span>
         <IconButton label={t("Remove book", "বই সরান")} onClick={() => onChange(undefined)} className="text-ink-soft">
           <X size={18} aria-hidden />
@@ -78,7 +79,7 @@ export function BookField({ value, onChange, label, hide = [] }: { value?: strin
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-serif">{b.title}</span>
-                  <span className="block truncate text-xs text-ink-soft">{b.author}</span>
+                  <span className="block truncate text-xs text-ink-soft"><By b={b} /></span>
                 </span>
               </button>
             </li>

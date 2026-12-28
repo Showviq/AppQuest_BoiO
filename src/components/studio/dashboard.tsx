@@ -49,7 +49,7 @@ export function Inventory() {
               <Badge tone={it.stock === 0 ? "danger" : it.stock < 20 ? "gold" : "forest"}>
                 {it.stock === 0 ? t("Out", "শেষ") : t(`${it.stock} in stock`, `${n(it.stock)}টি আছে`)}
               </Badge>
-              <IconButton onClick={() => setEdit(it)} label={t(`Edit ${b.titleAlt}`, `${b.title} সম্পাদনা`)} className="-mr-2">
+              <IconButton onClick={() => setEdit(it)} label={t(`Edit ${b.title}`, `${b.title} সম্পাদনা`)} className="-mr-2">
                 <Pencil size={16} aria-hidden />
               </IconButton>
             </li>
@@ -195,7 +195,6 @@ export function Campaigns() {
   const t = useT();
   const term = useTerm();
   const big = useBig();
-  const { lang } = useLang();
 
   return (
     <>
@@ -243,7 +242,7 @@ export function Campaigns() {
               <select {...a} className={field} value={bookId} onChange={(e) => setBookId(e.target.value)}>
                 {books.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {lang === "bn" ? b.title : b.titleAlt}
+                    {b.title}
                   </option>
                 ))}
               </select>

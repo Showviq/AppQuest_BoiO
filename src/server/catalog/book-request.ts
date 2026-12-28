@@ -21,7 +21,7 @@ export type InCatalog = { title: string; slug: string };
 
 async function byIsbn(isbn: string): Promise<InCatalog | null> {
   const { rows } = await pool.query<InCatalog>(
-    `SELECT w.title, coalesce((SELECT slug FROM catalog.slug s WHERE s.entity_type = 'work' AND s.entity_id = w.id AND s.is_primary LIMIT 1), w.id::text) AS slug
+    `SELECT coalesce((SELECT b.title FROM serving.book_search b WHERE b.work_id = w.id), w.title) AS title, coalesce((SELECT slug FROM catalog.slug s WHERE s.entity_type = 'work' AND s.entity_id = w.id AND s.is_primary LIMIT 1), w.id::text) AS slug
      FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id WHERE e.isbn13 = $1 AND w.visibility IS DISTINCT FROM 'hidden' LIMIT 1`,
     [isbn],
   );

@@ -3,6 +3,7 @@
 // "Share as card" (D-027): the quote-card image generator, opened from a highlight
 // (?h=<highlight id>, mine or one I may see) or with ?book=&text=. Was /quote.
 
+import { By } from "@/components/names";
 import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -266,7 +267,7 @@ function QuoteInner() {
             <select {...a} value={bookId} onChange={(e) => setBookId(e.target.value)} className={field}>
               {(books.some((b) => b.id === book.id) ? books : [book, ...books]).map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.title} — {b.author}
+                  {b.title} — <By b={b} />
                 </option>
               ))}
             </select>

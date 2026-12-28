@@ -3,6 +3,7 @@
 // Manage → Page (D-089): the publisher's look (admins) and its rows of books (the whole team).
 // Every change is saved at once; the page behind it is drawn again.
 
+import { By } from "@/components/names";
 import { ArrowDown, ArrowUp, Ban, Camera, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -339,9 +340,9 @@ function ColourPicker({ look, name, samples, busy, onSave }: { look: PageDraft["
             <ul className="grid grid-cols-4 gap-3 p-4">
               {samples.map((h) => (
                 <li key={h.work_id} className="min-w-0">
-                  <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} fill />
+                  <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} fill />
                   <span className="mt-1.5 block truncate font-serif text-xs">{h.title}</span>
-                  <span className="block truncate text-2xs text-ink-soft">{h.authors}</span>
+                  <span className="block truncate text-2xs text-ink-soft"><By b={h} /></span>
                 </li>
               ))}
             </ul>
@@ -501,7 +502,7 @@ function BookChooser({ publisher, value, onChange }: { publisher: string; value:
                 />
                 <span className="min-w-0 truncate">
                   {h.title}
-                  {h.authors && <span className="text-ink-soft"> · {h.authors}</span>}
+                  {h.authors && <span className="text-ink-soft"> · <By b={h} /></span>}
                 </span>
               </label>
             </li>

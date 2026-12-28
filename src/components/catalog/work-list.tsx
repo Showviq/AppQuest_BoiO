@@ -10,11 +10,11 @@ import { type CatalogFilters, PAGE, filterQuery, pageCount } from "@/lib/catalog
 import type { WorkHit, WorkPage } from "@/server/catalog/db";
 
 /** Works in rows, without pages: a short list. */
-export function Rows({ hits }: { hits: WorkHit[] }) {
+export function Rows({ hits, second }: { hits: WorkHit[]; second?: boolean }) {
   return (
     <ul className="divide-y divide-line">
       {hits.map((h) => (
-        <WorkRow key={h.work_id} h={h} />
+        <WorkRow key={h.work_id} h={h} second={second} />
       ))}
     </ul>
   );
@@ -26,11 +26,11 @@ function NoBooks() {
 }
 
 /** One page of works from the server, with page links (`href` of a page number). */
-export function WorkList({ list, href, empty }: { list: WorkPage; href: (page: number) => string; empty?: React.ReactNode }) {
+export function WorkList({ list, href, empty, second }: { list: WorkPage; second?: boolean; href: (page: number) => string; empty?: React.ReactNode }) {
   if (list.hits.length === 0) return empty ?? <NoBooks />;
   return (
     <>
-      <Rows hits={list.hits} />
+      <Rows hits={list.hits} second={second} />
       <Pager page={list.page} pages={pageCount(list.total)} hasMore={list.hasMore} href={href} />
     </>
   );

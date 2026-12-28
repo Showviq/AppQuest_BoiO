@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { ChevronDown, Flag, Library, Plus, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -381,10 +382,10 @@ function BookRow({ h, series, label }: { h: SeriesItem; series: string; label?: 
       {label && <p className="pt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{label}</p>}
       <Link href={workHref(h)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
         <NumberBadge position={h.position} />
-        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} size="sm" />
+        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="font-serif leading-snug">{bookTitleInSeries(h.title, series)}</p>
-          <p className="truncate text-sm text-forest">{h.authors ?? t("Unknown author", "লেখক অজানা")}</p>
+          <p className="truncate text-sm text-forest"><By b={h} unknown /></p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {h.year ? <span>{num(h.year)}</span> : null}
             {h.kind === "part" && <Badge>{t("Volume", "খণ্ড")}</Badge>}
@@ -426,7 +427,7 @@ function VolumeRow({ h, series }: { h: SeriesItem; series: string }) {
     <li className="py-1">
       <div className="flex items-center gap-2">
         <Link href={workHref(h)} className="-mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-surface-2">
-          <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} size="sm" />
+          <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
           <div className="min-w-0 flex-1">
             <p className="font-serif leading-snug">{vol ?? h.title}</p>
             {own && <p className="truncate text-sm text-ink-soft">{own}</p>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { Bell, BookmarkCheck, BookmarkPlus, Ellipsis, EyeOff, LayoutGrid, Search } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
@@ -308,7 +309,7 @@ function BookOfTheWeek() {
       <div className="relative flex min-w-0 flex-col gap-1.5">
         <p className="font-serif text-2xl leading-tight">{book.title}</p>
         <p className="truncate text-sm text-ink-soft">
-          {book.author} · {term(book.genres[0])}
+          <By b={book} /> · {term(book.genres[0])}
         </p>
         <p className="flex items-center gap-1.5 text-sm text-ink-soft">
           <Stars value={book.rating} size={13} /> <span className="tabular-nums">{n(book.rating)}</span>

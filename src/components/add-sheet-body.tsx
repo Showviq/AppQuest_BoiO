@@ -5,6 +5,7 @@
 // also put a found book in Reading. It remembers the last tab on this device; the first time it opens
 // on Update if a book is in Reading, else Review (add-sheet.tsx).
 
+import { By } from "@/components/names";
 import { BookOpen, Building2, ChevronRight, Feather, Highlighter, PenLine, Plus, Search, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -250,7 +251,7 @@ function UpdateTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; onBo
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-serif">{b.title}</span>
                     <span className="block truncate text-sm text-ink-soft">
-                      {b.author}
+                      <By b={b} />
                       {b.year ? <> · {num(b.year)}</> : null}
                     </span>
                   </span>
@@ -261,7 +262,7 @@ function UpdateTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; onBo
                   </Button>
                 ) : (
                   <IconButton
-                    label={t(`Add ${b.titleAlt} to Reading`, `${b.title} পড়ছি-তে যোগ করুন`)}
+                    label={t(`Add ${b.title} to Reading`, `${b.title} পড়ছি-তে যোগ করুন`)}
                     onClick={() => start(b)}
                     className="shrink-0 bg-lime text-on-lime hover:brightness-105"
                   >

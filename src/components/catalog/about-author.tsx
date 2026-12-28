@@ -5,6 +5,7 @@
 // Bio: the person's own (owner / librarian) or a Boi-O summary written from facts, else the demo
 // profile's; awards in one line (author-profile.tsx). Several authors: a small switch between them.
 
+import { useNames } from "@/components/names";
 import { Award, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,6 +21,7 @@ import type { AuthorAbout as About } from "@/server/catalog/db";
 /** `editors`: an anthology's page introduces its editors instead (catalog/RULES.md "Anthologies"). */
 export function AboutAuthor({ authors, editors = false }: { authors: About[]; editors?: boolean }) {
   const t = useT();
+  const names = useNames();
   const [i, setI] = useState(0);
   if (authors.length === 0) return null;
   const a = authors[Math.min(i, authors.length - 1)];
@@ -44,7 +46,7 @@ export function AboutAuthor({ authors, editors = false }: { authors: About[]; ed
                 onClick={() => setI(j)}
                 className={`h-8 max-w-36 truncate rounded-full px-3 transition-colors ${j === i ? "bg-surface font-semibold text-ink shadow-sm" : "text-ink-soft hover:text-ink"}`}
               >
-                {x.name_bn ?? x.name_rom}
+                {names.person(x)[0]}
               </button>
             ))}
           </div>
@@ -58,8 +60,7 @@ export function AboutAuthor({ authors, editors = false }: { authors: About[]; ed
 function AuthorCard({ a }: { a: About }) {
   const t = useT();
   const num = useNum();
-  const name = a.name_bn ?? a.name_rom ?? "";
-  const alt = a.name_bn && a.name_rom && a.name_rom !== a.name_bn ? a.name_rom : null;
+  const [name, alt] = useNames().person(a);
   const years = useLifeYears(a);
   const bio = useBio(a);
   const awards = useAwardLine(a);
@@ -100,7 +101,7 @@ function AuthorCard({ a }: { a: About }) {
 
       {a.more.length > 0 && (
         <div className="mt-3 border-t border-line pt-3">
-          <h3 className="mb-2 text-sm font-semibold">{t(`More by ${a.name_rom ?? name}`, `${name}-এর আরও বই`)}</h3>
+          <h3 className="mb-2 text-sm font-semibold">{t(`More by ${name}`, `${name}-এর আরও বই`)}</h3>
           <Rail bleed={false} className="gap-3 pb-1">
             {a.more.map((h) => (
               <li key={h.work_id}>

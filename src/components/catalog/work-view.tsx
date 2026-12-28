@@ -1,5 +1,6 @@
 "use client";
 
+import { By, PersonName, useNames } from "@/components/names";
 import {
   Check, ChevronsUpDown, ExternalLink, Search, Star,
 } from "lucide-react";
@@ -218,12 +219,13 @@ export function WorkView({
     if (d) d.open = true;
     box?.scrollIntoView({ behavior: motionOK() ? "smooth" : "auto", block: "start" });
   };
-  const personLinks = (list: Pick<Person, "id" | "slug" | "name">[]) =>
+  const names = useNames();
+  const personLinks = (list: Pick<Person, "id" | "slug" | "name" | "alt">[]) =>
     list.map((a, i) => (
       <span key={a.id}>
         {i > 0 && ", "}
         <Link href={personHref(a)} className="underline-offset-4 hover:underline">
-          {a.name}
+          {names.name(a)}
         </Link>
       </span>
     ));
@@ -235,7 +237,7 @@ export function WorkView({
   const showRom =
     work.title_rom && norm(work.title_rom) !== norm(work.title) && !(showOrig && norm(work.title_rom) === norm(work.orig_title!));
   const workHref = bookHref(work.slug ?? work.id);
-  const authorLine = authors.map((a) => a.name).join(", ");
+  const authorLine = authors.map(names.name).join(", ");
   const mine: AnyLog[] = logs.filter((l) => l.bookId === work.id && l.review).map((l) => ({ ...l, handle: "me" }));
   // The counter already includes me if I was reading when the page loaded.
   const readingNow = stats ? book.readingNow : book.readingNow + (isReading(library[work.id]) ? 1 : 0);
@@ -267,7 +269,13 @@ export function WorkView({
               <KindBadge work={work} />
             </p>
           )}
-          {showRom && <p className="text-sm text-ink-soft">{work.title_rom}</p>}
+          {showRom && (
+            <p className="text-sm text-ink-soft">
+              {work.second_kind === "translation" && t("In English: ", "ইংরেজিতে: ")}
+              {work.second_kind === "bangla" && t("Bangla title: ", "বাংলা নাম: ")}
+              {work.title_rom}
+            </p>
+          )}
           {foreign ? (
             <p className="text-sm text-ink-soft">
               {t("Original language: ", "মূল ভাষা: ")}
@@ -477,9 +485,9 @@ export function WorkView({
                 {authors.map((a) => (
                   <li key={a.id}>
                     <Link href={personHref(a)} className="font-medium text-forest underline-offset-4 hover:underline">
-                      {a.name}
+                      {names.name(a)}
                     </Link>
-                    {a.alt && <span className="text-ink-soft"> · {a.alt}</span>}
+                    {names.pair(a)[1] && <span className="text-ink-soft"> · {names.pair(a)[1]}</span>}
                   </li>
                 ))}
               </ul>
@@ -586,7 +594,7 @@ function Credits({ people, current }: { people: Person[]; current: Person[] }) {
                     className={`underline-offset-4 hover:underline ${mine.has(p.id) ? "font-medium text-forest" : "text-ink"}`}
                     title={mine.has(p.id) ? t("This edition", "এই সংস্করণ") : undefined}
                   >
-                    {p.name}
+                    <PersonName p={p} />
                   </Link>
                   {i < list.length - 1 && <span aria-hidden>,</span>}
                 </span>
@@ -702,10 +710,10 @@ function AdaptationRow({ a }: { a: RelatedWork }) {
   return (
     <li>
       <Link href={bookHref(a.slug ?? a.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
-        <CatalogCover id={a.id} title={a.title} author={a.authors ?? ""} url={a.cover_url} size="sm" />
+        <CatalogCover id={a.id} title={a.title} author={a.authors ?? ""} authorEn={a.authors_en} url={a.cover_url} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="font-serif leading-snug">{a.title}</p>
-          {a.authors && <p className="truncate text-sm text-forest">{a.authors}</p>}
+          {a.authors && <p className="truncate text-sm text-forest"><By b={a} /></p>}
           {a.detail && ADAPTATION[a.detail] && (
             <p className="mt-1">
               <Badge tone="gold">{t(...ADAPTATION[a.detail])}</Badge>

@@ -2,6 +2,7 @@
 
 // The tabs of a group's page: Talk (or Posts), Books, Members (D-083).
 
+import { By } from "@/components/names";
 import { BookPlus, ChevronUp, MessagesSquare, Plus, Search, Trash2, UsersRound, Vote } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
@@ -103,7 +104,7 @@ export function BooksTab({ g, onChange }: { g: GroupPage; onChange: () => void }
                     <span className="w-10 shrink-0">{b && <BookCover book={b} size="sm" fill />}</span>
                     <span className="min-w-0">
                       <span className="line-clamp-2 break-words font-serif leading-snug">{b?.title ?? s.book.title}</span>
-                      <span className="block truncate text-xs text-ink-soft">{b?.author}</span>
+                      <span className="block truncate text-xs text-ink-soft"><By b={b} /></span>
                     </span>
                   </Link>
                   {mine && (s.mine || runs(g.me)) && (

@@ -3,6 +3,7 @@
 // One audiobook (D-027): its own title, linked to the original work, with its own rating and
 // reviews. Other recordings of the same work are listed below.
 
+import { By } from "@/components/names";
 import { BookOpen, Check, Clock, Download, Headphones, Pause, PenLine, Play } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
@@ -61,7 +62,7 @@ export default function AudiobookPage() {
           </span>
         </div>
         <h1 className="mt-6 break-words font-serif text-3xl leading-tight">{book.title}</h1>
-        <p className="text-ink-soft">{book.author}</p>
+        <p className="text-ink-soft"><By b={book} /></p>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
           <Badge tone="forest">
             <Headphones size={12} aria-hidden /> {t("Audiobook", "অডিওবুক")}

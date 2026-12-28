@@ -4,6 +4,7 @@
 // correctly and already has the app's fonts (Hind Siliguri, Tiro Bangla, Bricolage) loaded, so the
 // image follows the reader's language. The server route stays as the English link preview.
 
+import { nameIn } from "@/lib/names";
 import { bnDigits, groupNum, monthName, type DateLang } from "@/lib/dates";
 import type { Book } from "@/lib/mock-data";
 import type { YearReview } from "./data";
@@ -30,8 +31,8 @@ export function fontFamilies(): Fonts {
 const L = (lang: DateLang, en: string, bn: string) => (lang === "bn" ? bn : en);
 const num = (n: number, lang: DateLang) => groupNum(n, lang);
 const yearStr = (y: number, lang: DateLang) => (lang === "bn" ? bnDigits(y) : String(y));
-const titleOf = (b: Book, lang: DateLang) => (lang === "bn" ? b.title : b.lang === "bn" ? b.titleAlt : b.title);
-const authorOf = (b: Book, lang: DateLang) => (lang === "bn" ? b.author : b.lang === "bn" ? b.authorAlt : b.author);
+const titleOf = (b: Book) => b.title;
+const authorOf = (b: Book, lang: DateLang) => nameIn(lang, b.author, b.authorAlt);
 const month = (year: number, m: number, lang: DateLang, width: "short" | "long") => monthName(Date.UTC(year, m, 15), lang, width);
 
 export function loadImage(src: string) {
@@ -108,7 +109,7 @@ export function cover(ctx: CanvasRenderingContext2D, b: Book, x: number, y: numb
   ctx.fillStyle = b.cover.fg;
   ctx.textBaseline = "top";
   ctx.font = `${Math.round(w / 7.5)}px ${f.book}`;
-  wrap(ctx, titleOf(b, lang), w - pad * 2, 3).forEach((line, i) => ctx.fillText(line, pad, pad + i * Math.round(w / 6)));
+  wrap(ctx, titleOf(b), w - pad * 2, 3).forEach((line, i) => ctx.fillText(line, pad, pad + i * Math.round(w / 6)));
   ctx.globalAlpha = 0.8;
   ctx.font = `${Math.round(w / 12)}px ${f.ui}`;
   ctx.textBaseline = "bottom";
@@ -225,7 +226,7 @@ function drawStory(ctx: CanvasRenderingContext2D, r: YearReview, logo: HTMLImage
   statBlock(ctx, num(r.pages, lang), L(lang, "pages", "পাতা"), 560, 1020, 130, C.marigold, f, lang);
 
   const rowsY = 1240;
-  const longest = `${titleOf(r.longest, lang)} · ${lang === "bn" ? bnDigits(r.longest.pages) : r.longest.pages}${L(lang, "p", " পাতা")}`;
+  const longest = `${titleOf(r.longest)} · ${lang === "bn" ? bnDigits(r.longest.pages) : r.longest.pages}${L(lang, "p", " পাতা")}`;
   row(ctx, L(lang, "Top genre", "প্রিয় ধরন"), L(lang, r.topGenre.en, r.topGenre.bn), PX, rowsY, W - PX * 2, C.rose, f, lang);
   row(ctx, L(lang, "Favourite author", "প্রিয় লেখক"), L(lang, r.favouriteAuthor.en, r.favouriteAuthor.bn), PX, rowsY + 92, W - PX * 2, C.teal, f, lang);
   row(ctx, L(lang, "Longest book", "সবচেয়ে বড় বই"), longest, PX, rowsY + 184, W - PX * 2, C.marigold, f, lang);

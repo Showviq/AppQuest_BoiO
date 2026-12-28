@@ -118,7 +118,7 @@ function Row({
     <>
       {position && <span className="w-8 shrink-0 text-center font-display text-sm font-semibold tabular-nums text-ink-soft">{position}</span>}
       {w ? (
-        <CatalogCover id={w.id} title={w.title} author={w.authors ?? ""} url={w.cover_url} size="sm" />
+        <CatalogCover id={w.id} title={w.title} author={w.authors ?? ""} authorEn={w.authors_en} url={w.cover_url} size="sm" />
       ) : null}
       <div className="min-w-0 flex-1">
         <p className={`font-serif leading-snug ${w || piece ? "" : "text-ink-soft"}`}>

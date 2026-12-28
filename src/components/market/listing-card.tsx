@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { MapPin, Truck } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
@@ -59,7 +60,7 @@ export function ListingCard({ listing }: { listing: Listing }) {
           <p className="line-clamp-1 min-w-0 font-serif">{book.title}</p>
           <p className="shrink-0 font-semibold tabular-nums">{taka(listing.price)}</p>
         </div>
-        <p className="line-clamp-1 text-xs text-ink-soft">{book.author}</p>
+        <p className="line-clamp-1 text-xs text-ink-soft"><By b={book} /></p>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
           <ConditionBadge condition={listing.condition} />
           <span className="flex items-center gap-0.5">

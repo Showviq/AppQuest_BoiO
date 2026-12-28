@@ -4,6 +4,7 @@
 // "Request to add a book" (book-request.tsx) and "Request removal" (with a reason). Requests go to the catalog
 // review queue (catalog.suggestion) and show here as Pending until staff decide.
 
+import { By } from "@/components/names";
 import { BookPlus, Clock, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -101,12 +102,12 @@ export function StudioWorks({ page }: { page: string }) {
         {hits.map((w) => (
           <li key={w.work_id} className="flex items-center gap-3 py-2.5">
             <Link href={`/book/${w.slug ?? w.work_id}`} className="w-10 shrink-0">
-              <CatalogCover id={w.work_id} title={w.title} author={w.authors ?? ""} url={w.cover_url} size="sm" fill />
+              <CatalogCover id={w.work_id} title={w.title} author={w.authors ?? ""} authorEn={w.authors_en} url={w.cover_url} size="sm" fill />
             </Link>
             <Link href={`/book/${w.slug ?? w.work_id}`} className="min-w-0 flex-1">
               <span className="block truncate font-serif">{w.title}</span>
               <span className="block truncate text-xs text-ink-soft">
-                {w.authors}
+                <By b={w} />
                 {w.year ? ` · ${num(w.year)}` : ""}
               </span>
             </Link>

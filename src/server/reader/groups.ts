@@ -1,3 +1,4 @@
+import { shownTitle } from "@/server/catalog/shown";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -119,7 +120,7 @@ export function mayTalk(g: GroupFor): string | null {
 
 async function readingOf(viewer: string | null, groupId: string): Promise<GroupRead | undefined> {
   const { rows } = await sql<{ id: string; work_id: string; title: string | null; slug: string | null; starts: string; part: string; n: number; label: string; due: string; done: boolean; done_by: number; thread_id: string; comments: number }>`
-    SELECT r.id, r.work_id, w.title, ${slugOf(sql`r.work_id`)} AS slug, to_char(r.starts_on, 'YYYY-MM-DD') AS starts,
+    SELECT r.id, r.work_id, ${shownTitle} AS title, ${slugOf(sql`r.work_id`)} AS slug, to_char(r.starts_on, 'YYYY-MM-DD') AS starts,
            p.id AS part, p.n, p.label, to_char(p.due_on, 'YYYY-MM-DD') AS due,
            EXISTS (SELECT 1 FROM community.group_part_done d WHERE d.part_id = p.id AND d.user_id = ${viewer}::uuid) AS done,
            (SELECT count(*)::int FROM community.group_part_done d WHERE d.part_id = p.id) AS done_by,
@@ -335,7 +336,7 @@ export async function groupPeople(viewer: string | null, id: string, q: string):
 /** Title and address of works by id. */
 export async function bookRefs(ids: string[]): Promise<Map<string, BookRef>> {
   if (!ids.length) return new Map();
-  const { rows } = await sql<{ id: string; title: string; slug: string | null }>`SELECT w.id, w.title, ${slugOf(sql`w.id`)} AS slug FROM catalog.work w WHERE w.id = ANY(${ids}::uuid[])`.execute(db);
+  const { rows } = await sql<{ id: string; title: string; slug: string | null }>`SELECT w.id, ${shownTitle} AS title, ${slugOf(sql`w.id`)} AS slug FROM catalog.work w WHERE w.id = ANY(${ids}::uuid[])`.execute(db);
   return new Map(rows.map((r) => [r.id, r]));
 }
 

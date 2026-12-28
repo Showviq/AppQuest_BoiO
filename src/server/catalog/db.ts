@@ -121,7 +121,7 @@ export function catalogEdited(): void {
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
  * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
  */
-const PAGE_SHAPE = "4"; // raise it when what a page's data holds changes: pages kept by older code are then not used
+const PAGE_SHAPE = "5"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
   const day = new Date().toISOString().slice(0, 10);
@@ -132,7 +132,9 @@ export type WorkHit = {
   work_id: string;
   title: string;
   title_rom: string | null;
+  /** As the Bangla view shows them; authors_en: the English view (nameIn, lib/names.ts). */
   authors: string | null;
+  authors_en?: string | null;
   year: number | null;
   lang: string | null;
   publisher_bn: string | null;
@@ -213,13 +215,15 @@ export type Translation = {
 };
 
 /** Another work this one adapts, or that adapts it (catalog.work_relation). `detail`: graphic_novel, abridged … */
-export type RelatedWork = { id: string; slug: string | null; title: string; detail: string | null; cover_url: string | null; authors: string | null };
+export type RelatedWork = { id: string; slug: string | null; title: string; detail: string | null; cover_url: string | null; authors: string | null; authors_en?: string | null };
 
 export type Work = {
   id: string;
   slug: string | null;
   title: string;
   title_rom: string | null;
+  /** What title_rom is: the title spelt in English letters, translated, or the Bangla title. */
+  second_kind?: "spelling" | "translation" | "bangla" | null;
   orig_title: string | null;
   orig_lang: string | null;
   subtitle: string | null;
@@ -257,7 +261,7 @@ export type Work = {
    */
   anthology: boolean;
   /** Who a book by others is about: a memorial volume, a biography (decision about_person). */
-  about: { id: string; slug: string | null; name: string }[];
+  about: { id: string; slug: string | null; name: string; alt: string | null }[];
   /** Notable pieces in this book that have their own page (catalog.piece_in), not already in `contents`. */
   pieces: (PieceRef & { detail: string | null })[];
 };
@@ -406,8 +410,10 @@ const EDITION_COVER = (cols: Set<string>) =>
         order: "cv.source = 'rokomari', cv.file IS NULL, cv.url",
       }
     : { url: "cv.url", where: `AND NOT cv.url = ANY(${BLOCKED_COVERS})`, order: "cv.url" };
+/** Pseudo-column in servingCols(): shown titles and names exist (catalog/sql/025_shown_titles.sql). */
+const SHOWN = "#catalog.title_shown";
 let colCache: { at: number; cols: Set<string> } | null = null;
-async function servingCols(): Promise<Set<string>> {
+export async function servingCols(): Promise<Set<string>> {
   if (colCache && Date.now() - colCache.at < 30_000) return colCache.cols;
   const { rows } = await pool.query<{ attname: string }>(
     `SELECT attname FROM pg_attribute WHERE attrelid = to_regclass('serving.book_search') AND attnum > 0 AND NOT attisdropped
@@ -422,10 +428,13 @@ async function servingCols(): Promise<Set<string>> {
      UNION ALL SELECT $6 WHERE to_regclass('catalog.piece_in_live') IS NOT NULL
      UNION ALL SELECT $7 WHERE to_regclass('serving.search_word') IS NOT NULL
      UNION ALL SELECT $8 WHERE to_regclass('serving.search_phon') IS NOT NULL
-     UNION ALL SELECT $9 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.cover') AND attname = 'file' AND NOT attisdropped)`,
-    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES, SEARCH_WORDS, SEARCH_PHON, COVER_FILES],
+     UNION ALL SELECT $9 WHERE EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('catalog.cover') AND attname = 'file' AND NOT attisdropped)
+     UNION ALL SELECT $10 WHERE to_regclass('catalog.title_shown') IS NOT NULL AND to_regclass('catalog.person_script') IS NOT NULL`,
+    [SLUGS, KINDS, SERIES_KEYS, PROFILES, PUB_PROFILE, PIECES, SEARCH_WORDS, SEARCH_PHON, COVER_FILES, SHOWN],
   );
   colCache = { at: Date.now(), cols: new Set(rows.map((r) => r.attname)) };
+  personScript = colCache.cols.has(SHOWN);
+  englishAuthors = colCache.cols.has("authors_en");
   return colCache.cols;
 }
 
@@ -438,6 +447,24 @@ function slugSql(type: EntityType | null, idExpr: string) {
   if (!type || !ETYPES.includes(type)) return "NULL::text";
   return `(SELECT sl.slug FROM catalog.slug sl WHERE sl.entity_type = '${type}' AND sl.entity_id = ${idExpr} AND sl.is_primary)`;
 }
+/**
+ * A person's name as shown (D-118): Bangla letters for a writer of Bangla, English letters for everyone else
+ * (catalog.person_script); NAME_ALT the other spelling. The English view picks its own from the two: nameIn (lib/names.ts).
+ */
+let personScript = false;
+/** A book's writers as the English view shows them (serving.book_search b), NULL on builds without. */
+let englishAuthors = false;
+const AUTHORS_EN = () => (englishAuthors ? "b.authors_en" : "NULL::text");
+/** A work's title as shown (D-118): catalog.title_shown, unless the title was edited since. */
+const SHOWN_TITLE = (col: "title" | "title_rom" | "kind"): string => {
+  const ts = `(SELECT ts.${col} FROM catalog.title_shown ts WHERE ts.work_id = work.id AND ts.built = work.title)`;
+  if (col === "kind") return personScript ? ts : "NULL::text";
+  if (!personScript) return col;
+  return col === "title" ? `coalesce(${ts}, title)` : `CASE WHEN ${SHOWN_TITLE("title")} = title AND ${ts} IS NULL THEN title_rom ELSE ${ts} END`;
+};
+const LATIN_NAME = (p: string) => (personScript ? `EXISTS (SELECT 1 FROM catalog.person_script ps WHERE ps.person_id = ${p}.id)` : "false");
+export const NAME = (p = "p") => `CASE WHEN ${LATIN_NAME(p)} THEN coalesce(${p}.name_rom, ${p}.name_bn) ELSE coalesce(${p}.name_bn, ${p}.name_rom) END`;
+export const NAME_ALT = (p = "p") => `CASE WHEN ${p}.name_bn IS NOT NULL AND ${p}.name_rom IS NOT NULL THEN CASE WHEN ${LATIN_NAME(p)} THEN ${p}.name_bn ELSE ${p}.name_rom END END`;
 const hasSlugs = async () => (await servingCols()).has(SLUGS);
 
 /**
@@ -472,7 +499,7 @@ async function loadResolveKey(type: EntityType, key: string): Promise<{ id: stri
 }
 
 const HIT_COLS = (cols: Set<string>) =>
-  `b.work_id, b.title, b.title_rom, b.authors, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
+  `b.work_id, b.title, CASE WHEN lower(b.title_rom) <> lower(b.title) THEN b.title_rom END AS title_rom, b.authors, ${AUTHORS_EN()} AS authors_en, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
    b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, ${COVER()} AS cover_url,
    ${slugSql(cols.has(SLUGS) ? "work" : null, "b.work_id")} AS slug,
    ${cols.has("subjects") ? `coalesce('${NO_BANGLA_MARK}' = ANY(b.subjects), false)` : "false"} AS no_bangla,
@@ -655,8 +682,8 @@ async function queryTopAuthors(slugs: string[], limit: number): Promise<TopAutho
        FROM serving.book_search b, unnest(b.author_ids) AS x(id)
        WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)}
        GROUP BY x.id ORDER BY works DESC, pop DESC LIMIT $2)
-     SELECT p.id, ${slug} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
-            CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, a.works,
+     SELECT p.id, ${slug} AS slug, ${NAME()} AS name,
+            ${NAME_ALT()} AS alt, a.works,
             p.profile->'photo'->>'copy' AS photo
      FROM a JOIN catalog.person p ON p.id = a.id
      WHERE coalesce(p.name_bn, p.name_rom) IS NOT NULL
@@ -1006,7 +1033,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
                                                     WHERE c.search_text LIKE '%' || catalog.norm(${qa}) || '%' LIMIT ${MANY}) x) >= ${MANY} AS many)
            ${seriesKeys ? `, ss AS (SELECT s.id FROM catalog.series s, q WHERE ${STRONG_SERIES} LIMIT 3)` : ""}${fuzzyCtes},
            b AS (
-             SELECT b.*, coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k, false) AS exact,
+             SELECT b.*, coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k${cols.has("built_title") ? " OR (b.title <> b.built_title AND catalog.title_key(b.title) = q.k)" : ""}, false) AS exact,
                     ${member} AS member,
                     coalesce(${allWords}, false) AS all_words,
                     -- every query word (2+) in the work's title or author words, in one of its spellings: "jafor ekbal"
@@ -1206,6 +1233,8 @@ export type Person = {
   slug: string | null;
   name_bn: string | null;
   name_rom: string | null;
+  /** Not a writer of Bangla: shown in English letters in both languages (D-118). */
+  latin?: boolean;
   born: number | null;
   died: number | null;
   roles: { role: string; works: number }[];
@@ -1230,7 +1259,7 @@ async function loadPerson(id: string): Promise<Person | null> {
   const slug = slugSql(cols.has(SLUGS) ? "person" : null, "id");
   const prof = cols.has(PROFILES) ? ", bio_bn, bio_en, bio_source, nullif(profile, '{}'::jsonb) AS profile" : "";
   const [p, roles, subjects] = await Promise.all([
-    pool.query(`SELECT id, ${slug} AS slug, name_bn, name_rom, born, died${prof} FROM catalog.person WHERE id = $1`, [pid]),
+    pool.query(`SELECT id, ${slug} AS slug, name_bn, name_rom, ${LATIN_NAME("person")} AS latin, born, died${prof} FROM catalog.person WHERE id = $1`, [pid]),
     // Book counts per role, of the works their page lists (listed only, as listWorks shows them);
     // anthologies they wrote for (not edited) count apart ("Appears in").
     pool.query<{ role: string; works: number }>(
@@ -1332,7 +1361,7 @@ async function workPeople(wid: string) {
   try {
     return await pool.query<Work["authors"][number]>(
       `WITH r AS (
-         SELECT p.id, coalesce(p.name_bn, p.name_rom) AS name, CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt,
+         SELECT p.id, ${NAME()} AS name, ${NAME_ALT()} AS alt,
                 CASE WHEN c.role = 'author' AND wa.main IS FALSE THEN 'editor' ELSE c.role END AS role,
                 min(c.position) AS pos, min(wa.rank) AS rk
          FROM catalog.edition e
@@ -1346,8 +1375,8 @@ async function workPeople(wid: string) {
     );
   } catch {
     return pool.query<Work["authors"][number]>(
-      `SELECT p.id, ${slugSql(null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
-              CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt, c.role, min(c.position) AS pos
+      `SELECT p.id, ${slugSql(null, "p.id")} AS slug, ${NAME()} AS name,
+              ${NAME_ALT()} AS alt, c.role, min(c.position) AS pos
        FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id JOIN catalog.person p ON p.id = c.person_id
        WHERE e.work_id = $1 GROUP BY p.id, c.role ORDER BY (c.role = 'author') DESC, pos`,
       [wid],
@@ -1365,7 +1394,7 @@ async function peopleAbout(wid: string): Promise<Work["about"]> {
   const slug = slugSql((await hasSlugs()) ? "person" : null, "p.id");
   return pool
     .query<Work["about"][number]>(
-      `SELECT p.id, ${slug} AS slug, coalesce(p.name_bn, p.name_rom) AS name
+      `SELECT p.id, ${slug} AS slug, ${NAME()} AS name, ${NAME_ALT()} AS alt
        FROM (${ABOUT}) a JOIN catalog.person p ON p.id = a.person_id WHERE a.work_id = $1 ORDER BY name`,
       [wid],
     )
@@ -1389,6 +1418,7 @@ const relatedWork = (r: RelatedWork): RelatedWork => ({
   detail: r.detail,
   cover_url: r.cover_url,
   authors: r.authors,
+  authors_en: r.authors_en,
 });
 
 export async function getWork(id: string): Promise<Work | null> {
@@ -1404,7 +1434,7 @@ async function loadWork(id: string): Promise<Work | null> {
 
   const w = await pool
     .query(
-      `SELECT id, ${slugOf("work", "id")} AS slug, title, title_rom, orig_title, orig_lang, subtitle, first_year,
+      `SELECT id, ${slugOf("work", "id")} AS slug, ${SHOWN_TITLE("title")} AS title, ${SHOWN_TITLE("title_rom")} AS title_rom, ${SHOWN_TITLE("kind")} AS second_kind, orig_title, orig_lang, subtitle, first_year,
               description, description_source, description_url, visibility, kind_hint${(await servingCols()).has(PROFILES) ? ", description_en" : ""}
        FROM catalog.work WHERE id = $1`,
       [wid],
@@ -1470,7 +1500,7 @@ async function loadWork(id: string): Promise<Work | null> {
     pool
       .query<RelatedWork & { dir: "adaptation" | "source" }>(
         `SELECT CASE WHEN r.related_work_id = $1 THEN 'adaptation' ELSE 'source' END AS dir,
-                o.id, ${slugOf("work", "o.id")} AS slug, o.title, r.detail, ${COVER()} AS cover_url, b.authors
+                o.id, ${slugOf("work", "o.id")} AS slug, coalesce(b.title, o.title) AS title, r.detail, ${COVER()} AS cover_url, b.authors, ${AUTHORS_EN()} AS authors_en
          FROM catalog.work_relation r
          JOIN catalog.work o ON o.id = CASE WHEN r.related_work_id = $1 THEN r.work_id ELSE r.related_work_id END
          LEFT JOIN serving.book_search b ON b.work_id = o.id
@@ -1701,8 +1731,8 @@ export async function authorPieceList(
   const args = [term || null, term ? pieceKeys(term) : null];
   const [author, list, kinds] = await Promise.all([
     pool.query<Piece["author"]>(
-      `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
-              CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt
+      `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, ${NAME()} AS name,
+              ${NAME_ALT()} AS alt
        FROM catalog.person p WHERE p.id = $1`,
       [personId],
     ),
@@ -1724,7 +1754,7 @@ export async function authorPieceList(
 }
 
 /** A piece in search results, with its author's name. */
-export type PieceHit = PieceRef & { author: { id: string; slug: string | null; name: string } };
+export type PieceHit = PieceRef & { author: { id: string; slug: string | null; name: string; alt: string | null } };
 
 /**
  * Pieces whose title matches a search (pieceMatch): exact titles first, then the most famous
@@ -1734,18 +1764,18 @@ export async function searchPieces(q: string, limit = 4): Promise<PieceHit[]> {
   const term = q.trim().slice(0, 120);
   if (term.length < 2 || !(await hasPieces())) return [];
   const [{ phon }, slugs] = await Promise.all([pieceMedia(), hasSlugs()]);
-  const { rows } = await pool.query<PieceRef & { author_id: string; author_slug: string | null; author_name: string }>(
+  const { rows } = await pool.query<PieceRef & { author_id: string; author_slug: string | null; author_name: string; author_alt: string | null }>(
     `SELECT ${PIECE_COLS("p")}, a.id AS author_id, ${slugSql(slugs ? "person" : null, "a.id")} AS author_slug,
-            coalesce(a.name_bn, a.name_rom) AS author_name
+            ${NAME("a")} AS author_name, ${NAME_ALT("a")} AS author_alt
      FROM catalog.piece_live p JOIN catalog.person a ON a.id = p.person_id
      WHERE p.work_id IS NULL AND ${pieceMatch(phon, "$1", "$2")}
      ORDER BY ${pieceRank("$1")}, p.sitelinks DESC NULLS LAST, p.id
      LIMIT $3`,
     [term, pieceKeys(term), Math.min(Math.max(limit, 1), 20)],
   );
-  return rows.map(({ author_id, author_slug, author_name, ...p }) => ({
+  return rows.map(({ author_id, author_slug, author_name, author_alt, ...p }) => ({
     ...p,
-    author: { id: author_id, slug: author_slug, name: author_name },
+    author: { id: author_id, slug: author_slug, name: author_name, alt: author_alt },
   }));
 }
 
@@ -1793,13 +1823,13 @@ export async function getPiece(key: string): Promise<{ piece: Piece; book: { id:
   type NavRow = PieceRef & { pos: "prev" | "next" | "self"; idx: number; total: number };
   const [author, books, audio, nav] = await Promise.all([
     pool.query<Piece["author"]>(
-      `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, coalesce(p.name_bn, p.name_rom) AS name,
-              CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt
+      `SELECT p.id, ${slugSql(slugs ? "person" : null, "p.id")} AS slug, ${NAME()} AS name,
+              ${NAME_ALT()} AS alt
        FROM catalog.person p WHERE p.id = $1`,
       [r.person_id],
     ),
     pool.query<Piece["books"][number]>(
-      `SELECT o.id, ${slugSql(slugs ? "work" : null, "o.id")} AS slug, o.title, i.detail, ${COVER()} AS cover_url, b.authors, i.evidence
+      `SELECT o.id, ${slugSql(slugs ? "work" : null, "o.id")} AS slug, coalesce(b.title, o.title) AS title, i.detail, ${COVER()} AS cover_url, b.authors, ${AUTHORS_EN()} AS authors_en, i.evidence
        FROM catalog.piece_in_live i
        JOIN catalog.work o ON o.id = i.work_id AND o.visibility <> 'hidden'
        LEFT JOIN serving.book_search b ON b.work_id = o.id
@@ -1865,7 +1895,7 @@ const NO_STRUCTURE: Structure = { kind: "single", contents: [], contained_in: []
 async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
   const slugOf = (expr: string) => slugSql(slugs ? "work" : null, expr);
   const rel = (alias: string) =>
-    `${alias}.id, ${slugOf(`${alias}.id`)} AS slug, ${alias}.title, ${COVER()} AS cover_url, b.authors`;
+    `${alias}.id, ${slugOf(`${alias}.id`)} AS slug, coalesce(b.title, ${alias}.title) AS title, ${COVER()} AS cover_url, b.authors, ${AUTHORS_EN()} AS authors_en`;
   try {
     const [k, contents, within, series] = await Promise.all([
       // extra.contents: lines an owner or librarian set (override 'contents'): shown at once; the
@@ -1909,8 +1939,8 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
            WHERE se.series_id IN (SELECT series_id FROM catalog.series_entry WHERE work_id = $1)),
          nb AS (
            SELECT e.series_id, e.is_collection, e.set_pub, e.set_tag, e.n, e.position,
-                  json_build_object('id', o.id, 'slug', ${slugOf("o.id")}, 'title', o.title, 'detail', NULL,
-                                    'cover_url', ${COVER()}, 'authors', b.authors, 'position', e.position) AS j
+                  json_build_object('id', o.id, 'slug', ${slugOf("o.id")}, 'title', coalesce(b.title, o.title), 'detail', NULL,
+                                    'cover_url', ${COVER()}, 'authors', b.authors, 'authors_en', ${AUTHORS_EN()}, 'position', e.position) AS j
            FROM e JOIN catalog.work o ON o.id = e.work_id LEFT JOIN serving.book_search b ON b.work_id = o.id)
          SELECT s.id, ${slugSql(slugs ? "series" : null, "s.id")} AS slug, s.title, me.position, me.is_collection,
                 nullif(concat_ws(' · ', coalesce(sp.name_bn, sp.name_en), CASE WHEN sp.id IS NOT NULL THEN nullif(me.set_tag, '') END), '') AS set,
@@ -2005,7 +2035,9 @@ export type SeriesHit = {
   /** Up to three covers of its first entries, for the stacked-books visual. */
   covers: { id: string; title: string; url: string | null }[];
   /** Its main author(s), up to two (majorAuthors). */
+  /** As the Bangla view shows them; authors_en: the English view (nameIn, lib/names.ts). */
   authors: string | null;
+  authors_en?: string | null;
   /**
    * The query names this series (STRONG_SERIES): shown above the books, its members first among
    * them. Otherwise a weaker name match, shown below the books.
@@ -2028,7 +2060,7 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
   const cols = await servingCols();
   if (!cols.has(KINDS)) return [];
   const keys = cols.has(SERIES_KEYS);
-  const { rows } = await pool.query<SeriesHit & { entries: [string | null, boolean][] }>(
+  const { rows } = await pool.query<SeriesHit & { entries: [string | null, boolean, string | null][] }>(
     `WITH q AS (SELECT catalog.norm($1) AS n${keys ? ", catalog.series_fold($1) AS f, $3::text AS p" : ""}),
      c AS (
        ${
@@ -2054,7 +2086,7 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
                  FROM catalog.series_entry s2 JOIN serving.book_search b2 ON b2.work_id = s2.work_id
                  WHERE s2.series_id = s.id AND ${NOT_HIDDEN(cols).replace("b.", "b2.")}
                  ORDER BY (b2.cover_url IS NOT NULL) DESC, s2.is_collection, s2.sort_key NULLS LAST LIMIT 3) x) AS covers,
-              json_agg(json_build_array(b.authors, se.is_collection) ORDER BY se.sort_key NULLS LAST, b.title) AS entries
+              json_agg(json_build_array(b.authors, se.is_collection, ${AUTHORS_EN()}) ORDER BY se.sort_key NULLS LAST, b.title) AS entries
        FROM catalog.series_entry se JOIN serving.book_search b ON b.work_id = se.work_id
        WHERE se.series_id = s.id AND ${NOT_HIDDEN(cols)}) e
      WHERE e.books + e.collections > 0 AND (s.strong OR s.score >= ${WEAK_SERIES_MIN})
@@ -2065,6 +2097,7 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
   return rows.map(({ entries, ...r }) => ({
     ...r,
     authors: majorAuthors((entries ?? []).map(([authors, is_collection]) => ({ authors, is_collection }))),
+    authors_en: majorAuthors((entries ?? []).map(([authors, is_collection, en]) => ({ authors: en ?? authors, is_collection }))),
   }));
 }
 

@@ -147,6 +147,7 @@ export function CatalogSearch({
             ) : (
               <WorkList
                 list={list}
+                second={Boolean(filters.q)}
                 href={(n) => pageHref("/browse", filterQuery(filters), n)}
                 empty={
                   series.length || bundle || people.length || publishers.length || pieces.length ? (

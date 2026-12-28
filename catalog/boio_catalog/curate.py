@@ -923,7 +923,7 @@ def cmd_probe(conn, top: int | None, title: str | None, author: str | None, incl
                           -- re-audit a work when it changed since (editions, title, authors) or after 6 months
                           AND (%s OR NOT EXISTS (SELECT 1 FROM catalog.curation_audit a WHERE a.entity_type = 'work' AND a.entity_id = b.work_id
                                AND a.audited_at > now() - interval '6 months'
-                               AND a.fingerprint IS NOT DISTINCT FROM md5(b.edition_count::text || '|' || b.title || '|'
+                               AND a.fingerprint IS NOT DISTINCT FROM md5(b.edition_count::text || '|' || b.built_title || '|'
                                                                           || coalesce(array_to_string(b.author_ids, ','), ''))))
                           ORDER BY b.popularity DESC NULLS LAST, b.work_id OFFSET %s LIMIT %s""", (include_audited, offset, top or 25))
     groups = [neighbourhood(conn, r["work_id"]) for r in rows]
@@ -1850,7 +1850,7 @@ def apply_line(conn, obj, run_id: int | None, by: str = ACTOR) -> dict:
         for t, i, result in marks:
             # fingerprint = what the work looked like when audited; probe re-audits it once that changes
             q(conn, """INSERT INTO catalog.curation_audit (entity_type, entity_id, run_id, result, fingerprint)
-                       VALUES (%s, %s, %s, %s, (SELECT md5(b.edition_count::text || '|' || b.title || '|' || coalesce(array_to_string(b.author_ids, ','), '')) FROM serving.book_search b WHERE b.work_id = %s))
+                       VALUES (%s, %s, %s, %s, (SELECT md5(b.edition_count::text || '|' || b.built_title || '|' || coalesce(array_to_string(b.author_ids, ','), '')) FROM serving.book_search b WHERE b.work_id = %s))
                        ON CONFLICT (entity_type, entity_id) DO UPDATE SET audited_at = now(), run_id = EXCLUDED.run_id,
                        fingerprint = EXCLUDED.fingerprint,
                        result = CASE WHEN catalog.curation_audit.result = 'fixed' AND EXCLUDED.result = 'ok' THEN 'fixed' ELSE EXCLUDED.result END""",

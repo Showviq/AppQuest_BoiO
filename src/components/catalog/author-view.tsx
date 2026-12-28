@@ -1,5 +1,6 @@
 "use client";
 
+import { useNames } from "@/components/names";
 import { BadgeCheck, Coins, MessageSquareText, Star } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -75,7 +76,7 @@ export function AuthorView({
   const mockId = mockAuthorFor(person.id);
   const entry = mockId ? getAuthorEntry(mockId) : undefined;
   const pro = entry?.profile;
-  const name = person.name_bn ?? person.name_rom ?? "";
+  const [name] = useNames().person(person);
   const nameAlt = person.name_rom ?? name;
   const rating = entry ? authorRating(entry) : { avg: 0, count: 0 };
 
@@ -176,7 +177,7 @@ export function AuthorView({
           </Button>
         )}
       </div>
-      {pro && <TipSheet open={tip} onClose={() => setTip(false)} personId={person.id} name={t(nameAlt, name)} />}
+      {pro && <TipSheet open={tip} onClose={() => setTip(false)} personId={person.id} name={name} />}
     </>
   );
 

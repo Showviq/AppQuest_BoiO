@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { Bookmark, Check, MapPin, ShieldCheck, Star, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams } from "next/navigation";
@@ -77,7 +78,7 @@ export default function ListingPage() {
       <div className="mt-6 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="font-serif text-2xl leading-tight">{book.title}</h1>
-          <p className="text-ink-soft">{book.author}</p>
+          <p className="text-ink-soft"><By b={book} /></p>
         </div>
         <p className="shrink-0 text-2xl font-semibold tabular-nums">{taka(listing.price)}</p>
       </div>

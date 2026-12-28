@@ -97,7 +97,7 @@ def candidates(out: Path, files: list[str]) -> None:
         if k and len(re.sub(r"\s", "", t)) >= 7 and not is_selection_title(t) and not is_generic_title(t):
             twin[k].append([w, t, a])
     # a title several Bangla writers used (নির্বাচিত গল্প, বাংলাদেশ) says nothing
-    common = Counter(k for k, _ in {(title_key(t), a) for t, a in _rows(c, "SELECT title, authors FROM serving.book_search WHERE visibility = 'listed' AND orig_lang = 'bn'")})
+    common = Counter(k for k, _ in {(title_key(t), a) for t, a in _rows(c, "SELECT built_title, authors FROM serving.book_search WHERE visibility = 'listed' AND orig_lang = 'bn'")})
     trd = dict(_rows(c, """SELECT a.person_id::text, count(DISTINCT e.id) FROM catalog.edition e JOIN catalog.contribution a ON a.edition_id = e.id AND a.role = 'author'
             JOIN catalog.contribution t ON t.edition_id = e.id AND t.role = 'translator' AND t.person_id <> a.person_id WHERE e.lang = 'bn' GROUP BY 1"""))
     says = defaultdict(list)

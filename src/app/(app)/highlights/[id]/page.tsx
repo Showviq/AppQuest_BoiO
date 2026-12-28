@@ -5,6 +5,7 @@
 // Share as card, and for the owner Edit / Public-Private / Delete. Someone else's private
 // highlight (or a private account's, unless I follow them) is not found.
 
+import { By } from "@/components/names";
 import { BookOpen, ImageDown, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
@@ -58,7 +59,7 @@ export default function HighlightPage() {
           <span className="min-w-0 flex-1">
             <span className="block truncate font-serif text-lg leading-tight">{book.title}</span>
             <span className="block truncate text-sm text-ink-soft">
-              {book.author}
+              <By b={book} />
               {h.page ? ` · ${t("p.", "পৃ.")} ${num(h.page)}` : ""}
             </span>
           </span>

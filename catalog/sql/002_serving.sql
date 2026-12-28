@@ -14,6 +14,10 @@ DROP VIEW IF EXISTS serving.work_translation;
 -- credited together on most editions, so they stay main authors.
 -- rank: main authors first, then by edition count, then credit position. The app's work page
 -- (src/server/catalog/db.ts getWork) reads this view too.
+-- The shown title and names (025_shown_titles.sql, titles.py) are read below: the tables must exist first.
+CREATE TABLE IF NOT EXISTS catalog.title_shown (work_id uuid PRIMARY KEY, built text NOT NULL, title text NOT NULL, title_rom text, why text NOT NULL, kind text);
+CREATE TABLE IF NOT EXISTS catalog.person_script (person_id uuid PRIMARY KEY);
+
 CREATE VIEW serving.work_author AS
 WITH c AS (
   SELECT e.work_id, c.person_id, count(DISTINCT e.id) AS editions, min(c.position) AS pos
@@ -234,10 +238,12 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
 ), au AS (    -- main authors, most-credited first (serving.work_author)
   SELECT wa.work_id,
          array_agg(p.id ORDER BY wa.rank)                                  AS author_ids,
-         string_agg(coalesce(p.name_bn, p.name_rom), ', ' ORDER BY wa.rank) AS authors,
+         string_agg(CASE WHEN ps.person_id IS NULL THEN coalesce(p.name_bn, p.name_rom) ELSE coalesce(p.name_rom, p.name_bn) END, ', ' ORDER BY wa.rank) AS authors,
+         string_agg(coalesce(p.name_rom, p.name_bn), ', ' ORDER BY wa.rank) AS authors_en,
          string_agg(concat_ws(' ', p.name_bn, p.name_rom), ' ' ORDER BY wa.rank) AS author_text
   FROM wa
   JOIN catalog.person p ON p.id = wa.person_id
+  LEFT JOIN catalog.person_script ps ON ps.person_id = p.id
   WHERE wa.main
   GROUP BY wa.work_id
 ), co AS (    -- minority "authors" (usually editors credited as author on one edition)
@@ -293,8 +299,10 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   GROUP BY cvl.work_id
 )
 SELECT w.id                                  AS work_id,
-       w.title,
-       w.title_rom,
+       coalesce(ts.title, w.title)            AS title,         -- what pages show (D-118); title_key is of the build's title
+       CASE WHEN ts.work_id IS NULL THEN w.title_rom ELSE ts.title_rom END AS title_rom,
+       w.title                                AS built_title,   -- what books are matched by
+       ts.kind                                AS second_kind,   -- what title_rom is: spelling | translation | bangla, NULL unlabelled
        coalesce(w.first_year, ed.min_year)    AS year,
        ed.lang,
        ed.pages,
@@ -312,33 +320,35 @@ SELECT w.id                                  AS work_id,
        (bk.work_id IS NOT NULL)               AS backed,
        isb.isbns,
        au.author_ids,
-       au.authors,
+       au.authors,                            -- as the Bangla view shows them
+       au.authors_en,
        co.contributors,
        pb.name_bn                             AS publisher_bn,
        pb.name_en                             AS publisher_en,
        cv.url                                 AS cover_url,
        cv.urls                                AS cover_urls,    -- rotate daily: lib/edition-rule.ts
        catalog.norm(concat_ws(' ',
-         w.title, w.title_rom, w.orig_title, w.subtitle, ed.edition_titles, ed.edition_titles_rom,
+         w.title, w.title_rom, ts.title, ts.title_rom, w.orig_title, w.subtitle, ed.edition_titles, ed.edition_titles_rom,
          au.author_text, pal.alias_text, co.contributor_text, wal.alias_text, pb.name_bn, pb.name_en)) AS search_text,
-       catalog.norm(w.title)                                                      AS title_norm,
-       catalog.norm(w.title_rom)                                                  AS rom_norm,
+       catalog.norm(coalesce(ts.title, w.title))                                  AS title_norm,
+       catalog.norm(CASE WHEN ts.work_id IS NULL THEN w.title_rom ELSE ts.title_rom END) AS rom_norm,
        catalog.norm(concat_ws(' ', au.author_text, pal.alias_text))               AS author_norm,
        -- The words of the title, English title and author names, spelling-folded as the app's FOLD_NORMED:
        -- search's typo candidates (src/server/catalog/db.ts listWorks) come from these via serving.search_word,
        -- not from a trigram scan of search_text (long texts: ~350 ms a query).
        array(SELECT DISTINCT x FROM unnest(regexp_split_to_array(translate(replace(
-               catalog.norm(concat_ws(' ', w.title, w.title_rom, au.author_text, pal.alias_text)), U&'\09BC', ''),
+               catalog.norm(concat_ws(' ', w.title, w.title_rom, ts.title, ts.title_rom, au.author_text, pal.alias_text)), U&'\09BC', ''),
                'ীূঈঊঙৎণষসঁঃ', 'িুইউংতনশশ'), ' ')) x WHERE length(x) >= 2) AS fuzzy_words,
        -- space-insensitive title match: same definition as work grouping (catalog.title_key)
        catalog.title_key(w.title)                                                 AS title_key,
-       catalog.title_key(concat_ws(' ', w.title, w.title_rom, ed.edition_titles, ed.edition_titles_rom)) AS title_compact,
+       catalog.title_key(concat_ws(' ', w.title, w.title_rom, ts.title, ts.title_rom, ed.edition_titles, ed.edition_titles_rom)) AS title_compact,
        w.orig_title,                          -- original-language title, when known (build._original)
        w.orig_lang,
        w.visibility,                          -- listed | unlisted | hidden (catalog/RULES.md "Visibility")
        w.kind_hint                            -- 'academic' (exam guides, textbooks) or NULL
 FROM catalog.work w
 JOIN ed       ON ed.work_id = w.id
+LEFT JOIN catalog.title_shown ts ON ts.work_id = w.id AND ts.built = w.title
 LEFT JOIN ver ON ver.work_id = w.id
 LEFT JOIN serving.work_backed bk ON bk.work_id = w.id
 LEFT JOIN wd  ON wd.work_id = w.id

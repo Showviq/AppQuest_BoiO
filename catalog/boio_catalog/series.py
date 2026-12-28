@@ -851,7 +851,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         "SELECT source_id, data FROM raw.record WHERE source = 'wikipedia_list'") if d.get("series")}
     if tkey is None:
         tkey = Normalizer(conn, "catalog.title_key")
-        tkey.cache.update(conn.execute("SELECT title, title_key FROM serving.book_search").fetchall())
+        tkey.cache.update(conn.execute("SELECT built_title, title_key FROM serving.book_search").fetchall())
     info = {w: parse_title(t) for w, (t, _) in works.items()}
     read_from = {w: t for w, (t, _) in works.items()}   # the title each info was read from
     others: dict[str, list[str]] = defaultdict(list)

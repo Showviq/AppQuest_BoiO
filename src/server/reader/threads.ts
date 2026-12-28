@@ -1,3 +1,4 @@
+import { shownTitle } from "@/server/catalog/shown";
 import "server-only";
 import { type RawBuilder, type Transaction, sql } from "kysely";
 import { type BookRef, type Thread, type ThreadList, type ThreadPage, runs } from "@/lib/groups";
@@ -35,7 +36,7 @@ const select = (viewer: string | null, where: RawBuilder<unknown>, order: RawBui
            t.heart_count, t.comment_count, t.created_at, t.last_active_at, t.video_id, t.part_id,
            g.name AS gname, g.who_posts, g.is_private, g.picture_key, g.picture_version,
            u.handle::text AS handle, coalesce(u.display_name, u.handle::text) AS name, u.is_demo,
-           (SELECT json_agg(json_build_object('id', w.id, 'slug', ${slugOf(sql`w.id`)}, 'title', w.title) ORDER BY tb.pos)
+           (SELECT json_agg(json_build_object('id', w.id, 'slug', ${slugOf(sql`w.id`)}, 'title', ${shownTitle}) ORDER BY tb.pos)
               FROM community.thread_book tb JOIN catalog.work w ON w.id = tb.work_id WHERE tb.thread_id = t.id) AS books,
            s.id AS shelf_id, s.name AS shelf, l.id AS log_id, left(l.review, 600) AS review, l.rating,
            EXISTS (SELECT 1 FROM community.thread_heart h WHERE h.thread_id = t.id AND h.user_id = ${viewer}::uuid) AS hearted,

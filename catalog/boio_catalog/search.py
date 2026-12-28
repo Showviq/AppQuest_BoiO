@@ -16,7 +16,7 @@ WITH q AS (SELECT catalog.norm(%(q)s) AS n, catalog.title_key(%(q)s) AS k,
                   coalesce(regexp_split_to_array(catalog.series_fold(%(q)s), ' '), '{}') AS w),
 hits AS (
   SELECT b.*,
-         coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k, false) AS exact,
+         coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k OR (b.title <> b.built_title AND catalog.title_key(b.title) = q.k), false) AS exact,
          coalesce(cardinality(q.w) > 1 AND (SELECT bool_and(h.t LIKE '%% ' || x || '%%') FROM unnest(q.w) x,
                   (SELECT ' ' || catalog.series_fold(concat_ws(' ', b.title_norm, b.rom_norm)) AS t) h), false) AS all_words,
          greatest(similarity(b.title_norm, q.n),

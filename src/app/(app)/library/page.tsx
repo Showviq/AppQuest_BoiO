@@ -4,6 +4,7 @@
 // Highlights; then Reading now (quick progress) and tabs Read · Reading list · Not finished ·
 // Owned. Goals and Stats belong to the Profile.
 
+import { By } from "@/components/names";
 import { BookOpen, BookX, Bookmark, PackageOpen, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -131,7 +132,7 @@ function Library() {
                     <Link href={bookHref(id)} className="line-clamp-2 font-serif text-lg leading-snug hover:underline">
                       {b.title}
                     </Link>
-                    <p className="truncate text-xs opacity-75">{b.author}</p>
+                    <p className="truncate text-xs opacity-75"><By b={b} /></p>
                     <p className="mt-2 text-sm tabular-nums">
                       {t("p.", "পৃ.")} {num(e.page)}
                       {total > 0 && <span className="opacity-70"> / {num(total)}</span>}
@@ -157,7 +158,7 @@ function Library() {
                           key={n}
                           type="button"
                           onClick={() => quick(b, e, n)}
-                          aria-label={t(`Add ${n} ${n === 1 ? "page" : "pages"} to ${b.titleAlt}`, `${b.title}: আরও ${num(n)} পৃষ্ঠা`)}
+                          aria-label={t(`Add ${n} ${n === 1 ? "page" : "pages"} to ${b.title}`, `${b.title}: আরও ${num(n)} পৃষ্ঠা`)}
                           className="inline-flex h-9 min-w-11 items-center justify-center rounded-full bg-on-forest px-3 text-sm font-semibold tabular-nums text-forest transition hover:brightness-95 active:scale-95 motion-reduce:active:scale-100"
                         >
                           +{num(n)}

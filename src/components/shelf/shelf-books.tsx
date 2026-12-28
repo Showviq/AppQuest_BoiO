@@ -4,6 +4,7 @@
 // list with the owner's notes. In the first two a tap opens the book in a popup (book-peek.tsx). The owner
 // picks the default; a visitor's switch lasts for the visit.
 
+import { By } from "@/components/names";
 import { Check, LayoutGrid, LibraryBig, List } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -142,7 +143,7 @@ function PileView({ books, read, open, onOpen }: { books: Book[]; read?: (id: st
                         {s.trim === 3 && <span aria-hidden className="absolute inset-x-0 inset-y-[9%] border-y-2" style={{ borderColor: s.accent }} />}
                         <span className={`relative flex min-w-0 flex-1 pl-[9%] pr-[11%] ${d.author === "beside" ? "items-baseline justify-between gap-3" : "flex-col"}`}>
                           <span className={`truncate font-serif leading-tight ${d.size}`}>{b.title}</span>
-                          {d.author && <span className={`truncate leading-snug opacity-85 ${d.author === "beside" ? "max-w-[45%] shrink-0 text-xs" : "text-[0.625rem]"}`}>{b.author}</span>}
+                          {d.author && <span className={`truncate leading-snug opacity-85 ${d.author === "beside" ? "max-w-[45%] shrink-0 text-xs" : "text-[0.625rem]"}`}><By b={b} /></span>}
                         </span>
                         {read?.(b.id) && <Check size={d.author ? 13 : 10} strokeWidth={3} aria-hidden className="absolute right-[2.5%]" />}
                       </button>
@@ -174,7 +175,7 @@ function ListView({ books, notes, numbered, read }: ViewProps) {
             <Link href={bookHref(b.id)} className="font-serif text-lg leading-snug underline-offset-4 hover:underline">
               {b.title}
             </Link>
-            <p className="text-sm text-ink-soft">{b.author}</p>
+            <p className="text-sm text-ink-soft"><By b={b} /></p>
             {notes[b.id] && <p className="mt-2 whitespace-pre-line break-words border-l-2 border-lime pl-3 leading-relaxed">{notes[b.id]}</p>}
           </div>
           {read?.(b.id) && (

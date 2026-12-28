@@ -3,6 +3,7 @@
 
 import { clothFor } from "@/components/catalog/catalog-cover";
 import { type Book, getBook } from "@/lib/mock-data";
+import { nameIn } from "@/lib/names";
 import type { RelatedWork, Work, WorkHit } from "@/server/catalog/db";
 
 export function bookFromWork(w: Work): Book {
@@ -19,7 +20,7 @@ export function bookFromWork(w: Work): Book {
     title: w.title,
     titleAlt: w.title_rom ?? w.title,
     author: authors.map((a) => a.name).join(", "),
-    authorAlt: authors.map((a) => a.alt ?? a.name).join(", "),
+    authorAlt: authors.map((a) => nameIn("en", a.name, a.alt)).join(", "),
     year: w.first_year ?? (years.length ? Math.min(...years) : 0),
     pages,
     lang: lang === "en" ? "en" : "bn",
@@ -44,7 +45,7 @@ export function bookFromRelated(r: RelatedWork): Book {
     title: r.title,
     titleAlt: r.title,
     author: r.authors ?? "",
-    authorAlt: r.authors ?? "",
+    authorAlt: r.authors_en ?? r.authors ?? "",
     year: 0,
     pages: 0,
     lang: "bn",
@@ -69,7 +70,7 @@ export function bookFromHit(h: WorkHit): Book {
     title: h.title,
     titleAlt: h.title_rom ?? h.title,
     author: h.authors ?? "",
-    authorAlt: h.authors ?? "",
+    authorAlt: h.authors_en ?? h.authors ?? "",
     year: h.year ?? 0,
     pages: h.pages ?? 0,
     lang: h.lang === "en" ? "en" : "bn",

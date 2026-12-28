@@ -1,5 +1,6 @@
 "use client";
 
+import { useNames } from "@/components/names";
 import { BookX, Search as SearchIcon, SearchX, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -75,9 +76,10 @@ export function EntityView(
   const [tab, setTab] = useState(asked);
   useEffect(() => setTab(asked), [asked]);
 
+  const names = useNames();
   const [name, alt] =
     props.kind === "author"
-      ? [props.person.name_bn ?? props.person.name_rom ?? "", props.person.name_bn ? props.person.name_rom : null]
+      ? names.person(props.person)
       : [props.publisher.name_bn ?? props.publisher.name_en ?? "", props.publisher.name_bn ? props.publisher.name_en : null];
   const born = props.kind === "author" ? (props.person.born ?? props.person.profile?.born?.year) : null;
   const died = props.kind === "author" ? (props.person.died ?? props.person.profile?.died?.year) : null;
@@ -265,6 +267,7 @@ export function EntityView(
         ) : (
           <WorkList
             list={list}
+            second={Boolean(filters.q)}
             href={(n) => pageHref(path, filterQuery({ q: filters.q, sort: filters.sort }, layer?.home ? { tab: "books" } : {}), n, "#books")}
             empty={
               q ? (

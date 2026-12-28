@@ -3,6 +3,7 @@
 // My review of a book: stars, words, or both (docs/14-reading-model.md). One review per book, so the form
 // opens on the one I have. What is typed is kept on this device until it is saved. Also the book picker.
 
+import { By } from "@/components/names";
 import { ChevronRight, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -129,7 +130,7 @@ export function BookPicker({ onPick: pick, only }: { onPick: (b: Book) => void; 
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-serif">{b.title}</span>
                 <span className="block truncate text-sm text-ink-soft">
-                  {b.author}
+                  <By b={b} />
                   {b.year ? <> · {num(b.year)}</> : null}
                 </span>
               </span>
@@ -202,7 +203,7 @@ function Details({ book, onChange, onDone, editions = [], edition }: { book: Boo
         <div className="min-w-0 flex-1">
           <p className="truncate font-serif text-lg leading-tight">{book.title}</p>
           <p className="truncate text-sm text-ink-soft">
-            {book.author}
+            <By b={book} />
             {book.year ? <> · {num(book.year)}</> : null}
           </p>
           {under && <ReadingMark log={{ state: entry?.shelf === "dnf" ? "stopped" : "reading", stoppedPage: entry?.page }} className="mt-1" />}

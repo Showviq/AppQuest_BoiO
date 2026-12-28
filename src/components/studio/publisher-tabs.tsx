@@ -3,7 +3,7 @@
 // A publisher page's Manage tab: Events & stall and Promotions. Only a UI: publisher-manage.tsx marks them Demo.
 
 import { useState } from "react";
-import { useLang, useT } from "@/components/i18n";
+import { useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
 import { Campaigns, Releases } from "@/components/studio/dashboard";
 import { type PlanId, publisherPlans, usePromoDemo } from "@/components/studio/promo-demo";
@@ -47,7 +47,6 @@ export function PublisherEvents() {
 
 export function PublisherPromotions() {
   const t = useT();
-  const { lang } = useLang();
   const toast = useToast();
   const demo = usePromoDemo();
   const [plan, setPlan] = useState<PlanId | null>(null);
@@ -55,7 +54,7 @@ export function PublisherPromotions() {
   const chosen = publisherPlans.find((x) => x.id === plan);
   const titleOf = (id: string) => {
     const b = books.find((x) => x.id === id);
-    return lang === "bn" ? b?.title : b?.titleAlt;
+    return b?.title;
   };
   return (
     <>

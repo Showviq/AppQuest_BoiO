@@ -3,6 +3,7 @@
 // Famous public-domain pieces of the catalog (/piece/<slug>), marked "Classic" so nobody takes them for
 // a post: they stand under authors' own pieces in Community › Pieces and fill Home's rail.
 
+import { PersonName } from "@/components/names";
 import { Landmark } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -47,7 +48,7 @@ export function ClassicCard({ piece }: { piece: ClassicPiece }) {
       <span className="mt-1.5 break-words font-serif text-lg leading-snug">{piece.title}</span>
       <span className="mt-1 line-clamp-3 whitespace-pre-line break-words font-serif text-sm leading-relaxed text-ink-soft">{piece.opening}</span>
       <span className="mt-auto pt-2 text-xs font-medium">
-        {t(piece.authorEn ?? piece.author, piece.author)}
+        <PersonName p={{ name: piece.author, alt: piece.authorEn }} />
         {piece.year ? <span className="font-normal text-ink-soft"> · {num(piece.year)}</span> : null}
       </span>
     </Link>

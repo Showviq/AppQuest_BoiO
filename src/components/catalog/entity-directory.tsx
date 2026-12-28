@@ -3,6 +3,7 @@
 // /authors and /publishers: the catalog's people and publishers, most works first, with a
 // search of their own (Bangla, English or Banglish). The query and the page live in the URL (?q=&page=).
 
+import { useNames } from "@/components/names";
 import { BadgeCheck, DatabaseZap, Search as SearchIcon, SearchX, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,6 +26,8 @@ export function entityHref(kind: Kind, h: Pick<EntityHit, "id" | "slug">) {
 export function EntityRow({ kind, h }: { kind: Kind; h: EntityHit }) {
   const t = useT();
   const num = useNum();
+  const names = useNames();
+  const [name, alt] = kind === "person" ? names.pair(h) : [h.name, h.alt];
   const years = h.born || h.died ? `${h.born ? num(h.born) : "?"}–${h.died ? num(h.died) : ""}` : null;
   return (
     <Link href={entityHref(kind, h)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-surface-2">
@@ -37,13 +40,13 @@ export function EntityRow({ kind, h }: { kind: Kind; h: EntityHit }) {
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1 font-medium">
-          <span className="truncate font-serif">{h.name}</span>
+          <span className="truncate font-serif">{name}</span>
           {h.verified && (
             <BadgeCheck size={15} className="shrink-0 text-forest" role="img" aria-label={t("Verified", "যাচাইকৃত")} />
           )}
         </span>
         <span className="block truncate text-sm text-ink-soft">
-          {[h.alt, years, `${num(groupNum(h.works))} ${t("books", "বই")}`].filter(Boolean).join(" · ")}
+          {[alt, years, `${num(groupNum(h.works))} ${t("books", "বই")}`].filter(Boolean).join(" · ")}
         </span>
       </span>
     </Link>

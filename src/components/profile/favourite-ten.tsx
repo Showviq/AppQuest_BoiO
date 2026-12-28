@@ -4,6 +4,7 @@
 // Stored as `favourite: true` on library entries; until I pick any, the demo
 // profile's featured books stand in.
 
+import { By } from "@/components/names";
 import { Check, Pencil, Plus, Search, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -119,7 +120,7 @@ export function FavouriteTen() {
                   <BookCover book={b} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-serif">{b.title}</span>
-                    <span className="block truncate text-sm text-ink-soft">{b.author}</span>
+                    <span className="block truncate text-sm text-ink-soft"><By b={b} /></span>
                   </span>
                   <span
                     aria-hidden

@@ -55,7 +55,7 @@ export function OwnBookSheet({ page, open, onClose, onPick }: { page: string | n
             <li key={w.work_id}>
               <button type="button" onClick={() => onPick({ id: w.work_id, title: w.title })} className="flex min-h-14 w-full items-center gap-3 py-2 text-left hover:text-forest">
                 <span className="w-9 shrink-0">
-                  <CatalogCover id={w.work_id} title={w.title} author={w.authors ?? ""} url={w.cover_url} size="sm" fill />
+                  <CatalogCover id={w.work_id} title={w.title} author={w.authors ?? ""} authorEn={w.authors_en} url={w.cover_url} size="sm" fill />
                 </span>
                 <span className="min-w-0 truncate font-serif">{w.title}</span>
               </button>

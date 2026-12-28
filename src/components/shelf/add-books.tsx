@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { Check, Plus, Search, SearchX } from "lucide-react";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
@@ -53,7 +54,7 @@ export function AddBooksSheet({ bookIds, onToggle, open, onClose }: { bookIds: s
               </span>
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 font-serif leading-snug">{b.title}</span>
-                <span className="block truncate text-xs text-ink-soft">{b.author}</span>
+                <span className="block truncate text-xs text-ink-soft"><By b={b} /></span>
               </span>
               <button
                 type="button"

@@ -1,5 +1,6 @@
 "use client";
 
+import { useNames } from "@/components/names";
 import { BadgeCheck, Feather, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -35,6 +36,7 @@ export function CatalogSearchBox({
   large?: boolean;
 }) {
   const t = useT();
+  const names = useNames();
   const num = useNum();
   const router = useRouter();
   const listId = useId();
@@ -131,11 +133,11 @@ export function CatalogSearchBox({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1 truncate font-serif">
-            {x.name}
+            {kind === "person" ? names.name(x) : x.name}
             {x.verified && <BadgeCheck size={14} className="shrink-0 text-forest" aria-label={t("Verified", "যাচাইকৃত")} />}
           </span>
           <span className="block truncate text-xs text-ink-soft">
-            {[x.alt, `${num(x.works)} ${t("books", "বই")}`].filter(Boolean).join(" · ")}
+            {[kind === "person" ? names.pair(x)[1] : x.alt, `${num(x.works)} ${t("books", "বই")}`].filter(Boolean).join(" · ")}
           </span>
         </span>
       </Link>
@@ -153,7 +155,7 @@ export function CatalogSearchBox({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-serif">{x.title}</span>
           <span className="block truncate text-xs text-ink-soft">
-            {[x.authors, seriesCount(t, num, x.books, x.collections)].filter(Boolean).join(" · ")}
+            {[names.by(x), seriesCount(t, num, x.books, x.collections)].filter(Boolean).join(" · ")}
           </span>
         </span>
         <Badge tone="gold">{t("Series", "সিরিজ")}</Badge>
@@ -273,11 +275,11 @@ export function CatalogSearchBox({
                 className={`flex min-h-12 items-center gap-3 px-4 py-2 transition-colors hover:bg-surface-2 ${i === active ? "bg-surface-2" : ""}`}
               >
                 <span className="w-8 shrink-0">
-                  <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} size="sm" fill />
+                  <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" fill />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-serif">{h.title}</span>
-                  <span className="block truncate text-xs text-ink-soft">{h.authors ?? h.title_rom ?? ""}</span>
+                  <span className="block truncate text-xs text-ink-soft">{[h.title_rom, names.by(h)].filter(Boolean).join(" · ")}</span>
                 </span>
                 <KindBadges h={h} />
               </Link>
@@ -303,7 +305,7 @@ export function CatalogSearchBox({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-serif">{x.title}</span>
-                    <span className="block truncate text-xs text-ink-soft">{[x.author.name, t(...PIECE_KIND[x.kind])].join(" · ")}</span>
+                    <span className="block truncate text-xs text-ink-soft">{[names.name(x.author), t(...PIECE_KIND[x.kind])].join(" · ")}</span>
                   </span>
                 </Link>
               </li>

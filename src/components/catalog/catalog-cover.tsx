@@ -1,4 +1,5 @@
 import { BookCover } from "@/components/book-cover";
+import { useNames } from "@/components/names";
 import { ExternalImg } from "@/components/external-media";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
@@ -32,18 +33,22 @@ export function CatalogCover({
   id,
   title,
   author,
+  authorEn,
   url,
   size = "md",
   fill = false,
 }: {
   id: string;
   title: string;
+  /** As the Bangla view shows it; authorEn: the English view (useNames). */
   author: string;
+  authorEn?: string | null;
   url?: string | null;
   size?: "sm" | "md" | "lg";
   fill?: boolean;
 }) {
-  const book = { id, title, author, cover: clothFor(id) } as Book;
+  const by = useNames().by({ author, authorAlt: authorEn });
+  const book = { id, title, author: by, cover: clothFor(id) } as Book;
   const cloth = <BookCover book={book} size={size} fill={fill} />;
   if (url) {
     const w = fill ? "w-full" : { sm: "w-14", md: "w-28", lg: "w-40" }[size];
@@ -59,7 +64,7 @@ export function CatalogCover({
         kind="cover"
         entity={{ type: "work", id }}
         fallback={cloth}
-        alt={`${title} — ${author}`}
+        alt={`${title} — ${by}`}
         loading="lazy"
         className={`aspect-[2/3] shrink-0 rounded-md object-cover shadow ${w}`}
       />

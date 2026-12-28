@@ -1,3 +1,5 @@
+import { NAME, NAME_ALT, servingCols } from "@/server/catalog/db";
+import { shownTitle } from "@/server/catalog/shown";
 import "server-only";
 import { sql, type RawBuilder, type Transaction } from "kysely";
 import type { DB } from "@/server/db-types";
@@ -70,7 +72,7 @@ const rows = (viewer: string | null, where: RawBuilder<unknown>, limit: number, 
            p.story_id, st.title AS story_title, p.part_no, st.finished_at IS NOT NULL AS finished,
            CASE WHEN p.story_id IS NOT NULL THEN (SELECT count(*)::int FROM community.author_post x WHERE x.story_id = p.story_id AND x.deleted_at IS NULL) END AS parts,
            u.handle::text AS handle, u.display_name, u.is_demo,
-           w.id AS work_id, w.title AS work_title, ${slugOf("work", sql`w.id`)} AS work_slug
+           w.id AS work_id, ${shownTitle} AS work_title, ${slugOf("work", sql`w.id`)} AS work_slug
     FROM community.author_post p
     JOIN identity.app_user u ON u.id = p.user_id
     LEFT JOIN catalog.person pe ON pe.id = p.person_id
@@ -596,6 +598,7 @@ let classicsMemo: { day: string; list: ClassicPiece[] } | null = null;
 export async function classicPieces(): Promise<ClassicPiece[]> {
   const day = new Date().toISOString().slice(0, 10);
   if (classicsMemo?.day === day) return classicsMemo.list;
+  await servingCols(); // NAME needs to know whether this build has catalog.person_script
   const { rows: found } = await sql<Omit<ClassicPiece, "opening"> & { html: string }>`
     WITH pool AS (
       SELECT p.id, p.slug, p.title_bn, p.kind, p.year, p.person_id, max(coalesce(p.sitelinks, 0)) OVER (PARTITION BY p.kind, p.person_id) AS fame,
@@ -607,7 +610,7 @@ export async function classicPieces(): Promise<ClassicPiece[]> {
     ), top AS (
       SELECT *, row_number() OVER (PARTITION BY kind ORDER BY fame DESC, person_id) AS place FROM daily
     )
-    SELECT top.id, top.slug, top.title_bn AS title, top.kind AS form, top.year, coalesce(a.name_bn, a.name_rom) AS author, a.name_rom AS "authorEn", left(t.html, 4000) AS html
+    SELECT top.id, top.slug, top.title_bn AS title, top.kind AS form, top.year, ${sql.raw(NAME("a"))} AS author, ${sql.raw(NAME_ALT("a"))} AS "authorEn", left(t.html, 4000) AS html
     FROM top JOIN catalog.person a ON a.id = top.person_id JOIN catalog.piece_text t ON t.piece_id = top.id
     WHERE top.place <= 8 ORDER BY md5(top.id::text || ${day} || 'order')`.execute(db);
   const list = found.map(({ html, ...p }) => ({ ...p, opening: opening(html, p.title, p.form) }));

@@ -167,7 +167,7 @@ export function ReadersReviewsRail({ pool }: { pool: Log[] }) {
         return (
           <li key={r.id} className="w-[85%] shrink-0 sm:w-80">
             <article className="flex h-full flex-col rounded-2xl border border-line bg-surface p-4 shadow-xs">
-              <Link href={`/review/${r.id}`} className="group flex flex-1 gap-3" aria-label={t(`Review of ${b?.titleAlt ?? ""} by ${who}`, `${b?.title ?? ""}: ${who}-এর রিভিউ`)}>
+              <Link href={`/review/${r.id}`} className="group flex flex-1 gap-3" aria-label={t(`Review of ${b?.title ?? ""} by ${who}`, `${b?.title ?? ""}: ${who}-এর রিভিউ`)}>
                 {b && (
                   <span className="w-12 shrink-0">
                     <BookCover book={b} size="sm" fill />

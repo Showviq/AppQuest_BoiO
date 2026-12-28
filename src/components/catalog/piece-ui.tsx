@@ -1,5 +1,6 @@
 "use client";
 
+import { By, PersonName, useNames } from "@/components/names";
 import { reportBrokenLink } from "@/lib/link-report";
 
 // Famous poems, short stories, novellas and essays (catalog.piece; catalog/RULES.md "Pieces").
@@ -122,7 +123,7 @@ export function PieceView({ piece, children }: { piece: Piece; children?: React.
           {piece.title_en && piece.title_en !== piece.title && <p className="text-sm text-ink-soft">{piece.title_en}</p>}
           <p className="mt-1 font-medium text-forest">
             <Link href={authorHref(piece.author.slug ?? piece.author.id)} className="underline-offset-4 hover:underline">
-              {piece.author.name}
+              <PersonName p={piece.author} />
             </Link>
             {piece.year ? <span className="font-normal text-ink-soft"> · {num(piece.year)}</span> : null}
           </p>
@@ -191,10 +192,10 @@ export function PieceView({ piece, children }: { piece: Piece; children?: React.
               {piece.books.map((b) => (
                 <li key={b.id}>
                   <Link href={bookHref(b.slug ?? b.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
-                    <CatalogCover id={b.id} title={b.title} author={b.authors ?? ""} url={b.cover_url} size="sm" />
+                    <CatalogCover id={b.id} title={b.title} author={b.authors ?? ""} authorEn={b.authors_en} url={b.cover_url} size="sm" />
                     <div className="min-w-0 flex-1">
                       <p className="font-serif leading-snug">{b.title}</p>
-                      {b.authors && <p className="truncate text-sm text-forest">{b.authors}</p>}
+                      {b.authors && <p className="truncate text-sm text-forest"><By b={b} /></p>}
                     </div>
                     <ChevronRight size={16} className="shrink-0 text-ink-soft" aria-hidden />
                   </Link>
@@ -321,13 +322,14 @@ export function PieceRow({ p, detail, onOpen }: { p: PieceRef; detail?: string |
 /** A piece in search results: title, then its author and kind. */
 export function PieceHitRow({ p }: { p: PieceHit }) {
   const t = useT();
+  const names = useNames();
   return (
     <li className="flex items-center gap-2">
       <Link href={href(p)} className="-mx-2 flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
         <Feather size={16} className="shrink-0 text-marigold" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-serif leading-snug text-ink">{p.title}</span>
-          <span className="block truncate text-xs text-ink-soft">{[p.author.name, t(...PIECE_KIND[p.kind])].join(" · ")}</span>
+          <span className="block truncate text-xs text-ink-soft">{[names.name(p.author), t(...PIECE_KIND[p.kind])].join(" · ")}</span>
         </span>
       </Link>
       <HeartButton kind="piece" id={p.id} />

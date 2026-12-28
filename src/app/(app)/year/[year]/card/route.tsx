@@ -11,6 +11,7 @@ import { ImageResponse } from "next/og";
 import { groupNum } from "@/lib/dates";
 import { MONTHS_EN, YEARS, yearReview } from "@/components/year/data";
 import type { Book } from "@/lib/mock-data";
+import { nameIn } from "@/lib/names";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,8 @@ let logo: Promise<string> | null = null;
 const logoUrl = () =>
   (logo ??= readFile(path.join(process.cwd(), "public", "brand", "logo-cream.png")).then((b) => `data:image/png;base64,${b.toString("base64")}`));
 
-const titleOf = (b: Book) => (b.lang === "bn" ? b.titleAlt : b.title);
+// This picture is drawn with a Latin font only (Bangla letters would not join): the English-letter form where there is one.
+const titleOf = (b: Book) => nameIn("en", b.title, b.titleAlt);
 
 function Cover({ b, w }: { b: Book; w: number }) {
   return (
@@ -40,7 +42,7 @@ function Cover({ b, w }: { b: Book; w: number }) {
       }}
     >
       <div style={{ display: "flex", fontSize: Math.round(w / 7.5), lineHeight: 1.1 }}>{titleOf(b)}</div>
-      <div style={{ display: "flex", fontSize: Math.round(w / 12), opacity: 0.8 }}>{b.lang === "bn" ? b.authorAlt : b.author}</div>
+      <div style={{ display: "flex", fontSize: Math.round(w / 12), opacity: 0.8 }}>{nameIn("en", b.author, b.authorAlt)}</div>
     </div>
   );
 }

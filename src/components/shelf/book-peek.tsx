@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
@@ -41,7 +42,7 @@ export function BookPeek({ books, notes, at, onMove }: { books: Book[]; notes: R
             </IconButton>
           </div>
           <h3 className="mt-4 break-words font-serif text-2xl leading-snug">{b.title}</h3>
-          <p className="text-ink-soft">{b.author}</p>
+          <p className="text-ink-soft"><By b={b} /></p>
           {notes[b.id] && <p className="mt-4 w-full whitespace-pre-line break-words rounded-2xl bg-surface-2 px-4 py-3 leading-relaxed">{notes[b.id]}</p>}
           <Link href={bookHref(b.id)} className={buttonClass("primary", "md", "mt-5 w-full")}>
             {t("See book", "বইটি দেখুন")} <ArrowRight size={18} aria-hidden />

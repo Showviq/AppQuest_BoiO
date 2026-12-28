@@ -62,7 +62,7 @@ export default function Scan() {
     if (!b) return toast(t("No match for that ISBN", "এই ISBN-এর কোনো বই পাওয়া যায়নি"), "error");
     if (tray.some((x) => x.id === b.id)) return toast(t("Already in tray", "আগেই ট্রেতে আছে"));
     setTray((x) => [b, ...x]);
-    toast(t(`Found ${b.titleAlt}`, `পাওয়া গেছে: ${b.title}`), "success");
+    toast(t(`Found ${b.title}`, `পাওয়া গেছে: ${b.title}`), "success");
   };
 
   const simulate = () => {
@@ -186,7 +186,7 @@ export default function Scan() {
                   </div>
                   <IconButton
                     onClick={() => setTray((xs) => xs.filter((x) => x.id !== b.id))}
-                    label={t(`Remove ${b.titleAlt}`, `${b.title} সরান`)}
+                    label={t(`Remove ${b.title}`, `${b.title} সরান`)}
                     className="text-ink-soft hover:text-danger"
                   >
                     <Trash2 size={16} aria-hidden />

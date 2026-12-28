@@ -4,7 +4,7 @@
 // (catalog.alias variants, trigram-indexed), plus a phonetic match for the best-known
 // names so "humaiun" still finds হুমায়ূন আহমেদ. Read-only, like db.ts.
 import "server-only";
-import { catalogVersion, catalogPool as pool } from "./db";
+import { NAME, NAME_ALT, catalogVersion, catalogPool as pool, servingCols } from "./db";
 import { pageCount } from "@/lib/catalog-params";
 import { latinPhonKey } from "./phon";
 
@@ -121,9 +121,10 @@ function rank(kind: Kind): Promise<Rank> {
 
 async function details(kind: Kind, ids: string[], works: Map<string, number>): Promise<EntityHit[]> {
   if (!ids.length) return [];
+  await servingCols(); // NAME needs to know whether this build has catalog.person_script
   const sql =
     kind === "person"
-      ? `SELECT p.id::text, coalesce(p.name_bn, p.name_rom) AS name, CASE WHEN p.name_bn IS NOT NULL THEN p.name_rom END AS alt,
+      ? `SELECT p.id::text, ${NAME()} AS name, ${NAME_ALT()} AS alt,
                 p.born, p.died, p.profile->'photo'->>'copy' AS photo,
                 (SELECT slug FROM catalog.slug s WHERE s.entity_type = 'person' AND s.entity_id = p.id AND s.is_primary) AS slug,
                 EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_type = 'person' AND o.entity_id = p.id) AS verified

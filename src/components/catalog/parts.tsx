@@ -2,6 +2,7 @@
 
 // Building blocks for catalog lists: rows, rail tiles, skeletons, chip links.
 
+import { By } from "@/components/names";
 import { Library, Newspaper, Package, Search } from "lucide-react";
 import Link from "next/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
@@ -109,7 +110,7 @@ export function SeriesCard({ s }: { s: SeriesHit }) {
         </Badge>
         <span className="block font-serif text-xl leading-snug">{seriesName(s.title, s.authors)}</span>
         {s.title_rom && <span className="block truncate text-xs text-ink-soft">{s.title_rom}</span>}
-        {s.authors && !isGenericSeries(s.title) && <span className="block truncate text-sm text-forest">{s.authors}</span>}
+        {s.authors && !isGenericSeries(s.title) && <span className="block truncate text-sm text-forest"><By b={s} /></span>}
         <span className="mt-0.5 block text-xs text-ink-soft">{seriesCount(t, num, s.books, s.collections)}</span>
       </span>
     </Link>
@@ -166,18 +167,18 @@ export const seriesCount = (
     .join(" · ");
 
 /** List row: cover, title, author, year · publisher, edition count. */
-export function WorkRow({ h }: { h: WorkHit }) {
+export function WorkRow({ h, second = false }: { h: WorkHit; /** Its second title too: search results (D-118). */ second?: boolean }) {
   const t = useT();
   const num = useNum();
   const roles = (h.role ?? "").split(",").filter((r) => r && r !== "author" && ROLE[r]);
   return (
     <li>
       <Link href={workHref(h)} className="-mx-2 flex gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
-        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} size="sm" />
+        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="font-serif text-lg leading-snug">{h.title}</p>
-          {h.title_rom && <p className="truncate text-xs text-ink-soft">{h.title_rom}</p>}
-          <p className="mt-0.5 truncate text-sm text-forest">{h.authors ?? t("Unknown author", "লেখক অজানা")}</p>
+          {second && h.title_rom && <p className="truncate text-xs text-ink-soft">{h.title_rom}</p>}
+          <p className="mt-0.5 truncate text-sm text-forest"><By b={h} unknown /></p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {h.year ? <span>{num(h.year)}</span> : null}
             {(h.publisher_bn || h.publisher_en) && <span className="truncate">{h.publisher_bn ?? h.publisher_en}</span>}
@@ -204,14 +205,13 @@ export function NoBanglaBadge({ h }: { h: Pick<WorkHit, "no_bangla"> }) {
 
 /** Cover + title + author, for rails. */
 export function WorkTile({ h }: { h: WorkHit }) {
-  const t = useT();
   return (
     <Link href={workHref(h)} className="group block w-28 shrink-0 rounded-lg">
       <span className="block transition-transform duration-200 group-hover:-translate-y-0.5">
-        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} url={h.cover_url} fill />
+        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} fill />
       </span>
       <span className="mt-2 block line-clamp-2 font-serif text-sm leading-snug underline-offset-4 group-hover:underline">{h.title}</span>
-      <span className="block line-clamp-1 text-xs text-ink-soft">{h.authors ?? t("Unknown author", "লেখক অজানা")}</span>
+      <span className="block line-clamp-1 text-xs text-ink-soft"><By b={h} unknown /></span>
     </Link>
   );
 }

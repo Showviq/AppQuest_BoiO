@@ -357,7 +357,7 @@ def plan(conn, author: str) -> dict:
     for b in books:
         keys = {tk(x) for x in b["labels"]}
         rows = conn.execute(
-            """SELECT b.work_id::text, b.title, w.kind, coalesce(b.subjects, '{}') FROM serving.book_search b
+            """SELECT b.work_id::text, b.built_title, w.kind, coalesce(b.subjects, '{}') FROM serving.book_search b
                JOIN catalog.work w ON w.id = b.work_id
                WHERE b.title_key = ANY(%s) AND b.author_ids = ARRAY[%s::uuid] AND b.visibility <> 'hidden'
                  AND w.kind <> 'periodical'""", (list(keys), pid)).fetchall()
@@ -466,7 +466,7 @@ def plan(conn, author: str) -> dict:
             held.append({"title": c["title_bn"], "why": "listed as a poem in one book and a story in another"})
             continue
         own = conn.execute(
-            """SELECT b.work_id::text, b.title FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
+            """SELECT b.work_id::text, b.built_title FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
                WHERE b.title_key = %s AND b.author_ids = ARRAY[%s::uuid] AND b.visibility <> 'hidden'
                  AND w.kind NOT IN ('collection', 'periodical')""", (k, pid)).fetchall()
         if own:

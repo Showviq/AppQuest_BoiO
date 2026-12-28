@@ -1,5 +1,6 @@
 "use client";
 
+import { By } from "@/components/names";
 import { BookOpen, Heart, Library, Search, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -88,7 +89,7 @@ function PersonCard({ p }: { p: CastPerson }) {
               <Link href={placeHref(x)} className="flex min-h-11 items-center gap-2 text-forest underline-offset-4 hover:underline">
                 <Icon size={16} className="shrink-0" aria-hidden />
                 <span className="truncate">
-                  <span className="font-medium">{x.title}</span> {x.author && <span className="text-sm text-ink-soft">· {x.author}</span>}
+                  <span className="font-medium">{x.title}</span> {x.author && <span className="text-sm text-ink-soft">· <By b={x} /></span>}
                 </span>
               </Link>
             </li>
@@ -179,7 +180,7 @@ export function PeoplePage({ q, page, pages, list }: { q: string; page: number; 
             <Link href={placeHref(place)} className="underline-offset-4 hover:underline">
               {place.title}
             </Link>{" "}
-            {place.author && <span className="text-sm font-normal text-ink-soft">{place.author}</span>}
+            {place.author && <span className="text-sm font-normal text-ink-soft"><By b={place} /></span>}
           </h2>
           <Rail className="gap-3 pb-1" label={place.title}>
             {cast.map((id) => (

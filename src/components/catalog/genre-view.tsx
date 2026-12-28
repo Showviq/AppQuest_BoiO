@@ -2,6 +2,7 @@
 
 // /genre (all genres) and /genre/<slug> (D-028).
 
+import { PersonName } from "@/components/names";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -113,7 +114,7 @@ export function GenreView({
               <li key={a.id} className="w-20 shrink-0">
                 <Link href={authorHref(a.slug ?? a.id)} className="group flex flex-col items-center gap-1.5 text-center">
                   <Avatar name={a.alt ?? a.name} size="lg" photo={a.photo} />
-                  <span className="line-clamp-2 text-xs leading-tight group-hover:text-forest">{a.name}</span>
+                  <span className="line-clamp-2 text-xs leading-tight group-hover:text-forest"><PersonName p={a} /></span>
                   <span className="text-2xs tabular-nums text-ink-soft">
                     {num(a.works)} {t("books", "বই")}
                   </span>

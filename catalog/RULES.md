@@ -427,6 +427,29 @@ replaces it with the title as written in English letters; build keeps the source
   (7,306 matching a source title, 8,533 two readings; 2,337 were wave-1 works read again, 97% the same title, wave
   1's kept), 4,155 left; 40 random read, 0 wrong.
 
+### Shown titles and names (D-118)
+What a page shows is chosen last, by `boio_catalog.titles` (a step of `after_build.sh`), and kept apart in
+`catalog.title_shown` and `catalog.person_script`. `catalog.work.title` stays the title books are matched by, so
+showing another title never joins, splits or relinks a book; pipeline steps read `built_title`, pages `title`.
+
+| First written in | Title shown | Second line |
+|---|---|---|
+| Bangla | the Bangla title | its spelling in English letters (Amar Bondhu Rashed), else the translated title, labelled |
+| English | the usual English title | the Bangla edition's title |
+| Arabic, Urdu, Persian, Sanskrit | the Bangla title | as held |
+| any other language | the usual English title, else the Bangla one | the Bangla edition's title |
+| unknown | as built | as built |
+
+- The usual English title, first that holds: a title read and written down (`clean.work_title_shown`), Wikidata's label,
+  the original title of an English book, an English edition's title, the Latin title we hold when it spells the Bangla one.
+  Its words must be words of English book titles; no subtitle, no title page of 1726, no word-for-word translation.
+- A title that would lose a part number (`খণ্ড ২`) is not changed.
+- A writer is shown in English letters when every book of theirs whose original is known was first written in a language
+  other than Bangla and the four above, and Wikidata does not make them Bangladeshi. A writer known to Wikidata may have
+  one book in five that says otherwise (a wrong label). Bengali family names and writers whose English books come out
+  in Bangladesh count as ours. Unknown: Bangla letters.
+- Editions keep the title printed on them. In the app: `NAME()` (server), `useNames()` and `By` (screen); a guard checks.
+
 ### Spellings left for review (D-053)
 
 Names and titles the passes above could not settle are kept with every reading (`clean.spelling_unsure`, `spelling-review

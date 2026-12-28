@@ -5,6 +5,7 @@
 // and hold to pause; Esc closes. Cards advance on their own every few seconds unless motion is
 // reduced (then the reader moves them). The last card shares the recap as an image.
 
+import { By } from "@/components/names";
 import { BookOpen, Download, Feather, Heart, Moon, Pause, Play, RotateCcw, Share2, Sparkles, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -220,7 +221,6 @@ function useSlides(r: YearReview): Slide[] {
   const fmt = useFmt();
   const n = useNum();
   const y = n(r.year);
-  const title = (b: { title: string; titleAlt: string; lang: string }) => (fmt.lang === "bn" || b.lang === "en" ? b.title : b.titleAlt);
   const monthName = (m: number) => fmt.month(`2000-${String(m + 1).padStart(2, "0")}-15`, "long");
   const max = Math.max(...r.monthly);
 
@@ -316,8 +316,8 @@ function useSlides(r: YearReview): Slide[] {
               <BookCover book={r.longest} size="lg" fill />
             </span>
             <div className="min-w-0">
-              <p className="font-serif text-2xl leading-tight">{title(r.longest)}</p>
-              <p className="mt-1 text-sm opacity-80">{r.longest.lang === "bn" ? t(r.longest.authorAlt, r.longest.author) : t(r.longest.author, r.longest.authorAlt)}</p>
+              <p className="font-serif text-2xl leading-tight">{r.longest.title}</p>
+              <p className="mt-1 text-sm opacity-80"><By b={r.longest} /></p>
             </div>
           </div>
           <p className="mt-8 font-display text-5xl font-extrabold tabular-nums">
@@ -350,7 +350,7 @@ function useSlides(r: YearReview): Slide[] {
           <Kicker>{t("Your most-hearted highlight", "সবচেয়ে বেশি ভালোবাসা পাওয়া হাইলাইট")}</Kicker>
           <Feather size={28} className="mb-3 opacity-60" aria-hidden />
           <blockquote className="font-serif text-3xl leading-snug">“{r.highlight.text}”</blockquote>
-          <p className="mt-5 text-base font-semibold">— {title(r.highlight.book)}</p>
+          <p className="mt-5 text-base font-semibold">— {r.highlight.book.title}</p>
           <p className="mt-6 inline-flex items-center gap-2 text-lg font-semibold" style={{ color: "#b4235a" }}>
             <Heart size={22} fill="currentColor" aria-hidden /> {fmt.num(r.highlight.hearts)} {t("hearts", "হার্ট")}
           </p>
