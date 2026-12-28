@@ -57,6 +57,13 @@ SHOPS = {"esales.banglaacademy.gov.bd": 0.5, "uplbooks.com": 0.5, "www.uplbooks.
 # Books printed wider than tall: shown whole and upright in the portrait frame (portrait_frame). Named one by one, after
 # a look at the picture: most landscape images on a shop's page are banners and logos.
 LANDSCAPE = {"https://assets.professorsprokashon.com/kathaprokash/images/product/98f2abb24c0eee386eecdff9787af5b4.jpg"}   # ড'য়লির ঢাকা
+# Open Library cover numbers, looked at on 2026-12-28 (41 of 94 wide ones: picture books, mostly; the rest were photos of people,
+# title pages, unfolded jackets)
+LANDSCAPE |= {ol_covers.URL.format(n) for n in (
+    14324, 15398, 24970, 48152, 104584, 104604, 114311, 114486, 116426, 786251, 1056250, 1199659, 9259505,
+    9324327, 9324330, 10135046, 10330403, 10646675, 10646697, 10646808, 10959591, 11318215, 11383681, 11451646, 11677441, 11696976,
+    12589773, 12710053, 12798899, 12799933, 13080299, 13257818, 13282906, 13865530, 14516674, 14584367, 14951803, 15256060, 15256094,
+    15256111, 15275121)}
 # Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
 # policy refuses bursts with 403), and a pause after each request.
 HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1,

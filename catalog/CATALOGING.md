@@ -268,18 +268,32 @@ Holy books and their commentaries, volumes of a set, and "the X-Files" kind of t
 
 A decision on a book that is joined to another in the same build shows one build later.
 
-## 4d. Taking in books from abroad in bulk (D-114)
+## 4d. Taking in books from abroad in bulk (D-114, D-116)
 
-1. Candidates from the local Open Library dump (`.data/catalog/openlibrary/dump-DATE`), never from its search API: it asks not to be used
-   for bulk work (waves 1 and 2 did). 100+ readers, or by a writer with such a book.
-2. Out by rule: textbooks, manuals, omnibuses, volumes, guides. Held already: the Open Library number, the title, the title inside a held
-   title, and the writer in Bangla letters or under a pen name.
-3. A reader reads every line. **A second reader reads every line again** for what Open Library leaves out: it often names only the lead
-   writer ("with …" is dropped), files a series as a book, and gives a reprint's year.
-4. A random 40, a separate reader who also searches what we hold. Two or more wrong stop the load: fix the cause in the whole file, then
-   40 others. The first load failed twice (3 and 3 wrong) and passed after the second full reading (0 wrong).
-5. A year only when two editions support it. Two writers of one name in the load itself get a `person_tag` each.
-6. A tag a wave, `purok add`, one build, the steps after it.
+Everything comes from the local Open Library dump (`.data/catalog/openlibrary/dump-DATE`), never its search or cover API: it asks not to
+be used for bulk work. `ol_local index DUMP` makes `ol.sqlite` (works with 5+ readers); `ol_local authors DUMP SCORED` makes
+`ol-authors.sqlite` (every work of the popular and known writers). What was decided on a work stays in `ref.ol_work`, so none is read twice.
+
+1. **How known is the writer?** `author_score` counts five things: Bangla editions, Bangla shops, Wikipedia languages, page views
+   (`views_en`: opens of the English page in 60 days; empty = no page or not asked), Open Library readers. Strong on two, or on one with
+   something on two more: `popular`. Strong on one, or something on two: `known`. The rest: `other`.
+2. **Which books?** 100+ readers, or by a popular or known writer when something vouches for the record (`ol_import.vouched`): two real
+   publishers with an ISBN, or one and a library's record; with 5+ readers one of these is enough. The number of editions is no test: a
+   good book may have one (Magic of the Lost Story, 64 readers).
+   Measured 2026-12-28, still unread: 5 to 19 readers about 29,000 (good, some foreign editions); 1 to 4 about 34,000 (mixed);
+   none about 47,000 (mostly junk: hearings, pieces, repackaging).
+3. **Out by rule:** textbooks, guides, omnibuses, volumes, institutions as writers, no English edition, the same title or ISBN as another
+   record of the writer. **Held already:** number, title and writer, or title under the writer's Bangla name.
+4. **A reader** reads every line (`ol_import select … deal`, `briefs/ol-reader.md`, about 460 a reader) and writes the exceptions. A book
+   without evidence and with under 50 readers gets two. What a reader does not know stays out as `unsure`.
+5. **Before the load**, tie each line to the writer we hold: compare `author_ol` with the persons in `scored.json`. Skipped once, a build
+   would have split Kazantzakis. This step also finds books held in Bangla that the reader could not see (Gorky's মা).
+6. **A random 40** go to a separate reader (`briefs/ol-sample.md`). Two or more wrong stop the load: fix the cause in the whole file, then 40 others.
+7. A tag a wave, `purok add`, `ol_import record`, one build, the steps after it; then see that every line landed on the right person.
+8. **Ebooks and audiobooks** of these books (D-115): `ol_formats scan`, `assemble`, `purok add --tag purok:ol-formats`.
+9. **Covers:** `covers ol --minutes N` copies them from the bulk files on archive.org, gently, over days. Square ones are kept. Wide ones wait
+   for a look (`covers.LANDSCAPE`): of 94, 41 were covers and the rest photos. It ends with a refresh of the search view, so it must not
+   end while a build writes.
 
 ## 5. Making a book rich
 

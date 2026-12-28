@@ -430,7 +430,7 @@ def assemble(out: Path, both: bool) -> None:
             drop("unsure", "maybe held: " + " ".join(f["M"]) if "M" in f else "reader: " + " ".join(f["U"]))
         elif not LATIN.fullmatch(title + name):
             drop("unsure", "title or name not in Latin letters")
-        elif c["readers"] < KNOWN_READERS and not c["evidence"] and not both:
+        elif c["readers"] < KNOWN_READERS and not c["evidence"] and not c.get("sign") and not both:   # a sign: `vouched`
             drop("waiting", "no evidence beside Open Library: needs two readers")
         elif any(letters(name.split()[-1]) in letters(z[2]) for z in titles.get(key(title), []) + titles.get(key((f.get("L") or ["", ""])[1]), [])):
             drop("held", "title and writer held, after the reader's correction")
