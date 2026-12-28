@@ -169,6 +169,17 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
     return [{**x, "reason": f"wide reading: {why}; second look: {'; '.join(' '.join(a) for a in ans)}"[:400], "confidence": "high", "pattern": "wide-reading"} for x in out], park
 
 
+def as_written(conn, names: list[str]) -> dict[str, str]:
+    """name → the same person's name as the records write it. A page's Bangla name can be for show only: "ওয়াল্ট হুইটম্যান" as a credit
+    made a second Whitman beside the one the records call "Walt Whitman". A name several pages carry: the page with most books."""
+    out = {}
+    for shown, name, _n in conn.execute("""SELECT q.x, s.name, count(DISTINCT s.edition_id) n FROM unnest(%s::text[]) q(x)
+            JOIN catalog.person p ON p.name_bn = q.x OR p.name_rom = q.x JOIN catalog.credit_source s ON s.person_id = p.id
+            GROUP BY 1, 2 ORDER BY 1, (s.name = q.x) DESC, 3 DESC, 2""", (names,)):
+        out.setdefault(shown, name)
+    return out
+
+
 def decide(out: Path) -> bool:
     cards, said, bad = answers(out)
     for b in bad[:30]:
@@ -186,10 +197,14 @@ def decide(out: Path) -> bool:
     data = {(s, i): d for s, i, d in conn.execute("SELECT r.source, r.source_id, r.data FROM clean.record r JOIN unnest(%s::text[], %s::text[]) q(s, i) ON r.source = q.s AND r.source_id = q.i",
                                                   ([k[0] for k in keys], [k[1] for k in keys]))}
     added = sorted({a[1] for c in cards.values() if not c["fake"] for a in said[c["n"]] if a[0] == "ADD"})
-    known = {x for (x,) in conn.execute("SELECT unnest(ARRAY[name_bn, name_rom]) FROM catalog.person WHERE name_bn = ANY(%s) OR name_rom = ANY(%s)", (added, added))}
+    written = as_written(conn, added)
     for x in added:
-        if x not in known:
+        if x not in written:
             print("NEW NAME", x, "- a page of their own under another spelling? Then write that spelling in out.tsv")
+    for rows in said.values():
+        for a in rows:
+            if a[0] == "ADD":
+                a[1] = written.get(a[1], a[1])
     todo, parked, split, n = [], [], defaultdict(list), Counter()
     for c in cards.values():
         if c["fake"]:
