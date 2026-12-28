@@ -1220,7 +1220,9 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     # ── 2b'. series set by a person (override work.series / series_pos, applied by build before this
     # step): the work joins the series of that name (an existing series of the same title_key, else a
     # new one) at that number; its other series entries stay. ──
-    for w, name, pos in conn.execute(f"SELECT id::text, series, series_pos FROM {schema}.work WHERE series IS NOT NULL"):
+    # Of two spellings with one key ("Boy", "The Boy") the one more books give names the series; unordered it was now one, now the other.
+    for w, name, pos in conn.execute(f"""SELECT id::text, series, series_pos FROM {schema}.work WHERE series IS NOT NULL
+                                         ORDER BY count(*) OVER (PARTITION BY series) DESC, series, id"""):
         name = clean(name)
         k = tkey(name) if name else None
         if not k or w not in works:
@@ -1591,7 +1593,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                     n_linked += 1
                 elif len(ok) > 1 or (kin and len(k) >= 6 and not ok and len(ws) <= 3):
                     review.append(("contains_link", f"contains_link:{cw}:{pos}", {
-                        "collection": cw, "title": t, "candidates": (ok or ws)[:5],
+                        "collection": cw, "title": t, "candidates": sorted(ok or ws)[:5],
                         "rule": "several works by the author" if ok else "same title, other author"}))
             out.append((cw, pos, t, a, linked, content_src.get(cw, "wikipedia")))
             if linked:
@@ -1775,7 +1777,6 @@ def write(conn, res: dict, schema: str = "catalog") -> None:
                      "ADD COLUMN IF NOT EXISTS about jsonb")
         conn.execute(f"ALTER TABLE {schema}.series_entry ADD COLUMN IF NOT EXISTS set_publisher_id uuid, "
                      "ADD COLUMN IF NOT EXISTS set_tag text")
-        conn.execute("DELETE FROM catalog.set_bundle")   # a build finds every set again
     conn.execute(f"DELETE FROM {schema}.work_relation WHERE kind IN ('contains', 'part_of')")
     for t in SERIES_TABLES:
         conn.execute(f"DELETE FROM {schema}.{t}")
@@ -1785,8 +1786,9 @@ def write(conn, res: dict, schema: str = "catalog") -> None:
                      catalog.series_fold(x) f WHERE length(f) >= 2)""")
     conn.execute(f"UPDATE {schema}.series SET search = array_to_string(names, ' ')")
     _copy(conn, f"{schema}.series_entry ({SERIES_TABLES['series_entry']})", res["entries"])
-    conn.execute("DELETE FROM catalog.set_bundle WHERE work_id = ANY(%s::uuid[])", ([r[0] for r in res["sets"]],))
-    _copy(conn, "catalog.set_bundle (work_id, series_id, title, first_vol, last_vol, top_vol)", res["sets"])
+    # a build finds every set again, in its own schema; on the live catalog (`series`) the sets that left stay known
+    conn.execute(f"DELETE FROM {schema}.set_bundle WHERE work_id = ANY(%s::uuid[])", ([r[0] for r in res["sets"]],))
+    _copy(conn, f"{schema}.set_bundle (work_id, series_id, title, first_vol, last_vol, top_vol)", res["sets"])
     _copy(conn, f"{schema}.work_content ({SERIES_TABLES['work_content']})", res["contents"])
     _copy(conn, f"{schema}.work_relation (work_id, related_work_id, kind, detail)",
           list({(a, b, k): (a, b, k, d) for a, b, k, d in res["relations"]}.values()))

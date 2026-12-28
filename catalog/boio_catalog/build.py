@@ -3386,6 +3386,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
          list({(a, b, c): (a, b, c, t, au) for a, b, c, t, au in ol["bundles"]}.values())),
         # part B (series.py): filled from the staged tables below
         *((t, cols, []) for t, cols in SERIES_TABLES.items()),
+        ("set_bundle", "work_id, series_id, title, first_vol, last_vol, top_vol, isbns", []),   # staged too: a stop at the gate changes nothing live
     ]
     counts = {"editions": len(editions), "works": len(works), "people": len(persons), "publishers": len(publishers),
               "adaptation_links": len(relations), "translator_recredits": len(recredit)}
@@ -3695,7 +3696,7 @@ def exclude_unbacked(conn, s: str = "build_stage") -> dict:
            AND NOT EXISTS (SELECT 1 FROM {s}.series_entry e JOIN {s}.series m ON m.id = e.series_id AND m.kind = 'magazine'
                            WHERE e.work_id = w.id)
            -- a complete set is easy to recognise, one shop is enough (user 2026-12-22)
-           AND NOT EXISTS (SELECT 1 FROM catalog.set_bundle b WHERE b.work_id = w.id AND b.first_vol = 1
+           AND NOT EXISTS (SELECT 1 FROM {s}.set_bundle b WHERE b.work_id = w.id AND b.first_vol = 1
                            AND (b.last_vol IS NULL OR b.last_vol >= coalesce(b.top_vol, 0)))
            AND NOT EXISTS (SELECT 1 FROM catalog.override o
                            WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""", s)
@@ -3713,24 +3714,24 @@ def exclude_sets(conn, s: str = "catalog") -> dict:
     store bundle. The row stays: the old page redirects to the series, and an ISBN scan opens it.
     A complete set whose volumes were not backed (exclude_unbacked) is judged again by those left."""
     from .series import WHOLE_SORT
-    conn.execute(f"""UPDATE catalog.set_bundle b SET series_id = NULL
+    conn.execute(f"""UPDATE {s}.set_bundle b SET series_id = NULL
                     WHERE series_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {s}.series s WHERE s.id = b.series_id)""")
     back = []
     for w, a, b, top, sid, listed in conn.execute(f"""
             SELECT b.work_id, b.first_vol, b.last_vol, b.top_vol, b.series_id,
                    ARRAY(SELECT DISTINCT e.sort_key::int FROM {s}.series_entry e
                          WHERE e.series_id = b.series_id AND e.sort_key BETWEEN 1 AND 999 AND e.sort_key = floor(e.sort_key))
-            FROM catalog.set_bundle b JOIN {s}.work w ON w.id = b.work_id WHERE b.top_vol IS NOT NULL""").fetchall():
+            FROM {s}.set_bundle b JOIN {s}.work w ON w.id = b.work_id WHERE b.top_vol IS NOT NULL""").fetchall():
         if keep_set(a, b, set(listed), top):
             back.append(w)
             if sid:
                 conn.execute(f"""INSERT INTO {s}.series_entry (series_id, work_id, sort_key, is_collection, source)
                                 VALUES (%s, %s, %s, true, 'title') ON CONFLICT DO NOTHING""", (sid, w, WHOLE_SORT + a))
-    conn.execute("DELETE FROM catalog.set_bundle WHERE work_id = ANY(%s)", (back,))
-    conn.execute(f"""UPDATE catalog.set_bundle s SET isbns = ARRAY(SELECT isbn13 FROM {s}.edition e
+    conn.execute(f"DELETE FROM {s}.set_bundle WHERE work_id = ANY(%s)", (back,))
+    conn.execute(f"""UPDATE {s}.set_bundle s SET isbns = ARRAY(SELECT isbn13 FROM {s}.edition e
                     WHERE e.work_id = s.work_id AND isbn13 IS NOT NULL ORDER BY 1)
                     WHERE EXISTS (SELECT 1 FROM {s}.work w WHERE w.id = s.work_id)""")
-    return _exclude_works(conn, f"""SELECT s.work_id AS id FROM catalog.set_bundle s JOIN {s}.work w ON w.id = s.work_id
+    return _exclude_works(conn, f"""SELECT s.work_id AS id FROM {s}.set_bundle s JOIN {s}.work w ON w.id = s.work_id
          WHERE NOT EXISTS (SELECT 1 FROM catalog.override o
                            WHERE o.entity_type = 'work' AND o.entity_id = w.id AND o.field = 'visibility')""", s)
 
