@@ -1,6 +1,8 @@
 import unittest
 
-from boio_catalog.gate import keys, list_hash, moves
+from types import SimpleNamespace as Record
+
+from boio_catalog.gate import describe_people, find_people, keys, list_hash, moves
 
 
 class Gate(unittest.TestCase):
@@ -33,6 +35,21 @@ class Gate(unittest.TestCase):
         self.assertEqual(list_hash(one), list_hash(again))
         self.assertNotEqual(list_hash(one), list_hash(more))
         self.assertLess(set(keys(again)), set(keys(more)))                 # one move mended: the rest was read
+
+    def test_people_before_anything_is_staged(self):
+        class Conn:
+            answers = {"crawl_state": [("2026-12-28",)], "clean.patch": [("nanl", "9")], "catalog.decision": [],
+                       "credit_source": [("nanl", "1", "A", "old"), ("nanl", "2", "A", "old"), ("nanl", "3", "B", "old"), ("nanl", "9", "C", "old"),
+                                         ("nanl", "4", "gone", "old")]}
+
+            def execute(self, sql, *_):
+                rows = next((r for k, r in self.answers.items() if k in sql), [])
+                return type("R", (), {"fetchone": lambda _s: rows[0], "fetchall": lambda _s: rows, "__iter__": lambda _s: iter(rows)})()
+        cands = [Record(source="nanl", source_id=i, authors=[n], translators=[], editors=[], narrators=[]) for i, n in
+                 (("1", "A"), ("2", "A"), ("3", "B"), ("9", "C"), ("4", "other"))]
+        found = find_people(Conn(), lambda name, _c: {"A": "old", "B": "b", "C": "c"}.get(name), cands)
+        self.assertEqual([(m["what"], m["id"], m["moved"]) for m in found], [("split", "old", {"b": 1})])     # C was patched
+        self.assertIn("without: b (1)", describe_people(found, {}))
 
 
 if __name__ == "__main__":

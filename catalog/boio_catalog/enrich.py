@@ -1286,6 +1286,31 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
     own_page = {i for i, in conn.execute(OWN_PAGE_BIOS, (list(AUTHOR_PAGES),))}
     n["person rows without their QID (skipped)"] = len({str(pid) for pid, field, *_ in rows if not row_shown(str(pid), field, keep, own_page)})
     bios: dict = defaultdict(dict)
+    # row by row, but without waiting for each answer (conn.pipeline)
+    with conn.pipeline():
+        _apply_people(conn, schema, rows, keep, own_page, bios, n)
+    descs: dict = defaultdict(dict)
+    for wid, field, lang, value in conn.execute(LIVE, ("work",)).fetchall():
+        if field == "description" and lang in ("bn", "en"):
+            descs[wid][lang] = value.get("text")
+    with conn.cursor() as c:
+        c.executemany(f"UPDATE {schema}.work SET description = %s, description_en = %s, description_source = 'boio', "
+                      "description_url = NULL WHERE id = %s AND (description IS NULL OR description_source = ANY(%s))",
+                      [(d.get("bn") or d.get("en"), d.get("en"), wid, list(SUMMARY_REPLACES)) for wid, d in descs.items()])
+        n["description"] += max(c.rowcount, 0)
+    if schema == "catalog":
+        from .build import apply_overrides
+        from .covers import apply_photos, ensure as ensure_covers
+        n["overrides re-applied"] = apply_overrides(conn, schema)
+        ensure_covers(conn)
+        n["publisher photos"], n["photo copies"] = apply_photos(conn)   # profiles were written anew above
+    conn.commit()
+    if verbose:
+        print(f"enrich apply ({schema}):", dict(n))
+    return dict(n)
+
+
+def _apply_people(conn, schema, rows, keep, own_page, bios, n) -> None:
     for pid, field, lang, value in rows:
         if not row_shown(str(pid), field, keep, own_page):
             continue
@@ -1318,26 +1343,6 @@ def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
             conn.execute(f"UPDATE {schema}.person SET bio_bn = %s, bio_en = %s, bio_source = 'boio' WHERE id = %s",
                          (b.get("bn"), b.get("en"), pid))
             n["bio"] += 1
-    descs: dict = defaultdict(dict)
-    for wid, field, lang, value in conn.execute(LIVE, ("work",)).fetchall():
-        if field == "description" and lang in ("bn", "en"):
-            descs[wid][lang] = value.get("text")
-    for wid, d in descs.items():
-        main = d.get("bn") or d.get("en")
-        r = conn.execute(f"UPDATE {schema}.work SET description = %s, description_en = %s, description_source = 'boio', "
-                         "description_url = NULL WHERE id = %s AND (description IS NULL OR description_source = ANY(%s))",
-                         (main, d.get("en"), wid, list(SUMMARY_REPLACES)))
-        n["description"] += r.rowcount
-    if schema == "catalog":
-        from .build import apply_overrides
-        from .covers import apply_photos, ensure as ensure_covers
-        n["overrides re-applied"] = apply_overrides(conn, schema)
-        ensure_covers(conn)
-        n["publisher photos"], n["photo copies"] = apply_photos(conn)   # profiles were written anew above
-    conn.commit()
-    if verbose:
-        print(f"enrich apply ({schema}):", dict(n))
-    return dict(n)
 
 
 def cmd_revoke(conn, tag: str) -> dict:

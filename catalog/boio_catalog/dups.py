@@ -19,13 +19,25 @@ import unicodedata
 from collections import Counter, defaultdict
 from itertools import combinations
 
-from .text import is_bangla, is_generic_title, is_junk_credit, keys_close, name_keys, names_compatible
+from . import text
+from .text import is_bangla, is_junk_credit, keys_close, name_keys, names_compatible
 
 SMALL_TITLES = 2          # a "low-count" person / publisher: at most this many titles
 TITLE_MAX_AUTHORS = 4     # a title credited to more author clusters proves nothing about who is who
 TITLE_MIN = 5             # title_key letters at least
 COMMON_KEY = 3            # a name key carried by this many Bangla-named clusters is a common name
 KEY_GROUP_MAX = 8         # review candidates without a shared title: name-key groups up to this size
+
+
+_plain = lambda w: unicodedata.normalize("NFC", w).replace("\u09bc", "")  # noqa: E731
+_GENERIC_WORDS = frozenset(_plain(w) for w in text._GENERIC_TITLE_WORDS)
+_WORD = re.compile(r"[a-z]+|[ঀ-৿]+")
+
+
+def is_generic_title(title: str | None) -> bool:
+    """text.is_generic_title, which makes its word list anew for every title: 23 s of a build. TODO(next change of text.py):
+    move this there; a change of text.py alone would have every source cleaned again (clean.cleaner_hash)."""
+    return all(w in _GENERIC_WORDS or w.isdigit() for w in _WORD.findall(_plain((title or "").lower())))
 
 
 def _sim(a: list[str], ka: set, b: list[str], kb: set) -> str | None:

@@ -58,22 +58,66 @@ def list_hash(found: dict) -> str:
     return hashlib.sha1("\n".join(keys(found)).encode()).hexdigest()[:10]
 
 
+def decided_since(conn, since) -> set[str]:
+    """The people and works a decision names since then."""
+    return {r[0] for r in conn.execute("""
+        SELECT unnest(ARRAY[d.subject_id::text, d.object_id::text, a.new_id::text, b.new_id::text]) FROM catalog.decision d
+        LEFT JOIN catalog.redirect a ON a.old_id = d.subject_id LEFT JOIN catalog.redirect b ON b.old_id = d.object_id
+        WHERE d.created_at >= %(t)s OR d.revoked_at >= %(t)s""", {"t": since})} - {None}
+
+
+def touched_since(conn, since) -> set[tuple]:
+    """The records patched or changed since then."""
+    return {tuple(r) for r in conn.execute("""SELECT source, source_id FROM clean.patch WHERE created_at >= %(t)s OR revoked_at >= %(t)s
+                                              UNION SELECT source, source_id FROM raw.record WHERE fetched_at >= %(t)s""", {"t": since})}
+
+
 def find(conn, stage: str, since) -> dict[str, list[dict]]:
     conn.execute("SET LOCAL max_parallel_workers_per_gather = 0")     # the container's /dev/shm is small
-    found = {}
+    conn.execute("SET LOCAL jit = off")
+    found, records, decided = {}, sorted(touched_since(conn, since)), decided_since(conn, since)     # once for both kinds: raw.record is read whole
     for kind, q in KINDS.items():
         rows = conn.execute(f"""
             WITH o AS MATERIALIZED ({q.format(s='catalog')}), n AS MATERIALIZED ({q.format(s=stage)}),
-            t AS MATERIALIZED (SELECT source, source_id FROM clean.patch WHERE created_at >= %(t)s OR revoked_at >= %(t)s
-                               UNION SELECT source, source_id FROM raw.record WHERE fetched_at >= %(t)s)
+            t AS MATERIALIZED (SELECT * FROM unnest(%(s)s::text[], %(i)s::text[]) x(source, source_id))
             SELECT o.id, n.id, count(*), count(t.source) FROM o JOIN n USING (source, source_id, part)
-            LEFT JOIN t USING (source, source_id) GROUP BY 1, 2""", {"t": since}).fetchall()
-        decided = {r[0] for r in conn.execute("""
-            SELECT unnest(ARRAY[d.subject_id::text, d.object_id::text, a.new_id::text, b.new_id::text]) FROM catalog.decision d
-            LEFT JOIN catalog.redirect a ON a.old_id = d.subject_id LEFT JOIN catalog.redirect b ON b.old_id = d.object_id
-            WHERE d.created_at >= %(t)s OR d.revoked_at >= %(t)s""", {"t": since})} - {None}
+            LEFT JOIN t USING (source, source_id) GROUP BY 1, 2""", {"s": [r[0] for r in records], "i": [r[1] for r in records]}).fetchall()
         found[kind] = moves([r[:3] for r in rows], {(r[0], r[1]) for r in rows if r[3]}, decided)
     return found
+
+
+def find_people(conn, person_of, cands) -> list[dict]:
+    """The people of find(), before anything is staged: each credit of the live catalog against the person its record gives now.
+    person_of(name, record) → the new id. A little wider than find(): works that will be left out still count."""
+    since = (conn.execute("SELECT state->>'read_at' FROM raw.crawl_state WHERE source = %s", (STATE,)).fetchone() or [None])[0]
+    if since is None:
+        return []
+    conn.execute("SET LOCAL max_parallel_workers_per_gather = 0")
+    by_id = {(c.source, c.source_id): c for c in cands}
+    touched = touched_since(conn, since)
+    n, hit = defaultdict(int), set()
+    for source, sid, name, old in conn.execute(KINDS["person"].format(s="catalog")).fetchall():
+        c = by_id.get((source, sid))
+        if c is None or name not in (*c.authors, *c.translators, *c.editors, *c.narrators):
+            continue
+        new = person_of(name, c)
+        if new:
+            n[(old, str(new))] += 1
+            if (source, sid) in touched:
+                hit.add((old, str(new)))
+    return moves([(o, w, k) for (o, w), k in n.items()], hit, decided_since(conn, since))
+
+
+def describe_people(found: list[dict], names: dict) -> str:
+    """names: new person id → Counter of its spellings."""
+    show = lambda i: "; ".join(x for x, _ in names[i].most_common(4)) if i in names else i  # noqa: E731
+    out = [f"people the gate would name: {sum(m['what'] == 'split' for m in found)} split, {sum(m['what'] == 'join' for m in found)} join"]
+    for m in found:
+        if m["what"] == "split":
+            out += [f"  split {m['id']}: {show(m['keeps'])} ({m['records']})"] + [f"    without: {show(i)} ({k})" for i, k in m["moved"].items()]
+        else:
+            out.append(f"  join {m['keeps']} + {', '.join(m['moved'])}: {show(m['id'])}")
+    return "\n".join(out)
 
 
 def check(conn, stage: str, accept: str | None = None) -> dict:

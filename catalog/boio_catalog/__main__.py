@@ -68,6 +68,7 @@ def main(argv=None) -> None:
     s.add_argument("--accept-moves", metavar="HASH", help="let the moves the gate listed under this hash through (gate.py)")
     g = s.add_mutually_exclusive_group()
     g.add_argument("--rehearse", action="store_true", help="everything up to the gate, nothing live; then --resume")
+    g.add_argument("--people", action="store_true", help="only as far as the people: which of them the gate would name; nothing is staged")
     g.add_argument("--resume", action="store_true", help="put the build that waits at the gate live, without building again")
     s = sub.add_parser("series", help="recompute collections / volumes / series on the live catalog (build does this too)")
     s.add_argument("--dry", action="store_true", help="print counts only, write nothing")
@@ -259,7 +260,7 @@ def main(argv=None) -> None:
     elif a.cmd == "build":
         from .build import build, resume
         with contextlib.redirect_stdout(Clock(sys.stdout)):
-            resume(conn, accept_moves=a.accept_moves) if a.resume else build(conn, accept_moves=a.accept_moves, rehearse=a.rehearse)
+            resume(conn, accept_moves=a.accept_moves) if a.resume else build(conn, accept_moves=a.accept_moves, rehearse=a.rehearse, people_only=a.people)
     elif a.cmd == "publishers-export":
         from .publishers import export_outreach
         print(export_outreach(conn, top=a.top, popular=a.popular))

@@ -319,8 +319,12 @@ cover · quotes and trivia. Fill from sources with a name; texts are written fre
   lists the moves in `.data/catalog/gate/`; read `moves-HASH.txt`, which gives names and titles. All right: `build --resume --accept-moves HASH` puts
   that same build live, without building again. One wrong: a decision for each wrong one together, then `build --accept-moves HASH`.
   `--resume` refuses when a decision, a record or the build's code is newer than the waiting build. Never accept a list unread.
-  Corrections take away what tied two spellings of a name together, so after a big batch expect wrong splits and mend them all at once.
+  Corrections take away what tied two spellings of a name together, so after a big batch expect wrong splits and mend them all at once:
+  `build --people` stops after the people (some 4 minutes, nothing staged) and names those the gate would name.
+  A build with nothing new can still move a few: the last build's own result is read back (a checked line's person, the books of a decided
+  work), so what it changed can take one more build to settle. Read those moves like any other.
   The gate does not see works left out for lack of a second source.
+- `after_build.sh` runs the steps after a build. Stopped halfway, run it again: it goes on with the step that failed.
 - After a build: the standard checks (RULES.md "Checking a rule change"), `slugs`, `series`, `pieces apply`, `trivia apply`,
   `enrich apply`, `ref link`, `ref books --apply`; then look whether what was meant to change did.
 - Say what was not done, what failed and what is uncertain. A number in a report is one that was counted.

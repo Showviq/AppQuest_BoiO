@@ -62,13 +62,14 @@ from . import publishers as pubs
 from . import ol_covers, purok
 from .text import uninvert_name
 from .alalc import displayable, is_alalc, title_lexicon, to_bangla
+from .dups import is_generic_title
 from .series import KINDS, SERIES_TABLES, parse_title, series_tag_base
 from .series import compute as series_compute
 from .series import write as series_write
 from .sets import keep_set
 from .sources.rokomari import clean_description
 from .text import (BN_DIGITS, Normalizer, adaptation, book_type, bundle_marker, clean, entry_kind, fix_typing, is_bangla, is_reference, is_report,
-                   is_generic_title, is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_publishers_choice, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
+                   is_group_credit, credit_kind, is_house_credit, is_junk_credit, labelled_credits, office_credits, is_junk_publisher, is_publishers_choice, is_selection_title, isbn13, keys_close, name_keys, names_compatible, publisher_core, publisher_names_ok, rokomari_flags, self_subtitle_main, split_names,
                    strip_sales_text, strip_title_tags, digits_lost, title_phon_keys, title_rom, title_rom_close, title_words, visibility, work_is_academic)
 
 # Lower number wins when sources disagree. Human overrides beat everything (applied last).
@@ -2092,9 +2093,12 @@ def _adaptation_links(ed_meta: list, editions: list, review: list, tkey) -> list
     return rows
 
 
-def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse: bool = False) -> dict:
-    """rehearse: everything up to the gate, nothing live; `resume` puts that same build live."""
+def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse: bool = False, people_only: bool = False) -> dict:
+    """rehearse: everything up to the gate, nothing live; `resume` puts that same build live.
+    people_only: stop after step 3 and say which people the gate would name; a build that waits at the gate stays."""
+    gc.disable()   # millions of rows that hold no cycles: the collector only walked them again and again; gc.collect() below still runs
     t0 = time.monotonic()
+    conn.execute("SET jit = off")   # compiling a query took longer than it saved
     read_at = conn.execute("SELECT clock_timestamp()").fetchone()[0]     # what is decided from now on is for the next build
     cands, ol = extract(conn)
     dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
@@ -2420,6 +2424,12 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
         out = {str(node_pid[k]) for k in dec.person_keys.get(p, ()) if k in node_pid}
         return out or ({p_ids.current(p)} & pid_obj.keys())
     print(f"people: {len(p_clusters)} from {len(p_display)} name spellings ({_mem()} MB)")
+    if people_only:
+        with conn.transaction():
+            found = gate.find_people(conn, lambda name, c: node_pid.get("n:" + (pkey(norm, name, c) or "")), cands)
+        print(gate.describe_people(found, {str(pid): sum((p_counts[n] for n in cl), Counter()) for cl, pid in zip(p_clusters, pid_list)}
+                                   if found else {}))
+        return {"people": found}
     del pdsu, p_bn
 
     # ── 4. publishers ──
@@ -3471,10 +3481,11 @@ STAGE_READS = {"catalog.decision": ("created_at", "revoked_at"), "catalog.overri
 
 
 def _code() -> str:
-    """The code that makes a stage: every module but the ones beside it, which may be mended between a stop and a resume."""
+    """The code that makes a stage: every module but the ones beside it, which may be mended between a stop and a resume.
+    A checkout's line endings are no change."""
     import hashlib
     beside = {"__main__.py", "gate.py", "curate.py", "progress.py", "second_look.py", "series_look.py", "snapshot.py", "verify.py"}
-    return hashlib.sha1(b"".join(f.read_bytes() for f in sorted(Path(__file__).parent.glob("*.py")) if f.name not in beside)).hexdigest()
+    return hashlib.sha1(b"".join(f.read_bytes().replace(b"\r\n", b"\n") for f in sorted(Path(__file__).parent.glob("*.py")) if f.name not in beside)).hexdigest()
 
 
 def _live_state(conn) -> list:
@@ -3899,8 +3910,14 @@ def _newest_overrides(conn, where: str = ""):
 def apply_overrides(conn, schema: str = "catalog") -> int:
     """Human edits (catalog.override, newest per field) onto the tables in `schema` (build applies
     them to its staging tables before the swap)."""
+    rows = _newest_overrides(conn)
+    with conn.pipeline():   # 30,000 edits, three statements each: sent without waiting for every answer
+        return _apply_overrides(conn, schema, rows)
+
+
+def _apply_overrides(conn, schema: str, rows) -> int:
     n = 0
-    for et, eid, fld, val, js in _newest_overrides(conn):
+    for et, eid, fld, val, js in rows:
         table, allowed = OVERRIDABLE.get(et, (None, set()))
         if fld not in allowed or (fld == "visibility" and val not in VISIBILITY) or (fld == "kind" and val not in (
                 pubs.KINDS if et == "publisher" else KINDS)) or (fld == "country" and val not in pubs.COUNTRIES):
