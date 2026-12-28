@@ -1,0 +1,212 @@
+"""The core's six actions: whatever is done, undoing gives back exactly the rows of before, or refuses and changes nothing.
+Runs in a database of its own on the catalog's server, made and dropped here."""
+import random
+import sys
+import unittest
+import uuid
+from pathlib import Path
+
+import psycopg
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from boio_catalog.db import connect  # noqa: E402
+
+TABLES = ("thing", "edition", "series", "record_link", "credit", "isbn", "external_id", "series_book", "contents", "work_link", "fixed_value")
+NAME = "boio_core_test"
+SEED = 7
+
+
+def server():
+    c = connect()
+    c.rollback()
+    c.autocommit = True
+    return c
+
+
+class Core(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls.main = server()
+        except psycopg.OperationalError:
+            raise unittest.SkipTest("no database")
+        cls.main.execute(f"DROP DATABASE IF EXISTS {NAME}")
+        cls.main.execute(f"CREATE DATABASE {NAME}")
+        info = cls.main.info
+        cls.db = psycopg.connect(host=info.host, port=info.port, user=info.user, password=info.password, dbname=NAME)
+        cls.db.execute((ROOT / "sql" / "030_core.sql").read_text(encoding="utf-8"))
+        cls.db.commit()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.db.close()
+        cls.main.execute(f"DROP DATABASE IF EXISTS {NAME}")
+        cls.main.close()
+
+    def setUp(self):
+        self.db.rollback()
+        self.db.execute("TRUNCATE " + ", ".join(f"core.{t}" for t in TABLES) + ", desk.change, desk.change_set, desk.pair, desk.reading, desk.task")
+        self.db.commit()
+
+    # ── helpers
+    def do(self, action, *sql):
+        """One change set; returns its id. A refused one leaves nothing behind."""
+        with self.db.transaction():
+            s = self.db.execute("SELECT desk.begin(%s, 'test', 'test')", (action,)).fetchone()[0]
+            self.out = [self.db.execute(q, p) for q, p in sql]
+            self.db.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        self.db.commit()
+        return s
+
+    def undo(self, s):
+        with self.db.transaction():
+            u = self.db.execute("SELECT desk.undo(%s, 'test', 'test')", (s,)).fetchone()[0]
+            self.db.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        self.db.commit()
+        return u
+
+    def state(self):
+        out = {t: sorted(r[0] for r in self.db.execute(f"SELECT to_jsonb(t)::text FROM core.{t} t")) for t in TABLES}
+        self.db.commit()
+        return out
+
+    def some(self, n_work=12):
+        """Books with editions, records, credits, series, contents, links."""
+        rnd, q = random.Random(SEED), []
+        ids = lambda n: [uuid.UUID(int=rnd.getrandbits(128), version=4) for _ in range(n)]
+        people, pubs, series, works = ids(8), ids(4), ids(3), ids(n_work)
+        for kind, xs in (("person", people), ("publisher", pubs), ("series", series), ("work", works)):
+            q += [("INSERT INTO core.thing (id, kind) VALUES (%s, %s)", (x, kind)) for x in xs]
+        q += [("INSERT INTO core.series (id, title, kind) VALUES (%s, %s, 'story')", (x, f"S{i}")) for i, x in enumerate(series)]
+        q += [("INSERT INTO core.external_id VALUES (%s, 'ol_author', %s)", (p, f"A{i}")) for i, p in enumerate(people)]
+        n = 0
+        for i, w in enumerate(works):
+            for e in ids(rnd.randint(1, 3)):
+                q += [("INSERT INTO core.thing (id, kind) VALUES (%s, 'edition')", (e,)), ("INSERT INTO core.edition (id, work_id) VALUES (%s, %s)", (e, w)),
+                      ("INSERT INTO core.isbn VALUES (%s, %s, 'own')", (f"978{n}", e))]
+                for _ in range(rnd.randint(1, 2)):
+                    n += 1
+                    q.append(("INSERT INTO core.record_link (source, source_id, edition_id, publisher_id, basis) VALUES ('s', %s, %s, %s, 't')",
+                              (str(n), e, rnd.choice(pubs))))
+                    q += [("INSERT INTO core.credit (source, source_id, role_said, name, role, person_id, basis) VALUES ('s', %s, %s, 'N', %s, %s, 't')",
+                           (str(n), r, r, rnd.choice(people))) for r in rnd.sample(("author", "translator", "editor"), rnd.randint(1, 2))]
+            if rnd.random() < .6:
+                q.append(("INSERT INTO core.series_book (series_id, work_id, number, basis) VALUES (%s, %s, '1', 't')", (rnd.choice(series), w)))
+            if rnd.random() < .5:
+                q.append(("INSERT INTO core.fixed_value VALUES (%s, 'first_year', %s, 't')", (w, str(1900 + i))))
+            if i > 2 and rnd.random() < .5:
+                q += [("INSERT INTO core.contents (work_id, position, text, holds_work, basis) VALUES (%s, %s, 'x', %s, 't')", (w, k, h))
+                      for k, h in enumerate(rnd.sample(works[:i], 2))]
+            if i and rnd.random() < .4:
+                q.append(("INSERT INTO core.work_link (a, b, kind) VALUES (%s, %s, 'adaptation')", (w, works[i - 1])))
+        self.do("import", *q)
+
+    def ids(self, kind):
+        r = [x[0] for x in self.db.execute("SELECT id FROM core.thing WHERE kind = %s AND status = 'live' ORDER BY id", (kind,))]
+        self.db.commit()
+        return r
+
+    # ── what must be refused
+    def refused(self, word, *sql):
+        before = self.state()
+        with self.assertRaisesRegex(psycopg.Error, word):
+            self.do("set", *sql)
+        self.db.rollback()
+        self.assertEqual(self.state(), before)
+
+    def test_refusals(self):
+        self.some()
+        p, w = self.ids("person"), self.ids("work")
+        with self.assertRaisesRegex(psycopg.Error, "only inside a change set"):
+            self.db.execute("DELETE FROM core.fixed_value")
+        self.db.rollback()
+        merge = "SELECT desk.merge(%s, %s)"
+        self.refused("a person and a work", (merge, (p[0], w[0])))
+        self.refused("not two things", (merge, (p[0], p[0])))
+        self.db.execute("INSERT INTO desk.pair (a, b, verdict, why, who) VALUES (least(%s, %s), greatest(%s, %s), 'different', 't', 't')", (p[0], p[1], p[0], p[1]))
+        self.db.commit()
+        self.refused("judged different", (merge, (p[0], p[1])))
+        self.refused("foreign key", ("UPDATE core.edition SET work_id = %s", (p[0],)))                      # an edition of a person
+        self.refused("still leads to it", ("UPDATE core.thing SET status = 'merged', merged_into = %s WHERE id = %s", (w[1], w[0])))
+        self.do("merge", (merge, (p[2], p[3])))
+        self.refused("merged into another", ("UPDATE core.credit SET person_id = %s", (p[2],)))
+        self.refused("merged already", (merge, (p[2], p[4])))
+
+    def test_undo_refuses_when_changed_since(self):
+        self.some()
+        p = self.ids("person")
+        a = self.do("merge", ("SELECT desk.merge(%s, %s)", (p[0], p[1])))
+        b = self.do("merge", ("SELECT desk.merge(%s, %s)", (p[1], p[2])))
+        now = self.state()
+        with self.assertRaisesRegex(psycopg.Error, "undo that first"):
+            self.undo(a)
+        self.db.rollback()
+        self.assertEqual(self.state(), now)
+        self.undo(b)
+        self.undo(a)
+
+    # ── any changes, undone in any order
+    def step(self, rnd):
+        one = lambda q, *p: [r[0] for r in self.db.execute(q, p)]
+        kind = rnd.choice(("merge", "merge", "split_person", "split_work", "move", "set", "apart"))
+        if kind == "merge":
+            xs = self.ids(rnd.choice(("person", "work", "edition", "publisher", "series")))
+            if len(xs) < 3:
+                return None
+            return kind, [("SELECT desk.merge(%s, %s)", tuple(rnd.sample(xs, 2)))]
+        if kind == "split_person":
+            p = rnd.choice(self.ids("person"))
+            c = one("SELECT id FROM core.credit WHERE person_id = %s ORDER BY id", p)
+            return (kind, [("SELECT desk.split_person(%s, %s)", (p, rnd.sample(c, rnd.randint(1, len(c)))))]) if c else None
+        if kind == "split_work":
+            w = rnd.choice(self.ids("work"))
+            e = one("SELECT id FROM core.edition WHERE work_id = %s ORDER BY id", w)
+            return (kind, [("SELECT desk.split_work(%s, %s)", (w, rnd.sample(e, rnd.randint(1, len(e)))))]) if e else None
+        if kind == "move":
+            r = rnd.choice(one("SELECT source_id FROM core.record_link ORDER BY source_id"))
+            return kind, [("SELECT desk.move_record('s', %s, %s)", (r, rnd.choice((None, rnd.choice(self.ids("edition"))))))]
+        w = rnd.choice(self.ids("work"))
+        return "set", [("INSERT INTO core.fixed_value VALUES (%s, 'title', %s, 't') ON CONFLICT (thing_id, field) DO UPDATE SET value = EXCLUDED.value",
+                        (w, str(rnd.randint(1, 99))))]
+
+    def test_random_changes_undone_in_any_order(self):
+        rnd = random.Random(SEED)
+        done_all = refused_all = 0
+        for _ in range(12):
+            self.setUp()
+            self.some()
+            start, sets = self.state(), []
+            for _ in range(40):
+                x = self.step(rnd)
+                self.db.commit()
+                if x:
+                    try:
+                        sets.append(self.do(x[0], *x[1]))
+                    except psycopg.Error:
+                        self.db.rollback()
+            left = list(sets)
+            while left:                       # any order; a refused undo changes nothing and is tried again later
+                rnd.shuffle(left)
+                again = []
+                for s in left:
+                    now = self.state() if rnd.random() < .2 else None
+                    try:
+                        self.undo(s)
+                        done_all += 1
+                    except psycopg.Error:
+                        self.db.rollback()
+                        refused_all += 1
+                        again.append(s)
+                        if now:
+                            self.assertEqual(self.state(), now)
+                self.assertLess(len(again), len(left), "undos that can never be done")
+                left = again
+            self.assertEqual(self.state(), start)
+        self.assertGreater(done_all, 200)
+        self.assertGreater(refused_all, 20)
+
+
+if __name__ == "__main__":
+    unittest.main()
