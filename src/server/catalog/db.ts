@@ -121,7 +121,7 @@ export function catalogEdited(): void {
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
  * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
  */
-const PAGE_SHAPE = "5"; // raise it when what a page's data holds changes: pages kept by older code are then not used
+const PAGE_SHAPE = "6"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
   const day = new Date().toISOString().slice(0, 10);
@@ -1901,9 +1901,9 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
       // extra.contents: lines an owner or librarian set (override 'contents'): shown at once; the
       // next build also writes them to work_content (source 'owner') in place of the source's list.
       pool.query<{ kind: WorkKind; owner: unknown }>("SELECT kind, extra->'contents' AS owner FROM catalog.work WHERE id = $1", [wid]),
-      pool.query<{ position: number; title: string; author: string | null } & Partial<RelatedWork>>(
-        // Content columns come last: the joined work's (null) title must not hide the listed title.
-        `SELECT ${rel("o")}, c.position, c.title, c.author
+      pool.query<{ position: number; title: string; author: string | null; work_title: string | null } & Partial<RelatedWork>>(
+        // Content columns come last: the joined work's (null) title must not hide the listed title. Its own name for the work's.
+        `SELECT ${rel("o")}, coalesce(b.title, o.title) AS work_title, c.position, c.title, c.author
          FROM catalog.work_content c
          LEFT JOIN catalog.work o ON o.id = c.contained_work_id AND o.visibility <> 'hidden'
          LEFT JOIN serving.book_search b ON b.work_id = o.id
@@ -1959,11 +1959,11 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
       kind: k.rows[0]?.kind ?? "single",
       contents: ownLines.length
         ? ownLines.map((title, i) => ({ position: i + 1, title, author: null, work: null }))
-        : contents.rows.map(({ position, title, author, ...o }) => ({
+        : contents.rows.map(({ position, title, author, work_title, ...o }) => ({
             position,
             title,
             author,
-            work: o.id ? relatedWork({ ...(o as RelatedWork), detail: null }) : null,
+            work: o.id ? relatedWork({ ...(o as RelatedWork), title: work_title ?? title, detail: null }) : null,
           })),
       contained_in: within.rows.filter((r) => r.kind === "contains").map(relatedWork),
       part_of: part ? relatedWork(part) : null,
