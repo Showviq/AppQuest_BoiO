@@ -1,6 +1,8 @@
 """Covers in Boi-O's own storage (D-061, RULES.md "Covers").
 
     python -m boio_catalog covers mirror [--limit N] [--all] [--workers 8]   fetch + shrink new covers (resumable)
+    python -m boio_catalog covers treat [--ahead]                            take the mark off Rokomari covers that still have it (mirror does it for new ones)
+    python -m boio_catalog covers treat --again FOLDER / --swap FOLDER       treated covers once more (a new mark was measured): into a folder first, then in place
     python -m boio_catalog covers apply                                      catalog.cover.file from clean.cover_file, refresh serving
     python -m boio_catalog covers push --bucket NAME [--profile P] [--dry]   upload new files to S3 (aws s3 sync)
     python -m boio_catalog covers stats
@@ -27,7 +29,7 @@ import subprocess
 import threading
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -37,11 +39,16 @@ from .db import DATA_DIR, SQL_DIR, connect
 from .sources.wikipedia import CONTACT_ENV, DEFAULT_CONTACT
 
 COVER_DIR = Path(os.environ.get("COVER_DIR") or DATA_DIR.parent / "covers")
-# Rokomari covers with the watermark removed, under Rokomari's permission (D-061, 2026-12-21): same names as
-# COVER_DIR. Only Rokomari covers are taken from it (its process also re-drew other images and damaged some
-# text). SERVE_DIR holds what readers get: hard links, a clean copy for a Rokomari cover that has one, else ours.
-CLEAN_DIR = Path(os.environ.get("COVER_CLEAN_DIR") or Path(COVER_DIR).parent / "covers_clean")
-SERVE_DIR = Path(os.environ.get("COVER_SERVE_DIR") or Path(COVER_DIR).parent / "covers_serve")
+# Rokomari covers with the watermark taken off (cover_marks.py), under Rokomari's permission (D-061): same names as
+# COVER_DIR. SERVE_DIR holds what readers get: hard links, for a Rokomari cover only its clean copy, for others ours.
+# (covers_clean and covers_serve are the first, smudged set of 2026-12-21.)
+CLEAN_DIR = Path(os.environ.get("COVER_CLEAN_DIR") or Path(COVER_DIR).parent / "covers_recovered")
+SERVE_DIR = Path(os.environ.get("COVER_SERVE_DIR") or Path(COVER_DIR).parent / "covers_serve_new")
+# Rokomari's own files, <key> without an ending: a better way to take the mark off needs them, our small copies are not enough.
+ORIGINAL_DIR = Path(os.environ.get("COVER_ORIGINAL_DIR") or Path(COVER_DIR).parent / "covers_original")
+MARKS_DIR = Path(os.environ.get("COVER_MARKS_DIR") or Path(COVER_DIR).parent / "cover_marks")
+ROKOMARI_HOST = "rokbucket.rokomari.io"
+CLEAN_QUALITY = 80
 WIDTHS = (128, 256)            # sm (rails, 2x of ~64 px) and md (book page, 2x of ~128 px); never upscaled
 QUALITY = 70
 MIN_SIDE = 80                  # smaller sources are icons or placeholders, not covers
@@ -66,9 +73,10 @@ LANDSCAPE |= {ol_covers.URL.format(n) for n in (
     15256111, 15275121)}
 # Per host: at most this many requests at once (Open Library asks for gentle use; Wikimedia's robot
 # policy refuses bursts with 403), and a pause after each request.
-HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1,
+HOST_LIMIT = {"covers.openlibrary.org": 2, "upload.wikimedia.org": 1, ROKOMARI_HOST: 2,
               **dict.fromkeys(SHOPS, 1)}
-HOST_DELAY = {"upload.wikimedia.org": 0.5, **SHOPS}
+HOST_DELAY = {"upload.wikimedia.org": 0.5, ROKOMARI_HOST: 0.25, **SHOPS}
+STOP_WHEN_REFUSED = {*SHOPS, ROKOMARI_HOST}
 DEFAULT_LIMIT = 6
 RETRY_AFTER_DAYS = 7           # an error is tried again after this long (3 tries at most)
 
@@ -212,6 +220,229 @@ def shrink(data: bytes, kind: str = "cover") -> dict:
     return {"status": "ok", "key": key, "width": w, "height": h, "bytes": total}
 
 
+# ───────────── Rokomari's mark ─────────────
+
+WHITE_BAND = "white band over the picture"   # an old kind of mark that hides the picture: there is nothing to get back
+_marks = None
+_held: dict[str, str] | None = None
+_write = threading.Lock()                    # covers are processed side by side, their lists are not
+
+
+def marks():
+    global _marks
+    if _marks is None:
+        from .cover_marks import Marks
+        _marks = Marks(MARKS_DIR)
+    return _marks
+
+
+def held_original(url: str) -> bytes | None:
+    """Rokomari's file when we fetched it before (_list.txt: key and address), so the shop is not asked twice."""
+    global _held
+    with _write:
+        if _held is None:
+            lst = ORIGINAL_DIR / "_list.txt"
+            _held = {u: k for k, u in (x.split(" ", 1) for x in lst.read_text(encoding="utf-8").splitlines() if x)} if lst.exists() else {}
+    p = ORIGINAL_DIR / _held[url] if url in _held else None
+    return p.read_bytes() if p and p.exists() else None
+
+
+def has_clean(key: str) -> bool:
+    return all((CLEAN_DIR / f"{key}-{w}.webp").exists() for w in WIDTHS)
+
+
+def _replace(path: Path, write) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    write(tmp)
+    tmp.replace(path)
+
+
+def _write_clean(folder: Path, key: str, picture) -> None:
+    from PIL import Image
+    pic = Image.fromarray(picture)
+    w, h = pic.size
+    for tw in WIDTHS:
+        out = pic if w <= tw else pic.resize((tw, round(h * tw / w)), Image.LANCZOS)
+        _replace(folder / f"{key}-{tw}.webp", lambda t: out.save(t, "WEBP", quality=CLEAN_QUALITY, method=6))
+
+
+def treat(data: bytes, key: str, url: str) -> str:
+    """Keeps Rokomari's file and writes the cover's clean copies. Returns the flag (cover_marks.Result); "solid" writes no copy.
+    _log.csv has a line per cover, _to_check.csv the ones a person should look at."""
+    global _held
+    import numpy as np
+    from PIL import Image
+    from .cover_marks import clean_cover
+    if not (ORIGINAL_DIR / key).exists():
+        _replace(ORIGINAL_DIR / key, lambda t: t.write_bytes(data))
+    if held_original(url) is None:
+        with _write:
+            with open(ORIGINAL_DIR / "_list.txt", "a", encoding="utf-8", newline="\n") as f:
+                f.write(f"{key} {url}\n")
+            _held[url] = key
+    img = np.asarray(Image.open(io.BytesIO(data)).convert("RGB"))
+    res = clean_cover(img, marks())
+    h, w = img.shape[:2]
+    if res.flag != "solid":
+        _write_clean(CLEAN_DIR, key, res.picture)
+    CLEAN_DIR.mkdir(parents=True, exist_ok=True)
+    with _write:
+        with open(CLEAN_DIR / "_log.csv", "a", encoding="utf-8", newline="") as f:
+            csv.writer(f).writerow((key, f"{w}x{h}", " ".join(m.split()[0] for m in res.marks), res.left, res.flag))
+        if res.flag:
+            new = not (CLEAN_DIR / "_to_check.csv").exists()
+            with open(CLEAN_DIR / "_to_check.csv", "a", encoding="utf-8", newline="") as f:
+                csv.writer(f).writerows([("key", "size", "why", "leftover", "url")] * new + [(key, f"{w}x{h}", res.flag, res.left, url)])
+    return res.flag
+
+
+def store(data: bytes, source: str, url: str) -> dict:
+    """What is kept of a fetched picture. A Rokomari cover counts as stored only once its mark is off: until then nothing can show it."""
+    res = shrink(data, "photo" if source in ("commons", "publisher_photo") else "landscape" if url in LANDSCAPE else "cover")
+    if source != "rokomari" or res["status"] != "ok" or has_clean(res["key"]):
+        return res
+    try:
+        flag = treat(data, res["key"], url)
+    except Exception as e:   # any fault leaves the mark on, so the cover waits instead of being shown
+        return {"status": "error", "note": f"mark not taken off: {type(e).__name__}"}
+    return {**res, "flag": flag} if flag != "solid" else {**res, "status": "rejected", "note": WHITE_BAND}
+
+
+def untreated(conn) -> list[str]:
+    """Stored Rokomari covers without a clean copy. Those taken down are never shown, so they need none."""
+    have, gone = _listing(CLEAN_DIR), blocked_keys(conn)
+    return sorted({key for key, source in conn.execute("SELECT key, source FROM clean.cover_file WHERE status = 'ok' AND key IS NOT NULL")
+                   if source == "rokomari" and key not in gone and any(f"{key}-{w}.webp" not in have for w in WIDTHS)})
+
+
+def treat_missing(conn, ahead: bool = False, limit: int | None = None, workers: int = 8) -> Counter:
+    """The clean copies that are missing, from the kept file or fetched again. Reads the database, never writes to it.
+    ahead: also the covers `mirror` will ask for next, so that it finds them done."""
+    marks()
+    keys = untreated(conn)
+    items = conn.execute("SELECT DISTINCT ON (key) url, source FROM clean.cover_file WHERE source = 'rokomari' AND status = 'ok' AND key = ANY(%s)",
+                         (keys,)).fetchall() if keys else []
+    if ahead:
+        items += [x for x in candidates(conn, None, False) if x[1] == "rokomari"]
+    conn.commit()
+    items, stats = items[:limit], Counter()
+    print(f"covers treat: {len(items):,} Rokomari covers to treat into {CLEAN_DIR}", flush=True)
+
+    def done(url, source, res):
+        stats[res["status"] + (f" ({res['flag']})" if res.get("flag") else f" ({res['note']})" if res.get("note") else "")] += 1
+        if sum(stats.values()) % 200 == 0:
+            print(f"  {sum(stats.values()):,}/{len(items):,}  {dict(stats)}", flush=True)
+    asyncio.run(_fetch_all(items, workers, done))
+    print(f"covers treat: {dict(stats)}")
+    return stats
+
+
+# ───────────── treated covers once more ─────────────
+# After a new kind of mark was measured. Files only: no database, no shop. Two steps, so that the results can be looked at in between.
+
+def treated_log() -> dict[str, list[str]]:
+    """key -> its newest line in _log.csv: key, size, marks, leftover, flag."""
+    with open(CLEAN_DIR / "_log.csv", encoding="utf-8", newline="") as f:
+        return {r[0]: r for r in csv.reader(f) if len(r) > 4}
+
+
+def _again(job: tuple[str, str, str]) -> tuple:
+    """One cover from Rokomari's own file. Kept only when a mark was taken off that was not found before and the copy differs."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    from .cover_marks import clean_cover, kinds_off
+    cv2.setNumThreads(1)
+    key, before, folder = job
+    try:
+        img = np.asarray(Image.open(ORIGINAL_DIR / key).convert("RGB"))
+        res = clean_cover(img, marks())
+    except Exception as e:   # one bad file never stops the run
+        return key, "", "", "", f"error {type(e).__name__}", ""
+    names = " ".join(m.split()[0] for m in res.marks)
+    new = kinds_off(res.marks) - {m.rstrip("0123456789") for m in before.split()}
+    changed = bool(new) and res.flag != "solid"
+    if changed:
+        _write_clean(Path(folder), key, res.picture)
+        files = [f"{key}-{w}.webp" for w in WIDTHS]
+        if all((CLEAN_DIR / f).exists() and (CLEAN_DIR / f).read_bytes() == (Path(folder) / f).read_bytes() for f in files):
+            changed = False   # an old line of the log was wrong, not the copy
+            for f in files:
+                (Path(folder) / f).unlink()
+    return key, f"{img.shape[1]}x{img.shape[0]}", names, res.left, res.flag, "changed" if changed else ""
+
+
+def treat_again(folder: Path, size: str | None = None, without: str = "", keys: list[str] | None = None, limit: int | None = None, workers: int = 3) -> Counter:
+    """Covers that have a clean copy, treated again into `folder` (resumable: its _log.csv says which are done)."""
+    marks()
+    no = [w for w in without.split(",") if w]
+    done = folder / "_log.csv"
+    had = {r[0] for r in csv.reader(open(done, encoding="utf-8", newline="")) if not r[4].startswith("error")} if done.exists() else set()
+    log = treated_log()
+    jobs = [(k, log[k][2], str(folder)) for k in (keys if keys is not None else log)
+            if k in log and k not in had and (not size or log[k][1] == size) and not any(w in log[k][2] for w in no) and log[k][4] != "solid"][:limit]
+    print(f"covers treat --again: {len(jobs):,} covers into {folder} ({len(had):,} done before)", flush=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    n: Counter = Counter()
+    with open(done, "a", encoding="utf-8", newline="") as f, ProcessPoolExecutor(workers) as ex:
+        w = csv.writer(f)
+        for row in ex.map(_again, jobs, chunksize=10):
+            w.writerow(row)
+            n[row[5] or ("error" if row[4].startswith("error") else "as before")] += 1
+            if sum(n.values()) % 500 == 0:
+                f.flush()
+                print(f"  {sum(n.values()):,}/{len(jobs):,}  {dict(n)}", flush=True)
+    print(f"covers treat --again: {dict(n)}")
+    return n
+
+
+def swap_again(folder: Path) -> dict:
+    """The changed covers of `treat_again` take the place of the old copies. The old ones are copied to `<folder>-before` and compared
+    first: nothing is replaced unless every copy is there. Undo: copy that folder's two parts back over CLEAN_DIR and SERVE_DIR."""
+    with open(folder / "_log.csv", encoding="utf-8", newline="") as f:
+        rows = {r[0]: r for r in csv.reader(f) if r[5] == "changed"}
+    names = [f"{k}-{w}.webp" for k in rows for w in WIDTHS]
+    if gone := [n for n in names if not (folder / n).exists()]:
+        raise SystemExit(f"covers treat --swap: {len(gone)} files are missing in {folder}: {gone[:3]}")
+    back = folder.with_name(folder.name + "-before")
+    pairs = [(d / n, back / d.name / n) for d in (CLEAN_DIR, SERVE_DIR) for n in names if (d / n).exists()]
+    lists = [(CLEAN_DIR / n, back / CLEAN_DIR.name / n) for n in ("_log.csv", "_to_check.csv") if (CLEAN_DIR / n).exists()]
+    for src, dst in pairs + lists:
+        if not dst.exists():   # a second run after a break: what is there is the old copy, never a new one over it
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(dst.name + ".tmp")
+            shutil.copyfile(src, tmp)
+            tmp.replace(dst)
+    def new(src: Path) -> Path:
+        return folder / src.parent.name / src.name
+    # a file that is neither its backup nor already the new one (a run that broke off) means the backup is not to be trusted
+    bad = [src for src, dst in pairs if (now := src.read_bytes()) != dst.read_bytes() and now != new(src).read_bytes()]
+    if bad:
+        raise SystemExit(f"covers treat --swap: stopped, nothing replaced: {len(bad)} backup copies differ from the file: {bad[:3]}")
+    print(f"covers treat --swap: {len(pairs):,} old files kept in {back} and compared")
+    n = {"covers": len(rows), "clean": 0, "served": 0}
+    for src, _ in pairs:   # the clean copies come first in the list, the served ones are linked to them
+        if src.is_relative_to(CLEAN_DIR):
+            _replace(src, lambda t: shutil.copyfile(new(src), t))
+            n["clean"] += 1
+        else:
+            _replace(src, lambda t: os.link(CLEAN_DIR / src.parent.name / src.name, t))   # as link_served: no extra disk
+            n["served"] += 1
+    log, urls = treated_log(), {}
+    lst = ORIGINAL_DIR / "_list.txt"
+    if lst.exists():
+        urls = dict(x.split(" ", 1) for x in lst.read_text(encoding="utf-8").splitlines() if x)
+    with open(CLEAN_DIR / "_log.csv", "a", encoding="utf-8", newline="") as f, open(CLEAN_DIR / "_to_check.csv", "a", encoding="utf-8", newline="") as c:
+        for r in rows.values():
+            if log.get(r[0], [])[2:3] != [r[2]]:
+                csv.writer(f).writerow(r[:5])
+                if r[4]:
+                    csv.writer(c).writerow((r[0], r[1], r[4], r[3], urls.get(r[0], "")))
+    print(f"covers treat --swap: {n}")
+    return n
+
+
 # ───────────── mirror ─────────────
 
 def candidates(conn, limit: int | None, everything: bool) -> list[tuple[str, str]]:
@@ -249,16 +480,25 @@ async def _fetch_all(items, workers: int, on_done) -> None:
     refused: set[str] = set()
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True,
                                  limits=httpx.Limits(max_connections=workers * 2)) as client:
+        async def keep(data: bytes, source: str, url: str) -> dict:
+            try:
+                return await loop.run_in_executor(None, store, data, source, url)
+            except OSError as e:   # a disk error on one file never stops the run (retried later)
+                return {"status": "error", "note": f"store: {type(e).__name__}"}
+
         async def one(url: str, source: str):
             host = httpx.URL(url).host
             sem = sems.setdefault(host, asyncio.Semaphore(HOST_LIMIT.get(host, DEFAULT_LIMIT)))
             async with sem, total:   # the host's turn first: a slow host then never holds the places of the others
+                if source == "rokomari" and (data := await loop.run_in_executor(None, held_original, url)):
+                    on_done(url, source, await keep(data, source, url))
+                    return
                 if host in refused:
                     return   # not asked and not recorded: a later run takes it
                 res = {"status": "error", "note": "no response"}
                 for attempt in range(3):
                     try:
-                        r = await client.get(url)
+                        r = await client.get(url, headers={"User-Agent": USER_AGENT.split(" ")[0]} if host == ROKOMARI_HOST else None)
                     except httpx.HTTPError as e:
                         res = {"status": "error", "note": type(e).__name__}
                         await asyncio.sleep(2 * (attempt + 1))
@@ -266,7 +506,7 @@ async def _fetch_all(items, workers: int, on_done) -> None:
                     await asyncio.sleep(HOST_DELAY.get(host, 0))
                     if r.status_code in (403, 429, 500, 502, 503, 504):   # 403: Wikimedia's rate limit
                         res = {"status": "error", "http_status": r.status_code, "note": "retry later"}
-                        if host in SHOPS and r.status_code in (403, 429):
+                        if host in STOP_WHEN_REFUSED and r.status_code in (403, 429):
                             refused.add(host)
                             print(f"{host} refused ({r.status_code}): its other covers wait for a later run", flush=True)
                             break
@@ -275,12 +515,7 @@ async def _fetch_all(items, workers: int, on_done) -> None:
                     if r.status_code != 200:
                         res = {"status": "broken", "http_status": r.status_code, "note": f"HTTP {r.status_code}"}
                         break
-                    try:
-                        res = await loop.run_in_executor(None, shrink, r.content, "photo" if source in ("commons", "publisher_photo")
-                                                         else "landscape" if url in LANDSCAPE else "cover")
-                    except OSError as e:   # a disk error on one file never stops the run (retried later)
-                        res = {"status": "error", "note": f"store: {type(e).__name__}"}
-                    res["http_status"] = 200
+                    res = {**await keep(r.content, source, url), "http_status": 200}
                     break
             on_done(url, source, res)
         await asyncio.gather(*(one(u, s) for u, s in items))
@@ -334,7 +569,15 @@ def mark_blank_books(conn, workers: int = 8) -> int:
 def mirror(conn, limit: int | None = None, everything: bool = False, workers: int = 8) -> Counter:
     ensure(conn)
     # Open Library asks not to crawl its cover service: those come from its bulk files (`covers ol`)
-    items = [x for x in candidates(conn, None, everything) if ol_covers.cover_id(x[0]) is None][:limit]
+    items = [x for x in candidates(conn, None, everything) if ol_covers.cover_id(x[0]) is None]
+    try:
+        marks()
+    except (ImportError, FileNotFoundError) as e:   # nothing to take the mark off with: these wait, the others go on
+        wait = sum(s == "rokomari" for _, s in items)
+        items = [x for x in items if x[1] != "rokomari"]
+        if wait:
+            print(f"covers mirror: {wait:,} Rokomari covers are NOT fetched, their mark could not be taken off: {e}")
+    items = items[:limit]
     print(f"covers mirror: {len(items):,} to fetch into {COVER_DIR}")
     COVER_DIR.mkdir(parents=True, exist_ok=True)
     stats: Counter = Counter()
@@ -355,6 +598,8 @@ def mirror(conn, limit: int | None = None, everything: bool = False, workers: in
     if batch:
         _save(conn, batch)
     stats["placeholder (shared image)"] = mark_placeholders(conn)
+    if stats["ok"]:
+        link_served(conn)   # before `apply` names them: the app shows our own copy, mark and all, for a file it does not find here
     print(f"covers mirror: {dict(stats)} in {time.monotonic() - t0:.0f}s")
     return stats
 
@@ -650,9 +895,10 @@ def _listing(root: Path) -> dict[str, tuple[int, int]]:
 
 
 def link_served(conn) -> dict:
-    """SERVE_DIR ← hard links (no extra disk): each stored file, its clean copy for a Rokomari cover.
-    A cover taken down leaves the folder (our own copy stays, so an undone removal needs no new fetch)."""
-    n = {"clean": 0, "ours": 0, "unchanged": 0, "taken down": 0}
+    """SERVE_DIR ← hard links (no extra disk): each stored file, for a Rokomari cover its clean copy and nothing else.
+    A Rokomari cover without one is left out and named. A cover taken down leaves the folder (our own copy stays, so an
+    undone removal needs no new fetch)."""
+    n = {"clean": 0, "ours": 0, "unchanged": 0, "taken down": 0, "untreated": 0}
     blocked = blocked_keys(conn)
     for key in blocked:
         for w in WIDTHS:
@@ -662,37 +908,55 @@ def link_served(conn) -> dict:
                 n["taken down"] += 1
     # one listing per folder instead of opening 200,000 files: two names of one file show the same size and time
     clean_dir, own_dir, served = _listing(CLEAN_DIR), _listing(Path(COVER_DIR)), _listing(SERVE_DIR)
+    shop: dict[str, bool] = {}   # a picture two sources share is Rokomari's when one of them is
     for key, source in conn.execute("SELECT key, source FROM clean.cover_file WHERE status = 'ok' AND key IS NOT NULL"):
+        shop[key] = shop.get(key, False) or source == "rokomari"
+    waiting = []
+    for key, rokomari in shop.items():
         if key in blocked:
+            continue
+        if rokomari and any(f"{key}-{w}.webp" not in clean_dir for w in WIDTHS):
+            waiting.append(key)
+            for w in WIDTHS:   # linked before this rule: the marked copy goes, a clean one from another folder may stay
+                name = f"{key}-{w}.webp"
+                if name in served and name in own_dir and served[name][0] == own_dir[name][0]:
+                    (SERVE_DIR / name).unlink()
             continue
         for w in WIDTHS:
             name = f"{key}-{w}.webp"
-            clean = source == "rokomari" and name in clean_dir
-            have = clean_dir[name] if clean else own_dir.get(name)
+            have = clean_dir[name] if rokomari else own_dir.get(name)
             if not have:
                 continue
             if served.get(name) == have:
                 n["unchanged"] += 1
                 continue
-            src, dst = (CLEAN_DIR if clean else Path(COVER_DIR)) / name, SERVE_DIR / name
+            src, dst = (CLEAN_DIR if rokomari else Path(COVER_DIR)) / name, SERVE_DIR / name
             dst.parent.mkdir(parents=True, exist_ok=True)
             tmp = dst.with_name(dst.name + ".lnk")
             tmp.unlink(missing_ok=True)
             os.link(src, tmp)
             tmp.replace(dst)
-            n["clean" if clean else "ours"] += 1
+            n["clean" if rokomari else "ours"] += 1
+    n["untreated"] = len(waiting)
     print("covers serve:", n)
+    if waiting:
+        lst = SERVE_DIR.parent / "covers-untreated.txt"
+        lst.parent.mkdir(parents=True, exist_ok=True)
+        lst.write_text("\n".join(sorted(waiting)) + "\n", encoding="utf-8")
+        print(f"covers serve: {len(waiting):,} Rokomari covers still carry the mark and are LEFT OUT; run `covers treat`. All in {lst}:")
+        print("  " + " ".join(sorted(waiting)[:20]))
     return n
 
 
-def push(bucket: str, profile: str | None, dry: bool) -> None:
-    """SERVE_DIR → s3://bucket/ (relinked first). Compares size and time, so a file whose served copy
+def push(bucket: str, profile: str | None, dry: bool, leave_out: bool = False) -> None:
+    """SERVE_DIR → s3://bucket/ (relinked first). Stops when a Rokomari cover still has its mark, unless told to go on without it. Compares size and time, so a file whose served copy
     changed (a clean copy arriving) goes up again under its name. Covers taken down are deleted there."""
     aws = shutil.which("aws")
     if not aws:
         raise SystemExit("aws CLI not found")
     conn = connect()
-    link_served(conn)
+    if (n := link_served(conn)["untreated"]) and not leave_out:
+        raise SystemExit(f"covers push: stopped, {n:,} Rokomari covers were not treated: `covers treat` first, or --leave-out-untreated")
     cmd = [aws, "s3", "sync", str(SERVE_DIR), f"s3://{bucket}/", "--exclude", "*", "--include", "*.webp",
            "--content-type", "image/webp", "--cache-control", "public, max-age=31536000, immutable",
            "--only-show-errors"]
@@ -744,6 +1008,15 @@ def main(argv: list[str]) -> None:
     s.add_argument("--bucket", required=True)
     s.add_argument("--profile")
     s.add_argument("--dry", action="store_true")
+    s.add_argument("--leave-out-untreated", action="store_true", help="go on without Rokomari covers that still have the mark")
+    s = sub.add_parser("treat", help="take the mark off Rokomari covers that still have it (writes files only, not the database)")
+    s.add_argument("--ahead", action="store_true", help="also the covers `mirror` will ask for next")
+    s.add_argument("--again", type=Path, metavar="FOLDER", help="treated covers once more, into this folder; only those with a mark not found before are written")
+    s.add_argument("--size", help="with --again: only this size (185x265)")
+    s.add_argument("--without", default="", help="with --again: only covers on which these were not found (strip,corner)")
+    s.add_argument("--keys", type=Path, help="with --again: only the covers in this file, a key per line")
+    s.add_argument("--swap", type=Path, metavar="FOLDER", help="after a look: put the covers of --again in place, the old ones are kept beside the folder")
+    s.add_argument("--limit", type=int)
     sub.add_parser("blanks", help="mark stored copies of the store's blank book as no cover (then apply)")
     sub.add_parser("stats")
     sub.add_parser("sources", help="write covers-sources.csv: which stored picture came from where")
@@ -758,7 +1031,13 @@ def main(argv: list[str]) -> None:
     s.add_argument("--top", type=int, default=2000)
     a = p.parse_args(argv)
     if a.cmd == "push":
-        push(a.bucket, a.profile, a.dry)
+        push(a.bucket, a.profile, a.dry, a.leave_out_untreated)
+        return
+    if a.cmd == "treat" and (a.again or a.swap):   # files only
+        if a.again:
+            treat_again(a.again, a.size, a.without, a.keys.read_text(encoding="utf-8").split() if a.keys else None, a.limit)
+        else:
+            swap_again(a.swap)
         return
     conn = connect()
     if a.cmd == "mirror":
@@ -769,6 +1048,8 @@ def main(argv: list[str]) -> None:
         mirror_ol(conn, a.minutes, a.limit)
         if not a.no_apply:
             apply(conn)
+    elif a.cmd == "treat":
+        treat_missing(conn, a.ahead, a.limit)
     elif a.cmd == "blanks":
         mark_blank_books(conn)
     elif a.cmd == "apply":

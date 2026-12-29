@@ -797,9 +797,22 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
 - Rokomari covers carry a watermark: any other cover wins, for an edition and, within the best data level, for
   a work's rotation (`serving.book_search`), so publisher uploads and Open Library covers replace them as they arrive.
   Rokomari has given permission to show its covers without the watermark: the watermark-free copies in
-  `.data/covers_clean` (same names) are served for Rokomari covers only; other sources keep our own copy
-  (`covers serve` → `.data/covers_serve`, hard links; `push` uploads that). Without such permission a
+  `.data/covers_recovered` (same names) are served for Rokomari covers only; other sources keep our own copy
+  (`covers serve` → `.data/covers_serve_new`, hard links; `push` uploads that). Without such permission a
   watermark is never removed or cropped (it names the source).
+- **A Rokomari cover is never handed out with its mark** (`cover_marks.py`). The measured mark is subtracted from Rokomari's own file,
+  so the picture below comes back; it is not smudged over.
+  - `covers mirror` does it for each new cover, before the cover counts as stored. If it fails, the cover waits as `error` and is not shown.
+  - A cover under a solid white band cannot be got back: it becomes `rejected`, and the book gets its drawn cover.
+  - `covers serve` leaves out and names each Rokomari cover without a clean copy; `covers push` stops. `covers treat` makes the missing ones.
+  - Rokomari's files stay in `.data/covers_original` (a better method will need them), the measured marks in `.data/cover_marks`. Neither
+    can be made again from our small copies: never delete them. Doubtful results are listed in `covers_recovered/_to_check.csv`.
+  - On 185x265 covers the shop's name as an outline lies at any place, in three drawings, so it is looked for over the whole cover; the round
+    logo in the corner fits less well on busy artwork, there its edges decide. The name on a grey band has five measured places. Not removable: an outline printed solid (nothing left below).
+  - The check asks for a clean copy, it does not see whether the mark is really gone: a kind of mark nobody measured gets no flag. So look at a sample.
+  - After a new kind was measured, the old covers are treated again in two steps: `covers treat --again FOLDER --size 185x265 --without strip,corner`
+    writes only covers where a mark was found that was not found before; look at them; `covers treat --swap FOLDER` keeps the old files in
+    `FOLDER-before`, compares them, and only then replaces. Same file names: a browser and the CDN keep the old picture until they are told.
 - **Publishers' own sites** (`sources/publisher_sites.py`, `clean.publisher_media`): a site author is a person when
   exactly one person credited as author on that publisher's editions has the same Bangla or Latin name
   (`catalog.norm`); a site book is an edition when one of that publisher's editions has the same title and its work

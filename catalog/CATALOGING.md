@@ -296,6 +296,9 @@ be used for bulk work. `ol_local index DUMP` makes `ol.sqlite` (works with 5+ re
 9. **Covers:** `covers ol --minutes N` copies them from the bulk files on archive.org, gently, over days. Square ones are kept. Wide ones wait
    for a look (`covers.LANDSCAPE`): of 94, 41 were covers and the rest photos. Beside `close_session.sh`
    always with `--no-apply` (then `covers apply`): its closing refresh locks the search view, and on 2026-12-28 stopped a series step.
+   **Rokomari covers** (any import that brings some): `covers mirror` copies them and takes the watermark off in the same step. In a worktree set
+   `COVER_DIR` to the main checkout's `.data/covers`; the other cover folders are found beside it. Then look at the new lines of
+   `covers_recovered/_to_check.csv`. While the database is busy, `covers treat --ahead` does the slow part first and writes only files.
 
 ## 5. Making a book rich
 

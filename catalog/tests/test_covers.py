@@ -225,7 +225,7 @@ class LinkServed(unittest.TestCase):
             for d, name, text in ((own, "shop", "marked"), (own, "pub", "cover"), (clean, "shop", "clean copy")):
                 (d / "aa").mkdir(parents=True, exist_ok=True)
                 (d / "aa" / f"{name}-{w}.webp").write_text(text)
-            with mock.patch.multiple(covers, COVER_DIR=str(own), CLEAN_DIR=clean, SERVE_DIR=serve, blocked_keys=lambda c: set()):
+            with mock.patch.multiple(covers, COVER_DIR=str(own), CLEAN_DIR=clean, SERVE_DIR=serve, WIDTHS=(w,), blocked_keys=lambda c: set()):
                 n = covers.link_served(Conn())
                 self.assertEqual((n["clean"], n["ours"], n["unchanged"]), (1, 1, 0))
                 self.assertEqual((serve / "aa" / f"shop-{w}.webp").read_text(), "clean copy")
@@ -237,6 +237,197 @@ class LinkServed(unittest.TestCase):
                 n = covers.link_served(Conn())
                 self.assertEqual((n["clean"], n["unchanged"]), (1, 1))
                 self.assertEqual((serve / "aa" / f"shop-{w}.webp").read_text(), "a better clean copy")
+
+    def test_a_rokomari_cover_with_its_mark_is_never_handed_out(self):
+        class Conn:
+            def execute(self, *_):
+                return [("aa/marked", "rokomari"), ("aa/half", "rokomari"), ("aa/shared", "publisher"), ("aa/shared", "rokomari"), ("aa/pub", "publisher")]
+
+        with tempfile.TemporaryDirectory() as t:
+            own, clean, serve = (Path(t) / x for x in ("own", "clean", "serve"))
+            for d in (own, clean, serve):
+                (d / "aa").mkdir(parents=True)
+            for name in ("marked", "half", "shared", "pub"):
+                for w in covers.WIDTHS:
+                    (own / "aa" / f"{name}-{w}.webp").write_text("the shop's " + name)
+            (clean / "aa" / f"half-{covers.WIDTHS[0]}.webp").write_text("clean")   # one width only: not treated
+            os.link(own / "aa" / f"marked-{covers.WIDTHS[0]}.webp", serve / "aa" / f"marked-{covers.WIDTHS[0]}.webp")   # from before the rule
+            with mock.patch.multiple(covers, COVER_DIR=own, CLEAN_DIR=clean, SERVE_DIR=serve, blocked_keys=lambda c: set(), connect=Conn), \
+                    mock.patch.object(covers.shutil, "which", return_value="aws"), mock.patch.object(covers.subprocess, "run") as upload:
+                self.assertEqual(covers.link_served(Conn())["untreated"], 3)
+                self.assertEqual({f.name.rsplit("-", 1)[0] for f in (serve / "aa").iterdir()}, {"pub"})
+                self.assertEqual((Path(t) / "covers-untreated.txt").read_text().split(), ["aa/half", "aa/marked", "aa/shared"])
+                with self.assertRaises(SystemExit):
+                    covers.push("bucket", None, dry=True)
+                upload.assert_not_called()
+
+
+def mark_folder(root: Path) -> Path:
+    """Measured marks for the test: white strokes on the line of a 260x372 cover, nothing anywhere else."""
+    import numpy as np
+    root.mkdir()
+    for name, (h, w) in {"line260": (40, 260), "line185": (30, 185), "line112": (20, 112), "corner260": (72, 60), "corner185": (40, 40),
+                         **{f"strip{i}": (60, 60) for i in range(11)}, "bold260": (52, 260), "solid112": (75, 82)}.items():
+        a, M = np.zeros((h, w, 3), np.float32), np.zeros((h, w), bool)
+        far = np.hypot(*(np.mgrid[0:h, 0:w] - 20))
+        if name == "line260":
+            for x in range(60, 200, 12):
+                a[12:28, x:x + 4] = .4
+            M = a[..., 0] > 0
+        elif name == "strip0":
+            for x in range(6, 50, 9):   # thin upright lines, as in the outline of the shop's name
+                a[8:50, x:x + 2] = .2
+            M = a[..., 0] > 0
+        elif name == "corner185":
+            a[far < 12] = .4   # a round logo
+            M = far < 12
+        else:
+            M[0, 0] = True   # a mark needs a place, even one that never shows
+        b = a * np.array([255, 128, 128], np.float32)
+        more = {"line": {"y0": 166, "y1": 166 + h, "a0": a, "b0": b, "M0": M}, "bold": {"a": a, "b": b, "M": M, "T": np.zeros(h * w, np.float32)},
+                "corn": {"a": a, "b": b, "M": M, "y0": 300 if "260" in name else 225, "x0": 200 if "260" in name else 145, "rr": far, "r": 11.5},
+                "stri": {"a": a, "b": b, "M": M, "y0": 205, "x0": 125}, "soli": {"m": a, "M": ~M}}[name[:4]]
+        np.savez(root / f"m_{name}.npz", **more)
+    return root
+
+
+class RokomariMark(unittest.TestCase):
+    """The mark comes off as the cover is stored (cover_marks.py); a cover it cannot be taken off is not stored."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = Path(t.name)
+        p = mock.patch.multiple(covers, COVER_DIR=self.root / "own", CLEAN_DIR=self.root / "clean", ORIGINAL_DIR=self.root / "original",
+                                MARKS_DIR=self.root / "marks", _marks=None, _held=None)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def cover(self, marked: bool):
+        import numpy as np
+        y, x = np.mgrid[0:372, 0:260]
+        rgb = np.stack([60 + y / 5, 40 + x / 5, 90 + y / 9], -1)
+        if marked:
+            a = np.zeros((372, 260, 1))
+            for c in range(60, 200, 12):
+                a[178:194, c:c + 4] = .4
+            rgb = rgb * (1 - a) + 255 * a
+        return rgb.round().astype(np.uint8)
+
+    def png(self, marked=True) -> bytes:
+        b = io.BytesIO()
+        Image.fromarray(self.cover(marked)).save(b, "PNG")
+        return b.getvalue()
+
+    def test_the_picture_below_comes_back(self):
+        import numpy as np
+        from boio_catalog.cover_marks import Marks, clean_cover
+        res = clean_cover(self.cover(True), Marks(mark_folder(self.root / "marks")))
+        self.assertEqual([m.split()[0] for m in res.marks], ["line0"])
+        self.assertGreater(np.abs(self.cover(True).astype(int) - self.cover(False)).max(), 60)
+        self.assertLess(np.abs(res.picture.astype(int) - self.cover(False)).max(), 15)
+
+    def test_stored_with_its_clean_copy_and_the_shops_file(self):
+        mark_folder(self.root / "marks")
+        res = covers.store(self.png(), "rokomari", "https://r/1.png")
+        self.assertEqual(res["status"], "ok", res)
+        self.assertTrue(covers.has_clean(res["key"]))
+        self.assertEqual(covers.held_original("https://r/1.png"), self.png())
+        covers._held = None   # a later run reads the list and does not ask the shop again
+        self.assertEqual(covers.held_original("https://r/1.png"), self.png())
+
+    def test_not_stored_while_the_mark_is_on(self):   # no measured marks here
+        self.assertEqual(covers.store(self.png(), "rokomari", "https://r/1.png")["status"], "error")
+
+    def outlined(self, down=0, right=0, marked=True) -> bytes:
+        """A 185x265 cover with the diagonal mark, moved from its measured place."""
+        import numpy as np
+        y, x = np.mgrid[0:265, 0:185]
+        rgb = np.stack([70 + y / 5, 60 + x / 5, 90 + y / 9], -1)
+        if marked:
+            a = np.zeros((265, 185, 1))
+            for c in range(6, 50, 9):
+                a[205 + down + 8:205 + down + 50, 125 + right + c:125 + right + c + 2] = .2
+            rgb = rgb * (1 - a) + 255 * a
+        b = io.BytesIO()
+        Image.fromarray(rgb.round().astype(np.uint8)).save(b, "PNG")
+        return b.getvalue()
+
+    def test_a_diagonal_mark_a_little_beside_its_place(self):
+        import numpy as np
+        from boio_catalog.cover_marks import Marks, clean_cover, kinds_off
+        marks = Marks(mark_folder(self.root / "marks"))
+        truth = np.asarray(Image.open(io.BytesIO(self.outlined(marked=False)))).astype(int)
+        for at in ((0, 0), (2, 1), (-2, -2)):
+            res = clean_cover(np.asarray(Image.open(io.BytesIO(self.outlined(*at)))), marks)
+            self.assertEqual(kinds_off(res.marks), {"strip"}, at)
+            self.assertLess(np.abs(res.picture.astype(int) - truth).max(), 15, at)
+        self.assertEqual(kinds_off(clean_cover(truth.astype(np.uint8), marks).marks), set())
+        self.assertEqual(kinds_off(["line0 0.70>0.02", "strip4 kept"]), {"line"})
+
+    def test_a_diagonal_mark_far_from_its_place(self):
+        import numpy as np
+        from boio_catalog.cover_marks import Marks, clean_cover, kinds_off
+        marks = Marks(mark_folder(self.root / "marks"))
+        truth = np.asarray(Image.open(io.BytesIO(self.outlined(marked=False)))).astype(int)
+        for at in ((-40, -70), (-150, -100)):
+            res = clean_cover(np.asarray(Image.open(io.BytesIO(self.outlined(*at)))), marks)
+            self.assertEqual(kinds_off(res.marks), {"strip"}, at)
+            self.assertLess(np.abs(res.picture.astype(int) - truth).max(), 15, at)
+
+    def test_the_corner_logo_on_busy_artwork(self):
+        import numpy as np
+        from boio_catalog.cover_marks import Marks, clean_cover, kinds_off
+        marks = Marks(mark_folder(self.root / "marks"))
+        y, x = np.mgrid[0:265, 0:185]
+        art = np.repeat((90 + 70 * (np.sin(x / 3.1 + y / 5) > 0) + 40 * (np.sin(y / 2.7) > .3))[..., None], 3, 2).astype(float)
+        a = (np.hypot(y - 245, x - 165) < 12)[..., None] * .4
+        res = clean_cover((art * (1 - a) + 255 * a).round().astype(np.uint8), marks)
+        self.assertEqual(kinds_off(res.marks), {"corner"})
+        spot = a[..., 0] > 0
+        self.assertLess(np.abs(res.picture - art)[spot].mean(), .3 * np.abs(a * (255 - art))[spot].mean())
+        self.assertEqual(kinds_off(clean_cover(art.astype(np.uint8), marks).marks), set())   # the artwork alone is left as it is
+
+    def test_again_replaces_only_covers_with_a_new_mark_and_keeps_the_old_copies(self):
+        mark_folder(self.root / "marks")
+        serve, stage = self.root / "serve", self.root / "again"
+        old = {}
+        for key, data in (("aa/marked", self.outlined(2, 1)), ("aa/plain", self.outlined(marked=False))):
+            (covers.ORIGINAL_DIR / "aa").mkdir(parents=True, exist_ok=True)
+            (covers.ORIGINAL_DIR / key).write_bytes(data)
+            for w in covers.WIDTHS:
+                for d in (covers.CLEAN_DIR, serve):
+                    (d / "aa").mkdir(parents=True, exist_ok=True)
+                (covers.CLEAN_DIR / f"{key}-{w}.webp").write_text(f"old {key} {w}")
+                os.link(covers.CLEAN_DIR / f"{key}-{w}.webp", serve / f"{key}-{w}.webp")
+                old[f"{key}-{w}.webp"] = f"old {key} {w}"
+        (covers.CLEAN_DIR / "_log.csv").write_text("aa/marked,185x265,line0,0.1,\naa/plain,185x265,line0,0.1,\naa/other,260x372,,0,none\n")
+
+        class Here:   # in this process: the folders are patched here only
+            def __init__(self, *_): pass
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def map(self, f, jobs, chunksize): return map(f, jobs)
+        with mock.patch.multiple(covers, SERVE_DIR=serve, ProcessPoolExecutor=Here):
+            self.assertEqual(dict(covers.treat_again(stage, "185x265", "strip,corner")), {"changed": 1, "as before": 1})
+            self.assertEqual(sum(covers.treat_again(stage, "185x265", "strip,corner").values()), 0)   # resumed: nothing left
+            self.assertEqual((covers.CLEAN_DIR / "aa/marked-128.webp").read_text(), "old aa/marked 128")   # nothing replaced yet
+            self.assertEqual(covers.swap_again(stage), {"covers": 1, "clean": 2, "served": 2})
+            covers.swap_again(stage)   # once more changes nothing, the backup least of all
+        back = self.root / "again-before"
+        for w in covers.WIDTHS:
+            name = f"aa/marked-{w}.webp"
+            self.assertEqual((covers.CLEAN_DIR / name).read_bytes(), (stage / name).read_bytes())
+            self.assertTrue(os.path.samefile(serve / name, covers.CLEAN_DIR / name))
+            for d in ("clean", "serve"):
+                self.assertEqual((back / d / name).read_text(), old[name])
+            self.assertEqual((covers.CLEAN_DIR / f"aa/plain-{w}.webp").read_text(), old[f"aa/plain-{w}.webp"])
+        self.assertIn("strip0", covers.treated_log()["aa/marked"][2])
+        self.assertEqual(len((covers.CLEAN_DIR / "_log.csv").read_text().splitlines()), 4)
+
+    def test_other_shops_keep_their_mark(self):
+        res = covers.store(self.png(), "publisher", "https://p/1.png")
+        self.assertEqual((res["status"], covers.has_clean(res["key"])), ("ok", False))
 
 
 if __name__ == "__main__":
