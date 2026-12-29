@@ -29,6 +29,13 @@ CLEAR = .2                               # a mark that still fits better than th
 STRIPS = 7
 STRIP_PLACES = {0: ((0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (1, 2), (2, 2), (-1, -1), (-1, -2), (-2, -2))}
 STRIP_FAINT = .15                        # pictures without the mark fit up to about .12
+# The outline also lies anywhere on the cover, in three drawings (2026-12-30): 0, 7 a little larger, 8 steeper. Being found by chance is
+# much easier over a whole cover, so size of the match, fit and edges are weighed together (_anywhere): of 3,271 covers 3 reach
+# this with the drawings mirrored, which no cover carries.
+OUTLINES = (0, 7, 8)
+BANDS = (2, 3, 4)
+SURE = 1.7
+STRONG = 3.5                             # some covers carry it this many times stronger
 BOLD = slice(160, 212)                   # rows of the bolder web address on a 260x372 cover
 
 
@@ -43,7 +50,7 @@ class Result:
 class Marks:
     """The measured marks. a: how much of the picture the mark hides, b: the colour it adds, M: where it is."""
 
-    FILES = ("line260", "line185", "line112", "corner260", "corner185", *(f"strip{i}" for i in range(STRIPS)), "bold260", "solid112")
+    FILES = ("line260", "line185", "line112", "corner260", "corner185", *(f"strip{i}" for i in (*range(STRIPS), *OUTLINES[1:])), "bold260", "solid112")
 
     def __init__(self, folder: Path):
         gone = [n for n in self.FILES if not (Path(folder) / f"m_{n}.npz").exists()]
@@ -56,6 +63,7 @@ class Marks:
         self.line = {w: m[f"line{w}"] for w in SIZES}
         self.corner = {w: m[f"corner{w}"] for w in (260, 185)}
         self.strips = [m[f"strip{i}"] for i in range(STRIPS)]
+        self.outlines = {i: _drawing(m[f"strip{i}"]) for i in OUTLINES}
         self.bold, self.solid = m["bold260"], m["solid112"]
         self.disc = {(w, i): _disc(self.line[w][f"a{i}"]) for w in SIZES for i in range(LINES[w]) if f"a{i}" in self.line[w]}
 
@@ -123,6 +131,60 @@ def _match(y, a, b, M, k):
     return _ncc(h, r, e), float(np.abs(r[e]).mean()), float(np.abs(h[e]).mean())
 
 
+def _edges_left(y, a, b):
+    """The steps along the mark's own edges after subtracting it, over those before. Under 1.1 or so the mark is there; where it is
+    not, subtracting draws its edges into the picture. Its solid letter does not count: too little of the picture is left there."""
+    e = np.abs(a) + np.abs(b) / 255 * .5
+    solid = _wider(a[..., 0] > .62) > 0
+    wx, wy = np.abs(np.diff(e, axis=1))[:-1], np.abs(np.diff(e, axis=0))[:, :-1]
+    wx[(solid[:, 1:] | solid[:, :-1])[:-1]] = 0
+    wy[(solid[1:] | solid[:-1])[:, :-1]] = 0
+
+    def steps(z):
+        x, v = np.minimum(np.abs(np.diff(z, axis=1))[:-1], 30) * wx, np.minimum(np.abs(np.diff(z, axis=0))[:, :-1], 30) * wy
+        return float(((x + v).sum((0, 1)) * (1, 2, 2)).sum())
+    return min(steps(np.clip(_subtract(y, a, b, g), 0, 255)) for g in (.8, .9, 1, 1.1, 1.2)) / (steps(y) + 1e-3)
+
+
+def _drawing(S):
+    """An outline cut to its own size: (a, b, M, how its light and its colours look on dark, middle and light ground)."""
+    rows, cols = np.where(S["M"].any(1))[0], np.where(S["M"].any(0))[0]
+    q = slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1)
+    M = S["M"][q]
+    a, b = (np.where(M[..., None], S[k][q], 0).astype(np.float32) for k in "ab")
+
+    def fine(z):
+        return (z - _blur(z, 2.5)).astype(np.float32)
+    return a, b, M, [fine(b[..., 0] - a[..., 0] * g) for g in (40, 128, 225)], [fine(b[..., c] - a[..., c] * 128) for c in (1, 2)]
+
+
+def _anywhere(y, marks: Marks, text: slice):
+    """The outline wherever it lies on the cover: (kind, fit, window, a, b, M), or None. text: rows of the text line, not looked at."""
+    pad, seen, best = 100, [], (SURE, None)
+    for c, lim in ((0, 14), (1, 8), (2, 8)):
+        h = np.clip(_detail(np.clip(y[..., c], 0, 255), 9), -lim, lim).astype(np.float32)
+        h[text] = 0
+        seen.append(np.pad(h, pad))
+    for j, (a, b, M, light, colour) in marks.outlines.items():
+        q = np.max([cv2.matchTemplate(seen[0], t, cv2.TM_CCOEFF_NORMED) for t in light], 0)
+        q = np.nan_to_num(q + .7 * sum(cv2.matchTemplate(seen[c + 1], t, cv2.TM_CCOEFF_NORMED) for c, t in enumerate(colour)), posinf=0, neginf=0)
+        top, (x, v) = cv2.minMaxLoc(q)[1::2]
+        near = []
+        for dy, dx in ((dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
+            t, l = v - pad + dy, x - pad + dx
+            win = slice(max(0, t), min(y.shape[0], t + M.shape[0])), slice(max(0, l), min(y.shape[1], l + M.shape[1]))
+            cut = slice(win[0].start - t, win[0].stop - t), slice(win[1].start - l, win[1].stop - l)
+            if M[cut].sum() >= 300:
+                near.append((_match(y[win], a[cut], b[cut], M[cut], 7)[0], win, a[cut], b[cut], M[cut]))
+        if near:
+            fit = max(near, key=lambda n: n[0])
+            sure = (top / (q.std() + 1e-6) / 10 + 4 * fit[0] + 4 * (1.1 - min(_edges_left(y[fit[1]], *fit[2:4]), 1.5))
+                    - max(0, 1500 - fit[4].sum()) / 1000)   # half off the cover: little to go by
+            if sure > best[0]:
+                best = sure, (j, *fit)
+    return best[1]
+
+
 def _disc(a):
     """The round logo at the head of a text line, a filled blob about as wide as high: (window, distance from its middle, radius)."""
     d = (cv2.GaussianBlur((a[..., 0] > .12).astype(np.float32), (0, 0), .6) > .5).astype(np.uint8)
@@ -171,8 +233,9 @@ def _remove(y, a, b, M, solid=.8, s=12):
     return o
 
 
-def _remove_disc(y, a, b, M, rr, r, solid=.55):
-    """A round logo: a smooth fill on plain ground, else subtracted, with its solid letter and rim filled in."""
+def _remove_disc(y, a, b, M, rr, r, solid=.55, rim=1.1):
+    """A round logo: a smooth fill on plain ground, else subtracted, with its solid letter and rim filled in (rim=0: subtracted too,
+    better on busy artwork, where a filled rim shows as a ring)."""
     yy, xx = np.mgrid[0:y.shape[0], 0:y.shape[1]]
     ring, disc = (rr > r + 2) & (rr < r + 6), rr < r + 1.6
 
@@ -192,7 +255,7 @@ def _remove_disc(y, a, b, M, rr, r, solid=.55):
         f[:, 0] += np.random.default_rng(0).normal(0, min(2.5, e[keep].std()), len(f))   # a little grain: a flat patch shows
         o[disc] = f
         return np.clip(o, 0, 255)
-    z = _fill(o, ((a[..., 0] > solid) | (np.abs(rr - r) < 1.1)) & disc)
+    z = _fill(o, ((a[..., 0] > solid) | (np.abs(rr - r) < rim)) & disc)
     o[disc] = z[disc]
     return o
 
@@ -292,6 +355,11 @@ def _known(img, marks: Marks, thr=.22):
         C = marks.corner[w]
         step("corner", (slice(int(C["y0"]), None), slice(int(C["x0"]), None)), C["a"], C["b"], C["M"],
              lambda z: _remove_disc(z, C["a"], C["b"], C["M"], C["rr"], float(C["r"])), .4, 9)
+        v = y[int(C["y0"]):, int(C["x0"]):]
+        # on busy artwork it fits less well (.15-.4); there its edges tell it from a round thing in the picture
+        if w == 185 and not any(d.startswith("corner") for d in did) and _edges_left(v, C["a"], C["b"]) < 1.28:
+            step("corner", (slice(int(C["y0"]), None), slice(int(C["x0"]), None)), C["a"], C["b"], C["M"],
+                 lambda z: _remove_disc(z, C["a"], C["b"], C["M"], C["rr"], float(C["r"]), rim=0), .15, 9)
     if w == 185:
         def strip(tries, thr):
             best = max((_match(y[v], a, b, M, 7)[0], j, n) for n, (j, v, a, b, M) in enumerate(tries))
@@ -300,6 +368,17 @@ def _known(img, marks: Marks, thr=.22):
         strip([_strip_at(marks, j) for j in range(3)], .25)
         if not any(d.startswith("strip") for d in did):   # the rarer kinds and places, and fainter ones
             strip([_strip_at(marks, j, *at) for j in range(STRIPS) for at in STRIP_PLACES.get(j, ((0, 0),))], STRIP_FAINT)
+        if "strip" not in kinds_off(did):   # a band on busy or white ground hardly fits, but its edges go when it is subtracted
+            bands = [(_match(y[v], a, b, M, 7)[0], j) for j, v, a, b, M in (_strip_at(marks, j) for j in BANDS) if _edges_left(y[v], a * M[..., None], b * M[..., None]) < 1.1]
+            if bands and max(bands)[0] > .08:
+                strip([_strip_at(marks, max(bands)[1])], .08)
+        if "strip" not in kinds_off(did) and (at := _anywhere(y, marks, slice(116, 149))):
+            j, fit, v, a, b, M = at
+            tried = [d for d in did if d.startswith("strip")]
+            for g in (1, STRONG):
+                if step(f"strip{j}", v, a * g, b * g, M, lambda z: _remove(z, a * g, b * g, M), 0, 7):
+                    did[:] = [d for d in did if d not in tried and d != f"strip{j} kept"]
+                    break
     return _rgb(y), did
 
 

@@ -267,8 +267,9 @@ def mark_folder(root: Path) -> Path:
     import numpy as np
     root.mkdir()
     for name, (h, w) in {"line260": (40, 260), "line185": (30, 185), "line112": (20, 112), "corner260": (72, 60), "corner185": (40, 40),
-                         "strip0": (60, 60), "strip1": (60, 60), "strip2": (60, 60), "strip3": (60, 60), "strip4": (60, 60), "strip5": (60, 60), "strip6": (60, 60), "bold260": (52, 260), "solid112": (75, 82)}.items():
+                         **{f"strip{i}": (60, 60) for i in range(9)}, "bold260": (52, 260), "solid112": (75, 82)}.items():
         a, M = np.zeros((h, w, 3), np.float32), np.zeros((h, w), bool)
+        far = np.hypot(*(np.mgrid[0:h, 0:w] - 20))
         if name == "line260":
             for x in range(60, 200, 12):
                 a[12:28, x:x + 4] = .4
@@ -277,11 +278,14 @@ def mark_folder(root: Path) -> Path:
             for x in range(6, 50, 9):   # thin upright lines, as in the outline of the shop's name
                 a[8:50, x:x + 2] = .2
             M = a[..., 0] > 0
+        elif name == "corner185":
+            a[far < 12] = .4   # a round logo
+            M = far < 12
         else:
             M[0, 0] = True   # a mark needs a place, even one that never shows
         b = a * np.array([255, 128, 128], np.float32)
         more = {"line": {"y0": 166, "y1": 166 + h, "a0": a, "b0": b, "M0": M}, "bold": {"a": a, "b": b, "M": M, "T": np.zeros(h * w, np.float32)},
-                "corn": {"a": a, "b": b, "M": M, "y0": 300 if "260" in name else 225, "x0": 200 if "260" in name else 145, "rr": np.ones((h, w)), "r": 10},
+                "corn": {"a": a, "b": b, "M": M, "y0": 300 if "260" in name else 225, "x0": 200 if "260" in name else 145, "rr": far, "r": 11.5},
                 "stri": {"a": a, "b": b, "M": M, "y0": 205, "x0": 125}, "soli": {"m": a, "M": ~M}}[name[:4]]
         np.savez(root / f"m_{name}.npz", **more)
     return root
@@ -360,6 +364,29 @@ class RokomariMark(unittest.TestCase):
             self.assertLess(np.abs(res.picture.astype(int) - truth).max(), 15, at)
         self.assertEqual(kinds_off(clean_cover(truth.astype(np.uint8), marks).marks), set())
         self.assertEqual(kinds_off(["line0 0.70>0.02", "strip4 kept"]), {"line"})
+
+    def test_a_diagonal_mark_far_from_its_place(self):
+        import numpy as np
+        from boio_catalog.cover_marks import Marks, clean_cover, kinds_off
+        marks = Marks(mark_folder(self.root / "marks"))
+        truth = np.asarray(Image.open(io.BytesIO(self.outlined(marked=False)))).astype(int)
+        for at in ((-40, -70), (-150, -100)):
+            res = clean_cover(np.asarray(Image.open(io.BytesIO(self.outlined(*at)))), marks)
+            self.assertEqual(kinds_off(res.marks), {"strip"}, at)
+            self.assertLess(np.abs(res.picture.astype(int) - truth).max(), 15, at)
+
+    def test_the_corner_logo_on_busy_artwork(self):
+        import numpy as np
+        from boio_catalog.cover_marks import Marks, clean_cover, kinds_off
+        marks = Marks(mark_folder(self.root / "marks"))
+        y, x = np.mgrid[0:265, 0:185]
+        art = np.repeat((90 + 70 * (np.sin(x / 3.1 + y / 5) > 0) + 40 * (np.sin(y / 2.7) > .3))[..., None], 3, 2).astype(float)
+        a = (np.hypot(y - 245, x - 165) < 12)[..., None] * .4
+        res = clean_cover((art * (1 - a) + 255 * a).round().astype(np.uint8), marks)
+        self.assertEqual(kinds_off(res.marks), {"corner"})
+        spot = a[..., 0] > 0
+        self.assertLess(np.abs(res.picture - art)[spot].mean(), .3 * np.abs(a * (255 - art))[spot].mean())
+        self.assertEqual(kinds_off(clean_cover(art.astype(np.uint8), marks).marks), set())   # the artwork alone is left as it is
 
     def test_again_replaces_only_covers_with_a_new_mark_and_keeps_the_old_copies(self):
         mark_folder(self.root / "marks")
