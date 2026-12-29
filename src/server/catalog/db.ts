@@ -63,14 +63,26 @@ const lastingBusy = new Map<string, Promise<unknown>>();
 const LASTING_MEM = 300;
 /** How long memory answers before asking the disk cache, which knows when six hours are over. */
 const LASTING_LOOK = 5 * 60_000;
+/**
+ * Renewals nobody waits for run one after another. A new snapshot makes every kept list stale at once, and one
+ * list can take two connections: all together they held the whole pool, and a page not yet kept waited behind them.
+ */
+let renewals: Promise<unknown> = Promise.resolve();
+function inLine<T>(compute: () => Promise<T>): Promise<T> {
+  const p = renewals.then(compute);
+  renewals = p.catch(() => {});
+  return p;
+}
+const atOnce = <T>(compute: () => Promise<T>): Promise<T> => compute();
 async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
   const [ver, { covers }] = await Promise.all([catalogVersion(), editStamps()]);
   const stamp = `${ver}|${covers}`;
-  const renew = (): Promise<T> => {
-    const id = `${stamp}|${key}`;
+  const renew = (run: typeof inLine): Promise<T> => {
+    const id = `${stamp}|${key}|${run === inLine}`; // a visitor never joins a renewal that is still in line
     const busy = lastingBusy.get(id);
     if (busy) return busy as Promise<T>;
-    const p = unstable_cache(compute, ["catalog", ver, covers, key], { revalidate: 6 * 60 * 60 })()
+    // One callback for both: Next makes the callback's source part of the key.
+    const p = unstable_cache(() => run(compute), ["catalog", ver, covers, key], { revalidate: 6 * 60 * 60 })()
       .then((v) => {
         lastingMem.delete(key);
         lastingMem.set(key, { stamp, at: Date.now(), v });
@@ -82,8 +94,8 @@ async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
     return p;
   };
   const m = lastingMem.get(key);
-  if (!m) return renew();
-  if (m.stamp !== stamp || Date.now() - m.at > LASTING_LOOK) void renew().catch(() => {});
+  if (!m) return renew(atOnce);
+  if (m.stamp !== stamp || Date.now() - m.at > LASTING_LOOK) void renew(inLine).catch(() => {});
   return m.v as T;
 }
 
