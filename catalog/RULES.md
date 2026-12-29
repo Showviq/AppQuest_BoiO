@@ -53,7 +53,7 @@ database course is study. Which type, with examples: `briefs/type-reader.md`.
 - **Left out** = no page (`core.thing.status = 'withheld'` with the reason), so the importer knows it and does not bring it back:
   a new record of the book goes on it and shows nowhere. Refused for a book that readers have.
 - **In a correction file:** `{"action": "type", "id": …, "type": "study"}` (the codes of `briefs/type-reader.md`; `"quiet": true` beside it keeps a book out
-  of Discover) and `{"action": "leave_out", "id": …, "why": "school"}` (school, coaching, form). Any other word is refused.
+  of Discover) and `{"action": "leave_out", "id": …, "why": "school"}` (school, coaching, form). Any other word is refused, and so is `unlist` or `hide` without a `reason`: a type says why by itself, hiding does not.
 - **Not in Discover**, a switch on one book: a promised cure, erotica, a dispute. Found by search and on its author's page.
 - **A writer we cannot match.** Try other spellings first (Bangla variants, Latin spellings, sound, pen names, short forms).
   Still unknown: a writer with 3 or more distinct works, or a known identity (Wikidata, library), enters with those works

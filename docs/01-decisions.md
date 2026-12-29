@@ -151,6 +151,9 @@ User: set rules for which books to list, hide, or list without ratings.
   book under coaching: job tests are now named there. A shop's "Department of …" was right for 4 books of 8.
 - **A name tells too:** the first test showed that a list with the card taken out still sent the book along, so who read a sacred text could be
   seen in the answer. `scripts/smoke/types.mjs` asks every list other readers can open.
+- **Sorted (2026-12-30):** 8,098 books read, the listed ones by two readers who did not see each other (95 to 98% the same). 2,454 left out (1,652 school,
+  405 coaching, 397 blank books), 2,525 are study. No reader had one of them. The first net missed the numbered handwriting and rhyme series of school
+  publishers; they leave, every volume alike. Hiding a book without a type or a reason is refused.
 - **Nothing is erased:** records and ids stay. A left-out book on a reader's shelf keeps its page until decided.
 - **Order:** rules and a blind pilot, app, pipeline, data in undoable batches; the app is deployed before the snapshot. Rules: `catalog/RULES.md`
   "What we take in", "Book types"; readers: `catalog/briefs/type-reader.md`.

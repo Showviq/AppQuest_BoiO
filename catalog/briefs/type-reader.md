@@ -34,6 +34,10 @@ Go down this list and stop at the first that fits:
 - Magazine festival numbers (ঈদ সংখ্যা) are `magazine`.
   So are souvenirs (স্মরণিকা).
 - A numbered or lettered drawing series of a school publisher ("ড্র অ্যান্ড কালার - ৩, বি") is `school`, every volume alike. A single book that teaches drawing is a book.
+- The same goes for numbered or levelled handwriting, rhyme, picture-word, alphabet and general-knowledge series of such a
+  publisher (কিন্ডারবুকস, পাঞ্জেরী "ওয়ার্ডস অ্যান্ড পেজেস", Orient, Excel, Explore, Shakara). One without a number or level is a book.
+- A qaida (কায়দা, for reading the Quran) that names no class is a book: adults learn from it too.
+- A training manual or handbook of an office or NGO is `study`. A workbook a grown-up fills in (self-help) is a book.
 - Activity, sticker, puzzle, "read and colour" and pattern books, blank notebooks and planners: `form`.
 - Homeopathy: a home guide is a book; materia medica, repertory, case-taking are `study`.
 - Programming: for people at work or learning alone, a book; a course text, `study`. A field guide to birds or plants is a book.

@@ -186,7 +186,9 @@ class Core(unittest.TestCase):
     def test_type_decides_and_is_undone(self):
         self.some(3)
         w = self.ids("work")[0]
-        self.assertIsInstance(self.desk(action="unlist", id=w), int)
+        for o in ({"action": "unlist"}, {"action": "hide"}, {"action": "set", "entity_type": "work", "field": "visibility", "value": "hidden"}):
+            self.assertIn("say why", self.desk(id=w, **o))
+        self.assertIsInstance(self.desk(action="unlist", id=w, reason="never published"), int)
         start = self.state()
         s = self.desk(action="type", id=w, type="study", quiet=True)
         held = lambda: dict(self.db.execute("SELECT field, value FROM core.fixed_value WHERE thing_id = %s", (w,)).fetchall())

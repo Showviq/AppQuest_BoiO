@@ -229,6 +229,8 @@ def line(conn, o: dict, who: str) -> None:
             raise No(f"a {kind} has no {f}")
         if f in ALLOWED and (kind == "work" or f == "visibility") and v not in ALLOWED[f]:
             raise No(f"{f} is one of {', '.join(sorted(map(str, ALLOWED[f])))}, not {v}")
+        if kind == "work" and f == "visibility" and v != "listed" and not o.get("reason"):
+            raise No("say why (reason), or give its type")
         if f == "publisher_id" and v:
             v = now(conn, v, "publisher")
         if f == "wikidata_qid" and v:
@@ -340,6 +342,8 @@ def line(conn, o: dict, who: str) -> None:
             raise No("one of them is on the list")
         q("INSERT INTO desk.reading (thing_id, reader, verdict, at) SELECT unnest(%s::uuid[]), %s, %s, now()", (sorted(works), who, sacred.NOT_ONE))
     elif a in ("unlist", "hide"):       # the page stays, by its address and by search; or nobody sees it
+        if not o.get("reason"):         # a type says why by itself, this does not
+            raise No("say why (reason), or give its type")
         value(conn, now(conn, o["id"], "work"), "visibility", {"unlist": "unlisted", "hide": "hidden"}[a], who)
     elif a == "no":
         if not q("UPDATE desk.task SET status = 'no' WHERE id = %s AND status = 'open' RETURNING 1", (o["task"],)).fetchone():
