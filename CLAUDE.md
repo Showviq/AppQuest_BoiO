@@ -36,7 +36,7 @@ and the decision log [docs/01-decisions.md](docs/01-decisions.md) (newest first)
   `src/components/routes.ts`). Never "coming soon".
 - UI: minimal text, labels and icons over sentences, accordions and sheets for secondary things, Bangla and English
   for every string (`useT`).
-- Adding, checking or enriching books: read `catalog/CATALOGING.md` first (the whole process); what comes next and what is done already: `catalog/WORKPLAN.md`. Catalog changes follow `catalog/RULES.md` (precision over recall). One catalog build at a time: the PC is RAM-tight.
+- Adding, checking or enriching books: read `catalog/CATALOGING.md` first (the whole process); what comes next: `catalog/WORKPLAN.md`; where it stands: `cd catalog && python -m boio_catalog.progress all`. Catalog changes follow `catalog/RULES.md` (precision over recall). One catalog build at a time: the PC is RAM-tight.
 - A new or changed list of readers, reviews or shelves: `docs/15-scaling.md` "Before you add a list", then `npm run scale`.
 - Log product and architecture decisions in `docs/01-decisions.md`. Prefer a check in `scripts/guards/` over a comment.
 

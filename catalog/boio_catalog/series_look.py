@@ -2,7 +2,7 @@
 
     python -m boio_catalog.series_look deal OUT [--lines 1400] [--pop 3]    lists of known writers → OUT/rN/cards.txt
     python -m boio_catalog.series_look check OUT --parts N                  the proposals for a second reader → OUT/cN/cards.txt
-    python -m boio_catalog.series_look decide OUT                           → OUT/apply.jsonl for `curate apply`, OUT/parked.tsv
+    python -m boio_catalog.series_look decide OUT                           → OUT/apply.jsonl for `desk apply`, OUT/parked.tsv
 
 Titles cannot tell that প্রথম প্রতিশ্রুতি, সুবর্ণলতা and বকুলকথা are one story. A reader names it, a second one who did not see
 who said it agrees or not; one proposal in ten is spoilt on purpose (a book too many, or a wrong order).

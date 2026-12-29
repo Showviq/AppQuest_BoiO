@@ -4,7 +4,10 @@ import unittest
 from datetime import date
 from pathlib import Path
 
+import psycopg
+
 from boio_catalog import progress as p
+from boio_catalog.db import connect
 
 
 def folder(d: str, out: str) -> Path:
@@ -45,6 +48,55 @@ class Line(unittest.TestCase):
     def test_a_card_is_one_line_with_five_fields(self):
         c = {"n": 3, "title": "এ ক্লকওয়ার্ক অরেঞ্জ", "orig": "A Clockwork Orange", "people": [], "prints": [], "src": ["shop"]}
         self.assertEqual(p.line(c), "3\tএ ক্লকওয়ার্ক অরেঞ্জ [A Clockwork Orange]\t-\t-\tshop")
+
+
+class Table(unittest.TestCase):
+    def test_numbers_right_words_left_and_columns_line_up(self):
+        t = p.table(["Level", "Books"], [("verified", 30773), ("read", 5)])
+        self.assertEqual(t, ["| Level    |  Books |", "|----------|-------:|", "| verified | 30,773 |", "| read     |      5 |"])
+
+
+class Levels(unittest.TestCase):
+    """On the catalog itself; every row made here is rolled back."""
+
+    def setUp(self):
+        try:
+            self.c = connect()
+        except psycopg.OperationalError as e:
+            self.skipTest(str(e))
+        self.addCleanup(self.c.close)
+        self.addCleanup(self.c.rollback)
+        if not self.c.execute("SELECT to_regclass('desk.change_set')").fetchone()[0]:
+            self.skipTest("no core here")
+        self.w = self.c.execute("""SELECT w.id::text FROM catalog.work w JOIN serving.book_search b ON b.work_id = w.id WHERE w.visibility = 'listed'
+            AND NOT EXISTS (SELECT 1 FROM ref.work_round r WHERE r.work_id = w.id) AND NOT EXISTS (SELECT 1 FROM ref.book_verified v WHERE v.work_id = w.id) ORDER BY w.id LIMIT 1""").fetchone()[0]
+
+    def say(self, verdict, tag, at):
+        self.c.execute("INSERT INTO ref.book_check (work_id, reader, seen, verdict, issues, tag, checked_at) VALUES (%s, %s, 'test', %s, '[]', %s, %s)", (self.w, f"ai:{tag}", verdict, tag, at))
+
+    def level(self):
+        self.c.execute("DROP TABLE IF EXISTS said, mended, lvl")
+        self.c.execute(p.LEVELS)
+        return self.c.execute("SELECT level FROM lvl WHERE id = %s", (self.w,)).fetchone()[0]
+
+    def test_the_latest_word_counts_and_a_mended_fault_is_not_a_fault(self):
+        self.say("ok", "wide:test-1", "2036-01-01")
+        self.assertIn(self.level(), ("read", "checked"))
+        self.say("wrong", "second:test-2", "2036-01-02")
+        self.assertEqual(self.level(), "wrong")
+        s = self.c.execute("INSERT INTO desk.change_set (action, who, why, at) VALUES ('set', 'test', 'test', '2036-01-03') RETURNING id").fetchone()[0]
+        self.c.execute("INSERT INTO desk.change (set_id, tbl, after) VALUES (%s, 'fixed_value', jsonb_build_object('thing_id', %s::text))", (s, self.w))
+        self.assertEqual(self.level(), "corrected")
+        self.c.execute("INSERT INTO desk.change_set (action, who, why, undoes, at) VALUES ('undo', 'test', 'test', %s, '2036-01-04')", (s,))
+        self.assertEqual(self.level(), "wrong", "an undone correction mends nothing")
+
+    def test_every_listed_book_stands_once_in_every_report(self):
+        self.c.execute(p.LEVELS)
+        self.c.execute(p.KIND)
+        n = self.c.execute("SELECT count(*) FROM catalog.work WHERE visibility = 'listed'").fetchone()[0]
+        self.assertEqual(self.c.execute("SELECT (SELECT count(*) FROM lvl), (SELECT count(DISTINCT id) FROM lvl), (SELECT count(*) FROM kind)").fetchone(), (n, n, n))
+        for f in (p.priority, p.sources, p.covers):
+            self.assertGreater(len(f(self.c)), 8)
 
 
 if __name__ == "__main__":

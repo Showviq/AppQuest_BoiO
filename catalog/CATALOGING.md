@@ -63,11 +63,11 @@ its editor: when the same person is both, a reader decides from the book, never 
 6. **Load under its own tag**, so that all of it can be taken back in one command.
 7. **A line says who it was checked against.** Names alone do not find the person: a writer held only as "Golam Azam" gets a
    second page when গোলাম আযম arrives. So every line carries:
-   - `person_id`: the held person it was matched to, with the proof in `person_basis`; the build joins them (RULES.md "Linking people").
+   - `person_id`: the held person it was matched to, with the proof in `person_basis`; the importer joins them (RULES.md "Linking people").
    - `person_role`: `translators` or `editors` when that person is not the author of this book.
    - `person_tag` {name, tag}: when the name belongs to someone else in the catalog. One tag per real person.
    - `joins`: `rokomari:<id>` when it only confirms a book one shop has: a second source, so the book comes back.
-8. **After the build, count where the lines landed**: credited person against `person_id`. Then look for doubles: today's titles
+8. **After placing, count where the lines landed**: credited person against `person_id`. Then look for doubles: today's titles
    against every other work of the same writer, spelling folded (ই/ঈ, উ/ঊ, শ/ষ/স, ণ/ন, ড/ড়), and read each pair.
 9. **Doubles between sources** (a library's record and a shop's of one book): two readers, each without the other's answer. The
    second also gets pairs the first called different, unmarked. Join what both call the same, when the volume numbers agree.
@@ -356,8 +356,7 @@ The scorer finds the pairs, readers decide, the web settles what the records can
    or mixed record holds the pair. A whole writer is held when any two of their records were called two people.
 10. **Last look.** Fresh readers with the web try to break a random 100. Two or more wrong: find the cause, fix it, draw another 100.
     What they cannot prove goes to `held.jsonl`. 2026-12-25: 0 wrong, 11 not proven.
-11. **Apply,** with the owner's yes for this run. Back up the decision tables, `curate run start`, `curate apply joins.jsonl --run N --dry-run`, read it, apply. `curate revoke
-    --run N` undoes it all. With a core: `desk apply`, `desk undo`; it shows at once.
+11. **Apply,** with the owner's yes for this run: `desk apply joins.jsonl --who <round> --dry-run`, read it, apply. It shows at once; `desk undo` takes it back.
 12. **Web for the rest** (`wanting.jsonl`), a few searchers at a time: a page with a biography beside books of both sides joins; a shop's
     list without one does not. 2026-12-25: 20 of 100, then under a stricter rule 5 of 143:
     dear for what it gives, and a session has 1,000 searches. Best kept for writers with many readers.

@@ -1,19 +1,40 @@
-# The work plan: every book read, best-known first
+# The work plan: from a new record to a checked book
 
-How import, verifying and covers go on, session after session, until nothing is left unread. **How** each job is done: `CATALOGING.md`. This file
-says **what comes next**. The numbers are never written here: `python -m boio_catalog.progress` counts them from the registers.
+How import, checking and covers go on, session after session. **How** each job is done: `CATALOGING.md`. This file says **what comes next**.
+Numbers are never written here: `python -m boio_catalog.progress` counts them (`all`: with priority kinds, sources and covers; skill `/catalog-state`).
 
-## What "covered" means
+## The path of a book
+
+| Step | Command | Ends in |
+|---|---|---|
+| 1. A source is taken | the importers, `purok add` | `raw`, `clean` |
+| 2. The record finds its place | `core_import place` | a book, a new book, or a **question** |
+| 3. It is read | `progress deal` / `collect` / `record` | read, or a flag |
+| 4. A flag is looked at again | `second_look` | a correction, or parked |
+| 5. A correction | `desk apply` (undo: `desk undo`) | shown at once |
+| 6. Its author is checked in full | `briefs/author-round.md` | checked, verified |
+
+Every step can be repeated or stopped without harm, and nothing done by hand is lost when new records come: there is no build any more.
+
+## The words
+
+One word a listed book; the latest reading decides.
 
 | Level | What stands behind it | Cost a book (measured) |
 |---|---|---|
-| read once | one reader saw the entry and flagged nothing | about 190 tokens (trial of 400, 2026-12-28) |
-| read at import | read before it was loaded, a random 40 passed | about 260 |
-| checked | two blind readers, one source group | about 1,700 to 2,000 |
-| **verified** | two blind readers and two independent source groups | the same, and a second source |
+| **verified** | two blind readers and two independent source groups | 1,700 to 2,000 tokens and a second source |
+| checked | two blind readers, one source group | the same |
+| read | one reader saw it and flagged nothing | about 190; before an import about 260 |
+| corrected | a fault was found, the book was changed since; not read again | |
+| wrong | a fault was found, nothing done yet | second look, about 300 |
+| unsure | readers disagree or could not tell | needs a source |
+| unread | nobody has looked | |
 
-The goal is **100% read** and the most-read books **verified**. Not 100% verified: most unread books rest on one source, and no amount
-of reading makes a second one. "Read once" is an internal mark: no page may show it as verified.
+Where a book stands is another matter: **listed** (everywhere), **unlisted** (page and exact search only), **hidden**, **held back** (one shop only, no page
+until a second source names it), **joined** (a double). A **question** is something the tools would not decide; **parked** is what a reader could not.
+
+The goal is **everything read, nothing wrong left, the most-read books verified**. Not 100% verified: most books rest on one source, and no amount of reading
+makes a second one. "Read" is an internal mark: no page may show it as verified.
 
 ## The three streams and their registers
 
@@ -26,24 +47,29 @@ Before any work, ask the register. After it, write to the register. That is what
 | an Open Library work | `ref.ol_work`: held, loaded, left out, unsure, with the reason | `ol_import record` |
 | **2. Verifying**: a writer | `ref.author_round` | `verify_apply store` |
 | a book | `ref.work_round`, `ref.book_check` | `verify_apply store`, `progress record` |
+| a question, and its answer | `desk.task`, `desk.pair`; `desk tasks` lists the open ones | `core_import place`, `core_import doubles`, `desk apply` |
 | in somebody's hands now | `ref.work_claim` (ends by itself after 7 days) | `progress deal`, `record`, `drop` |
-| a correction | `catalog.decision`, `clean.patch`, with the run number | `curate apply` |
+| a correction | `desk.change_set`, `desk.change` | `desk apply`; from the app `desk intake` |
 | **3. Covers**: a picture | `clean.cover_file`: ok, placeholder, broken, error, tries | `covers mirror`, `covers ol` |
 | a site that refused | `.data/catalog/verify/refused.txt`, copied into each round's `web/` | `verify_get` |
 
 ## Order
 
-Lanes from the top; inside a lane the most-read writers first, Bangla originals counted double (`progress` does the sorting).
+Lanes from the top. Inside a lane: Bangla originals, then foreign books with a Bangla translation, English originals, other languages read in English
+(D-095); the most-read first.
 
-| | Lane | Why here |
-|---|---|---|
-| 1 | Reports by readers and staff (`/catalog-curation`) | somebody saw it |
-| 2 | **Wide reading** of what nobody has read | the only way to reach every book |
-| 3 | **Second look** at what the wide reading flagged | a flag is one reader's word: nothing is changed on it alone |
-| 4 | **Deep rounds** (`briefs/author-round.md`), for writers with the most faults and most readers: `progress next` | the only way to "verified", ten times the cost |
-| 5 | New Bangla books: registry and publishers' shops, when `sources.md` says a visit is due | keeps the catalog alive |
-| 6 | Foreign books by popular writers, 5 to 19 Open Library readers; then by known writers | after the Bangla books are read |
-| - | Not: works with no reader at Open Library | mostly junk |
+| | Lane | Start with | Why here |
+|---|---|---|---|
+| 1 | Reports by readers and staff, questions | `/catalog-curation`; `desk tasks` | somebody saw it; a waiting record is a missing book |
+| 2 | **Known faults** nobody has mended | `progress list wrong`; `second_look` for one reader's flags | we know the page is wrong |
+| 3 | Unread books | `progress deal` | new books are read before they are old |
+| 4 | Doubles | `core_import doubles --part 1/4` … | two pages split a book's readers and reviews |
+| 5 | New Bangla books: registry and publishers' shops | when `sources.md` says a visit is due | keeps the catalog alive |
+| 6 | Unsure books, when a new source may settle them | `progress list unsure` | without a source it is guessing again |
+| 7 | **Authors in full**, most faults and most readers first | `progress next` | the only way to "verified", ten times the cost |
+| 8 | Corrected books, read again | `progress list corrected`, 40 at random | was the correction right? |
+| 9 | More foreign books by popular, then known writers | `ol_import` | after the Bangla books |
+| - | Not: works with no reader at Open Library | | mostly junk |
 
 Covers run beside all of it and cost no reading:
 
@@ -56,16 +82,19 @@ Covers run beside all of it and cost no reading:
 
 ## A session
 
-1. **Look.** `internal/active-work.md`, then `python -m boio_catalog.progress`. Nothing in hand? `desk intake`. Then start; one round at a time.
+1. **Look.** `internal/active-work.md`, then `python -m boio_catalog.progress`. Nothing in hand? `desk intake`. One round at a time.
 2. **Covers** in the background.
-3. **Wide reading.** From `catalog/`, V = the main checkout's `.data/catalog/verify`:
-   `progress deal $V/wide/wN --books 2500 --parts 4`; one agent a part with `briefs/wide-reader.md`, the cheaper model;
-   `progress collect` (a part that noticed fewer than half its planted books is read again), then `progress record`. Do not deal and record at the same time: a round dealt meanwhile repeats the one being recorded.
-4. **Second look** at the flags of the last rounds (`boio_catalog.second_look`: `deal`, a fresh reader with `briefs/second-look.md`, `decide`, read the lines,
-   `record`); what is agreed is applied at once (`desk apply OUT/apply.jsonl --who <round>`, dry run first). `parked.tsv` waits for a source.
-   **Series and collections** after new writers or many new books: `boio_catalog.series_look` (`deal`, briefs `series-look.md`; `check`, `series-check.md`; `decide`).
-5. **`close_session.sh`** once, when corrections or new books came in. There is no build any more (`../docs/16-catalog-core.md`).
-6. **Close.** `progress --write internal/catalog-state` (main checkout), the journal, `internal/active-work.md`, commit. What refused goes into `sources.md`.
+3. **Take the first lane that has something in it.** V = the main checkout's `.data/catalog/verify`.
+   - *Questions*: `desk tasks "one book?"` to a reader; the answers are correction lines that carry the question's number:
+     `{"action": "merge_work", "from": …, "into": …, "task": 12, "reason": …}`, or `{"action": "no", "task": 12, "reason": …}`. Records that wait for a place:
+     lines `{"task": 12, "into": book or null}` through `core_import place --answers FILE`.
+   - *Faults and unread books*: `progress deal $V/wide/wN --books 2500 --parts 4`, one agent a part with `briefs/wide-reader.md`, the cheaper model;
+     `progress collect` (a part that noticed fewer than half its planted books is read again), `progress record`. Then `second_look deal`, a fresh reader with
+     `briefs/second-look.md`, `decide`, read the lines, `record`. Do not deal and record at the same time.
+   - *Series* after new writers or many new books: `series_look` (`deal`, `series-look.md`; `check`, `series-check.md`; `decide`).
+4. **Correct** at once: `desk apply FILE --who <round> --dry-run`, read it, then without. `parked.tsv` waits for a source. An undo names its change set.
+5. **`close_session.sh`** once, when corrections or new books came in.
+6. **Close.** `progress all --write internal/catalog-state` (main checkout), the journal, `internal/active-work.md`, commit. What refused goes into `sources.md`.
 
 The registers are written after every part: a session that breaks off loses that part only.
 
@@ -75,12 +104,11 @@ How far a session gets depends on the tokens there are, so nothing here has a da
 stops where its budget ends; the next one goes on from the registers. Compared with each other, a book costs: wide reading 1, second look about 1.5
 (an estimate until it has been done once), import 1.5, deep round 10.
 
-**When tokens are short**, leave out from the bottom: foreign books first, then deep rounds, then the second look. The wide reading goes on last of all.
-Every few rounds of wide reading are followed by a second look at their flags, so that flags do not pile up.
+**When tokens are short**, leave out from the bottom. Questions and known faults go on last of all: they are few, and somebody meets them.
 
 ## Keeping it honest
 
-- **Planted books** in every part. **An audit every fifth round**: 40 random books read once are read by a deep reader; more than 4 with a fault the wide reading
+- **Planted books** in every part. **An audit every fifth round**: 40 random books marked read are read by a deep reader; more than 4 with a fault the wide reading
   should have seen: change the brief before going on.
 - **The same fault ten times is a rule**, not ten corrections: `internal/catalog-curation/backlog.md`, then RULES.md with a test.
 - **A second source is the way to verified.** The cheapest are lists read by code: publishers' own catalogs, library lists, printed bibliographies.

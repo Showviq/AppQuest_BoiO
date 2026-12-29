@@ -160,5 +160,20 @@ class ReaderMoves(unittest.TestCase):
         self.same(start, self.state())
 
 
+    def test_a_question_and_its_answer(self):
+        """Two pages that may be one: asked once, and an answer closes the question. "No" leaves both pages alone."""
+        from boio_catalog.core_import import ask_pairs
+        a, b = (w for (w,) in self.c.execute("SELECT id::text FROM core.thing WHERE kind = 'work' AND status = 'live' ORDER BY id LIMIT 2"))
+        self.c.execute("DELETE FROM desk.task WHERE key = %s", (f"one book {a} {b}",))
+        self.assertEqual([ask_pairs(self.c, [{"a": a, "b": b}]) for _ in range(2)], [1, 0])
+        t = self.c.execute("SELECT id FROM desk.task WHERE key = %s", (f"one book {a} {b}",)).fetchone()[0]
+        _, no = desk.apply(self.c, [{"action": "no", "task": t, "reason": "test"}, {"action": "no", "task": t, "reason": "test"}], "test")
+        self.assertEqual([i for i, _ in no], [2], "answered once")
+        sets, no = desk.apply(self.c, [{"action": "unlist", "id": a, "reason": "test"}], "test")
+        self.assertEqual(no, [])
+        desk.finish(self.c, sets)
+        self.assertEqual(self.c.execute("SELECT visibility FROM catalog.work WHERE id = %s", (a,)).fetchone()[0], "unlisted")
+
+
 if __name__ == "__main__":
     unittest.main()

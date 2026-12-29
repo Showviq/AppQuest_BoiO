@@ -1,8 +1,8 @@
 """New records find their place in the core. docs/16-catalog-core.md, "New records".
 
     python -m boio_catalog.core_import --db boio_core_trial trial      # hide records readers confirmed, place them again, count
-    python -m boio_catalog.core_import place [--source purok] [--dry-run]
-    python -m boio_catalog.core_import doubles --out FILE [--part 1/4] # pages that may be one book, for a reader
+    python -m boio_catalog.core_import place [--source purok] [--answers FILE] [--dry-run]
+    python -m boio_catalog.core_import doubles [--part 1/4]            # pages that may be one book → questions (desk tasks)
 
 A record is put on a book only on evidence that names it (a shared ISBN or outside number the title or a name agrees with, or the same title
 with the same person); two possible books, or evidence that disagrees with itself, become a question (desk.task) and the record waits.
@@ -206,14 +206,20 @@ def who(h: Held, c, w: str | None) -> list[tuple]:
     return out
 
 
-def put(conn, h: Held, c, by: str) -> tuple[int, str]:
-    """One record into the core, one change set. A question keeps it out (record_link says why) until it is answered."""
+def put(conn, h: Held, c, by: str, told: str | None = None) -> tuple[int, str]:
+    """One record into the core, one change set. A question keeps it out (record_link says why) until it is answered: told = the book, or "new"."""
     k = (c.source, c.source_id)
     one = lambda sql, *a: conn.execute(sql, a).fetchone()[0]
-    v, w, e, why = place(h, c)
+    if told:
+        v, w, why = "new" if told == "new" else "here", None if told == "new" else told, "a reader answered"
+        e = edition(h, c, w, lambda ks: [x for x in ks if x != k]) if w else None
+    else:
+        v, w, e, why = place(h, c)
     opened(conn)
     with conn.transaction():
         s = one("SELECT desk.begin('import', %s, %s)", by, why)
+        if told:
+            conn.execute("DELETE FROM core.record_link WHERE source = %s AND source_id = %s AND edition_id IS NULL", k)
         if v == "ask":
             conn.execute("INSERT INTO core.record_link (source, source_id, not_a_book_reason, publisher_said, basis) VALUES (%s, %s, %s, %s, %s)", (*k, "waits: " + why, c.publisher, by))
             conn.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('place a record', %s, %s, %s) ON CONFLICT (key) DO NOTHING",
@@ -298,8 +304,36 @@ def trial(conn, show: int, sample: int) -> None:
             print("     ", x)
 
 
-def doubles(conn, out: str, part: int, parts: int) -> None:
-    """Pages that may be one book: every placed record asked where it would go today; another book than its own is a question, for a reader. Changes nothing."""
+def answers(conn, h: Held, path: str) -> tuple[list[int], Counter]:
+    """Lines {"task": 12, "into": a book's id, or null for a new book} → the waiting records find their place."""
+    sets, n = [], Counter()
+    with open(path, encoding="utf-8") as f:
+        for x in (json.loads(x) for x in f if x.strip()):
+            r = conn.execute("SELECT proposal FROM desk.task WHERE id = %s AND kind = 'place a record' AND status = 'open'", (x["task"],)).fetchone()
+            k = tuple(r[0]["record"]) if r else None
+            to = x["into"] and conn.execute("SELECT coalesce(merged_into, id)::text FROM core.thing WHERE id = %s AND kind = 'work'", (x["into"],)).fetchone()
+            if not r or k in h.work or k not in h.recs or (x["into"] and not to):
+                n["not done"] += 1
+                print(f"question {x['task']}: not open, placed already, or no such book")
+                continue
+            s, v = put(conn, h, h.recs[k], "reader", to[0] if to else "new")
+            conn.execute("UPDATE desk.task SET status = 'done' WHERE id = %s", (x["task"],))
+            sets.append(s)
+            n[v] += 1
+    return sets, n
+
+
+def ask_pairs(conn, pairs) -> int:
+    """Pairs that may be one book become questions; one asked before is not asked again."""
+    n = 0
+    for x in pairs:
+        n += conn.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('one book?', %s, %s, %s) ON CONFLICT (key) DO NOTHING",
+                          (x["a"], json.dumps(x, ensure_ascii=False), f"one book {x['a']} {x['b']}")).rowcount
+    return n
+
+
+def doubles(conn, part: int, parts: int) -> None:
+    """Pages that may be one book: every placed record asked where it would go today; another book than its own is a question for a reader (desk.task)."""
     h, found = Held(conn), defaultdict(Counter)
     shown = {w for (w,) in conn.execute("SELECT id::text FROM catalog.work")}
     apart = {frozenset(r) for r in conn.execute("SELECT a::text, b::text FROM desk.pair WHERE verdict = 'different'")}
@@ -308,11 +342,12 @@ def doubles(conn, out: str, part: int, parts: int) -> None:
             v, got, _, why = place(h, h.recs[k], k)
             if v == "here" and got != w and got in shown and frozenset((w, got)) not in apart:
                 found[tuple(sorted((w, got)))][f"{why}: {k[0]}:{k[1]}"] += 1
-    with open(out, "w", encoding="utf-8", newline="\n") as f:
-        for (a, b), why in sorted(found.items()):
-            say = lambda w: [f"{h.recs[k].title} / {', '.join(h.names(h.recs[k]))[:60]} / {h.recs[k].publisher or ''} / {h.recs[k].year or ''}" for k in h.on[w][:3]]
-            f.write(json.dumps({"a": a, "b": b, "why": list(why)[:4], "a_is": say(a), "b_is": say(b)}, ensure_ascii=False) + "\n")
-    print(f"{len(found)} pairs that may be one book, in {out}")
+    pairs = []
+    for (a, b), why in sorted(found.items()):
+        say = lambda w: [f"{h.recs[k].title} / {', '.join(h.names(h.recs[k]))[:60]} / {h.recs[k].publisher or ''} / {h.recs[k].year or ''}" for k in h.on[w][:3]]
+        pairs.append({"a": a, "b": b, "why": list(why)[:4], "a_is": say(a), "b_is": say(b)})
+    print(f"{len(pairs)} pairs that may be one book, {ask_pairs(conn, pairs)} of them asked for the first time")
+    conn.commit()
 
 
 def main() -> None:
@@ -320,7 +355,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--db")
     p.add_argument("step", choices=("trial", "place", "doubles"))
-    p.add_argument("--out")
+    p.add_argument("--answers", help="place: a file of answers to 'place a record' questions")
     p.add_argument("--part", default="1/1", help="doubles: 1/4, 2/4 …")
     p.add_argument("--source")
     p.add_argument("--show", type=int, default=6)
@@ -334,14 +369,14 @@ def main() -> None:
             return trial(c, a.show, a.sample)
         if a.step == "doubles":
             i, n = map(int, a.part.split("/"))
-            return doubles(c, a.out, i - 1, n)
+            return doubles(c, i - 1, n)
         ids = {tuple(r) for r in c.execute("""SELECT r.source, r.source_id FROM clean.record r WHERE (%s::text IS NULL OR r.source = %s)
             AND NOT EXISTS (SELECT 1 FROM core.record_link l WHERE l.source = r.source AND l.source_id = r.source_id)""", (a.source, a.source))}
-        if not ids:
+        if not ids and not a.answers:
             return print("no record waits for a place")
         h = Held(c)
-        sets, n = [], Counter()
-        for k in sorted(ids):
+        sets, n = answers(c, h, a.answers) if a.answers else ([], Counter())
+        for k in [] if a.answers else sorted(ids):
             s, v = put(c, h, h.recs[k], "importer")
             sets.append(s)
             n[v] += 1

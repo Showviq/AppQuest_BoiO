@@ -1,8 +1,8 @@
 """From two readers' answers to decisions (CATALOGING.md 4a, last steps).
 
-    python -m boio_catalog.verify_apply decide DIR     DIR/result/decisions.jsonl (for `curate apply`) and parked.jsonl
+    python -m boio_catalog.verify_apply decide DIR     DIR/result/decisions.jsonl (for `desk apply`) and parked.jsonl
     python -m boio_catalog.verify_apply show DIR       every decision on one line, to be read before it is applied
-    python -m boio_catalog.verify_apply ready DIR      DIR/result/apply.jsonl: what goes to `curate apply`
+    python -m boio_catalog.verify_apply ready DIR      DIR/result/apply.jsonl: what goes to `desk apply`
     python -m boio_catalog.verify_apply gaps DIR       DIR/result/missing.jsonl: proven missing books, for `purok add … --tag purok:NAME`
     python -m boio_catalog.verify_apply store DIR      keep what was read: ref.author_round, ref.work_round
 
@@ -105,7 +105,7 @@ def label(name: str, used: dict, other: str = "") -> str:
 
 
 def current(conn, ids) -> dict[str, str]:
-    """Ids as they are now: a build may have joined a book since it was dealt."""
+    """Ids as they are now: a book may have been joined since it was dealt."""
     now, red = {i: i for i in ids}, dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect").fetchall())
     for i in now:
         for _ in range(10):
@@ -201,7 +201,7 @@ def decide(out: Path) -> None:
                 continue
             if r["outcome"] == "look_closer" or not ok:
                 if {"mixed"} == set(said(a)) & set(said(b)) and is_publishers_choice(r["title"]):
-                    n["selections: left to the build rule"] += 1
+                    n["selections: left to the importer's rule"] += 1
                 else:
                     park(r, "readers differ" if r["outcome"] == "look_closer" else "same fault, other words")
                 continue
@@ -341,7 +341,7 @@ def mixed(out: Path) -> set[str]:
 
 def ready(out: Path) -> None:
     """decisions.jsonl → apply.jsonl. Left out, and printed to be read: lines matching a pattern in DIR/hold.txt, and a
-    decision on a work the gate's lists say a build has separated since the cards were made (the year of Ananda's volume
+    decision on a work the gate's lists say were separated since the cards were made (the year of Ananda's volume
     would land on another publisher's), and a merge that touches a mixed entry, unless DIR/allow.txt has its pattern."""
     from .db import connect
     conn, hold, res, n = connect(), out / "hold.txt", [], Counter()
@@ -360,7 +360,7 @@ def ready(out: Path) -> None:
                 print("no longer on the page:", d["label"], gone)
                 d["works"] = [w for w in d["works"] if w in theirs]
         why = ("held by hand" if any(h.search(line) for h in hold) else
-               "separated by a build since" if d["action"] not in ("patch", "split_person") and apart & {d.get(k) for k in ("id", "from", "into", "work")} else
+               "separated since" if d["action"] not in ("patch", "split_person") and apart & {d.get(k) for k in ("id", "from", "into", "work")} else
                "touches a mixed entry" if d["action"] == "merge_work" and {d["from"][:13], d["into"][:13]} & two and not any(x in line for x in allow) else
                "nothing left to split" if d["action"] == "split_person" and not d["works"] else None)
         if why:

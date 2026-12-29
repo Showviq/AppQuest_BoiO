@@ -1,4 +1,4 @@
-"""The second look at what a wide reading flagged (WORKPLAN.md): a fresh reader checks each flag, and what holds becomes `curate` lines.
+"""The second look at what a wide reading flagged (WORKPLAN.md): a fresh reader checks each flag, and what holds becomes lines for `desk apply`.
 
     python -m boio_catalog.second_look deal OUT ROUND [ROUND …] --parts N    ROUND: folders of recorded wide readings
     python -m boio_catalog.second_look decide OUT                            → OUT/apply.jsonl, OUT/parked.tsv; reads the database only
@@ -100,7 +100,7 @@ def answers(out: Path) -> tuple[dict[int, dict], dict[int, list[list[str]]], lis
 
 
 def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[tuple], data: dict) -> tuple[list[dict], list[str]]:
-    """(curate lines, reasons to park) for one book. recs: (person, role, source, source id, name as written there, name shown)."""
+    """(correction lines, reasons to park) for one book. recs: (person, role, source, source id, name as written there, name shown)."""
     out, park = [], []
     why = " / ".join(c["said"])
     refs = sorted({(s, i) for _p, _r, s, i, *_ in recs})

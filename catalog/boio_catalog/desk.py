@@ -4,9 +4,11 @@
     python -m boio_catalog.desk intake                            # what was edited in the app or came from the live site
     python -m boio_catalog.desk undo 1234 --why "two people after all"
     python -m boio_catalog.desk show 1234
+    python -m boio_catalog.desk tasks [KIND]                      # open questions, as JSON lines for a reader
 
 One line is one correction, one change set, one undo; the lines are those of `curate apply`. After the lines the pages they touch are
 remade (pages.remake). A line that cannot be done says why and changes nothing; the others are done.
+A line that answers a question carries its number, `"task": 12`; {"action": "no", "task": 12} answers it with no.
 """
 from __future__ import annotations
 
@@ -275,6 +277,11 @@ def line(conn, o: dict, who: str) -> None:
     elif a == "not_person":
         if not q("UPDATE core.credit SET role = 'none', basis = %s WHERE person_id = %s AND role <> 'none'", (who, now(conn, o["person"], "person"))).rowcount:
             raise No("credited nowhere")
+    elif a in ("unlist", "hide"):       # the page stays, by its address and by search; or nobody sees it
+        value(conn, now(conn, o["id"], "work"), "visibility", {"unlist": "unlisted", "hide": "hidden"}[a], who)
+    elif a == "no":
+        if not q("UPDATE desk.task SET status = 'no' WHERE id = %s AND status = 'open' RETURNING 1", (o["task"],)).fetchone():
+            raise No(f"no open question {o['task']}")
     elif a == "audited_ok":
         q("INSERT INTO desk.reading (thing_id, reader, verdict, at) VALUES (%s, %s, 'right', now())", (now(conn, o["id"]), who))
     else:
@@ -302,6 +309,8 @@ def apply(conn, lines: list[dict], who: str) -> tuple[list, list]:
             with conn.transaction():
                 s = one(conn, "SELECT desk.begin(%s, %s, %s)", o["action"], who, (o.get("reason") or o["action"])[:1000])
                 line(conn, o, who)
+                if o.get("task") and o["action"] != "no":
+                    conn.execute("UPDATE desk.task SET status = 'done' WHERE id = %s", (o["task"],))
                 conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
                 conn.execute("SET CONSTRAINTS ALL DEFERRED")
             done.append(s)
@@ -395,7 +404,7 @@ def finish(conn, sets: list[int]) -> Counter:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("step", choices=("apply", "intake", "undo", "show"))
+    p.add_argument("step", choices=("apply", "intake", "undo", "show", "tasks"))
     p.add_argument("what", nargs="?")
     p.add_argument("--who", default="staff")
     p.add_argument("--why", default="")
@@ -408,6 +417,10 @@ def main() -> None:
             print(c.execute("SELECT action, who, why, at, undoes FROM desk.change_set WHERE id = %s", (a.what,)).fetchone())
             for r in c.execute("SELECT tbl, before, after FROM desk.change WHERE set_id = %s ORDER BY id", (a.what,)):
                 print("  ", *r)
+            return
+        if a.step == "tasks":
+            for i, k, t, x in c.execute("SELECT id, kind, thing_id::text, proposal FROM desk.task WHERE status = 'open' AND (%s::text IS NULL OR kind = %s) ORDER BY priority DESC, id", (a.what, a.what)):
+                print(json.dumps({"task": i, "kind": k, "about": t, **x}, ensure_ascii=False))
             return
         if a.step == "undo":
             sets, no = [undo(c, int(a.what), a.who, a.why)], []

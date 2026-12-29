@@ -24,16 +24,16 @@ cd catalog
 export PYTHONIOENCODING=utf-8
 PY=.venv/Scripts/python
 $PY -m boio_catalog snapshot pull-suggestions   # new "Suggest an edit" rows from the live site
-$PY -m boio_catalog curate report            # what is open, decisions waiting for a build
+$PY -m boio_catalog curate report            # what is open
 ```
 
 - `pull-suggestions` only reads the live server, and never reopens a report decided here. If it fails (server
   unreachable), say so in the summary and go on with the local notes. Do not run the full `snapshot pull` here.
 - Postgres is the `boio-catalog-db` container (127.0.0.1:5433). If it is down, stop and tell the user.
-- Check nothing heavy is running first (`docker stats --no-stream`, running python processes): if a `build`
-  is running, applies will wait on locks; do read-only evidence work meanwhile, or stop.
-- **Never run `build`, `migrate`, `wikidata-fetch` or any import yourself** unless the user asked in this
-  session. Never edit `catalog/boio_catalog/build.py`, `text.py`, `series.py`, `decisions.py` or `src/`
+- Check nothing heavy is running first (`docker stats --no-stream`, running python processes): an import or a
+  remake of all pages holds locks: do read-only evidence work meanwhile, or stop.
+- **Never run `migrate`, `wikidata-fetch` or any import yourself** unless the user asked in this
+  session. There is no `build` any more. Never edit `catalog/boio_catalog/pages.py`, `core_import.py`, `text.py`, `series.py`, `decisions.py` or `src/`
   during a session: rule changes go to `internal/catalog-curation/backlog.md` as proposals.
 - Read `internal/catalog-curation/patterns.md` and the newest file in `internal/catalog-curation/journal/`.
 
@@ -46,7 +46,7 @@ $PY -m boio_catalog curate report            # what is open, decisions waiting f
 2. **Staff notes, then reader reports**: `curate notes --limit 20 --out ../.data/catalog/curation/notes-N.json`.
    For each: decide it; name its pattern (add a new entry to `patterns.md` if none fits); search for
    siblings with the pattern's recipe (`curate show`, `curate probe --title/--author`, SQL) and fix the
-   high-confidence ones in this run (lines with `"ref": "suggestion:<id>"` and the same `pattern`).
+   high-confidence ones in this run (lines for `desk apply`, the note's number and the `pattern` in the reason).
 3. **Queue**, by value: `translator_author`, `person_link`, then the small kinds (`part_of`,
    `contains_link`, `work_relation`, `wikidata_match`, `person_wikidata`), `publisher_link`, `isbn_conflict`:
    `curate queue --kind K --n 25 --seed <today> --out ../.data/catalog/curation/q-K-N.json`.
@@ -55,12 +55,16 @@ $PY -m boio_catalog curate report            # what is open, decisions waiting f
    Confirm `likely_duplicate` candidates before merging (title **and** author evidence, no volume
    numbers / adaptation / collection mismatch); `hide` non-books; mark every probed work `audited_ok`
    (or let its fix mark it).
-5. **Apply in batches** (≤ 25 lines): always dry-run first, fix the errors, then apply:
+5. **Apply in batches** (≤ 25 lines), always a dry run first. Two kinds of line, two files:
    ```bash
-   $PY -m boio_catalog curate apply ../internal/catalog-curation/journal/<file>.decisions.jsonl --run N --dry-run
-   $PY -m boio_catalog curate apply ../internal/catalog-curation/journal/<file>.decisions.jsonl --run N --out ../internal/catalog-curation/journal/<file>.apply.json
+   # answers to notes and queue items (decide), notes, audited_ok
+   $PY -m boio_catalog curate apply ../internal/catalog-curation/journal/<file>.decisions.jsonl --run N --dry-run   # then without
+   $PY -m boio_catalog.desk intake                                       # the answers become corrections, shown at once
+   # direct corrections: merge_work, same_person, set, unlist, hide, patch …
+   $PY -m boio_catalog.desk apply ../internal/catalog-curation/journal/<file>.corrections.jsonl --who run-N --dry-run   # then without
    ```
-   The file can grow during the session: re-applying it is safe (applied lines are no-ops).
+   `curate apply` says so when a line belongs to `desk apply`. A decide line may be applied again; a correction file is applied once: put new
+   corrections in a new file. Write the change set numbers `desk apply` prints into the journal.
 6. **Rules**: when a pattern reaches 5+ confirmed cases or a rule could clearly make the fix, add a
    proposal to `backlog.md` (rule text, evidence, how to measure) and a `rule_change` line.
 7. **Weekly** (if the newest sample check in the journals is 7+ days old): the sample check in the
@@ -83,12 +87,9 @@ $PY -m boio_catalog curate report            # what is open, decisions waiting f
 - If `apply` reports an error, read it, fix the line or drop it; never work around the policy by
   raising a confidence you do not have.
 
-## Builds
+## After the session
 
-Decisions take effect at the next `build`. Do not build. In the summary, say how many decisions are
-waiting (`report` → `decisions_since_last_build`) and recommend batching: **one build per day** after the
-day's runs, only when RAM allows (peak ~1.7 GB), never two at once and never during `wikidata-fetch` /
-imports, then `slugs`, then the post-build checks in the playbook.
+Corrections show at once. When any were made, run `bash close_session.sh` once at the end (search, counts, shown titles, checks).
 
 ## Summary for the user (end of session, short)
 
@@ -96,5 +97,5 @@ imports, then `slugs`, then the post-build checks in the playbook.
 - Counts: notes resolved, queue items per kind (approve / reject / left open), works probed, merges,
   hides, other fixes.
 - Notable fixes (2–5 lines), new or updated patterns, rule proposals added to `backlog.md`.
-- What needs a person (left-open items, claims) and the build recommendation.
-- How to undo: `curate revoke --run N` (or `--action ID`), or Undo in `/admin/catalog/review`.
+- What needs a person (left-open items, claims).
+- How to undo: a correction: `desk undo <change set> --why "…"`. An answer: Undo in `/admin/catalog/review` or `curate revoke --action ID`, then `desk intake`.

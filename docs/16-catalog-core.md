@@ -21,6 +21,9 @@ Tables and their rules: `catalog/sql/core/core.sql` (its own folder: `migrate` r
 | Correct | `desk apply lines.jsonl --who round-8` (`--dry-run` first); the lines are those of `curate apply` |
 | Take in what staff and the live site changed | `desk intake`, after `snapshot pull` |
 | Undo, look at one change | `desk undo 1234 --why "…"`, `desk show 1234` |
+| Open questions; a line with `"task": N` answers one | `desk tasks`, then `desk apply`; for a waiting record `core_import place --answers FILE` |
+| Pages that may be one book → questions | `core_import doubles --part 1/4` |
+| Where the catalog stands | `progress` (`priority`, `sources`, `covers`, `all`) |
 | Place new records | `clean run`, then `core_import place` (`--dry-run` first) |
 | Close the session: addresses, categories, shown titles, search | `bash close_session.sh` |
 | Every page anew (after a change to a formula) | `pages all`; `pages facts` when many books came in |
