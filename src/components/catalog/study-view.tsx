@@ -4,13 +4,15 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { Rows, WorkList } from "@/components/catalog/work-list";
+import { WorkTile } from "@/components/catalog/parts";
+import { WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { BackButton, Chip, PageTitle, Rail } from "@/components/ui";
 import { filterQuery, pageHref } from "@/lib/catalog-params";
 import { groupNum } from "@/lib/dates";
-import { FAITHS, type FaithSlug, OTHER_FAITH, STUDY_FIELDS } from "@/lib/study";
+import { STUDY_FIELDS } from "@/lib/study";
 import type { WorkHit, WorkPage } from "@/server/catalog/db";
+import type { SacredShelf } from "@/server/catalog/sacred";
 
 const hrefOf = (field: string | undefined, page = 1) => pageHref("/study", filterQuery({ field }), page);
 
@@ -42,26 +44,40 @@ export function StudyView({ list, counts, field }: { list: WorkPage; counts: { t
   );
 }
 
-export function SacredTextsView({ groups }: { groups: { faith: FaithSlug; hits: WorkHit[] }[] }) {
+export function SacredTextsView({ faiths }: { faiths: SacredShelf<WorkHit>[] }) {
   const t = useT();
-  const num = useNum();
   return (
     <>
       <span data-no-ads hidden />
       <BackButton href="/genre/religion" />
       <PageTitle>{t("Sacred texts", "ধর্মগ্রন্থ")}</PageTitle>
+      <Rail as="div" role="navigation" label={t("Religions", "ধর্ম")} className="mb-6 gap-2 pb-1">
+        {faiths.map((f) => (
+          <a key={f.slug} href={`#${f.slug}`} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-line px-3 text-sm font-medium text-ink">
+            {t(f.en, f.bn)}
+          </a>
+        ))}
+      </Rail>
       <div className="flex flex-col gap-10">
-        {groups.map(({ faith, hits }) => {
-          const f = FAITHS.find((x) => x.slug === faith) ?? OTHER_FAITH;
-          return (
-            <section key={faith} aria-labelledby={`h-${faith}`}>
-              <h2 id={`h-${faith}`} className="font-display text-lg font-bold tracking-tight">
-                {t(f.en, f.bn)} <span className="text-sm font-normal tabular-nums text-ink-soft">{num(hits.length)}</span>
-              </h2>
-              <Rows hits={hits} />
-            </section>
-          );
-        })}
+        {faiths.map((f) => (
+          <section key={f.slug} id={f.slug} aria-labelledby={`h-${f.slug}`} className="scroll-mt-20">
+            <h2 id={`h-${f.slug}`} className="font-display text-xl font-bold tracking-tight">
+              {t(f.en, f.bn)}
+            </h2>
+            {f.groups.map((g) => (
+              <div key={g.slug} className="mt-2">
+                {g.name && <h3 className="mt-5 text-sm font-semibold text-ink-soft">{t(g.name.en, g.name.bn)}</h3>}
+                <ul className="mt-3 grid grid-cols-3 gap-x-4 gap-y-6 sm:grid-cols-4">
+                  {g.hits.map((h) => (
+                    <li key={h.work_id} className="[&>a]:w-full">
+                      <WorkTile h={h} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        ))}
       </div>
     </>
   );

@@ -7,15 +7,15 @@ import { isCatalogUnavailable, sacredTexts } from "@/server/catalog/db";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Sacred texts · ধর্মগ্রন্থ | Boi-O" };
 
-/** Every sacred text we hold, by faith, in the order of its name (catalog/RULES.md "Scripture"). Reached from Religion. */
+/** The sacred texts of our list, by faith and group (catalog/RULES.md "Scripture"). Reached from Religion. */
 export default async function SacredTextsPage() {
-  let groups;
+  let faiths;
   try {
-    groups = await sacredTexts();
+    faiths = await sacredTexts();
   } catch (e) {
     if (isCatalogUnavailable(e)) return <CatalogBusy />;
     throw e;
   }
-  if (!groups.length) notFound();
-  return <SacredTextsView groups={groups} />;
+  if (!faiths.length) notFound();
+  return <SacredTextsView faiths={faiths} />;
 }

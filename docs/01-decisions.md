@@ -141,10 +141,11 @@ User: set rules for which books to list, hide, or list without ratings.
 - **Left out:** what is made for a school class or board exam, admission and coaching books, and what nobody reads. One page for a job guide, its yearly
   versions are editions.
 - **Scripture**, all faiths alike: facts only, private reading log, not in Discover, rankings, quizzes, feeds or share images, no ads, never under other
-  books on a drawn shelf. A faith's main text (Quran, Bible, Gita …) has one page: its name, our own cover and a short,
-  checked About, no translator, credits or editions. The next level (hadith, Puranas) names its compiler or author. Islam comes first in the list.
-  The other sacred texts get flower covers of ours, never a shop's. On a public shelf only the owner sees them: the page promises that nobody
-  else knows who reads one.
+  books on a drawn shelf. The pages are built from a list of our own (2026-12-30), not from shop records: 75 texts of eight faiths, each with one page, a checked
+  About, our own cover (a main text its own, the others a plain one), and a credit only where the tradition names one person (a hadith's compiler, Vyasa). Records of a text are filed under it; their
+  translators, publishers and years are kept and shown nowhere, so a page of editions stays possible. Sorting and cleaning the shop records was tried
+  first: they name the wrong author, sell one text under a hundred titles, and never make a whole list. Islam comes first. On a public shelf only the owner
+  sees a sacred text: the page promises that nobody else knows who reads one.
   Leaving scripture out was considered: safer, but people look for it. One switch takes the pages down.
 - **Pilot:** two readers who did not see each other gave 100 mixed books the same type 96 times, and all 73 times both were sure. Both put a BCS medical
   book under coaching: job tests are now named there. A shop's "Department of …" was right for 4 books of 8.

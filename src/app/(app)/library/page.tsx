@@ -4,7 +4,7 @@
 // Highlights; then Reading now (quick progress) and tabs Read · Reading list · Not finished ·
 // Owned. Goals and Stats belong to the Profile.
 
-import { By } from "@/components/names";
+import { By, Title } from "@/components/names";
 import { BookOpen, BookX, Bookmark, PackageOpen, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -133,7 +133,7 @@ function Library() {
                   </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <Link href={bookHref(id)} className="line-clamp-2 font-serif text-lg leading-snug hover:underline">
-                      {b.title}
+                      <Title b={b} />
                     </Link>
                     <p className="truncate text-xs opacity-75"><By b={b} /></p>
                     <p className="mt-2 text-sm tabular-nums">
@@ -226,7 +226,7 @@ function Library() {
                   <Link href={bookHref(id)} className="block rounded-md">
                     <MyCover book={b} size="sm" fill />
                   </Link>
-                  <p className="mt-1.5 truncate text-sm font-medium">{b.title}</p>
+                  <p className="mt-1.5 truncate text-sm font-medium"><Title b={b} /></p>
                   <button
                     type="button"
                     onClick={() => go.start(id)}
@@ -249,7 +249,7 @@ function Library() {
                   <Link href={bookHref(id)} className="block rounded-md opacity-80 transition-opacity hover:opacity-100">
                     <MyCover book={b} size="sm" fill />
                   </Link>
-                  <p className="mt-1.5 truncate text-sm font-medium">{b.title}</p>
+                  <p className="mt-1.5 truncate text-sm font-medium"><Title b={b} /></p>
                   {e.page > 0 && (
                     <p className="text-xs tabular-nums text-ink-soft">
                       {t("p.", "পৃ.")} {num(e.page)}

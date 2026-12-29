@@ -1,6 +1,6 @@
 "use client";
 
-import { useNames } from "@/components/names";
+import { useNames, Title } from "@/components/names";
 import {
   BookOpen, ChevronRight, Clock, Drama, Library, PenTool, Search as SearchIcon, SearchX, Store, TrendingUp, UserRound, X,
 } from "lucide-react";
@@ -480,11 +480,11 @@ function SearchInner() {
                           <Row
                             key={b.work_id}
                             href={workHref(b)}
-                            lead={<CatalogCover id={b.work_id} title={b.title} author={b.authors ?? ""} authorEn={b.authors_en} url={b.cover_url} size="sm" />}
+                            lead={<CatalogCover id={b.work_id} title={names.title(b)} author={b.authors ?? ""} authorEn={b.authors_en} url={b.cover_url} size="sm" />}
                           >
-                            <p className="font-serif text-lg leading-snug">{b.title}</p>
+                            <p className="font-serif text-lg leading-snug"><Title b={b} /></p>
                             <p className="break-words text-sm text-ink-soft">
-                              {[b.title_rom, names.by(b)].filter(Boolean).join(" · ")}
+                              {[b.title_rom !== names.title(b) && b.title_rom, names.by(b)].filter(Boolean).join(" · ")}
                             </p>
                             {(b.year || b.no_bangla || b.kind_hint || (b.kind && b.kind !== "single")) && (
                               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">

@@ -44,6 +44,7 @@ From Python always through `catalog/boio_catalog/desk.py`.
 | move | `desk.move_record(source, source_id, edition)`; the record's credits go along |
 | set, link | insert or update in `core.fixed_value`, `series_book`, `contents`, `work_link` |
 | type | the work's `kind_hint` in `core.fixed_value`; its page works out where it shows |
+| sacred | the book is merged into the text it is, one of `src/lib/sacred-texts.json` (`sacred.py`); `not_sacred`: read, and it is a book |
 | leave out | `core.thing.status = 'withheld'`, reason `left out: school` / `coaching` / `form`; refused while readers have the book |
 | keep apart | a row in `desk.pair` |
 | undo | `desk.undo(change set)`; puts the rows back exactly, or names the later change set that rests on it and changes nothing |

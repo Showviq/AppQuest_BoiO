@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
-import { MainTextView } from "@/components/catalog/main-text-view";
+import { SacredTextView } from "@/components/catalog/sacred-text-view";
 import { WorkView } from "@/components/catalog/work-view";
 import { MOCK_WORKS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
@@ -11,8 +11,6 @@ import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { workEditable } from "@/server/catalog/review";
-import { capsOf } from "@/lib/book-types";
-import { mainText } from "@/lib/sacred";
 import type { CastPerson } from "@/lib/characters";
 import { charactersIn } from "@/server/characters";
 import { peopleIn } from "@/server/characters/people";
@@ -42,23 +40,21 @@ export default async function BookPage({
     throw e;
   }
   if (!work) notFound();
-  if (mainText(work.type, work.title)) return <MainTextView work={work} />;
-  // A sacred text's page keeps to facts (lib/book-types.ts `shared`).
-  const { shared } = capsOf(work.type);
-  const triviaP = shared ? workTrivia(work.id) : []; // "Did you know?" (catalog/RULES.md "Trivia")
+  if (work.sacred) return <SacredTextView work={work} />;
+  const triviaP = workTrivia(work.id); // "Did you know?" (catalog/RULES.md "Trivia")
   const statsP = workStats(work.id).catch((): WorkStats | undefined => undefined); // ratings from library.work_stats
-  const castP = shared ? charactersIn(work.id).catch((): string[] => []) : [];
-  const peopleP = shared ? peopleIn("work", work.id).catch((): CastPerson[] => []) : [];
+  const castP = charactersIn(work.id).catch((): string[] => []);
+  const peopleP = peopleIn("work", work.id).catch((): CastPerson[] => []);
   // An anthology (catalog/RULES.md "Anthologies"): About the editors only, never a tab per writer.
   const about = await authorsAbout(
-    work.authors.filter((a) => shared && a.role === (work.anthology ? "editor" : "author")).map((a) => a.id),
+    work.authors.filter((a) => a.role === (work.anthology ? "editor" : "author")).map((a) => a.id),
     work.id,
   ).catch((): AuthorAbout[] => []);
   // A verified author / publisher of this book may edit its safe fields (docs/07-catalog-plan.md D).
   const editable = await workEditable(await getSessionUserId(), work.id).catch(() => null);
   // Each cover on this page once, named by its publisher and year: what "Report the cover" can point at.
   const covers = [
-    ...new Map((shared ? work.editions : []).flatMap((e) => (e.cover_url ? [[e.cover_url, [e.publisher, e.pub_year].filter(Boolean).join(" · ")] as const] : []))),
+    ...new Map(work.editions.flatMap((e) => (e.cover_url ? [[e.cover_url, [e.publisher, e.pub_year].filter(Boolean).join(" · ")] as const] : []))),
   ].map(([url, label]) => ({ url, label }));
   return (
     <>

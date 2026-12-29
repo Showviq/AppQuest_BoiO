@@ -2,6 +2,7 @@
 
 // Small building blocks shared by Home, Discover, Search and entity pages.
 
+import { Title } from "@/components/names";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
@@ -56,7 +57,7 @@ export function CoverLink({ book, caption, width = "w-28" }: { book: Book; capti
       <span className="block transition-transform duration-200 group-hover:-translate-y-0.5">
         <BookCover book={book} fill />
       </span>
-      <span className="mt-2 block line-clamp-1 font-serif text-sm underline-offset-4 group-hover:underline">{book.title}</span>
+      <span className="mt-2 block line-clamp-1 font-serif text-sm underline-offset-4 group-hover:underline"><Title b={book} /></span>
       {caption && <span className="block line-clamp-1 text-xs text-ink-soft">{caption}</span>}
     </Link>
   );

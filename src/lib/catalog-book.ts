@@ -5,7 +5,6 @@ import { clothFor } from "@/lib/cloth";
 import { type BookType, bookType } from "@/lib/book-types";
 import { type Book, getBook } from "@/lib/mock-data";
 import { nameIn } from "@/lib/names";
-import { sacredCover } from "@/lib/sacred";
 import type { RelatedWork, Work, WorkHit } from "@/server/catalog/db";
 
 /** Left out for an ordinary book: a device remembers thousands of these. */
@@ -13,7 +12,7 @@ const typeOf = (t: BookType) => (t === "book" ? {} : { type: t });
 
 export function bookFromWork(w: Work): Book {
   const demo = getBook(w.id);
-  const coverUrl = w.type === "scripture" ? sacredCover(w.id, w.title) : (w.editions.find((e) => e.cover_url)?.cover_url ?? null);
+  const coverUrl = w.sacred?.cover ?? (w.editions.find((e) => e.cover_url)?.cover_url ?? null);
   if (demo?.enriched) return { ...demo, coverUrl: coverUrl ?? demo.coverUrl };
   const authors = w.authors.filter((a) => a.role === "author");
   const pages = Math.max(0, ...w.editions.map((e) => e.pages ?? 0));

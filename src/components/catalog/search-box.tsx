@@ -1,6 +1,6 @@
 "use client";
 
-import { useNames } from "@/components/names";
+import { useNames, Title } from "@/components/names";
 import { BadgeCheck, Feather, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -275,11 +275,11 @@ export function CatalogSearchBox({
                 className={`flex min-h-12 items-center gap-3 px-4 py-2 transition-colors hover:bg-surface-2 ${i === active ? "bg-surface-2" : ""}`}
               >
                 <span className="w-8 shrink-0">
-                  <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" fill />
+                  <CatalogCover id={h.work_id} title={names.title(h)} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" fill />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-serif">{h.title}</span>
-                  <span className="block truncate text-xs text-ink-soft">{[h.title_rom, names.by(h)].filter(Boolean).join(" · ")}</span>
+                  <span className="block truncate font-serif"><Title b={h} /></span>
+                  <span className="block truncate text-xs text-ink-soft">{[h.title_rom !== names.title(h) && h.title_rom, names.by(h)].filter(Boolean).join(" · ")}</span>
                 </span>
                 <KindBadges h={h} />
               </Link>

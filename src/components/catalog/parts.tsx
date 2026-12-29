@@ -3,7 +3,7 @@
 // Building blocks for catalog lists: rows, rail tiles, skeletons, chip links.
 
 import { bookType, typeLabel } from "@/lib/book-types";
-import { By } from "@/components/names";
+import { By, Title, useNames } from "@/components/names";
 import { Library, Newspaper, Package, Search } from "lucide-react";
 import Link from "next/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
@@ -173,15 +173,16 @@ export const seriesCount = (
 /** List row: cover, title, author, year · publisher, edition count. */
 export function WorkRow({ h, second = false }: { h: WorkHit; /** Its second title too: search results (D-118). */ second?: boolean }) {
   const t = useT();
+  const { title } = useNames();
   const num = useNum();
   const roles = (h.role ?? "").split(",").filter((r) => r && r !== "author" && ROLE[r]);
   return (
     <li>
       <Link href={workHref(h)} className="-mx-2 flex gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
-        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
+        <CatalogCover id={h.work_id} title={title(h)} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="font-serif text-lg leading-snug">{h.title}</p>
-          {second && h.title_rom && <p className="truncate text-xs text-ink-soft">{h.title_rom}</p>}
+          <p className="font-serif text-lg leading-snug"><Title b={h} /></p>
+          {second && h.title_rom && h.title_rom !== title(h) && <p className="truncate text-xs text-ink-soft">{h.title_rom}</p>}
           <p className="mt-0.5 truncate text-sm text-forest"><By b={h} /></p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {h.year ? <span>{num(h.year)}</span> : null}
@@ -209,12 +210,13 @@ export function NoBanglaBadge({ h }: { h: Pick<WorkHit, "no_bangla"> }) {
 
 /** Cover + title + author, for rails. */
 export function WorkTile({ h }: { h: WorkHit }) {
+  const { title } = useNames();
   return (
     <Link href={workHref(h)} className="group block w-28 shrink-0 rounded-lg">
       <span className="block transition-transform duration-200 group-hover:-translate-y-0.5">
-        <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} fill />
+        <CatalogCover id={h.work_id} title={title(h)} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} fill />
       </span>
-      <span className="mt-2 block line-clamp-2 font-serif text-sm leading-snug underline-offset-4 group-hover:underline">{h.title}</span>
+      <span className="mt-2 block line-clamp-2 font-serif text-sm leading-snug underline-offset-4 group-hover:underline"><Title b={h} /></span>
       <span className="block line-clamp-1 text-xs text-ink-soft">{h.authors || h.maker ? <By b={h} /> : (h.publisher_bn ?? h.publisher_en)}</span>
     </Link>
   );

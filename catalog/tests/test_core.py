@@ -12,7 +12,7 @@ import psycopg
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from boio_catalog import desk  # noqa: E402
+from boio_catalog import desk, sacred  # noqa: E402
 from boio_catalog.db import connect  # noqa: E402
 
 TABLES = ("thing", "edition", "series", "record_link", "credit", "isbn", "external_id", "series_book", "contents", "work_link", "fixed_value")
@@ -217,6 +217,25 @@ class Core(unittest.TestCase):
                   {"action": "merge_work", "from": w, "into": other}, {"action": "merge_work", "from": other, "into": w}):
             self.assertIsInstance(self.desk(**o), str, o)
         self.undo(s)
+        self.assertEqual(self.state(), start)
+
+    def test_a_sacred_text_takes_its_records_and_gives_them_back(self):
+        self.some(3)
+        (w, other), start = self.ids("work")[:2], self.state()
+        quran = sacred.BY_SLUG["al-quran"]["id"]
+        eds = {e for (e,) in self.db.execute("SELECT id::text FROM core.edition WHERE work_id = %s", (w,))}
+        self.db.commit()
+        made = self.desk(action="sacred", text="al-quran")
+        filed = self.desk(action="sacred", text="al-quran", id=w)
+        self.assertIsInstance(filed, int, filed)
+        self.assertEqual({e for (e,) in self.db.execute("SELECT id::text FROM core.edition WHERE work_id = %s", (quran,))}, eds | {sacred.edition_of(sacred.TEXTS[0])})
+        self.db.commit()
+        for o in ({"text": "al-quran"}, {"text": "al-quran", "id": w}, {"text": "no-such-text", "id": other}):
+            self.assertIsInstance(self.desk(action="sacred", **o), str, o)
+        self.assertIsInstance(self.desk(action="type", id=quran, type="book"), str)
+        self.assertIsInstance(self.desk(action="leave_out", id=quran, why="form"), str)
+        self.undo(filed)
+        self.undo(made)
         self.assertEqual(self.state(), start)
 
     def test_random_changes_undone_in_any_order(self):

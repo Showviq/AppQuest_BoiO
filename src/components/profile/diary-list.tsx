@@ -2,6 +2,7 @@
 
 // Books read, on a profile: dated finishes, newest first, grouped by month (Letterboxd).
 
+import { Title } from "@/components/names";
 import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
@@ -41,7 +42,7 @@ export function DiaryList({ items }: { items: DiaryItem[] }) {
                       <BookCover book={b} size="sm" fill />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-serif">{b.title}</span>
+                      <span className="block truncate font-serif"><Title b={b} /></span>
                       <span className="flex items-center gap-2 text-xs text-ink-soft">
                         {i.rating ? <Stars value={i.rating} size={11} /> : null}
                         {i.review && t("Review", "রিভিউ")}

@@ -4,7 +4,7 @@
 // list with the owner's notes. In the first two a tap opens the book in a popup (book-peek.tsx). The owner
 // picks the default; a visitor's switch lasts for the visit.
 
-import { By, useNames } from "@/components/names";
+import { By, useNames, Title } from "@/components/names";
 import { Check, LayoutGrid, LibraryBig, List } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -80,7 +80,7 @@ function CoverView({ books, numbered, read, onOpen }: Omit<ViewProps, "notes"> &
     <ol className="grid grid-cols-3 gap-4 sm:grid-cols-4">
       {books.map((b, i) => (
         <li key={b.id} className="min-w-0">
-          <button type="button" aria-haspopup="dialog" aria-label={`${b.title}, ${names.by(b)}`} onClick={() => onOpen(b.id)} className="relative block w-full rounded-lg transition-transform duration-200 hover:-translate-y-1 active:scale-[.97]">
+          <button type="button" aria-haspopup="dialog" aria-label={`${names.title(b)}, ${names.by(b)}`} onClick={() => onOpen(b.id)} className="relative block w-full rounded-lg transition-transform duration-200 hover:-translate-y-1 active:scale-[.97]">
             <BookCover book={b} fill />
             {numbered && <span className="absolute -left-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-lime px-1 text-2xs font-bold text-on-lime shadow-sm">{n(i + 1)}</span>}
             {read?.(b.id) && (
@@ -133,8 +133,8 @@ function PileView({ books, read, open, onOpen }: { books: Book[]; read?: (id: st
                       <button
                         type="button"
                         aria-haspopup="dialog"
-                        aria-label={`${b.title}, ${names.by(b)}`}
-                        title={`${b.title}, ${names.by(b)}`}
+                        aria-label={`${names.title(b)}, ${names.by(b)}`}
+                        title={`${names.title(b)}, ${names.by(b)}`}
                         onClick={() => onOpen(b.id)}
                         className={`relative flex items-center overflow-hidden rounded-[3px] text-left shadow-[inset_0_2px_0_rgba(255,255,255,.16),inset_0_-5px_6px_-2px_rgba(0,0,0,.28)] transition-transform duration-200 hover:translate-x-1.5 focus-visible:translate-x-1.5 ${open === b.id ? "translate-x-4 brightness-110" : ""}`}
                         style={{ background: s.bg, color: s.fg, height: Math.round(d.row * s.thick), width: `${Math.round(s.length * 100)}%` }}
@@ -144,7 +144,7 @@ function PileView({ books, read, open, onOpen }: { books: Book[]; read?: (id: st
                         ))}
                         {s.trim === 3 && <span aria-hidden className="absolute inset-x-0 inset-y-[9%] border-y-2" style={{ borderColor: s.accent }} />}
                         <span className={`relative flex min-w-0 flex-1 pl-[9%] pr-[11%] ${d.author === "beside" ? "items-baseline justify-between gap-3" : "flex-col"}`}>
-                          <span className={`truncate font-serif leading-tight ${d.size}`}>{b.title}</span>
+                          <span className={`truncate font-serif leading-tight ${d.size}`}>{names.title(b)}</span>
                           {d.author && <span className={`truncate leading-snug opacity-85 ${d.author === "beside" ? "max-w-[45%] shrink-0 text-xs" : "text-[0.625rem]"}`}><By b={b} /></span>}
                         </span>
                         {read?.(b.id) && <Check size={d.author ? 13 : 10} strokeWidth={3} aria-hidden className="absolute right-[2.5%]" />}
@@ -175,7 +175,7 @@ function ListView({ books, notes, numbered, read }: ViewProps) {
           </Link>
           <div className="min-w-0 flex-1">
             <Link href={bookHref(b.id)} className="font-serif text-lg leading-snug underline-offset-4 hover:underline">
-              {b.title}
+              <Title b={b} />
             </Link>
             <p className="text-sm text-ink-soft"><By b={b} /></p>
             {notes[b.id] && <p className="mt-2 whitespace-pre-line break-words border-l-2 border-lime pl-3 leading-relaxed">{notes[b.id]}</p>}

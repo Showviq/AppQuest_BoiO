@@ -21,7 +21,7 @@ from collections import Counter
 
 import psycopg
 
-from . import pages
+from . import pages, sacred
 from .db import opened
 from .series import SERIES_PHON_MIN
 from .text import Normalizer, title_phon_keys
@@ -305,6 +305,8 @@ def line(conn, o: dict, who: str) -> None:
         w = now(conn, o["id"], "work")
         if left_out(conn, w):
             raise No("left out of the catalog: undo that first")
+        if w in sacred.BY_ID:
+            raise No("a sacred text of the list has no other type")
         value(conn, w, "kind_hint", TYPES[o["type"]], who)
         q("DELETE FROM core.fixed_value WHERE thing_id = %s AND field = 'visibility' AND value = '\"unlisted\"'", (w,))     # the type says it now
         if "quiet" in o:
@@ -313,10 +315,30 @@ def line(conn, o: dict, who: str) -> None:
         if o.get("why") not in LEFT_OUT:
             raise No(f"why is it left out: {', '.join(LEFT_OUT)}")
         w = now(conn, o["id"], "work")
+        if w in sacred.BY_ID:
+            raise No("a sacred text of the list")
         if at := held_by_readers(conn, w):
             raise No(f"readers have it ({', '.join(at)})")
         if not q("UPDATE core.thing SET status = 'withheld', reason = %s WHERE id = %s AND status = 'live'", (f"left out: {o['why']}", w)).rowcount:
             raise No("it has no page")
+    elif a == "sacred":                 # this book is that text (sacred.py); without a book: the text gets its page
+        if not (t := sacred.BY_SLUG.get(o["text"])):
+            raise No(f"no sacred text {o['text']} (src/lib/sacred-texts.json)")
+        if not o.get("id"):
+            if not sacred.ensure(conn, t):
+                raise No("it has its page")
+        else:
+            w = now(conn, o["id"], "work")
+            if w in sacred.BY_ID:
+                raise No(f"{w} is the page of {sacred.BY_ID[w]['slug']}")
+            if left_out(conn, w):
+                raise No("left out of the catalog: undo that first")
+            sacred.file(conn, t, w)
+    elif a == "not_sacred":             # read, and it is a book: `sacred unfiled` asks no more
+        works = {now(conn, i, "work") for i in o.get("ids") or [o["id"]]}
+        if works & set(sacred.BY_ID):
+            raise No("one of them is on the list")
+        q("INSERT INTO desk.reading (thing_id, reader, verdict, at) SELECT unnest(%s::uuid[]), %s, %s, now()", (sorted(works), who, sacred.NOT_ONE))
     elif a in ("unlist", "hide"):       # the page stays, by its address and by search; or nobody sees it
         value(conn, now(conn, o["id"], "work"), "visibility", {"unlist": "unlisted", "hide": "hidden"}[a], who)
     elif a == "no":

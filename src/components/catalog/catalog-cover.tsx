@@ -1,10 +1,10 @@
-import { BookCover, FlowerCover } from "@/components/book-cover";
+import { BookCover, SacredCover } from "@/components/book-cover";
 import { useNames } from "@/components/names";
 import { ExternalImg } from "@/components/external-media";
 import { clothFor } from "@/lib/cloth";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
-import { isFlowerCover } from "@/lib/sacred";
+import { isSacredCover } from "@/lib/sacred";
 
 // Display widths in CSS px per size, for the browser's pick between the 128 and 256 px copies.
 const SIZES = { sm: "56px", md: "112px", lg: "160px" };
@@ -20,6 +20,7 @@ export function CatalogCover({
   fill = false,
 }: {
   id: string;
+  /** As the reader sees it: useNames().title. */
   title: string;
   /** As the Bangla view shows it; authorEn: the English view (useNames). */
   author: string;
@@ -31,7 +32,7 @@ export function CatalogCover({
   const by = useNames().by({ author, authorAlt: authorEn });
   const book = { id, title, author: by, cover: clothFor(id) } as Book;
   const cloth = <BookCover book={book} size={size} fill={fill} />;
-  if (url && isFlowerCover(url)) return <FlowerCover title={title} url={url} size={size} fill={fill} />;
+  if (isSacredCover(url)) return <SacredCover title={title} url={url} size={size} fill={fill} />;
   if (url) {
     const w = fill ? "w-full" : { sm: "w-14", md: "w-28", lg: "w-40" }[size];
     // a cover that fails to load is reported and replaced by the generated cloth cover

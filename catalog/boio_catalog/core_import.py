@@ -362,7 +362,7 @@ def main() -> None:
     p.add_argument("--sample", type=int, default=0)
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
-    from . import desk
+    from . import desk, sacred
     from .db import connect
     with (copy_of(a.db) if a.db else connect()) as c:
         if a.step == "trial":
@@ -384,6 +384,8 @@ def main() -> None:
         if a.dry_run:
             return c.rollback()
         print("pages:", dict(desk.finish(c, sets)))
+        if k := len(sacred.unfiled(c)):
+            print(f"{k} listed books may be sacred texts: python -m boio_catalog.sacred unfiled")
         c.commit()
 
 

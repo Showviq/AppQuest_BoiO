@@ -49,7 +49,7 @@ database course is study. Which type, with examples: `briefs/type-reader.md`.
 |---|---|---|---|---|---|
 | whatever people choose to read: fiction, history, religion, popular science, technology, health, business, law for general readers, language learning | the sacred text or a plain translation, any faith | university textbooks, professional manuals, law with commentary, job tests, IELTS | dictionaries, encyclopedias, atlases | reports, surveys, bare law texts, single issues | school books and their guides, admission guides, a coaching centre's course books, registers, calendars, colouring books, bundles |
 
-- **When two types fit, the more open one:** book before study. Not for scripture: the full text with short notes is scripture.
+- **When two types fit, the more open one:** book before study. Not for scripture: the full text with short notes is that text ("Scripture").
 - **Left out** = no page (`core.thing.status = 'withheld'` with the reason), so the importer knows it and does not bring it back:
   a new record of the book goes on it and shows nowhere. Refused for a book that readers have.
 - **In a correction file:** `{"action": "type", "id": …, "type": "study"}` (the codes of `briefs/type-reader.md`; `"quiet": true` beside it keeps a book out
@@ -677,19 +677,27 @@ A work's type (`work.kind_hint`) decides where the app lists it and what readers
 | Report / document | `report` | the same group in search; own tab on the publisher page | — | — | — | — | ✓ |
 | Periodical (magazine issue) | `periodical` | the same group in search | — | — | — | — | ✓ |
 
-**Scripture** (D-121) has two levels. Chosen by hand, never by title words (ত্রিপিটক উপন্যাস is a novel); a commentary, a tafsir or a retelling is a book.
-- **A faith's main text** (`src/lib/sacred.ts` MAIN_TEXTS: Quran, Bible, New Testament, Bhagavad Gita, Vedas, Upanishads, Tripitaka, Dhammapada) has **one page**: its name, our cover,
-  a short About and the private reading log. No translator, credits, publisher, year or editions, on its page or on any card. Every plain copy, whoever
-  translated it, is joined into it (`merge_work`); the records stay.
-- **The About** is ours, kept in that file and never made by a pipeline. One pattern for every faith: what it is, what its believers hold (said as theirs),
-  what is in it. No disputes, no dates scholars argue over, no other faith. A change is checked against sources by a second reader and shown to the owner.
-- **Every other sacred text** (hadith collections, Puranas …) says what the printed book says, and names who it comes from: a hadith's compiler
-  ("Compiled by …", also when a shop calls them the author); else the author as the tradition names them (Vyasa, a guru); then the translator. An editor only when no
-  translator is named, as "Edited by …". Never "Unknown author". No description of ours.
+**Scripture** (D-121): one page for each text of **our own list**, `src/lib/sacred-texts.json`; nothing a shop says makes or changes one.
+- **The list** names every text we show: faith, group, name in both languages, other names people search by, a short About, and a credit only where the
+  tradition names one person (a hadith's compiler, Vyasa, Valmiki). A text has its page whether or not we hold a copy.
+- **A record of the text itself is filed under it** (`{"action": "sacred", "id": …, "text": "al-quran"}`, undone like any other): whole or a part, the original or
+  a plain translation, whoever translated it. Its translator, publisher, year and ISBN stay in the core and are shown nowhere, so a page of editions stays
+  possible later. An ISBN or a shop's name for it finds the page.
+- **Not the text:** a tafsir or commentary, a retelling (Krittibas, a children's Mahabharata), verse of a modern poet after it, a modern person's selection by
+  theme, a book about it. Those are books. In doubt it stays a book and is asked about.
+- **Two readers who do not see each other** say it is the text before it is filed; never title words. `python -m boio_catalog.sacred unfiled` lists what nobody has read
+  yet (after every import too); a book gets `{"action": "not_sacred", "ids": […]}`. A book typed `scripture` and not filed is hidden until it is.
+- **A new text:** a line in the list, its About checked against sources by a second reader and shown to the owner, then `python -m boio_catalog.sacred make`.
+  A text's `id` and `slug` never change.
+- **The About** has one pattern for every faith: what it is, what its believers hold (said as theirs), what is in it. No disputes, no dates scholars argue over,
+  nothing on other faiths.
+- **The page:** name, our cover, credit if any, About, the private reading log. No translator, publisher, year or editions, on any card either.
 
-On the Sacred texts page Islam comes first, the other faiths by English name; in each, its main texts first.
-**Covers of sacred texts:** never a shop's picture. The Quran has its own; every other one gets one of twelve flower covers (`public/sacred/`), always
-the same, with its title. **On a public shelf** only the owner sees a sacred text: others get the shelf without it.
+Islam comes first on the Sacred texts page, the others by English name; in each, its main texts first, then its groups.
+**Covers:** ours, never a shop's picture (`public/sacred/`), without letters: the name is set on them in the reader's language. Each of a faith's main texts has its own; every
+other text has a plain one in its group's colour (`plain/<faith>-<group>.svg`: a new group needs one). No figures of any person on them.
+**Names:** a sacred text shows its English name when English is chosen, unlike a book, which has one title in both languages (D-118).
+**On a public shelf** only the owner sees a sacred text: others get the shelf without it.
 
 **Who made it.** The line under a title names the first there is, with the role: author, organisation, editor or compiler, translator, publisher.
 "Unknown author" only when a source says so; a folk work is "Traditional". A name is never guessed to fill the line.

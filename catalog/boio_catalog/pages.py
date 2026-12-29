@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from weakref import WeakKeyDictionary
 
 from . import clean as cleaning
-from . import enrich, ol_covers, publishers as pubs, purok
+from . import enrich, ol_covers, publishers as pubs, purok, sacred
 from .alalc import is_alalc, title_lexicon, to_bangla
 from .bn_names import load_names
 from .build import (COVER_SOURCE, DESCRIPTION_LICENSE, DISPLAY_DESCRIPTION_SOURCES, PROFILE_FIELDS, Cand, RegistrantBlocks, _publisher_rows, _year,
@@ -189,6 +189,23 @@ def covers_off(conn) -> tuple[set, set]:
     return urls | {u for (u,) in bad}, eds
 
 
+def scripture_page(s: Slice, w: str, es: list, house: dict, t: dict) -> list[tuple]:
+    """A sacred text (sacred.py): its page is what our list says, whatever its printings say. They stay behind it as editions, so an ISBN or a
+    shop's name for it finds the page; the app shows none of them. → edition rows"""
+    text, rows = sacred.BY_ID[w], []
+    t["work"].append((w, text["bn"], text["en"], None, None, None, None, "{}", None, None, None, "listed", "scripture", "single", None, False))
+    t["alias"] += [(w, x, "variant") for x in text.get("aka", ())]
+    for e in es:
+        cs, r = s.recs[e], s.rows.get(e) or edition_row([])
+        house[e] = s.fixed[e]["publisher_id"] if "publisher_id" in s.fixed[e] else edition_publisher(cs, s.house) if cs else None
+        rows.append((e, w, next((x for x, k in s.isbn[e] if k == "own"), None), r["title"] or text["bn"], r["title_rom"], r["subtitle"], house[e], r["pub_year"],
+                     r["edition_stmt"], r["pages"], r["lang"], r["format"], None, None, "{}"))
+        t["contribution"] += [(e, p, role, i) for i, (p, role) in enumerate(s.people.get(e, ()))]
+        t["identifier"] += {("edition", e, SCHEME[c.source], c.source_id) for c in cs}
+        t["identifier"] += {("edition", e, {"alt": "isbn13_alt", "claimed": "isbn_claimed"}[k], x) for x, k in s.isbn[e] if k != "own"}
+    return rows
+
+
 def books(conn, works: set | None) -> Counter:
     """catalog.* rows of these books and their editions."""
     s, n, q = Slice(conn, works), Counter(), conn.execute
@@ -220,6 +237,9 @@ def books(conn, works: set | None) -> Counter:
     t: dict = defaultdict(list)
     house = {}
     for w, es in s.eds.items():
+        if w in sacred.BY_ID:
+            t["edition"] += scripture_page(s, w, es, house, t)
+            continue
         mine = s.fixed[w]
         eds = [(s.rows[e], s.people[e], s.recs[e]) for e in es]
         q1 = next(iter(s.outside[w]["wikidata"]), None)
@@ -235,6 +255,8 @@ def books(conn, works: set | None) -> Counter:
             # an override of the publisher is a person's choice; else the record that names it best
             house[e] = s.fixed[e]["publisher_id"] if "publisher_id" in s.fixed[e] else edition_publisher(s.recs[e], s.house)
         vis, hint = listing(row["title"], [(s.rows[e], s.recs[e], [x for x, k in s.isbn[e] if k != "claimed"]) for e in es], [house[e] for e in es], institutions, (mine["kind_hint"],) if "kind_hint" in mine else ())
+        if hint == "scripture":     # said to be one, not filed under its text yet (sacred.py): nothing half sorted is shown
+            mine = mine | {"visibility": "hidden"}
         lib = None if is_bangla(row["title"]) else row["title"]
         row |= {f: v for f, v in mine.items() if f in row}
         if "orig_title" not in mine:   # a corrected title takes the misspelt "original" along; readers would see the old one below it

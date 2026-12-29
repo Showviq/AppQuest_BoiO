@@ -25,6 +25,7 @@ def opened(conn: psycopg.Connection) -> None:
 
 
 def migrate(conn: psycopg.Connection, serving: bool = True) -> None:
+    conn.execute("SET max_parallel_workers_per_gather = 0")   # the search view's parallel hashes outgrow a container's 64 MB of shared memory
     for f in sorted(SQL_DIR.glob("*.sql")):
         if not serving and "serving" in f.name:
             continue

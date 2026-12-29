@@ -10,7 +10,7 @@ Go down this list and stop at the first that fits:
 
 | Code | What |
 |---|---|
-| `scripture` | The sacred text itself or a plain translation, any faith: Quran (whole, one sura, one para), hadith collections (Bukhari, Muslim, Riyad as-Salihin), Gita, Vedas, Upanishads, Bible, Tripitaka. With short notes: still scripture |
+| `scripture` | The sacred text itself or a plain translation, any faith: Quran (whole, one sura, one para), hadith collections (Bukhari, Muslim, Riyad as-Salihin), Gita, Vedas, Upanishads, Bible, Tripitaka. With short notes: still scripture. Say which text of `src/lib/sacred-texts.json` it is (its slug) |
 | `school` | Made for a school class or a board exam: class 1 to 12, SSC, HSC, Dakhil, Alim, kindergarten course books, their guides and test papers; Quran-reading primers for classes (qaida, ampara) |
 | `coaching` | Admission guides (university, medical, engineering, JEE); a coaching centre's course books, lecture sheets and question banks (Udvash, BanglaMed, Genesis). Not a job test or IELTS book, whoever publishes it: `study` |
 | `form` | Nothing to read: registers, notebooks, diaries, calendars, colouring and sticker books, advertisements, prospectuses |

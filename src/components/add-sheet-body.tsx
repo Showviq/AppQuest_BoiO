@@ -5,7 +5,7 @@
 // also put a found book in Reading. It remembers the last tab on this device; the first time it opens
 // on Update if a book is in Reading, else Review (add-sheet.tsx).
 
-import { By } from "@/components/names";
+import { By, Title } from "@/components/names";
 import { BookOpen, Building2, ChevronRight, Feather, Highlighter, PenLine, Plus, Search, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -204,7 +204,7 @@ function UpdateTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; onBo
       <>
         <button type="button" onClick={() => setBook(undefined)} className="mb-3 flex w-full items-center gap-3 rounded-2xl bg-surface-2 p-3 text-left">
           <MyCover book={book} size="sm" />
-          <span className="min-w-0 flex-1 truncate font-serif text-lg">{book.title}</span>
+          <span className="min-w-0 flex-1 truncate font-serif text-lg"><Title b={book} /></span>
           <span className="text-sm text-forest">{t("Change", "বদলান")}</span>
         </button>
         <UpdateForm key={book.id} book={book} onDone={onDone} onFinish={() => onFinish(book.id)} />
@@ -249,7 +249,7 @@ function UpdateTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; onBo
                 >
                   <BookCover book={b} size="sm" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-serif">{b.title}</span>
+                    <span className="block truncate font-serif"><Title b={b} /></span>
                     <span className="block truncate text-sm text-ink-soft">
                       <By b={b} />
                       {b.year ? <> · {num(b.year)}</> : null}
@@ -296,7 +296,7 @@ function UpdateTab({ bookId, onBook, onDone, onFinish }: { bookId?: string; onBo
                   <button type="button" onClick={() => setBook(b)} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2">
                     <MyCover book={b} size="sm" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-serif">{b.title}</span>
+                      <span className="block truncate font-serif"><Title b={b} /></span>
                       <span className="block text-sm text-ink-soft">
                         {t("p.", "পৃ.")} {num(page)}
                         {total > 0 && <> / {num(total)}</>}

@@ -8,6 +8,7 @@
 // With a database URL (a throwaway copy: this changes a book's type for a moment) the last part runs too.
 
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import pg from "pg";
 
 const [BASE = "http://localhost:3000", SCRIPTURE, STUDY, DATABASE] = process.argv.slice(2);
@@ -88,13 +89,18 @@ expect("shelf: found by name, without the sacred text; one with nothing else on 
 s = await seen(SCRIPTURE);
 expect("shelf: still nowhere on their profile or in Activity", s.where.length === 0, s);
 
-// ── the Quran, when that is the sacred text given: one plain page as every main text (lib/sacred.ts), nothing about a printing
+// ── the pages come from our list (lib/sacred-texts.json): nothing about a printing, and every text of the list is there
 const card = (await B(`/api/books?ids=${SCRIPTURE}`)).json?.books?.[0];
-if (/কুরআন|কোরআন/.test(card?.title)) {
-  expect("quran: its card has our cover and no author, year or pages", card.coverUrl === "/quran-cover.webp" && !card.author && !card.year && !card.pages, card);
-  r = await B(`/api/catalog/works/${SCRIPTURE}/editions`);
-  expect("quran: no editions are given out", r.status === 200 && r.json.editions.length === 0, r);
-} else console.log("- the sacred text given is not the Quran: its plain card was not checked");
+expect("sacred: its card has our cover and no author, year or pages", /^\/sacred\/[a-z/-]+\.svg$/.test(card?.coverUrl) && !card.author && !card.year && !card.pages, card);
+r = await B(`/api/catalog/works/${SCRIPTURE}/editions`);
+expect("sacred: no editions are given out", r.status === 200 && r.json.editions.length === 0, r);
+const { texts } = JSON.parse(await readFile(new URL("../../src/lib/sacred-texts.json", import.meta.url), "utf8"));
+const page = await (await fetch(`${BASE}/sacred-texts`)).text();
+const missing = texts.filter((t) => !page.includes(t.id) && !page.includes(`/book/${t.slug}`)).map((t) => t.slug);
+expect(`sacred: all ${texts.length} texts are on the Sacred texts page`, missing.length === 0, missing);
+const covers = [...new Set(texts.map((t) => (t.group === "main" ? t.slug : `plain/${t.faith}-${t.group}`)))];
+const lost = (await Promise.all(covers.map(async (c) => ((await fetch(`${BASE}/sacred/${c}.svg`)).ok ? [] : [c])))).flat();
+expect(`sacred: its ${covers.length} covers are there`, lost.length === 0, lost);
 
 // ── study book
 r = await save(STUDY, { entry: entry(), logs: [finished()] });

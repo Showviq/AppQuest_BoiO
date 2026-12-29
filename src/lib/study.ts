@@ -1,4 +1,4 @@
-// How the Study page and the Sacred texts page sort their books (D-121). Like genres (lib/genres.ts), a field is a
+// How the Study page sorts its books (D-121). Like genres (lib/genres.ts), a field is a
 // set of rules over the raw seller categories; a book can be in several fields.
 
 export type StudyField = { slug: string; en: string; bn: string; match: RegExp; except?: RegExp };
@@ -20,19 +20,3 @@ export const STUDY_FIELDS: StudyField[] = [
 const BY_SLUG = new Map(STUDY_FIELDS.map((f) => [f.slug, f]));
 export const getStudyField = (slug: string | undefined | null) => (slug ? BY_SLUG.get(slug) : undefined);
 export const fieldHas = (f: StudyField, subject: string) => f.match.test(subject) && !f.except?.test(subject);
-
-/** Whose sacred text it is. The words only sort a page of books a person already chose; they never make a book scripture. */
-export const FAITHS = [
-  // Islam first (the user, D-121), the others by English name.
-  { slug: "islamic", en: "Islamic", bn: "ইসলামি", match: /islam|qur|koran|hadith|sunnah|কুরআন|কোরআন|কুরআনুল|হাদিস|হাদীস|বুখারি|বুখারী|মুসলিম শরীফ|তিরমি/i },
-  { slug: "buddhist", en: "Buddhist", bn: "বৌদ্ধ", match: /buddh|tripi?ṭ?t?aka|dhammapada|ত্রিপিটক|ধম্মপদ|ধর্মপদ|সুত্ত|জাতক/i },
-  { slug: "christian", en: "Christian", bn: "খ্রিস্টান", match: /christian|\bbible\b|testament|gospel|বাইবেল|ইঞ্জিল|সুসমাচার|(নতুন|পুরাতন) নি(য়|য়)ম/i },
-  { slug: "hindu", en: "Hindu", bn: "হিন্দু", match: /hindu|\bvedas?\b|upanishad|\bg[iī]t[aā]\b|purana|ramayana|mahabharata|গীতা|বেদ|উপনিষ|পুরাণ|রামায়ণ|রামায়ণ|মহাভারত|চণ্ডী/i },
-] as const;
-export const OTHER_FAITH = { slug: "other", en: "Other", bn: "অন্যান্য" } as const;
-export type FaithSlug = (typeof FAITHS)[number]["slug"] | "other";
-/** By its own title first: a seller files a Gita under "Hinduism" and, at times, a shelf of everything religious. */
-export function faithOf(title: string, subjects: string[]): FaithSlug {
-  const by = (text: string) => FAITHS.find((f) => f.match.test(text))?.slug;
-  return by(title) ?? by(subjects.join(" · ")) ?? "other";
-}
