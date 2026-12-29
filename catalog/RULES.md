@@ -808,7 +808,7 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   - Rokomari's files stay in `.data/covers_original` (a better method will need them), the measured marks in `.data/cover_marks`. Neither
     can be made again from our small copies: never delete them. Doubtful results are listed in `covers_recovered/_to_check.csv`.
   - On 185x265 covers the shop's name as an outline lies at any place, in three drawings, so it is looked for over the whole cover; the round
-    logo in the corner fits less well on busy artwork, there its edges decide. The name on a grey band has five measured places. Not removable: an outline printed solid (nothing left below).
+    logo in the corner fits less well on busy artwork, there its edges decide. The name on a grey band has five measured places. Not removable: an outline printed solid (nothing left below); such a cover is set to `rejected` by hand, like a white band.
   - The check asks for a clean copy, it does not see whether the mark is really gone: a kind of mark nobody measured gets no flag. So look at a sample.
   - After a new kind was measured, the old covers are treated again in two steps: `covers treat --again FOLDER --size 185x265 --without strip,corner`
     writes only covers where a mark was found that was not found before; look at them; `covers treat --swap FOLDER` keeps the old files in
