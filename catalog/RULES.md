@@ -677,13 +677,17 @@ A work's type (`work.kind_hint`) decides where the app lists it and what readers
 | Report / document | `report` | the same group in search; own tab on the publisher page | — | — | — | — | ✓ |
 | Periodical (magazine issue) | `periodical` | the same group in search | — | — | — | — | ✓ |
 
-**Scripture** (D-121): the page shows what the printed book says (translator, publisher, year, pages, cover) and nothing written by us. No author, and
-never "Unknown author": "Translated by …", for hadith "Compiled by …"; an editor only when no translator is named, as "Edited by …"; else no line. A commentator is no author of it. Each translator's version is a
-page of its own, grouped; copies without a named translator are never joined by title. Chosen by hand, never by title words (ত্রিপিটক উপন্যাস is a novel).
+**Scripture** (D-121) has two levels. Chosen by hand, never by title words (ত্রিপিটক উপন্যাস is a novel); a commentary, a tafsir or a retelling is a book.
+- **A faith's main text** (`src/lib/sacred.ts` MAIN_TEXTS: Quran, Bible, New Testament, Bhagavad Gita, Vedas, Upanishads, Tripitaka, Dhammapada) has **one page**: its name, our cover,
+  a short About and the private reading log. No translator, credits, publisher, year or editions, on its page or on any card. Every plain copy, whoever
+  translated it, is joined into it (`merge_work`); the records stay.
+- **The About** is ours, kept in that file and never made by a pipeline. One pattern for every faith: what it is, what its believers hold (said as theirs),
+  what is in it. No disputes, no dates scholars argue over, no other faith. A change is checked against sources by a second reader and shown to the owner.
+- **Every other sacred text** (hadith collections, Puranas …) says what the printed book says, and names who it comes from: a hadith's compiler
+  ("Compiled by …", also when a shop calls them the author); else the author as the tradition names them (Vyasa, a guru); then the translator. An editor only when no
+  translator is named, as "Edited by …". Never "Unknown author". No description of ours.
 
-**The Quran** has one page with its name, our own cover (`public/quran-cover.webp`) and the private reading log: no translator, credits, publisher, year or
-editions, on its page or on any card. Every plain Quran, whoever translated it, is joined into it (`merge_work`); the records stay. A tafsir is a book.
-On the Sacred texts page Islam comes first, the other faiths by English name.
+On the Sacred texts page Islam comes first, the other faiths by English name; in each, its main texts first.
 **Covers of sacred texts:** never a shop's picture. The Quran has its own; every other one gets one of twelve flower covers (`public/sacred/`), always
 the same, with its title. **On a public shelf** only the owner sees a sacred text: others get the shelf without it.
 

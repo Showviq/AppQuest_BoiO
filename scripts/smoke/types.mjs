@@ -88,7 +88,7 @@ expect("shelf: found by name, without the sacred text; one with nothing else on 
 s = await seen(SCRIPTURE);
 expect("shelf: still nowhere on their profile or in Activity", s.where.length === 0, s);
 
-// ── the Quran, when that is the sacred text given: its name and our cover, nothing about a printing
+// ── the Quran, when that is the sacred text given: one plain page as every main text (lib/sacred.ts), nothing about a printing
 const card = (await B(`/api/books?ids=${SCRIPTURE}`)).json?.books?.[0];
 if (/কুরআন|কোরআন/.test(card?.title)) {
   expect("quran: its card has our cover and no author, year or pages", card.coverUrl === "/quran-cover.webp" && !card.author && !card.year && !card.pages, card);

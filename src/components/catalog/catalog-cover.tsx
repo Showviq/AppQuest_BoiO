@@ -4,7 +4,7 @@ import { ExternalImg } from "@/components/external-media";
 import { clothFor } from "@/lib/cloth";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
-import { isFlowerCover } from "@/lib/study";
+import { isFlowerCover } from "@/lib/sacred";
 
 // Display widths in CSS px per size, for the browser's pick between the 128 and 256 px copies.
 const SIZES = { sm: "56px", md: "112px", lg: "160px" };

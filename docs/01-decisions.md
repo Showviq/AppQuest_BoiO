@@ -141,7 +141,8 @@ User: set rules for which books to list, hide, or list without ratings.
 - **Left out:** what is made for a school class or board exam, admission and coaching books, and what nobody reads. One page for a job guide, its yearly
   versions are editions.
 - **Scripture**, all faiths alike: facts only, private reading log, not in Discover, rankings, quizzes, feeds or share images, no ads, never under other
-  books on a drawn shelf. The Quran has one page: its name and our own cover, no translator, credits or editions; Islam comes first in the list.
+  books on a drawn shelf. A faith's main text (Quran, Bible, Gita …) has one page: its name, our own cover and a short,
+  checked About, no translator, credits or editions. The next level (hadith, Puranas) names its compiler or author. Islam comes first in the list.
   The other sacred texts get flower covers of ours, never a shop's. On a public shelf only the owner sees them: the page promises that nobody
   else knows who reads one.
   Leaving scripture out was considered: safer, but people look for it. One switch takes the pages down.

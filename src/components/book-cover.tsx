@@ -3,7 +3,7 @@ import { AfterMount } from "@/components/after-mount";
 import { clothTitle } from "@/lib/cloth-title";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
-import { isFlowerCover } from "@/lib/study";
+import { isFlowerCover } from "@/lib/sacred";
 
 const sizes = {
   sm: "rounded-[3px_8px_8px_3px]",

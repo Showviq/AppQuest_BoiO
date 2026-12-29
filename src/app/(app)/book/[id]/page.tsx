@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogBusy } from "@/components/catalog/catalog-busy";
-import { QuranView } from "@/components/catalog/quran-view";
+import { MainTextView } from "@/components/catalog/main-text-view";
 import { WorkView } from "@/components/catalog/work-view";
 import { MOCK_WORKS } from "@/lib/mock/catalog-map";
 import { canonicalId } from "@/server/catalog/canonical";
@@ -12,7 +12,7 @@ import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { workEditable } from "@/server/catalog/review";
 import { capsOf } from "@/lib/book-types";
-import { isQuran } from "@/lib/study";
+import { mainText } from "@/lib/sacred";
 import type { CastPerson } from "@/lib/characters";
 import { charactersIn } from "@/server/characters";
 import { peopleIn } from "@/server/characters/people";
@@ -42,7 +42,7 @@ export default async function BookPage({
     throw e;
   }
   if (!work) notFound();
-  if (isQuran(work.type, work.title)) return <QuranView work={work} />;
+  if (mainText(work.type, work.title)) return <MainTextView work={work} />;
   // A sacred text's page keeps to facts (lib/book-types.ts `shared`).
   const { shared } = capsOf(work.type);
   const triviaP = shared ? workTrivia(work.id) : []; // "Did you know?" (catalog/RULES.md "Trivia")

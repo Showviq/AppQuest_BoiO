@@ -20,7 +20,7 @@ import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
 import { ReviewSheet } from "@/components/log/review-form";
 import { capsOf } from "@/lib/book-types";
-import { isHadith } from "@/lib/study";
+import { isHadith } from "@/lib/sacred";
 import { type AnyLog } from "@/components/log/review-card";
 import { Stars } from "@/components/stars";
 import { Sheet } from "@/components/sheet";
@@ -265,7 +265,7 @@ export function WorkView({
       <header className="relative overflow-hidden pb-2">
         <Lotus className="pointer-events-none absolute -right-16 -top-12 size-64 text-marigold opacity-15" />
         <div className="relative flex items-end gap-4">
-        <CatalogCover id={work.id} title={ed.title} author={authorLine} url={ed.cover_url} size="md" />
+        <CatalogCover id={work.id} title={caps.shared ? ed.title : work.title} author={authorLine} url={ed.cover_url} size="md" />
         <div className="min-w-0 flex-1 pb-1">
           <h1 className="break-words font-serif text-3xl leading-tight">{work.title}</h1>
           {(work.kind !== "single" || work.type !== "book") && (

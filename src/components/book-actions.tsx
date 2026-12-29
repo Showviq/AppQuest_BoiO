@@ -20,7 +20,7 @@ import { useToast } from "@/components/toast";
 import { Button, Progress, Switch, cn, field } from "@/components/ui";
 import type { Book } from "@/lib/mock-data";
 import { BOOK_CAPS, type BookCaps, capsOf } from "@/lib/book-types";
-import { isQuran } from "@/lib/study";
+import { mainText } from "@/lib/sacred";
 import { type EditionChoice, copyPages } from "@/lib/editions";
 import { SHELF_NAME_MAX } from "@/lib/limits";
 import { hasProgress, isFinish, isRereading, myReview, readLoses } from "@/lib/reading";
@@ -45,7 +45,7 @@ export function BookActions({
   editions?: EditionChoice[];
   /** The edition on screen: the reader's copy once they start reading, unless they have one. */
   edition?: string;
-  /** Off for a book whose page has no editions (the Quran): nothing about the reader's copy. */
+  /** Off for a book whose page has no editions (a main sacred text): nothing about the reader's copy. */
   copies?: boolean;
 }) {
   const t = useT();
@@ -360,7 +360,7 @@ export function ShelvesSheet({
           <Lock size={13} aria-hidden /> {t("On public shelves, only you see it", "পাবলিক শেলফেও শুধু আপনি দেখেন")}
         </p>
       )}
-      <div className={cn("mt-3 border-t border-line pt-1", isQuran(book.type ?? "book", book.title) && "hidden")}>
+      <div className={cn("mt-3 border-t border-line pt-1", mainText(book.type, book.title) && "hidden")}>
         <Switch label={t("I own a copy", "আমার কপি আছে")} checked={isOwned(entry)} onChange={(v) => set(book.id, { owned: v })} />
         {entry?.owned && (shared || entry.forSale) && (
           <Switch label={t("For sale", "বিক্রির জন্য")} checked={Boolean(entry.forSale)} onChange={(v) => set(book.id, { forSale: v })} />

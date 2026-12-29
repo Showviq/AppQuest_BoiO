@@ -5,7 +5,7 @@ import { clothFor } from "@/lib/cloth";
 import { type BookType, bookType } from "@/lib/book-types";
 import { type Book, getBook } from "@/lib/mock-data";
 import { nameIn } from "@/lib/names";
-import { sacredCover } from "@/lib/study";
+import { sacredCover } from "@/lib/sacred";
 import type { RelatedWork, Work, WorkHit } from "@/server/catalog/db";
 
 /** Left out for an ordinary book: a device remembers thousands of these. */
