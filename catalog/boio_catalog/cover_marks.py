@@ -22,6 +22,13 @@ import numpy as np
 SIZES = {260: 372, 185: 265, 112: 160}   # width: height of the shop's own sizes; others go through _odd
 LINES = {260: 4, 185: 4, 112: 4}         # up to this many versions of the text line per size
 CLEAR = .2                               # a mark that still fits better than this afterwards may still show
+# Diagonal marks on 185x265 covers. 0 and 1: the shop's Bangla name as an outline, 2: a grey band with its web address, 3 and 4: the band with
+# dark letters, 5: the outline at another angle, 6: outline 0 one and a half pixels
+# lower. The shop did not always put the outline at the same place (measured 2026-12-29 over 260 covers),
+# and one pixel beside it a thin line no longer fits: (down, right) from the measured place.
+STRIPS = 7
+STRIP_PLACES = {0: ((0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (1, 2), (2, 2), (-1, -1), (-1, -2), (-2, -2))}
+STRIP_FAINT = .15                        # pictures without the mark fit up to about .12
 BOLD = slice(160, 212)                   # rows of the bolder web address on a 260x372 cover
 
 
@@ -36,7 +43,7 @@ class Result:
 class Marks:
     """The measured marks. a: how much of the picture the mark hides, b: the colour it adds, M: where it is."""
 
-    FILES = ("line260", "line185", "line112", "corner260", "corner185", "strip0", "strip1", "strip2", "bold260", "solid112")
+    FILES = ("line260", "line185", "line112", "corner260", "corner185", *(f"strip{i}" for i in range(STRIPS)), "bold260", "solid112")
 
     def __init__(self, folder: Path):
         gone = [n for n in self.FILES if not (Path(folder) / f"m_{n}.npz").exists()]
@@ -48,7 +55,7 @@ class Marks:
                 m[n] = {k: z[k] for k in z.files}
         self.line = {w: m[f"line{w}"] for w in SIZES}
         self.corner = {w: m[f"corner{w}"] for w in (260, 185)}
-        self.strips = [m[f"strip{i}"] for i in range(3)]
+        self.strips = [m[f"strip{i}"] for i in range(STRIPS)]
         self.bold, self.solid = m["bold260"], m["solid112"]
         self.disc = {(w, i): _disc(self.line[w][f"a{i}"]) for w in SIZES for i in range(LINES[w]) if f"a{i}" in self.line[w]}
 
@@ -225,6 +232,19 @@ def _remove_line(z, a, b, M, solid=.68):
 
 # ───────────── one cover ─────────────
 
+def _strip_at(marks: Marks, j: int, down=0, right=0):
+    """Diagonal mark j moved from its measured place: (j, window, a, b, M); what falls off the cover is cut."""
+    S = marks.strips[j]
+    y0, x0 = int(S["y0"]) + down, int(S["x0"]) + right
+    h, w = min(S["M"].shape[0], 265 - y0), min(S["M"].shape[1], 185 - x0)
+    return j, (slice(y0, y0 + h), slice(x0, x0 + w)), S["a"][:h, :w], S["b"][:h, :w], S["M"][:h, :w]
+
+
+def kinds_off(marks: list[str]) -> set[str]:
+    """The kinds of mark that came off: {"line", "strip"}. One that was tried and undone does not count."""
+    return {m.split()[0].rstrip("0123456789") for m in marks if "kept" not in m}
+
+
 def _known(img, marks: Marks, thr=.22):
     """The marks of the shop's own three sizes, at their places. thr: how well the text line must fit."""
     y, w, did = _ycc(img), img.shape[1], []
@@ -273,10 +293,13 @@ def _known(img, marks: Marks, thr=.22):
         step("corner", (slice(int(C["y0"]), None), slice(int(C["x0"]), None)), C["a"], C["b"], C["M"],
              lambda z: _remove_disc(z, C["a"], C["b"], C["M"], C["rr"], float(C["r"])), .4, 9)
     if w == 185:
-        places = [(slice(int(S["y0"]), None), slice(int(S["x0"]), None)) for S in marks.strips]
-        j = max((_match(y[v], S["a"], S["b"], S["M"], 7)[0], j) for j, (S, v) in enumerate(zip(marks.strips, places)))[1]
-        S = marks.strips[j]
-        step(f"strip{j}", places[j], S["a"], S["b"], S["M"], lambda z: _remove(z, S["a"], S["b"], S["M"]), .25, 7)
+        def strip(tries, thr):
+            best = max((_match(y[v], a, b, M, 7)[0], j, n) for n, (j, v, a, b, M) in enumerate(tries))
+            j, v, a, b, M = tries[best[2]]
+            step(f"strip{j}", v, a, b, M, lambda z: _remove(z, a, b, M), thr, 7)
+        strip([_strip_at(marks, j) for j in range(3)], .25)
+        if not any(d.startswith("strip") for d in did):   # the rarer kinds and places, and fainter ones
+            strip([_strip_at(marks, j, *at) for j in range(STRIPS) for at in STRIP_PLACES.get(j, ((0, 0),))], STRIP_FAINT)
     return _rgb(y), did
 
 
@@ -344,7 +367,7 @@ def _odd(img, marks: Marks):
                 tries += [(*m, cy, (w - bw * s) / 2, 5, 16), (*m, cy, 0, 5, 3)]
     go("line", tries, .22, _remove_line)
     go("strip", [(*_scaled(S["a"], S["b"], S["M"], s), h - (265 - S["y0"]) * s, w - (185 - S["x0"]) * s, 4, 4)
-                 for S in marks.strips for s in sorted({round(w / 185, 3), round(h / 265, 3)})], .3, _remove)
+                 for S in marks.strips[:3] for s in sorted({round(w / 185, 3), round(h / 265, 3)})], .3, _remove)
     return _rgb(y), did
 
 

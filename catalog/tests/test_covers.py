@@ -267,17 +267,21 @@ def mark_folder(root: Path) -> Path:
     import numpy as np
     root.mkdir()
     for name, (h, w) in {"line260": (40, 260), "line185": (30, 185), "line112": (20, 112), "corner260": (72, 60), "corner185": (40, 40),
-                         "strip0": (60, 60), "strip1": (60, 60), "strip2": (60, 60), "bold260": (52, 260), "solid112": (75, 82)}.items():
+                         "strip0": (60, 60), "strip1": (60, 60), "strip2": (60, 60), "strip3": (60, 60), "strip4": (60, 60), "strip5": (60, 60), "strip6": (60, 60), "bold260": (52, 260), "solid112": (75, 82)}.items():
         a, M = np.zeros((h, w, 3), np.float32), np.zeros((h, w), bool)
         if name == "line260":
             for x in range(60, 200, 12):
                 a[12:28, x:x + 4] = .4
             M = a[..., 0] > 0
+        elif name == "strip0":
+            for x in range(6, 50, 9):   # thin upright lines, as in the outline of the shop's name
+                a[8:50, x:x + 2] = .2
+            M = a[..., 0] > 0
         else:
             M[0, 0] = True   # a mark needs a place, even one that never shows
         b = a * np.array([255, 128, 128], np.float32)
         more = {"line": {"y0": 166, "y1": 166 + h, "a0": a, "b0": b, "M0": M}, "bold": {"a": a, "b": b, "M": M, "T": np.zeros(h * w, np.float32)},
-                "corn": {"a": a, "b": b, "M": M, "y0": 300, "x0": 200, "rr": np.ones((h, w)), "r": 10},
+                "corn": {"a": a, "b": b, "M": M, "y0": 300 if "260" in name else 225, "x0": 200 if "260" in name else 145, "rr": np.ones((h, w)), "r": 10},
                 "stri": {"a": a, "b": b, "M": M, "y0": 205, "x0": 125}, "soli": {"m": a, "M": ~M}}[name[:4]]
         np.savez(root / f"m_{name}.npz", **more)
     return root
@@ -330,6 +334,69 @@ class RokomariMark(unittest.TestCase):
 
     def test_not_stored_while_the_mark_is_on(self):   # no measured marks here
         self.assertEqual(covers.store(self.png(), "rokomari", "https://r/1.png")["status"], "error")
+
+    def outlined(self, down=0, right=0, marked=True) -> bytes:
+        """A 185x265 cover with the diagonal mark, moved from its measured place."""
+        import numpy as np
+        y, x = np.mgrid[0:265, 0:185]
+        rgb = np.stack([70 + y / 5, 60 + x / 5, 90 + y / 9], -1)
+        if marked:
+            a = np.zeros((265, 185, 1))
+            for c in range(6, 50, 9):
+                a[205 + down + 8:205 + down + 50, 125 + right + c:125 + right + c + 2] = .2
+            rgb = rgb * (1 - a) + 255 * a
+        b = io.BytesIO()
+        Image.fromarray(rgb.round().astype(np.uint8)).save(b, "PNG")
+        return b.getvalue()
+
+    def test_a_diagonal_mark_a_little_beside_its_place(self):
+        import numpy as np
+        from boio_catalog.cover_marks import Marks, clean_cover, kinds_off
+        marks = Marks(mark_folder(self.root / "marks"))
+        truth = np.asarray(Image.open(io.BytesIO(self.outlined(marked=False)))).astype(int)
+        for at in ((0, 0), (2, 1), (-2, -2)):
+            res = clean_cover(np.asarray(Image.open(io.BytesIO(self.outlined(*at)))), marks)
+            self.assertEqual(kinds_off(res.marks), {"strip"}, at)
+            self.assertLess(np.abs(res.picture.astype(int) - truth).max(), 15, at)
+        self.assertEqual(kinds_off(clean_cover(truth.astype(np.uint8), marks).marks), set())
+        self.assertEqual(kinds_off(["line0 0.70>0.02", "strip4 kept"]), {"line"})
+
+    def test_again_replaces_only_covers_with_a_new_mark_and_keeps_the_old_copies(self):
+        mark_folder(self.root / "marks")
+        serve, stage = self.root / "serve", self.root / "again"
+        old = {}
+        for key, data in (("aa/marked", self.outlined(2, 1)), ("aa/plain", self.outlined(marked=False))):
+            (covers.ORIGINAL_DIR / "aa").mkdir(parents=True, exist_ok=True)
+            (covers.ORIGINAL_DIR / key).write_bytes(data)
+            for w in covers.WIDTHS:
+                for d in (covers.CLEAN_DIR, serve):
+                    (d / "aa").mkdir(parents=True, exist_ok=True)
+                (covers.CLEAN_DIR / f"{key}-{w}.webp").write_text(f"old {key} {w}")
+                os.link(covers.CLEAN_DIR / f"{key}-{w}.webp", serve / f"{key}-{w}.webp")
+                old[f"{key}-{w}.webp"] = f"old {key} {w}"
+        (covers.CLEAN_DIR / "_log.csv").write_text("aa/marked,185x265,line0,0.1,\naa/plain,185x265,line0,0.1,\naa/other,260x372,,0,none\n")
+
+        class Here:   # in this process: the folders are patched here only
+            def __init__(self, *_): pass
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def map(self, f, jobs, chunksize): return map(f, jobs)
+        with mock.patch.multiple(covers, SERVE_DIR=serve, ProcessPoolExecutor=Here):
+            self.assertEqual(dict(covers.treat_again(stage, "185x265", "strip,corner")), {"changed": 1, "as before": 1})
+            self.assertEqual(sum(covers.treat_again(stage, "185x265", "strip,corner").values()), 0)   # resumed: nothing left
+            self.assertEqual((covers.CLEAN_DIR / "aa/marked-128.webp").read_text(), "old aa/marked 128")   # nothing replaced yet
+            self.assertEqual(covers.swap_again(stage), {"covers": 1, "clean": 2, "served": 2})
+            covers.swap_again(stage)   # once more changes nothing, the backup least of all
+        back = self.root / "again-before"
+        for w in covers.WIDTHS:
+            name = f"aa/marked-{w}.webp"
+            self.assertEqual((covers.CLEAN_DIR / name).read_bytes(), (stage / name).read_bytes())
+            self.assertTrue(os.path.samefile(serve / name, covers.CLEAN_DIR / name))
+            for d in ("clean", "serve"):
+                self.assertEqual((back / d / name).read_text(), old[name])
+            self.assertEqual((covers.CLEAN_DIR / f"aa/plain-{w}.webp").read_text(), old[f"aa/plain-{w}.webp"])
+        self.assertIn("strip0", covers.treated_log()["aa/marked"][2])
+        self.assertEqual(len((covers.CLEAN_DIR / "_log.csv").read_text().splitlines()), 4)
 
     def test_other_shops_keep_their_mark(self):
         res = covers.store(self.png(), "publisher", "https://p/1.png")

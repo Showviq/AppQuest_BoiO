@@ -774,6 +774,10 @@ Discover covers follow the same rule (`book_search.cover_urls`, rotated by `serv
   - `covers serve` leaves out and names each Rokomari cover without a clean copy; `covers push` stops. `covers treat` makes the missing ones.
   - Rokomari's files stay in `.data/covers_original` (a better method will need them), the measured marks in `.data/cover_marks`. Neither
     can be made again from our small copies: never delete them. Doubtful results are listed in `covers_recovered/_to_check.csv`.
+  - The check asks for a clean copy, it does not see whether the mark is really gone: a kind of mark nobody measured gets no flag. So look at a sample.
+  - After a new kind was measured, the old covers are treated again in two steps: `covers treat --again FOLDER --size 185x265 --without strip,corner`
+    writes only covers where a mark was found that was not found before; look at them; `covers treat --swap FOLDER` keeps the old files in
+    `FOLDER-before`, compares them, and only then replaces. Same file names: a browser and the CDN keep the old picture until they are told.
 - **Publishers' own sites** (`sources/publisher_sites.py`, `clean.publisher_media`): a site author is a person when
   exactly one person credited as author on that publisher's editions has the same Bangla or Latin name
   (`catalog.norm`); a site book is an edition when one of that publisher's editions has the same title and its work
