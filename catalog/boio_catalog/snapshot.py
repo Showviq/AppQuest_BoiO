@@ -62,7 +62,7 @@ LOCK_KEY = 4_620_231                  # pg_advisory_lock key: one load / activat
 # The app's reads (src/server/catalog/db.ts, review.ts, curation.ts, middleware.ts), table by table.
 # (schema, table, row filter on alias t, column expressions replacing the stored value)
 # Temp sets built at export: _w included works (hidden ones out unless --include-hidden),
-# _e their editions, _wk _w + ids merged into them, _qk natural keys named by review_queue items.
+# _nc cover copies the live store lacks, _e their editions, _wk _w + ids merged into them, _qk natural keys named by review_queue items.
 _PD_PIECE = "t.piece_id IN (SELECT id FROM catalog.piece WHERE public_domain AND revoked_at IS NULL)"
 READ = [
     # work.extra: only 'contents' (owner/librarian lines) is read
@@ -83,7 +83,7 @@ READ = [
      "(t.entity_type = 'edition' AND t.scheme IN ('isbn_claimed', 'isbn13_alt') AND t.entity_id IN (SELECT id FROM _e))"
      " OR (t.scheme = 'wikidata' AND (t.entity_type <> 'work' OR t.entity_id IN (SELECT id FROM _w)))", {}),
     ("catalog", "subject", "t.work_id IN (SELECT id FROM _w)", {}),
-    ("catalog", "cover", "t.edition_id IN (SELECT id FROM _e)", {}),
+    ("catalog", "cover", "t.edition_id IN (SELECT id FROM _e)", {"file": "CASE WHEN t.file IN (SELECT file FROM _nc) THEN NULL ELSE t.file END"}),
     ("catalog", "offer", "t.edition_id IN (SELECT id FROM _e)", {}),
     ("catalog", "work_relation", "t.work_id IN (SELECT id FROM _w) AND t.related_work_id IN (SELECT id FROM _w)", {}),
     ("catalog", "series", None, {}),
@@ -104,7 +104,8 @@ READ = [
     ("catalog", "piece_text", f"t.revoked_at IS NULL AND {_PD_PIECE}", {}),
     ("catalog", "piece_audio", f"t.revoked_at IS NULL AND {_PD_PIECE}", {}),
     ("catalog", "trivia", "t.revoked_at IS NULL", {}),
-    ("serving", "book_search", "{book_search_filter}", {}),
+    ("serving", "book_search", "{book_search_filter}",
+     {"cover_url": "CASE WHEN t.cover_url IN (SELECT file FROM _nc) THEN (SELECT url FROM _nc WHERE file = t.cover_url) ELSE t.cover_url END"}),
     # search's typo dictionary (db.ts listWorks); the app falls back to a trigram scan without it
     ("serving", "search_word", None, {}),
     ("serving", "search_phon", None, {}),    # its words' phonetic keys (Latin queries by sound)
@@ -133,10 +134,13 @@ OVERRIDE_TABLES = {"work", "person", "publisher"}
 
 
 def test_users(conn) -> set[str]:
-    """Local test accounts (scripts/db/test-accounts.mjs): their pages, claims and reports stay here."""
+    """Local test accounts (scripts/db/test-accounts.mjs) and the smoke tests' readers, whose accounts are gone again:
+    their pages, claims and reports stay here."""
     if not _exists(conn, "identity.app_user"):
         return set()
-    return {i for (i,) in conn.execute("SELECT id::text FROM identity.app_user WHERE handle LIKE 'test\\_%'")}
+    return {i for (i,) in conn.execute("""SELECT id::text FROM identity.app_user WHERE handle LIKE 'test\\_%'
+        UNION SELECT x.id FROM (SELECT reporter_id AS id FROM catalog.suggestion UNION SELECT user_id FROM catalog.claim) x
+              WHERE x.id ~ '^[0-9a-f]{8}-' AND NOT EXISTS (SELECT 1 FROM identity.app_user u WHERE u.id::text = x.id)""")}
 
 
 def by_test_user(row: dict, tests: set[str]) -> bool:
@@ -300,7 +304,7 @@ def _user_ddl(conn, t: str) -> dict:
     return {"columns": cols, "constraints": _constraints(conn, rel, "pufc"), "indexes": _indexes(conn, rel), "sequences": seqs}
 
 
-def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
+def export(out: Path, include_hidden: bool = False, level: int = 6, covers_until: str | None = None) -> dict:
     t_start = time.perf_counter()
     out = out.resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -335,7 +339,15 @@ def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
                       SELECT substr(dedupe_key, strpos(dedupe_key, ':') + 1) AS rest FROM catalog.review_queue) q,
                     LATERAL (SELECT split_part(q.rest, '|', 1) AS k
                              UNION ALL SELECT substr(q.rest, strpos(q.rest, '|') + 1) WHERE strpos(q.rest, '|') > 0) x""")
-    conn.execute("ANALYZE _w; ANALYZE _e; ANALYZE _wk; ANALYZE _qk")
+    # copies made after the last `covers push`: the live store does not have them, so those books keep the source's own picture
+    conn.execute("""CREATE TEMP TABLE _nc AS SELECT cv.file, min(cv.url) FILTER (WHERE cv.source = 'openlibrary') AS url
+                    FROM catalog.cover cv WHERE cv.file IN (SELECT key FROM clean.cover_file WHERE fetched_at >= %s::timestamptz)
+                      AND cv.file NOT IN (SELECT key FROM clean.cover_file WHERE fetched_at < %s::timestamptz AND key IS NOT NULL) GROUP BY 1"""
+                 if covers_until else "CREATE TEMP TABLE _nc (file text, url text)", (covers_until, covers_until) if covers_until else None)
+    conn.execute("ALTER TABLE _nc ADD PRIMARY KEY (file)")
+    if covers_until:
+        log(f"  covers copied since {covers_until} and not uploaded yet: {conn.execute('SELECT count(*) FROM _nc').fetchone()[0]:,}, shipped without the copy")
+    conn.execute("ANALYZE _w; ANALYZE _e; ANALYZE _wk; ANALYZE _qk; ANALYZE _nc")
     hidden = conn.execute("SELECT count(*) FROM catalog.work").fetchone()[0] - conn.execute("SELECT count(*) FROM _w").fetchone()[0]
 
     functions = [
@@ -415,8 +427,9 @@ def export(out: Path, include_hidden: bool = False, level: int = 6) -> dict:
             continue
         ddl = _user_ddl(conn, tname)
         cols = [c["name"] for c in ddl["columns"]]
-        local = {pk_of(r, pk): r for (r,) in conn.execute(f"SELECT to_jsonb(t) FROM {rel} t") if not by_test_user(r, tests)}
         b = base.get(tname, {})
+        # a test account's row that came from production belongs there: leaving it out would read as "deleted here"
+        local = {k: r for k, r in ((pk_of(r, pk), r) for (r,) in conn.execute(f"SELECT to_jsonb(t) FROM {rel} t")) if k in b or not by_test_user(r, tests)}
         ups, dels = [], []
         for k in local.keys() | b.keys():
             l, bb = local.get(k), b.get(k)
@@ -1087,6 +1100,7 @@ def main(argv: list[str]) -> None:
     s.add_argument("--out", type=Path, help="default: .data/catalog/snapshots/<name>.tar")
     s.add_argument("--include-hidden", action="store_true", help="also ship hidden works (they 404 either way)")
     s.add_argument("--level", type=int, default=6, help="gzip level 1–9 (default 6)")
+    s.add_argument("--covers-until", metavar="WHEN", help="time of the last `covers push`: newer copies are left out (not needed right after a push)")
     dbh = "prod database URL (default: $CATALOG_PROD_DATABASE_URL)"
     s = sub.add_parser("load", help="snapshot → prod schemas catalog__<name> / serving__<name>, indexes, user-table sync, swap")
     s.add_argument("file", type=Path)
@@ -1121,7 +1135,7 @@ def main(argv: list[str]) -> None:
     url = getattr(a, "db", None) or os.environ.get("CATALOG_PROD_DATABASE_URL")
     if a.cmd == "export":
         out = a.out or DATA_DIR / "snapshots" / ("snap_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S") + ".tar")
-        export(out, a.include_hidden, a.level)
+        export(out, a.include_hidden, a.level, a.covers_until)
         return
     if not url:
         raise SystemExit("--db <url> or CATALOG_PROD_DATABASE_URL is required")

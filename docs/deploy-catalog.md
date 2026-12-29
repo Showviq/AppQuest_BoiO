@@ -206,7 +206,7 @@ cd catalog
 | 2. Sources | `nanl-crawl`, `ol-fetch` + `ol-load`, `wiki-fetch`, `wikidata-fetch` … | [README "Keeping it updated"](../catalog/README.md) |
 | 3. Build | `build`, then `slugs` | One heavy job at a time |
 | 4. Curate | `/catalog-curation` sessions | Their decisions travel with the next export |
-| 5. Export | `snapshot export` | Into `.data/catalog/snapshots/snap_<ts>.tar` |
+| 5. Export | `snapshot export` | Into `.data/catalog/snapshots/snap_<ts>.tar`. If the newest covers could not be uploaded: `--covers-until <time of the last covers push>`, or their pictures break |
 | 6. Copy | `scp …/snap_<ts>.tar ubuntu@<server>:/var/lib/boio/snapshots/` | Keep the last two files on the server, delete older ones |
 | 7. Load + swap | on the server: `.venv/bin/python -m boio_catalog snapshot load /var/lib/boio/snapshots/snap_<ts>.tar` | 5–10 min; the app keeps serving. Prints push counts and conflicts, replayed overrides and the swap time. `--no-swap` stages only, then `snapshot activate <name>` |
 | 7b. Demo pages | on the server, in `/opt/boio`: `npm run db:demo-pages` | While the site is a demo (D-102): a load replaces the tables the test accounts' invented pages live in |
