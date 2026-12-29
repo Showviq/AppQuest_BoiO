@@ -155,7 +155,7 @@ User: set rules for which books to list, hide, or list without ratings.
   405 coaching, 397 blank books), 2,525 are study. No reader had one of them. The first net missed the numbered handwriting and rhyme series of school
   publishers; they leave, every volume alike. Hiding a book without a type or a reason is refused.
 - **Erotica (2026-12-30):** the first look went by words in the title and missed Fifty Shades. Then all 11,233 foreign writers were read by name and 867 books
-  judged by two readers (851 the same): 84 more are out of Discover. 516 explicit romances stay in it, until the user says otherwise.
+  judged by two readers (851 the same): 84 more are out of Discover. The 516 explicit romances (all foreign works) left it the same day, on the user's word.
 - **Nothing is erased:** records and ids stay. A left-out book on a reader's shelf keeps its page until decided.
 - **Order:** rules and a blind pilot, app, pipeline, data in undoable batches; the app is deployed before the snapshot. Rules: `catalog/RULES.md`
   "What we take in", "Book types"; readers: `catalog/briefs/type-reader.md`.
