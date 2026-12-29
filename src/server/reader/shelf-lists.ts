@@ -4,6 +4,7 @@ import type { ActivityPage } from "@/lib/activity";
 import { UUID_RE } from "@/lib/reader-data";
 import { db } from "@/server/db";
 import { cardsOf } from "./feed";
+import { isShared } from "./kept-private";
 
 /** Lists of public shelves: most saved, the ones I saved, found by name, and more like the one I am looking at. */
 
@@ -12,7 +13,7 @@ const LIST = 30;
 /** A public shelf with books in it that this viewer may see. The bare conditions are those of the shelf indexes. */
 const visible = (viewer: string | null) => sql`
   s.is_public AND s.deleted_at IS NULL AND s.hidden_at IS NULL
-  AND EXISTS (SELECT 1 FROM social.shelf_item i WHERE i.shelf_id = s.id)
+  AND EXISTS (SELECT 1 FROM social.shelf_item i WHERE i.shelf_id = s.id AND ${isShared(sql`i.work_id`)})
   AND EXISTS (SELECT 1 FROM identity.app_user u WHERE u.id = s.owner_id AND u.deleted_at IS NULL AND u.handle IS NOT NULL)
   AND social.can_view(${viewer}::uuid, s.owner_id)`;
 /** My own shelves have their own page. */

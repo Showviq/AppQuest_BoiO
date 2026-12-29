@@ -9,7 +9,7 @@ import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects,
 import { type MagazineAbout, majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, SCRIPTURE_PAGES, bookType, capsOf } from "@/lib/book-types";
 import { LIST_TYPES, type ListType, PAGE, pageCount } from "@/lib/catalog-params";
-import { faithOf, FAITHS, type FaithSlug, fieldHas, getStudyField, HADITH, isQuran, OTHER_FAITH, QURAN, QURAN_COVER, STUDY_FIELDS } from "@/lib/study";
+import { faithOf, FAITHS, type FaithSlug, fieldHas, FLOWER_COVERS, getStudyField, HADITH, isQuran, OTHER_FAITH, QURAN, QURAN_COVER, sacredCover, STUDY_FIELDS } from "@/lib/study";
 import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
 
@@ -533,7 +533,7 @@ const HIT_COLS = (cols: Set<string>) =>
    ${WROTE(cols, "b.authors")} AS authors, ${WROTE(cols, AUTHORS_EN())} AS authors_en, ${cols.has("kind_hint") ? "b.kind_hint" : "NULL::text"} AS kind_hint,
    ${UNLESS_QURAN(cols, `CASE WHEN ${WROTE(cols, "b.authors")} IS NULL THEN ${MAKER(cols)} END`)} AS maker, ${UNLESS_QURAN(cols, "b.year")} AS year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
    ${UNLESS_QURAN(cols, "b.publisher_bn")} AS publisher_bn, ${UNLESS_QURAN(cols, "b.publisher_en")} AS publisher_en,
-   ${UNLESS_QURAN(cols, "b.edition_count::int", "1")} AS edition_count, ${UNLESS_QURAN(cols, COVER(), `'${QURAN_COVER}'`)} AS cover_url,
+   ${UNLESS_QURAN(cols, "b.edition_count::int", "1")} AS edition_count, ${COVER()} AS cover_url,
    ${slugSql(cols.has(SLUGS) ? "work" : null, "b.work_id")} AS slug,
    ${cols.has("subjects") ? `coalesce('${NO_BANGLA_MARK}' = ANY(b.subjects), false)` : "false"} AS no_bangla,
    ${
@@ -1650,7 +1650,7 @@ async function loadWork(id: string): Promise<Work | null> {
     ...work,
     // A sacred text has no author, and its page says only what the printed book does (catalog/RULES.md "Scripture").
     authors: shared ? authors.rows : authors.rows.filter((a) => a.role !== "author"),
-    editions: editions.rows.map((e) => ({ ...e, offers: offers.get(e.id) ?? [] })),
+    editions: editions.rows.map((e) => ({ ...e, ...(shared ? {} : { cover_url: sacredCover(wid, work.title) }), offers: offers.get(e.id) ?? [] })),
     default_edition_id: defaultEdition,
     subjects: subjects.rows.map((s) => s.subject),
     translations,
@@ -1696,11 +1696,15 @@ async function todaysEdition(
   }
 }
 
+/** A sacred text's cover is ours (lib/study.ts sacredCover, the same pick). */
+const SACRED_COVER = (a: string) =>
+  `CASE WHEN ${a}.title ~* '${QURAN}' THEN '${QURAN_COVER}' ELSE '/sacred/' || (('x' || right(${a}.work_id::text, 2))::bit(8)::int % ${FLOWER_COVERS} + 1) || '.svg' END`;
+
 /** Today's cover of a work among its best editions' covers (serving.daily_cover, 002_serving.sql). */
 const COVER = (a = "b") =>
-  `serving.daily_cover(${a}.work_id,
+  `CASE WHEN (SELECT sw.kind_hint FROM catalog.work sw WHERE sw.id = ${a}.work_id) = 'scripture' THEN ${SACRED_COVER(a)} ELSE serving.daily_cover(${a}.work_id,
      ARRAY(SELECT x.u FROM unnest(${a}.cover_urls) WITH ORDINALITY x(u, i) WHERE NOT x.u = ANY(${BLOCKED_COVERS}) ORDER BY x.i),
-     CASE WHEN ${a}.cover_url = ANY(${BLOCKED_COVERS}) THEN NULL ELSE ${a}.cover_url END)`;
+     CASE WHEN ${a}.cover_url = ANY(${BLOCKED_COVERS}) THEN NULL ELSE ${a}.cover_url END) END`;
 
 // ───────────── notable pieces (catalog/sql/010_pieces.sql, catalog/RULES.md "Pieces") ─────────────
 const PIECE_COLS = (p: string) => `${p}.id, ${p}.slug, ${p}.title_bn AS title, ${p}.title_en, ${p}.kind, ${p}.year`;

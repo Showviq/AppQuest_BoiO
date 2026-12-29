@@ -43,6 +43,12 @@ export const isHadith = (title: string, subjects: string[]) => new RegExp(HADITH
 export const QURAN = "কুরআন|কোরআন|কুরান|কোরান|qur.?an|koran";
 export const isQuran = (type: BookType, title: string) => type === "scripture" && new RegExp(QURAN, "i").test(title);
 export const QURAN_COVER = "/quran-cover.webp";
+/** Every other sacred text has one of these flower covers, always the same one, never a shop's picture (D-121). */
+export const FLOWER_COVERS = 12;
+export const isFlowerCover = (url: string) => url.startsWith("/sacred/");
+/** The same pick as SACRED_COVER in SQL (server/catalog/db.ts). */
+export const sacredCover = (id: string, title: string) =>
+  isQuran("scripture", title) ? QURAN_COVER : `/sacred/${(parseInt(id.slice(-2), 16) % FLOWER_COVERS) + 1}.svg`;
 /** By its own title first: a seller files a Gita under "Hinduism" and, at times, a shelf of everything religious. */
 export function faithOf(title: string, subjects: string[]): FaithSlug {
   const by = (text: string) => FAITHS.find((f) => f.match.test(text))?.slug;

@@ -684,6 +684,8 @@ page of its own, grouped; copies without a named translator are never joined by 
 **The Quran** has one page with its name, our own cover (`public/quran-cover.webp`) and the private reading log: no translator, credits, publisher, year or
 editions, on its page or on any card. Every plain Quran, whoever translated it, is joined into it (`merge_work`); the records stay. A tafsir is a book.
 On the Sacred texts page Islam comes first, the other faiths by English name.
+**Covers of sacred texts:** never a shop's picture. The Quran has its own; every other one gets one of twelve flower covers (`public/sacred/`), always
+the same, with its title. **On a public shelf** only the owner sees a sacred text: others get the shelf without it.
 
 **Who made it.** The line under a title names the first there is, with the role: author, organisation, editor or compiler, translator, publisher.
 "Unknown author" only when a source says so; a folk work is "Traditional". A name is never guessed to fill the line.

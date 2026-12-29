@@ -1,9 +1,10 @@
 import "server-only";
 import { shortAgo, dayOf } from "@/lib/dates";
-import { type Selectable, sql } from "kysely";
+import { type RawBuilder, type Selectable, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db-types";
 import type { Highlight, Log, PublicShelf } from "@/lib/reader-data";
+import { isShared } from "./kept-private";
 import { fromHalf } from "./library";
 import { photoUrl } from "./shelves";
 
@@ -34,15 +35,17 @@ export function logOf(r: Selectable<DB["library.log"]>, handle: string, now: num
   };
 }
 
-/** Shelves with their books in order; the caller says whose and which. */
+/** Shelves with their books in order, as others see them; the caller says whose and which. */
 export const shelfRows = () =>
   db
     .selectFrom("social.shelf as s")
-    .select(["s.id", "s.owner_id", "s.name", "s.description", "s.save_count", "s.heart_count", "s.color", "s.cover_work_id", "s.cover_style", "s.photo_key", "s.photo_version", "s.created_at"])
+    .select(["s.id", "s.owner_id", "s.name", "s.description", "s.save_count", "s.heart_count", "s.color", "s.cover_style", "s.photo_key", "s.photo_version", "s.created_at"])
+    .select(sql<string | null>`CASE WHEN ${isShared(sql`s.cover_work_id`)} THEN s.cover_work_id END`.as("cover_work_id"))
     .select((eb) =>
       eb
         .selectFrom("social.shelf_item as i")
         .whereRef("i.shelf_id", "=", "s.id")
+        .where(isShared(sql`i.work_id`) as RawBuilder<boolean>)
         .select(sql<string[]>`coalesce(array_agg(i.work_id::text ORDER BY i.position), '{}')`.as("ids"))
         .as("book_ids"),
     );

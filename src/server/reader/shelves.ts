@@ -6,6 +6,7 @@ import { sql } from "kysely";
 import { db } from "@/server/db";
 import { SHELF_BOOKS_MAX, SHELF_DESCRIPTION_MAX, SHELF_NAME_MAX, SHELF_NOTE_MAX, SHELF_PHOTO, countChars } from "@/lib/limits";
 import { type CustomShelf, SHELF_COVER_STYLES, SHELF_VIEWS, type ShelfPage, UUID_RE } from "@/lib/reader-data";
+import { isShared } from "./kept-private";
 import { ReaderError } from "./library";
 
 /** Shelves = Letterboxd lists (D-018, D-079): ordered, public or private. Any book type can be shelved (D-031). */
@@ -80,8 +81,14 @@ export async function shelfPage(viewer: string | null, id: string): Promise<Shel
            OR (s.is_public AND s.hidden_at IS NULL AND social.can_view(${viewer}::uuid, s.owner_id)))`.execute(db);
   const s = r.rows[0];
   if (!s) throw new ReaderError(404, "Shelf not found.");
-  const items = await db.selectFrom("social.shelf_item").select(["work_id", "note"]).where("shelf_id", "=", id).orderBy("position").execute();
-  return { shelf: shape(s, items), owner: { handle: s.handle, name: s.display_name ?? s.handle, demo: s.is_demo }, mine: s.owner_id === viewer, hearted: s.hearted };
+  const mine = s.owner_id === viewer;
+  const { rows: items } = await sql<{ work_id: string; note: string | null; open: boolean }>`
+    SELECT i.work_id, i.note, ${isShared(sql`i.work_id`)} AS open FROM social.shelf_item i WHERE i.shelf_id = ${id}::uuid ORDER BY i.position`.execute(db);
+  // Others get neither the sacred texts on it nor a trace of them (its cover book).
+  const seen = mine ? items : items.filter((i) => i.open);
+  const shelf = shape(s, seen);
+  if (!mine && !seen.some((i) => i.work_id === shelf.coverBookId)) shelf.coverBookId = undefined;
+  return { shelf, owner: { handle: s.handle, name: s.display_name ?? s.handle, demo: s.is_demo }, mine, hearted: s.hearted };
 }
 
 const pick = <T extends string>(list: readonly T[], v: unknown, otherwise: T) => (list.includes(v as T) ? (v as T) : otherwise);

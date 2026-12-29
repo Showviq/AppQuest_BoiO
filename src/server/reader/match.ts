@@ -20,6 +20,7 @@ import {
   UNDATED_PAGE,
   type UndatedPage,
 } from "@/lib/reader-match";
+import { isShared } from "./kept-private";
 import { ReaderError, fromHalf } from "./library";
 
 /**
@@ -43,7 +44,6 @@ const RECENT_ACTIVITY = 5000;
  * Books whose readers may be matched and listed. A sacred text is read in private (lib/book-types.ts `shared`), so it
  * neither brings readers together nor shows under "books in common".
  */
-const isShared = (work: RawBuilder<unknown>) => sql`NOT EXISTS (SELECT 1 FROM catalog.work pw WHERE pw.id = ${work} AND pw.kind_hint = 'scripture')`;
 
 type Viewer = string | null;
 /** `limit`: how many at most. `among`: SQL for the user ids to match within, e.g. sql`SELECT user_id FROM …`. */

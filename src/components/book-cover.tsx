@@ -3,6 +3,7 @@ import { AfterMount } from "@/components/after-mount";
 import { clothTitle } from "@/lib/cloth-title";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
+import { isFlowerCover } from "@/lib/study";
 
 const sizes = {
   sm: "rounded-[3px_8px_8px_3px]",
@@ -18,6 +19,7 @@ const widths = { sm: "w-14", md: "w-28", lg: "w-40" };
 export function BookCover({ book, size = "md", fill = false }: { book: Book; size?: keyof typeof sizes; fill?: boolean }) {
   const { by } = useNames();
   const cloth = <Cloth book={book} size={size} fill={fill} />;
+  if (book.coverUrl && isFlowerCover(book.coverUrl)) return <FlowerCover title={book.title} url={book.coverUrl} size={size} fill={fill} />;
   if (book.coverUrl) {
     const img = (
       // eslint-disable-next-line @next/next/no-img-element
@@ -36,6 +38,21 @@ export function BookCover({ book, size = "md", fill = false }: { book: Book; siz
     return book.deviceCover ? <AfterMount fallback={cloth}>{img}</AfterMount> : img;
   }
   return cloth;
+}
+
+/** A sacred text's cover: flowers, and its name below them (no name at the smallest size: it stands beside it). */
+export function FlowerCover({ title, url, size, fill }: { title: string; url: string; size: keyof typeof sizes; fill: boolean }) {
+  return (
+    <span role="img" aria-label={title} className={`@container relative block aspect-[2/3] shrink-0 overflow-hidden rounded-md shadow ${fill ? "w-full" : widths[size]}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" width={256} height={384} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+      {size !== "sm" && (
+        <span className="absolute inset-x-[9%] bottom-[7%] flex h-[26%] items-center justify-center text-center">
+          <span className="line-clamp-3 font-serif text-[9.5cqw] leading-tight text-[#fbeccb] [overflow-wrap:anywhere]">{title}</span>
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** The generated cloth cover. Letters are sized in % of its width (cqw), so any width shows the same cover. */

@@ -58,7 +58,7 @@ export default async function BookPage({
   const editable = await workEditable(await getSessionUserId(), work.id).catch(() => null);
   // Each cover on this page once, named by its publisher and year: what "Report the cover" can point at.
   const covers = [
-    ...new Map(work.editions.flatMap((e) => (e.cover_url ? [[e.cover_url, [e.publisher, e.pub_year].filter(Boolean).join(" · ")] as const] : []))),
+    ...new Map((shared ? work.editions : []).flatMap((e) => (e.cover_url ? [[e.cover_url, [e.publisher, e.pub_year].filter(Boolean).join(" · ")] as const] : []))),
   ].map(([url, label]) => ({ url, label }));
   return (
     <>

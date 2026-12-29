@@ -142,6 +142,8 @@ User: set rules for which books to list, hide, or list without ratings.
   versions are editions.
 - **Scripture**, all faiths alike: facts only, private reading log, not in Discover, rankings, quizzes, feeds or share images, no ads, never under other
   books on a drawn shelf. The Quran has one page: its name and our own cover, no translator, credits or editions; Islam comes first in the list.
+  The other sacred texts get flower covers of ours, never a shop's. On a public shelf only the owner sees them: the page promises that nobody
+  else knows who reads one.
   Leaving scripture out was considered: safer, but people look for it. One switch takes the pages down.
 - **Pilot:** two readers who did not see each other gave 100 mixed books the same type 96 times, and all 73 times both were sure. Both put a BCS medical
   book under coaching: job tests are now named there. A shop's "Department of …" was right for 4 books of 8.

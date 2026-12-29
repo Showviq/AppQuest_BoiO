@@ -74,6 +74,20 @@ expect(`scripture: nobody else sees it was read, owned or a favourite (${s.ok} l
 r = await B(`/api/books/${SCRIPTURE}/readers`);
 expect("scripture: its page's readers list does not name them", !JSON.stringify(r.json ?? "").includes(a.handle), r);
 
+// on a public shelf: its owner sees it, nobody else does, not even its note or that it is the cover book
+const [mixed, only] = [randomUUID(), randomUUID()];
+const word = `Smokeshelf${mixed.slice(0, 6)}`;
+const shelf = (id, name, bookIds) => A(`/api/me/shelves/${id}`, { name, isPublic: true, bookIds, coverBookId: SCRIPTURE, notes: { [SCRIPTURE]: "my quiet note" } }, "PUT");
+expect("shelf: a sacred text can be shelved", (await shelf(mixed, `${word} mixed`, [SCRIPTURE, STUDY])).status === 200 && (await shelf(only, `${word} only`, [SCRIPTURE])).status === 200);
+r = await A(`/api/shelves/${mixed}`);
+expect("shelf: its owner sees both books", r.json?.shelf?.bookIds?.length === 2, r);
+r = await B(`/api/shelves/${mixed}`);
+expect("shelf: others see only the other book", r.json?.shelf?.bookIds?.length === 1 && !JSON.stringify(r.json).includes(SCRIPTURE) && !JSON.stringify(r.json).includes("quiet note"), r);
+r = await B(`/api/shelves?q=${word}`);
+expect("shelf: found by name, without the sacred text; one with nothing else on it is not found", JSON.stringify(r.json).includes(mixed) && !JSON.stringify(r.json).includes(only) && !JSON.stringify(r.json).includes(SCRIPTURE), r);
+s = await seen(SCRIPTURE);
+expect("shelf: still nowhere on their profile or in Activity", s.where.length === 0, s);
+
 // ── the Quran, when that is the sacred text given: its name and our cover, nothing about a printing
 const card = (await B(`/api/books?ids=${SCRIPTURE}`)).json?.books?.[0];
 if (/কুরআন|কোরআন/.test(card?.title)) {

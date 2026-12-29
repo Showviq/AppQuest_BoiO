@@ -7,6 +7,7 @@ import { bookFromHit } from "@/lib/catalog-book";
 import { getWorkHitsAsAsked } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { notBlocked } from "./groups";
+import { isShared } from "./kept-private";
 import { type Placed, cut, micros, ms, pageSize, readCursor } from "./paging";
 import { whoByIds } from "./people";
 import { followedPostTimes, postsById } from "./posts";
@@ -50,7 +51,7 @@ export async function activityPage(viewer: string | null, before: string | null,
     each("shelf", sql`
       SELECT s.id, s.created_at AS at FROM social.shelf s
       WHERE s.owner_id = who.id AND s.is_public AND s.deleted_at IS NULL AND s.hidden_at IS NULL
-        AND EXISTS (SELECT 1 FROM social.shelf_item i WHERE i.shelf_id = s.id) ${newest(sql`s.created_at`, sql`s.id`)}`),
+        AND EXISTS (SELECT 1 FROM social.shelf_item i WHERE i.shelf_id = s.id AND ${isShared(sql`i.work_id`)}) ${newest(sql`s.created_at`, sql`s.id`)}`),
     part("post", followedPostTimes(viewer)),
     part("thread", channelPostTimes(viewer)),
   ];
