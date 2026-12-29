@@ -50,7 +50,10 @@ database course is study. Which type, with examples: `briefs/type-reader.md`.
 | whatever people choose to read: fiction, history, religion, popular science, technology, health, business, law for general readers, language learning | the sacred text or a plain translation, any faith | university textbooks, professional manuals, law with commentary, job tests, IELTS | dictionaries, encyclopedias, atlases | reports, surveys, bare law texts, single issues | school books and their guides, admission guides, a coaching centre's course books, registers, calendars, colouring books, bundles |
 
 - **When two types fit, the more open one:** book before study. Not for scripture: the full text with short notes is scripture.
-- **Left out** = no page (`core.thing.status = 'withheld'` with the reason), so the importer knows it and does not bring it back.
+- **Left out** = no page (`core.thing.status = 'withheld'` with the reason), so the importer knows it and does not bring it back:
+  a new record of the book goes on it and shows nowhere. Refused for a book that readers have.
+- **In a correction file:** `{"action": "type", "id": …, "type": "study"}` (the codes of `briefs/type-reader.md`; `"quiet": true` beside it keeps a book out
+  of Discover) and `{"action": "leave_out", "id": …, "why": "school"}` (school, coaching, form). Any other word is refused.
 - **Not in Discover**, a switch on one book: a promised cure, erotica, a dispute. Found by search and on its author's page.
 - **A writer we cannot match.** Try other spellings first (Bangla variants, Latin spellings, sound, pen names, short forms).
   Still unknown: a writer with 3 or more distinct works, or a known identity (Wikidata, library), enters with those works
@@ -323,7 +326,7 @@ Code: `boio_catalog/publishers.py` (pure functions), called by build step 4 (mer
 | Visibility | Condition |
 |---|---|
 | `hidden` | The display title's main script is not Bangla, Latin, Arabic or Urdu (Korean, Chinese, Japanese, Devanagari, Cyrillic, Hebrew …), unless the work is in the registry (`verified`) and popular (3+ editions). The display title is Bangla whenever a Bangla edition exists, so a translated foreign book is never hidden |
-| `unlisted` | A box set (below); Arabic or Urdu script title; Open Library only, with no Bangladeshi (978-984) ISBN and no Bangla edition (lang `bn` or a Bangla title); academic (`kind_hint = 'academic'`, below) |
+| `unlisted` | A box set (below); Arabic or Urdu script title; Open Library only, with no Bangladeshi (978-984) ISBN and no Bangla edition (lang `bn` or a Bangla title); Study (`kind_hint = 'academic'`, below), reports and magazine issues, also when a person chose the type |
 | `listed` | everything else |
 
 - **Box sets** (`text.is_box_set`, D-084): separate books sold in one box ("Jane Austen Boxset 1", "World's Greatest Classics - Boxed Set", "Set of 5 Books", বক্স সেট, ৭টি বইয়ের সেট) are unlisted: their books have pages of their own, and the boxes filled author pages and Discover. One work in volumes is not a box set: a title with খণ্ড or "Volumes 1-4" follows "Sets of volumes". Nor is one binding that holds several books (Jane Austen: Seven Novels). Measured 2026-12-24: 75 works, all read, 0 wrong. A `visibility` override brings one back.
@@ -675,7 +678,7 @@ A work's type (`work.kind_hint`) decides where the app lists it and what readers
 | Periodical (magazine issue) | `periodical` | the same group in search | — | — | — | — | ✓ |
 
 **Scripture** (D-121): the page shows what the printed book says (translator, publisher, year, pages, cover) and nothing written by us. No author, and
-never "Unknown author": "Translated by …", for hadith "Compiled by …", else no line. A commentator is no author of it. Each translator's version is a
+never "Unknown author": "Translated by …", for hadith "Compiled by …"; an editor only when no translator is named, as "Edited by …"; else no line. A commentator is no author of it. Each translator's version is a
 page of its own, grouped; copies without a named translator are never joined by title. Chosen by hand, never by title words (ত্রিপিটক উপন্যাস is a novel).
 
 **Who made it.** The line under a title names the first there is, with the role: author, organisation, editor or compiler, translator, publisher.
@@ -685,9 +688,9 @@ Order when several apply (`text.book_type`): periodical, report, academic, refer
 
 - **A report** (`text.is_report`) needs both: its main publisher is an **institution** (publisher kind, "Publishers") and its title names a report. Strong words count alone: প্রতিবেদন, রিপোর্ট, গেজেট, জরিপ and শুমারি (also closing a compound: ব্যয়জরিপ), Report(s), Census, Proceedings, Yearbook, Gazette, Working paper, Policy brief. Weak words (সমীক্ষা, Survey, Baseline, Evaluation, Assessment) need a year in the title: Bangla Academy's বাংলা কারক সমীক্ষা and the Asiatic Society's সাংস্কৃতিক সমীক্ষামালা are studies. Never: books about writing reports (টেকনিক্যাল রিপোর্ট প্রণয়ন, Report Writing), a trade house's "রিপোর্ট" (মুহিতের গোয়েন্দা রিপোর্ট is a novel), or any work a seller files as fiction or poetry. Measured 2026-12-11: 447 works; 40 of 40 random ones right; all Bangla Academy hits checked.
 - **A reference work** (`text.is_reference`): অভিধান, ডিকশনারি, বিশ্বকোষ, এনসাইক্লোপিডিয়া, শব্দকোষ, পরিভাষা as bare words (অভিধানের বাইরে is a book), Dictionary, Encyclopedia, Thesaurus, Glossary, Lexicon; Atlas only as "Atlas of …" or "World / Colour / Pocket … Atlas" (Atlas Shrugged, Cloud Atlas are novels). A fiction or poetry category vetoes. Measured 2026-12-11: 1,361 works; 30 of 30 random ones right.
-- Readers' data follows the type: an app write that the type does not allow (a rating on a report) is refused by the API, not only hidden on the page. If a type later loses a capability, existing rows stay stored but are not shown or counted.
+- Readers' data follows the type: an app write that the type does not allow (a rating on a report) is refused by the API, not only hidden on the page. If a book's type changes, what readers gave it stays stored but is not shown or counted, and the book still saves.
 - **No book at all** (2026-12-28, D-121): colouring books, planners, registers and logs, calendars and prospectuses are left out; single issues are periodicals; yearly reports and abstracts of a meeting are reports. Primers to read and colour, handwriting and drawing books stay.
-- Staff, publishers and authors can change a work's type (`kind_hint` override); a widely read report (a commission report sold as a book) can be made a book.
+- A type chosen by a person wins over the title rules, and where the book shows follows from it (`core_pages2.listing`); a widely read report (a commission report sold as a book) can be made a book.
 
 ## Anthologies
 

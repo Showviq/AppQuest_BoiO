@@ -16,6 +16,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .desk import LEFT_OUT, TYPES
 from .progress import LEVELS, cards_of, connect_
 from .series import parse_title
 from .text import is_bangla, is_publishers_choice
@@ -100,7 +101,7 @@ def deal(out: Path, rounds: list[Path], parts: int, faults: int = 0, also: list[
     print(f"{len(rows)} lines, {sum(r['fake'] for r in rows)} made-up flags, {len(done & ({*flags, *pair}))} looked at before, parts {[len(t) for t in text.values()]}")
 
 
-NO_BOOK = ("guide", "textbook", "form")   # form: registers, notebooks, calendars, single issues
+NO_BOOK = {"guide": "study", "textbook": "study"}   # what older rounds called them: school books among them are sorted again (D-121)
 
 
 def answers(out: Path) -> tuple[dict[int, dict], dict[int, list[list[str]]], list[str]]:
@@ -187,8 +188,12 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
                 if fold(arg) not in {fold(n) for n in have}:
                     patch(s, i, "set", LIST[v[1]], [*have, arg])
         elif code == "X":
-            out += [{"action": "unlist", "id": c["id"]}] if arg in NO_BOOK else []   # the kind itself is computed, not edited
-            if arg not in NO_BOOK:
+            kind = NO_BOOK.get(arg, arg)
+            if kind in LEFT_OUT:
+                out.append({"action": "leave_out", "id": c["id"], "why": kind})
+            elif kind in TYPES and kind != "book":
+                out.append({"action": "type", "id": c["id"], "type": kind})
+            else:
                 park.append(f"not a book for us: {arg}")
         elif code == "O":
             out.append({"action": "set", "entity_type": "work", "id": c["id"], "field": "orig_title", "value": arg})

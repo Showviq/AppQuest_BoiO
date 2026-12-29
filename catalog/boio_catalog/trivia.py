@@ -120,7 +120,7 @@ one AS (SELECT p.q FROM p JOIN a ON a.pid = p.id GROUP BY p.q HAVING count(*) = 
 SELECT p.q, p.id::text FROM p JOIN a ON a.pid = p.id JOIN one USING (q)
 """
 
-BOOKS = "b.visibility = 'listed' AND coalesce(b.kind_hint, '') NOT IN ('academic', 'report', 'periodical', 'reference')"
+BOOKS = "b.visibility = 'listed' AND coalesce(b.kind_hint, '') NOT IN ('academic', 'report', 'periodical', 'reference', 'scripture')"
 
 
 def authors(conn) -> dict[str, str]:

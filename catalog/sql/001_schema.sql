@@ -379,9 +379,11 @@ CREATE INDEX IF NOT EXISTS work_relation_related ON catalog.work_relation (relat
 --   unlisted search (ranked low) and ISBN scan only: Arabic/Urdu titles, exam guides and textbooks,
 --            Open Library-only books with no Bangladeshi ISBN and no Bangla edition
 --   hidden   nowhere (book page 404): titles in other scripts (Korean, Chinese …) unless verified + popular
--- kind_hint: 'academic' for exam guides / textbooks / test prep (NULL otherwise).
+-- kind_hint: the book's type (RULES.md "What we list"): NULL = book · scripture · academic (Study) · reference · report · periodical.
+-- quiet: kept out of Discover one by one (a promised cure, erotica, a dispute); search and the author's page still show it.
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'listed';
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS kind_hint  text;
+ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS quiet      boolean NOT NULL DEFAULT false;
 -- Also in 009_publisher_profile.sql; here because 002_serving.sql (run before 009) reads it.
 ALTER TABLE catalog.publisher ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT false;
 

@@ -345,7 +345,8 @@ SELECT w.id                                  AS work_id,
        w.orig_title,                          -- original-language title, when known (build._original)
        w.orig_lang,
        w.visibility,                          -- listed | unlisted | hidden (catalog/RULES.md "Visibility")
-       w.kind_hint                            -- 'academic' (exam guides, textbooks) or NULL
+       w.kind_hint,                           -- the book's type (001_schema.sql); NULL = book
+       w.quiet                                -- not in Discover
 FROM catalog.work w
 JOIN ed       ON ed.work_id = w.id
 LEFT JOIN catalog.title_shown ts ON ts.work_id = w.id AND ts.built = w.title
@@ -378,9 +379,11 @@ CREATE INDEX book_search_fuzzy_words   ON serving.book_search USING gin (fuzzy_w
 -- order reads 21 rows instead of sorting every listed work (2.7 s on the 1 GB server, 2026-12-22).
 CREATE INDEX book_search_popular ON serving.book_search
   ((authors IS NOT NULL) DESC, popularity DESC NULLS LAST, edition_count DESC, (cover_url IS NOT NULL) DESC, year DESC NULLS LAST)
-  WHERE visibility = 'listed' AND kind_hint IS DISTINCT FROM 'reference' AND backed;
+  WHERE visibility = 'listed' AND kind_hint IS DISTINCT FROM 'reference' AND kind_hint IS DISTINCT FROM 'academic'
+    AND kind_hint IS DISTINCT FROM 'scripture' AND NOT quiet AND backed;
 CREATE INDEX book_search_newest ON serving.book_search (registered DESC NULLS LAST, year DESC NULLS LAST)
-  WHERE visibility = 'listed' AND kind_hint IS DISTINCT FROM 'reference' AND backed AND registered IS NOT NULL;
+  WHERE visibility = 'listed' AND kind_hint IS DISTINCT FROM 'reference' AND kind_hint IS DISTINCT FROM 'academic'
+    AND kind_hint IS DISTINCT FROM 'scripture' AND NOT quiet AND backed AND registered IS NOT NULL;
 
 -- Every fuzzy word and how many works have it: a query word's close spellings are looked up here
 -- (a 16 MB trigram index over short words), then works are found by fuzzy_words.

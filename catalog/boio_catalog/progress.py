@@ -207,6 +207,7 @@ def overview(conn, today: date, write: Path | None) -> list[str]:
     left, get = n.get(GOAL_LEFT, (0, 0, 0))[0], lambda k: n.get(k, (0, 0, 0))
     shown = dict(all_("SELECT visibility, count(*) FROM catalog.work GROUP BY 1"))
     core = {(k, s): c for k, s, c in all_("SELECT kind, status, count(*) FROM core.thing GROUP BY 1, 2")}
+    off = one("SELECT count(*) FROM core.thing WHERE kind = 'work' AND status = 'withheld' AND reason LIKE 'left out: %%'")[0]
     foreign, unknown = one("SELECT count(*) FILTER (WHERE orig_lang <> 'bn'), count(*) FILTER (WHERE orig_lang IS NULL) FROM catalog.work WHERE visibility = 'listed'")
     conn.execute(f"CREATE TEMP TABLE au ON COMMIT DROP AS {AUTHORS}")
     au = dict(all_("SELECT s, count(*) FROM au GROUP BY 1"))
@@ -231,7 +232,8 @@ def overview(conn, today: date, write: Path | None) -> list[str]:
         ("listed", shown.get("listed", 0), f"shown everywhere: {total[1]:,} first written in Bangla, {foreign:,} from another language, {unknown:,} language not known"),
         ("unlisted", shown.get("unlisted", 0), "has a page, found by its title or ISBN only: textbooks, magazine issues, box sets"),
         ("hidden", shown.get("hidden", 0), "nobody sees it"),
-        ("held back", core.get(("work", "withheld"), 0), "no page: one shop is the only one who says it exists"),
+        ("held back", core.get(("work", "withheld"), 0) - off, "no page: one shop is the only one who says it exists"),
+        ("left out", off, "no page: school books, coaching centres' books, registers and calendars"),
         ("joined", core.get(("work", "merged"), 0), "doubles, now part of another book")])
     out += ["", "## How sure we are of the listed books", ""]
     out += table(["Level", "Books", "Share", "Of the most read", "Meaning"], [(k, get(k)[0], pct(get(k)[0], total[0]), pct(get(k)[2], total[2]), m) for k, m in ORDER.items()])

@@ -43,6 +43,8 @@ From Python always through `catalog/boio_catalog/desk.py`.
 | split | `desk.split_person(person, credits)`, `desk.split_work(work, editions)`; both can go to one that exists |
 | move | `desk.move_record(source, source_id, edition)`; the record's credits go along |
 | set, link | insert or update in `core.fixed_value`, `series_book`, `contents`, `work_link` |
+| type | the work's `kind_hint` in `core.fixed_value`; its page works out where it shows |
+| leave out | `core.thing.status = 'withheld'`, reason `left out: school` / `coaching` / `form`; refused while readers have the book |
 | keep apart | a row in `desk.pair` |
 | undo | `desk.undo(change set)`; puts the rows back exactly, or names the later change set that rests on it and changes nothing |
 

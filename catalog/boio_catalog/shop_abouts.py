@@ -42,7 +42,7 @@ _DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 WANTED = r"""SELECT DISTINCT ON (b.popularity, b.work_id) b.work_id::text AS id, o.url
              FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
                   JOIN catalog.edition e ON e.work_id = w.id JOIN catalog.offer o ON o.edition_id = e.id
-             WHERE b.visibility = 'listed' AND w.description IS NULL AND o.url LIKE '%%rokomari.com/book/%%'
+             WHERE b.visibility = 'listed' AND w.kind_hint IS DISTINCT FROM 'scripture' AND w.description IS NULL AND o.url LIKE '%%rokomari.com/book/%%'
                AND NOT EXISTS (SELECT 1 FROM raw.record r WHERE r.source = 'rokomari_page'
                                AND r.source_id = substring(o.url from '/book/(\d+)'))
                AND NOT EXISTS (SELECT 1 FROM raw.record r WHERE r.source = 'rokomari_page' AND r.data->>'work' = b.work_id::text)

@@ -26,7 +26,7 @@ from .text import is_academic, is_bangla, strip_title_tags
 
 SCHEME = {"nanl": "nanl", "rokomari": "rokomari_id", "ol_edition": "ol_edition", "purok": "purok"}
 WORK = ("id", "title", "title_rom", "subtitle", "orig_lang", "orig_title", "first_year", "extra", "description", "description_source", "description_url",
-        "visibility", "kind_hint", "kind", "description_en")
+        "visibility", "kind_hint", "kind", "description_en", "quiet")
 EDITION = ("id", "work_id", "isbn13", "title", "title_rom", "subtitle", "publisher_id", "pub_year", "edition_stmt", "pages", "lang", "format",
            "price_bdt", "price_date", "extra")
 PERSON = ("id", "name_bn", "name_rom", "born", "died", "wikidata_qid", "ol_key", "bio_bn", "bio_en", "bio_source", "profile")
@@ -234,7 +234,7 @@ def books(conn, works: set | None) -> Counter:
         for e in es:
             # an override of the publisher is a person's choice; else the record that names it best
             house[e] = s.fixed[e]["publisher_id"] if "publisher_id" in s.fixed[e] else edition_publisher(s.recs[e], s.house)
-        vis, hint = listing(row["title"], [(s.rows[e], s.recs[e], [x for x, k in s.isbn[e] if k != "claimed"]) for e in es], [house[e] for e in es], institutions)
+        vis, hint = listing(row["title"], [(s.rows[e], s.recs[e], [x for x, k in s.isbn[e] if k != "claimed"]) for e in es], [house[e] for e in es], institutions, (mine["kind_hint"],) if "kind_hint" in mine else ())
         lib = None if is_bangla(row["title"]) else row["title"]
         row |= {f: v for f, v in mine.items() if f in row}
         if "orig_title" not in mine:   # a corrected title takes the misspelt "original" along; readers would see the old one below it
@@ -271,7 +271,7 @@ def books(conn, works: set | None) -> Counter:
             shown = d
         extra = {"contents": lines} if (lines := contents_lines(mine.get("contents"))) else {}
         t["work"].append((w, row["title"], row["title_rom"], row["subtitle"], row["orig_lang"], row["orig_title"], row["first_year"], J(extra), *shown,
-                          mine.get("visibility", vis), mine.get("kind_hint", hint), mine.get("kind") or ("periodical" if hint == "periodical" else "single"), en))
+                          mine.get("visibility", vis), hint, mine.get("kind") or ("periodical" if hint == "periodical" else "single"), en, bool(mine.get("quiet"))))
         t["subject"] += {(w, x[:300], "openlibrary" if c.source == "ol_edition" else c.source) for _, _, cs in eds for c in cs for x in c.subjects}
         t["identifier"] += [("work", w, sch, v) for sch in s.outside[w] for v in s.outside[w][sch]]
         for e in es:

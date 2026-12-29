@@ -29,11 +29,17 @@ from .text import Normalizer, title_phon_keys
 ROLE = {"authors": "author", "editors": "editor", "translators": "translator", "narrators": "narrator"}
 MERGE = {"merge_work": ("from", "into"), "merge_edition": ("from", "into"), "same_series": ("series", "into"), "same_person": ("a", "b"), "same_publisher": ("a", "b"),
          "merge_person": ("from", "into"), "merge_publisher": ("from", "into")}
-FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint"},
+FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint", "quiet"},
           "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en", "awards", "genres", "photo"},
           "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
           "edition": {"publisher_id", "publisher_status", "title", "pub_year", "lang", "format", "pages"}}
 TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags", "format", "pages", "publisher", "ol_work"}
+
+
+# A person picks the type (briefs/type-reader.md); where the book shows and what readers can do with it follow (RULES.md "What we list").
+TYPES = {"book": None, "scripture": "scripture", "study": "academic", "reference": "reference", "report": "report", "magazine": "periodical"}
+LEFT_OUT = ("school", "coaching", "form")
+ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}}
 
 
 class No(Exception):
@@ -61,6 +67,18 @@ def now(conn, i: str, kind: str | None = None) -> str:
 
 def new(conn, kind: str) -> str:
     return str(one(conn, "INSERT INTO core.thing (kind) VALUES (%s) RETURNING id", kind))
+
+
+def left_out(conn, work: str) -> bool:
+    return bool(one(conn, "SELECT status = 'withheld' AND reason LIKE 'left out: %%' FROM core.thing WHERE id = %s", work))
+
+
+def held_by_readers(conn, work: str) -> list[str]:
+    """The reader tables with a row on this book: a book somebody shelved or reviewed does not lose its page by a list."""
+    if not one(conn, "SELECT to_regclass('ops.id_ref')"):
+        return []
+    at = conn.execute("SELECT tbl, col FROM ops.id_ref WHERE entity_type = 'work' AND NOT typed ORDER BY n").fetchall()
+    return [t for t, c in at if one(conn, f"SELECT EXISTS (SELECT 1 FROM {t} WHERE {c} = %s)", work)]
 
 
 def edition(conn, ref: str) -> str:
@@ -165,6 +183,8 @@ def line(conn, o: dict, who: str) -> None:
         gone, stays = (edition if kind == "edition" else lambda c, i: now(c, i, kind))(conn, o[x]), now(conn, o[y], kind)
         if gone == stays:
             raise No("one already")
+        if kind == "work" and left_out(conn, gone) != left_out(conn, stays):
+            raise No("one of them is left out of the catalog: undo that first")
         if x == "a":            # "the same": the one with more books stays
             size = {i: one(conn, "SELECT count(*) FROM core.credit WHERE person_id = %s" if kind == "person" else "SELECT count(*) FROM core.record_link WHERE publisher_id = %s", i)
                     for i in (gone, stays)}
@@ -207,6 +227,8 @@ def line(conn, o: dict, who: str) -> None:
             raise No("a place in a series: series_add")
         if f not in FIELDS.get(kind, ()):
             raise No(f"a {kind} has no {f}")
+        if f in ALLOWED and (kind == "work" or f == "visibility") and v not in ALLOWED[f]:
+            raise No(f"{f} is one of {', '.join(sorted(map(str, ALLOWED[f])))}, not {v}")
         if f == "publisher_id" and v:
             v = now(conn, v, "publisher")
         if f == "wikidata_qid" and v:
@@ -277,6 +299,24 @@ def line(conn, o: dict, who: str) -> None:
     elif a == "not_person":
         if not q("UPDATE core.credit SET role = 'none', basis = %s WHERE person_id = %s AND role <> 'none'", (who, now(conn, o["person"], "person"))).rowcount:
             raise No("credited nowhere")
+    elif a == "type":
+        if o["type"] not in TYPES:
+            raise No(f"no type {o['type']}: {', '.join(TYPES)}, or leave_out")
+        w = now(conn, o["id"], "work")
+        if left_out(conn, w):
+            raise No("left out of the catalog: undo that first")
+        value(conn, w, "kind_hint", TYPES[o["type"]], who)
+        q("DELETE FROM core.fixed_value WHERE thing_id = %s AND field = 'visibility' AND value = '\"unlisted\"'", (w,))     # the type says it now
+        if "quiet" in o:
+            value(conn, w, "quiet", bool(o["quiet"]), who)
+    elif a == "leave_out":              # no page; its records stay on it, so the importer puts the next one here too and nothing comes back
+        if o.get("why") not in LEFT_OUT:
+            raise No(f"why is it left out: {', '.join(LEFT_OUT)}")
+        w = now(conn, o["id"], "work")
+        if at := held_by_readers(conn, w):
+            raise No(f"readers have it ({', '.join(at)})")
+        if not q("UPDATE core.thing SET status = 'withheld', reason = %s WHERE id = %s AND status = 'live'", (f"left out: {o['why']}", w)).rowcount:
+            raise No("it has no page")
     elif a in ("unlist", "hide"):       # the page stays, by its address and by search; or nobody sees it
         value(conn, now(conn, o["id"], "work"), "visibility", {"unlist": "unlisted", "hide": "hidden"}[a], who)
     elif a == "no":

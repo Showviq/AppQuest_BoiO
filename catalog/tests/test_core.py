@@ -12,6 +12,7 @@ import psycopg
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from boio_catalog import desk  # noqa: E402
 from boio_catalog.db import connect  # noqa: E402
 
 TABLES = ("thing", "edition", "series", "record_link", "credit", "isbn", "external_id", "series_book", "contents", "work_link", "fixed_value")
@@ -175,6 +176,48 @@ class Core(unittest.TestCase):
         w = rnd.choice(self.ids("work"))
         return "set", [("INSERT INTO core.fixed_value VALUES (%s, 'title', %s, 't') ON CONFLICT (thing_id, field) DO UPDATE SET value = EXCLUDED.value",
                         (w, str(rnd.randint(1, 3))))]
+
+    # ── the desk: a book's type, and books we do not list (RULES.md "What we list")
+    def desk(self, **o):
+        done, no = desk.apply(self.db, [o], "test")
+        self.db.commit()
+        return done[0] if done else no[0][1]
+
+    def test_type_decides_and_is_undone(self):
+        self.some(3)
+        w = self.ids("work")[0]
+        self.assertIsInstance(self.desk(action="unlist", id=w), int)
+        start = self.state()
+        s = self.desk(action="type", id=w, type="study", quiet=True)
+        held = lambda: dict(self.db.execute("SELECT field, value FROM core.fixed_value WHERE thing_id = %s", (w,)).fetchall())
+        self.assertEqual(held(), {"kind_hint": "academic", "quiet": True})     # the earlier "unlisted" is gone: the type says it
+        self.db.commit()
+        self.undo(s)
+        self.assertEqual(self.state(), start)
+        self.desk(action="type", id=w, type="book")
+        self.assertEqual(held(), {"kind_hint": None})
+        self.db.commit()
+
+    def test_unknown_types_and_reasons_are_refused(self):
+        self.some(3)
+        w, start = self.ids("work")[0], self.state()
+        for o in ({"action": "type", "type": "course"}, {"action": "leave_out", "why": "boring"}, {"action": "leave_out"},
+                  {"action": "set", "entity_type": "work", "field": "kind_hint", "value": "study"},
+                  {"action": "set", "entity_type": "work", "field": "visibility", "value": "gone"}):
+            self.assertIsInstance(self.desk(id=w, **o), str, o)
+        self.assertEqual(self.state(), start)
+
+    def test_left_out_stays_out(self):
+        self.some(4)
+        (w, other), start = self.ids("work")[:2], self.state()
+        s = self.desk(action="leave_out", id=w, why="school")
+        self.assertEqual(self.db.execute("SELECT status, reason FROM core.thing WHERE id = %s", (w,)).fetchone(), ("withheld", "left out: school"))
+        self.db.commit()
+        for o in ({"action": "leave_out", "id": w, "why": "form"}, {"action": "type", "id": w, "type": "book"},
+                  {"action": "merge_work", "from": w, "into": other}, {"action": "merge_work", "from": other, "into": w}):
+            self.assertIsInstance(self.desk(**o), str, o)
+        self.undo(s)
+        self.assertEqual(self.state(), start)
 
     def test_random_changes_undone_in_any_order(self):
         rnd = random.Random(SEED)

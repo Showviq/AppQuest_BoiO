@@ -80,7 +80,7 @@ SUMMARY_REPLACES = ("boio", "wikipedia")
 WORKS_SQL = """
 SELECT b.work_id::text, b.title, b.authors, b.popularity::float
 FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
-WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL
+WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL AND w.kind_hint IS DISTINCT FROM 'scripture'   -- facts only (RULES.md)
   AND (w.description IS NULL OR w.description_source = ANY(%(replaceable)s))
   AND (%(only)s::text IS NULL OR w.description_source = %(only)s)
   AND (NOT %(new)s OR (w.description_source IS DISTINCT FROM 'boio'
