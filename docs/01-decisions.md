@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-121 | 2026-12-29 | A book has one type, chosen by why people open it, and everything else follows: book, scripture (new), study, reference, report or magazine issue. School books, admission and coaching guides, colouring books and registers leave the catalog. No stars or reviews on study books; scripture keeps a plain page without author, stars, reviews or highlights. Genre is the topic, apart from the type (changes D-031) | Accepted |
 | D-120 | 2026-12-29 | The catalog is corrected, not rebuilt: a small permanent core (what exists, what belongs together, what we corrected), every change logged and undoable, pages worked out from it; rules only place new records and suggest | Accepted |
 | D-119 | 2026-12-28 | Trilogies and series are shown as a series, in order, and a collection of whole books is linked to those books: its page lists them, theirs says where they are also collected. Named by one reader and agreed by a second. The collection keeps its own ratings. An anthology of single stories or poems gets no such links. Colouring books, planners, reports and other things that are no books leave the catalog | Accepted |
 | D-118 | 2026-12-28 | A book has one shown title, the same in both languages: Bangla for a book first written in Bangla, the usual English title for every other book that has one (The Alchemist, not দ্য আলকেমিস্ট), Bangla where none is known. Arabic, Urdu, Persian and Sanskrit books keep their Bangla titles. Writers of Bangla are shown in Bangla letters in the Bangla view and English letters in the English view; other writers in English letters in both. The other spelling is a second line in search results and on the book's page, and always found by search. Changes what D-051 and D-052 show, not what they store | Accepted |
@@ -126,6 +127,26 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-121 · What we list, and what readers can do with it (2026-12-29, Accepted)
+
+User: set rules for which books to list, hide, or list without ratings.
+
+- **Found:** 9,529 books unlisted, 2,512 of them by hand and without a type, so the app would let a blank register be rated; about 2,000 listed books come
+  from textbook houses or carry a course category; `RULES.md` said manuals are unlisted, the readers' brief said they stay.
+- **One choice:** a reader picks the type. Levels of visibility were tried first and dropped: they mixed what a book is with where it shows.
+- **Technology** for general readers is a book, with a genre of its own; a course textbook is study.
+- **Study:** no stars or reviews. They would measure the exam, skew the matching of readers, draw coaching centres and go stale with each edition.
+  Written reviews for job tests may come later. Found by part of a title, author or publisher in a second, closed group under the search results.
+- **Left out:** what is made for a school class or board exam, admission and coaching books, and what nobody reads. One page for a job guide, its yearly
+  versions are editions.
+- **Scripture**, all faiths alike: facts only, private reading log, not in Discover, rankings, quizzes, feeds or share images, no ads, never under other
+  books on a drawn shelf. Leaving it out was considered: safer, but people look for it. One switch takes the pages down.
+- **Pilot:** two readers who did not see each other gave 100 mixed books the same type 96 times, and all 73 times both were sure. Both put a BCS medical
+  book under coaching: job tests are now named there. A shop's "Department of …" was right for 4 books of 8.
+- **Nothing is erased:** records and ids stay. A left-out book on a reader's shelf keeps its page until decided.
+- **Order:** rules and a blind pilot, app, pipeline, data in undoable batches; the app is deployed before the snapshot. Rules: `catalog/RULES.md`
+  "What we take in", "Book types"; readers: `catalog/briefs/type-reader.md`.
 
 ### D-120 · The catalog is corrected, not rebuilt (2026-12-29, Accepted)
 

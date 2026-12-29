@@ -41,13 +41,17 @@ listed work with a known original language other than Bangla, no Bangla letter i
 has a Bangla title. Left unmarked while a main author has a Bangla translation whose original title is unknown: that one may be this
 book. Computed at each build, never stored by hand.
 
-| Listed | In its own genre, listed | Listed, not in Discover | Unlisted | Left out |
-|---|---|---|---|---|
-| fiction, poetry, children's books, comics, history, biography, religion, essays, travel | cooking, health, self-help, parenting, business, popular science, law for general readers, language learning | dictionaries, encyclopedias | textbooks, exam guides, professional manuals, reports, conference volumes, magazine issues | notebooks, blank diaries, bundles, study summaries |
+**What we list (D-121).** A person picks a book's **type**; where it shows and what readers can do follow from it ("Book types"). The question: do
+people choose to read it, must they study it, or do they look something up in it? The topic decides nothing: learning to code is a book, a
+database course is study. Which type, with examples: `briefs/type-reader.md`.
 
-- **The question:** do people choose to read it, or must they study it (or only use it)? When both fit, list it: a medical
-  student's surgery manual is unlisted, "your child's first year" is listed.
-- **Health books that promise cures** are listed but never promoted (Discover, rails, "popular").
+| Book | Scripture | Study | Reference | Report, magazine issue | Left out |
+|---|---|---|---|---|---|
+| whatever people choose to read: fiction, history, religion, popular science, technology, health, business, law for general readers, language learning | the sacred text or a plain translation, any faith | university textbooks, professional manuals, law with commentary, job tests, IELTS | dictionaries, encyclopedias, atlases | reports, surveys, bare law texts, single issues | school books and their guides, admission guides, a coaching centre's course books, registers, calendars, colouring books, bundles |
+
+- **When two types fit, the more open one:** book before study. Not for scripture: the full text with short notes is scripture.
+- **Left out** = no page (`core.thing.status = 'withheld'` with the reason), so the importer knows it and does not bring it back.
+- **Not in Discover**, a switch on one book: a promised cure, erotica, a dispute. Found by search and on its author's page.
 - **A writer we cannot match.** Try other spellings first (Bangla variants, Latin spellings, sound, pen names, short forms).
   Still unknown: a writer with 3 or more distinct works, or a known identity (Wikidata, library), enters with those works
   under one spelling. A writer with one or two works and no known identity waits for a second source.
@@ -661,20 +665,28 @@ rules run) and refresh serving. `genres revoke --tag` takes a run back.
 
 A work's type (`work.kind_hint`) decides where the app lists it and what readers can do with it. The app reads one map, `src/lib/book-types.ts`; change a type's rules there only.
 
-| Type | `kind_hint` | Visibility | Log / progress | Rate | Review | Highlight | Shelve |
+| Type | `kind_hint` | Where | Log / progress | Rate | Review | Highlight | Shelve |
 |---|---|---|---|---|---|---|---|
-| Book | NULL | listed | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Academic (exam guide, textbook) | `academic` | unlisted | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Reference (dictionary, encyclopedia, atlas) | `reference` | listed, not in Discover, rails or "popular" | — | ✓ | ✓ | — | ✓ |
-| Report / document | `report` | unlisted; own tab on the publisher page | — | — | — | — | ✓ |
-| Periodical (magazine issue) | `periodical` | unlisted | — | — | — | — | ✓ |
+| Book | NULL | everywhere | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Scripture | `scripture` | search and the "Sacred texts" page only | private | — | — | — | ✓ |
+| Study | `academic` | the "Study & reference" group in search, the Study page, a tab on author and publisher pages | ✓ | — | — | ✓ | ✓ |
+| Reference | `reference` | listed, not in Discover, rails or "popular" | — | ✓ | ✓ | — | ✓ |
+| Report / document | `report` | the same group in search; own tab on the publisher page | — | — | — | — | ✓ |
+| Periodical (magazine issue) | `periodical` | the same group in search | — | — | — | — | ✓ |
+
+**Scripture** (D-121): the page shows what the printed book says (translator, publisher, year, pages, cover) and nothing written by us. No author, and
+never "Unknown author": "Translated by …", for hadith "Compiled by …", else no line. A commentator is no author of it. Each translator's version is a
+page of its own, grouped; copies without a named translator are never joined by title. Chosen by hand, never by title words (ত্রিপিটক উপন্যাস is a novel).
+
+**Who made it.** The line under a title names the first there is, with the role: author, organisation, editor or compiler, translator, publisher.
+"Unknown author" only when a source says so; a folk work is "Traditional". A name is never guessed to fill the line.
 
 Order when several apply (`text.book_type`): periodical, report, academic, reference.
 
 - **A report** (`text.is_report`) needs both: its main publisher is an **institution** (publisher kind, "Publishers") and its title names a report. Strong words count alone: প্রতিবেদন, রিপোর্ট, গেজেট, জরিপ and শুমারি (also closing a compound: ব্যয়জরিপ), Report(s), Census, Proceedings, Yearbook, Gazette, Working paper, Policy brief. Weak words (সমীক্ষা, Survey, Baseline, Evaluation, Assessment) need a year in the title: Bangla Academy's বাংলা কারক সমীক্ষা and the Asiatic Society's সাংস্কৃতিক সমীক্ষামালা are studies. Never: books about writing reports (টেকনিক্যাল রিপোর্ট প্রণয়ন, Report Writing), a trade house's "রিপোর্ট" (মুহিতের গোয়েন্দা রিপোর্ট is a novel), or any work a seller files as fiction or poetry. Measured 2026-12-11: 447 works; 40 of 40 random ones right; all Bangla Academy hits checked.
 - **A reference work** (`text.is_reference`): অভিধান, ডিকশনারি, বিশ্বকোষ, এনসাইক্লোপিডিয়া, শব্দকোষ, পরিভাষা as bare words (অভিধানের বাইরে is a book), Dictionary, Encyclopedia, Thesaurus, Glossary, Lexicon; Atlas only as "Atlas of …" or "World / Colour / Pocket … Atlas" (Atlas Shrugged, Cloud Atlas are novels). A fiction or poetry category vetoes. Measured 2026-12-11: 1,361 works; 30 of 30 random ones right.
 - Readers' data follows the type: an app write that the type does not allow (a rating on a report) is refused by the API, not only hidden on the page. If a type later loses a capability, existing rows stay stored but are not shown or counted.
-- **No book at all** (2026-12-28): colouring books, planners, registers and logs, calendars, single issues, yearly reports and abstracts of a meeting are `unlisted`, by decision, as readers find them. Primers to read and colour, handwriting and drawing books stay.
+- **No book at all** (2026-12-28, D-121): colouring books, planners, registers and logs, calendars and prospectuses are left out; single issues are periodicals; yearly reports and abstracts of a meeting are reports. Primers to read and colour, handwriting and drawing books stay.
 - Staff, publishers and authors can change a work's type (`kind_hint` override); a widely read report (a commission report sold as a book) can be made a book.
 
 ## Anthologies
