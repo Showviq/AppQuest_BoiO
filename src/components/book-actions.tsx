@@ -36,6 +36,7 @@ export function BookActions({
   caps = BOOK_CAPS.book,
   editions,
   edition,
+  copies = true,
 }: {
   book: Book;
   caps?: BookCaps;
@@ -43,6 +44,8 @@ export function BookActions({
   editions?: EditionChoice[];
   /** The edition on screen: the reader's copy once they start reading, unless they have one. */
   edition?: string;
+  /** Off for a book whose page has no editions (the Quran): nothing about the reader's copy. */
+  copies?: boolean;
 }) {
   const t = useT();
   const num = useNum();
@@ -120,9 +123,11 @@ export function BookActions({
               {t("Update", "আপডেট")}
             </Button>
           </div>
-          <div className="-mx-1 mt-1">
-            <CopyRow book={book} editions={editions} onChange={() => setSheet("copy")} />
-          </div>
+          {copies && (
+            <div className="-mx-1 mt-1">
+              <CopyRow book={book} editions={editions} onChange={() => setSheet("copy")} />
+            </div>
+          )}
           {caps.shared && (
             <button type="button" onClick={() => go.stop(book.id)} className="mt-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft hover:bg-surface hover:text-ink">
               <BookX size={14} aria-hidden /> {t("Not finished", "অসমাপ্ত")}
@@ -172,7 +177,7 @@ export function BookActions({
         </p>
       )}
 
-      {(caps.log || caps.rate || caps.review) && (
+      {copies && (caps.log || caps.rate || caps.review) && (
         <div className="mt-3 flex gap-2">
           <button
             type="button"

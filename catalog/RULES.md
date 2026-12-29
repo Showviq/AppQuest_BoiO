@@ -681,6 +681,10 @@ A work's type (`work.kind_hint`) decides where the app lists it and what readers
 never "Unknown author": "Translated by …", for hadith "Compiled by …"; an editor only when no translator is named, as "Edited by …"; else no line. A commentator is no author of it. Each translator's version is a
 page of its own, grouped; copies without a named translator are never joined by title. Chosen by hand, never by title words (ত্রিপিটক উপন্যাস is a novel).
 
+**The Quran** has one page with its name, our own cover (`public/quran-cover.webp`) and the private reading log: no translator, credits, publisher, year or
+editions, on its page or on any card. Every plain Quran, whoever translated it, is joined into it (`merge_work`); the records stay. A tafsir is a book.
+On the Sacred texts page Islam comes first, the other faiths by English name.
+
 **Who made it.** The line under a title names the first there is, with the role: author, organisation, editor or compiler, translator, publisher.
 "Unknown author" only when a source says so; a folk work is "Traditional". A name is never guessed to fill the line.
 

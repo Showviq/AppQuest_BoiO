@@ -9,7 +9,7 @@ import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects,
 import { type MagazineAbout, majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, SCRIPTURE_PAGES, bookType, capsOf } from "@/lib/book-types";
 import { LIST_TYPES, type ListType, PAGE, pageCount } from "@/lib/catalog-params";
-import { FAITHS, type FaithSlug, HADITH, OTHER_FAITH, STUDY_FIELDS, faithOf, fieldHas, getStudyField } from "@/lib/study";
+import { faithOf, FAITHS, type FaithSlug, fieldHas, getStudyField, HADITH, isQuran, OTHER_FAITH, QURAN, QURAN_COVER, STUDY_FIELDS } from "@/lib/study";
 import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
 
@@ -134,7 +134,7 @@ export function catalogEdited(): void {
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
  * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
  */
-const PAGE_SHAPE = "6"; // raise it when what a page's data holds changes: pages kept by older code are then not used
+const PAGE_SHAPE = "7"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
   const day = new Date().toISOString().slice(0, 10);
@@ -525,16 +525,20 @@ const MAKER = (cols: Set<string>) => `(SELECT json_build_object('role', ${cols.h
    FROM catalog.edition me JOIN catalog.contribution c ON c.edition_id = me.id JOIN catalog.person mp ON mp.id = c.person_id
    WHERE me.work_id = b.work_id AND c.role IN ('editor', 'translator')
    GROUP BY c.role, mp.id ORDER BY ${cols.has("kind_hint") ? `(c.role = 'editor') = (b.kind_hint IS DISTINCT FROM 'scripture' OR ${IS_HADITH(cols)})` : "c.role = 'editor'"} DESC, count(*) DESC, min(c.position), mp.id LIMIT 1)`;
+/** The Quran's card says only its name, whatever its printings say (lib/study.ts QURAN). */
+const UNLESS_QURAN = (cols: Set<string>, expr: string, quran = "NULL") =>
+  cols.has("kind_hint") ? `CASE WHEN b.kind_hint = 'scripture' AND b.title ~* '${QURAN}' THEN ${quran} ELSE ${expr} END` : expr;
 const HIT_COLS = (cols: Set<string>) =>
   `b.work_id, b.title, CASE WHEN lower(b.title_rom) <> lower(b.title) THEN b.title_rom END AS title_rom,
    ${WROTE(cols, "b.authors")} AS authors, ${WROTE(cols, AUTHORS_EN())} AS authors_en, ${cols.has("kind_hint") ? "b.kind_hint" : "NULL::text"} AS kind_hint,
-   CASE WHEN ${WROTE(cols, "b.authors")} IS NULL THEN ${MAKER(cols)} END AS maker, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
-   b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, ${COVER()} AS cover_url,
+   ${UNLESS_QURAN(cols, `CASE WHEN ${WROTE(cols, "b.authors")} IS NULL THEN ${MAKER(cols)} END`)} AS maker, ${UNLESS_QURAN(cols, "b.year")} AS year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
+   ${UNLESS_QURAN(cols, "b.publisher_bn")} AS publisher_bn, ${UNLESS_QURAN(cols, "b.publisher_en")} AS publisher_en,
+   ${UNLESS_QURAN(cols, "b.edition_count::int", "1")} AS edition_count, ${UNLESS_QURAN(cols, COVER(), `'${QURAN_COVER}'`)} AS cover_url,
    ${slugSql(cols.has(SLUGS) ? "work" : null, "b.work_id")} AS slug,
    ${cols.has("subjects") ? `coalesce('${NO_BANGLA_MARK}' = ANY(b.subjects), false)` : "false"} AS no_bangla,
    ${
      cols.has(KINDS)
-       ? `(SELECT kw.kind FROM catalog.work kw WHERE kw.id = b.work_id) AS kind,
+       ? `${UNLESS_QURAN(cols, "(SELECT kw.kind FROM catalog.work kw WHERE kw.id = b.work_id)", "'single'")} AS kind,
           (SELECT ve.position FROM catalog.series_entry ve
            WHERE ve.work_id = b.work_id AND ve.is_collection AND ve.position ~* '(ভলিউম|খণ্ড|volume|vol\\.)' LIMIT 1) AS volume`
        : "NULL::text AS kind, NULL::text AS volume"
@@ -1125,7 +1129,7 @@ async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
   const cols = await servingCols();
   const { rows } = await pool.query<WorkHit & { asked: string }>(
     `SELECT x.asked::text AS asked, ${HIT_COLS(cols)},
-            (SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY e.pages) FROM catalog.edition e WHERE e.work_id = b.work_id AND e.pages > 0) AS pages
+            ${UNLESS_QURAN(cols, "(SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY e.pages) FROM catalog.edition e WHERE e.work_id = b.work_id AND e.pages > 0)")} AS pages
      FROM unnest($1::uuid[]) AS x(asked)
      JOIN serving.book_search b ON b.work_id = coalesce((SELECT new_id FROM catalog.redirect WHERE old_id = x.asked), x.asked)
      WHERE ${NOT_HIDDEN(cols)}`,
@@ -1634,6 +1638,12 @@ async function loadWork(id: string): Promise<Work | null> {
   const anthology = mainAuthors >= ANTHOLOGY_MIN_AUTHORS || (structure.series.length === 0 && contentAuthors >= 2);
   const type = bookType(kindHint, structure.kind);
   const { shared } = capsOf(type);
+  if (isQuran(type, work.title))
+    return {
+      ...work, first_year: null, orig_title: null, orig_lang: null, subtitle: null, description: null, description_source: null, description_url: null, description_en: null,
+      authors: [], editions: [], default_edition_id: null, subjects: subjects.rows.map((s) => s.subject), translations: [], adaptations: [], adapted_from: [],
+      contents: [], contained_in: [], part_of: null, series: [], kind: "single", type, anthology: false, about: [], pieces: [],
+    };
   if (!shared || !descAllowed(work.description_source)) Object.assign(work, { description: null, description_source: null, description_url: null, description_en: null });
 
   return {

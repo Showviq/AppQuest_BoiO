@@ -74,6 +74,14 @@ expect(`scripture: nobody else sees it was read, owned or a favourite (${s.ok} l
 r = await B(`/api/books/${SCRIPTURE}/readers`);
 expect("scripture: its page's readers list does not name them", !JSON.stringify(r.json ?? "").includes(a.handle), r);
 
+// ── the Quran, when that is the sacred text given: its name and our cover, nothing about a printing
+const card = (await B(`/api/books?ids=${SCRIPTURE}`)).json?.books?.[0];
+if (/কুরআন|কোরআন/.test(card?.title)) {
+  expect("quran: its card has our cover and no author, year or pages", card.coverUrl === "/quran-cover.webp" && !card.author && !card.year && !card.pages, card);
+  r = await B(`/api/catalog/works/${SCRIPTURE}/editions`);
+  expect("quran: no editions are given out", r.status === 200 && r.json.editions.length === 0, r);
+} else console.log("- the sacred text given is not the Quran: its plain card was not checked");
+
 // ── study book
 r = await save(STUDY, { entry: entry(), logs: [finished()] });
 expect("study: a finished reading is saved", r.status === 200, r);

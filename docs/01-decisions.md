@@ -141,7 +141,8 @@ User: set rules for which books to list, hide, or list without ratings.
 - **Left out:** what is made for a school class or board exam, admission and coaching books, and what nobody reads. One page for a job guide, its yearly
   versions are editions.
 - **Scripture**, all faiths alike: facts only, private reading log, not in Discover, rankings, quizzes, feeds or share images, no ads, never under other
-  books on a drawn shelf. Leaving it out was considered: safer, but people look for it. One switch takes the pages down.
+  books on a drawn shelf. The Quran has one page: its name and our own cover, no translator, credits or editions; Islam comes first in the list.
+  Leaving scripture out was considered: safer, but people look for it. One switch takes the pages down.
 - **Pilot:** two readers who did not see each other gave 100 mixed books the same type 96 times, and all 73 times both were sure. Both put a BCS medical
   book under coaching: job tests are now named there. A shop's "Department of …" was right for 4 books of 8.
 - **A name tells too:** the first test showed that a list with the card taken out still sent the book along, so who read a sacred text could be
