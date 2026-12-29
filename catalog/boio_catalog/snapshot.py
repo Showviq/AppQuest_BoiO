@@ -71,6 +71,9 @@ READ = [
     # edition.extra (isbn_registered) is only used to build book_search, which ships ready-made
     ("catalog", "edition", "t.id IN (SELECT id FROM _e)", {"extra": "'{}'::jsonb"}),
     ("catalog", "contribution", "t.edition_id IN (SELECT id FROM _e)", {}),
+    # titles and names as shown (025_shown_titles.sql, D-118); without them the app shows the catalog's own
+    ("catalog", "title_shown", "t.work_id IN (SELECT id FROM _w)", {}),
+    ("catalog", "person_script", None, {}),
     ("catalog", "person", None, {}),
     ("catalog", "publisher", None, {}),
     # person / publisher typeahead (review.ts pickEntities); work aliases are inside book_search
@@ -106,7 +109,7 @@ READ = [
     ("serving", "search_word", None, {}),
     ("serving", "search_phon", None, {}),    # its words' phonetic keys (Latin queries by sound)
 ]
-OPTIONAL = {"bundle", "set_bundle", "key_map", "search_word", "search_phon",
+OPTIONAL = {"title_shown", "person_script", "bundle", "set_bundle", "key_map", "search_word", "search_phon",
             "piece", "piece_in", "piece_text", "piece_audio", "trivia"}
 # Never shipped: raw.*, build_stage.*, catalog.field_source, catalog.description (not read; Rokomari
 # text is not cleared for publication), key_map beyond the review and series keys.
