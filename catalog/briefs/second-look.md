@@ -4,7 +4,7 @@ Another reader went through a catalog of Bangla books and flagged these entries.
 be sure: a wrong correction is worse than a fault left standing. Some flags are made up, to see whether you look: a flag proves nothing.
 
 `cards.txt`, a line a book, tab separated: number · title [original title] · people (no role = author) · publishers and years · where the record comes
-from · the flag(s): W not this writer's, R role, T title, X not a book for us, D double, F foreign original missing, U doubt.
+from · the flag(s): W not this writer's, R role, T title, X not a book for us, D double, F foreign original missing, O original title or language, Y first year, U doubt. After → stands what an earlier reader proposed: only a proposal.
 
 Answer **every line** that has a flag, in `out.tsv` beside the cards (UTF-8, tab separated, no header). One or more lines a number:
 ```
@@ -19,6 +19,7 @@ n	N	label	the book is by ANOTHER person of the same name: one short English word
 n	O	original title	language code	the original of a translation, when you are certain (Life of Pi	en)
 n	X	guide	exam guide, solved papers, job test book; or `textbook` for a school or college textbook. Language courses, manuals and children's primers stay.
 			`form` for what nobody reads as a book: blank registers, notebooks, calendars, forms, single issues of a magazine or a monthly bulletin, annual reports, and colouring books (a primer to read and colour in, handwriting and drawing books stay)
+n	Y	1974	the year this book first came out in its first language, when you are certain; `n	Y	-` when the year shown is a reprint's or a translation's and you do not know the first
 n	P	why	something is wrong, but you cannot say what is right
 ```
 - Bangla spelling: correct only a plain typing slip (বুষ্টির → বৃষ্টির). Old spellings, dialect, a poet's coinage and a publisher's own transliteration of a

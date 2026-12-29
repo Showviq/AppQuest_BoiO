@@ -63,7 +63,7 @@ Lanes from the top. Inside a lane: Bangla originals, then foreign books with a B
 | 1 | Reports by readers and staff, questions | `/catalog-curation`; `desk tasks` | somebody saw it; a waiting record is a missing book |
 | 2 | **Known faults** nobody has mended | `progress list wrong`; `second_look` for one reader's flags | we know the page is wrong |
 | 3 | Unread books | `progress deal` | new books are read before they are old |
-| 4 | Doubles | `core_import doubles --part 1/4` … | two pages split a book's readers and reviews |
+| 4 | Doubles | `core_import doubles --part 1/4` …, then `pairs deal` | two pages split a book's readers and reviews |
 | 5 | New Bangla books: registry and publishers' shops | when `sources.md` says a visit is due | keeps the catalog alive |
 | 6 | Unsure books, when a new source may settle them | `progress list unsure` | without a source it is guessing again |
 | 7 | **Authors in full**, most faults and most readers first | `progress next` | the only way to "verified", ten times the cost |
@@ -73,7 +73,8 @@ Lanes from the top. Inside a lane: Bangla originals, then foreign books with a B
 
 Covers run beside all of it and cost no reading:
 
-1. `covers ol --minutes 60 --no-apply` until nothing is left.
+1. `covers ol --minutes 60 --no-apply` until nothing is left. In a worktree set `COVER_DIR` to the main checkout's `.data/covers`: 27,714 files once lay in a
+   worktree only.
 2. The popular foreign books from Wikidata (`purok:intl-1`, about 7,000 without a cover): match them to the local Open Library index by title and
    writer, take its cover number. Same writer and title only; a random 40 looked at.
 3. Publishers' own pictures, at the same visits.
@@ -85,10 +86,12 @@ Covers run beside all of it and cost no reading:
 1. **Look.** `internal/active-work.md`, then `python -m boio_catalog.progress`. Nothing in hand? `desk intake`. One round at a time.
 2. **Covers** in the background.
 3. **Take the first lane that has something in it.** V = the main checkout's `.data/catalog/verify`.
-   - *Questions*: `desk tasks "one book?"` to a reader; the answers are correction lines that carry the question's number:
-     `{"action": "merge_work", "from": …, "into": …, "task": 12, "reason": …}`, or `{"action": "no", "task": 12, "reason": …}`. Records that wait for a place:
+   - *Questions*: pages that may be one book: `pairs deal $V/pairs/pN --parts 3`, two agents a part (`aN`, `bN`) with `briefs/one-book.md`, `pairs decide`, read the
+     list, `desk apply`. Any other question is answered by a correction line that carries its number: `{"action": "same_person", "a": …, "b": …, "task": 12,
+     "reason": …}`, or `{"action": "no", "task": 12, "reason": …}`. Records that wait for a place:
      lines `{"task": 12, "into": book or null}` through `core_import place --answers FILE`.
-   - *Faults and unread books*: `progress deal $V/wide/wN --books 2500 --parts 4`, one agent a part with `briefs/wide-reader.md`, the cheaper model;
+   - *Known faults*: `second_look deal $V/second/fN --faults 300 --parts 3`, a fresh reader a part with `briefs/second-look.md`, then as below.
+   - *Unread books*: `progress deal $V/wide/wN --books 2500 --parts 4`, one agent a part with `briefs/wide-reader.md`, the cheaper model;
      `progress collect` (a part that noticed fewer than half its planted books is read again), `progress record`. Then `second_look deal`, a fresh reader with
      `briefs/second-look.md`, `decide`, read the lines, `record`. Do not deal and record at the same time.
    - *Series* after new writers or many new books: `series_look` (`deal`, `series-look.md`; `check`, `series-check.md`; `decide`).
@@ -108,6 +111,8 @@ stops where its budget ends; the next one goes on from the registers. Compared w
 
 ## Keeping it honest
 
+- **A round is over when it is recorded.** Four second looks were carried out and never written down: 2,400 books stood as "wrong" that were not. "In hand" in
+  the overview now shows a second look until `record`.
 - **Planted books** in every part. **An audit every fifth round**: 40 random books marked read are read by a deep reader; more than 4 with a fault the wide reading
   should have seen: change the brief before going on.
 - **The same fault ten times is a rule**, not ten corrections: `internal/catalog-curation/backlog.md`, then RULES.md with a test.

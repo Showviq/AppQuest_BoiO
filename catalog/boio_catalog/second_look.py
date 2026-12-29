@@ -1,6 +1,7 @@
 """The second look at what a wide reading flagged (WORKPLAN.md): a fresh reader checks each flag, and what holds becomes lines for `desk apply`.
 
     python -m boio_catalog.second_look deal OUT ROUND [ROUND …] --parts N    ROUND: folders of recorded wide readings
+    python -m boio_catalog.second_look deal OUT --faults 200 --parts N        the known faults of the register (`progress list wrong`), most read first
     python -m boio_catalog.second_look decide OUT                            → OUT/apply.jsonl, OUT/parked.tsv; reads the database only
     python -m boio_catalog.second_look record OUT                            who looked, with which answer → ref.book_check
 
@@ -15,18 +16,37 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .progress import cards_of, connect_
+from .progress import LEVELS, cards_of, connect_
 from .series import parse_title
 from .text import is_bangla, is_publishers_choice
 from .verify import fold
 
 LIST = {"author": "authors", "translator": "translators", "editor": "editors"}
 FAKE_EVERY = 12
+SILENT = "lines without an answer"
 FAKES = ("W not this writer's book: the subject does not fit", "X exam guide", "R this person is its translator, not the author", "T the title is misspelt")
-NEED = {"NO": 0, "P": 1, "T": 1, "D": 1, "DROP": 1, "ROLE": 3, "ADD": 2, "X": 1, "N": 1, "O": 1}
+NEED = {"NO": 0, "P": 1, "T": 1, "D": 1, "DROP": 1, "ROLE": 3, "ADD": 2, "X": 1, "N": 1, "O": 1, "Y": 1}
+FAULT = {"first_year": "Y first year", "role": "R", "translator": "R", "editor": "R", "author": "W", "whose": "W", "title": "T", "orig_title": "O original title",
+         "orig_lang": "O original language", "orig_language": "O original language", "foreign": "F", "T": "T should be", "ADD": "R missing", "DROP": "R not theirs:", "ROLE": "R", "O": "O original", "no_book": "X"}
 
 
-def deal(out: Path, rounds: list[Path], parts: int) -> None:
+def known(conn, n: int, also: list[str]) -> dict[str, list[str]]:
+    """What readers found and nobody mended: book → what they said; also: books with only half of it mended. Mixed records and doubles are other jobs (`pairs`)."""
+    conn.execute(LEVELS)
+    out = {}
+    for w, year, checks, rounds in conn.execute("""SELECT l.id::text, (SELECT first_year FROM catalog.work w WHERE w.id = l.id), (SELECT jsonb_agg(b.issues) FROM ref.book_check b WHERE b.work_id = l.id AND b.revoked_at IS NULL AND b.verdict = 'wrong'),
+            (SELECT jsonb_agg(jsonb_build_array(r.a, r.b) ORDER BY r.checked_at DESC) FROM ref.work_round r WHERE r.work_id = l.id) FROM lvl l
+            WHERE l.level = 'wrong' OR l.id = ANY(%s::uuid[]) ORDER BY l.id = ANY(%s::uuid[]) DESC, l.pop DESC, l.id""", (also, also)):
+        issues = [i for c in checks or [] for i in c or []] + [i for x in (rounds or [])[:1] for a in x for i in (a or {}).get("issues") or []]
+        said = [f"{FAULT[i['prop']]} {i.get('problem') or ''}" + (f" → {i['should_be']}" if i.get("should_be") else "") for i in issues if i.get("prop") in FAULT]
+        if said:
+            out[w] = [*dict.fromkeys(said), f"(first year shown now: {year or 'none'})"]
+        if len(out) == n:
+            break
+    return out
+
+
+def deal(out: Path, rounds: list[Path], parts: int, faults: int = 0, also: list[str] = ()) -> None:
     if (out / "cards.jsonl").exists():
         raise SystemExit(f"{out} is dealt already")
     conn, rnd, flags, pair = connect_(), random.Random(11), defaultdict(list), {}
@@ -40,7 +60,9 @@ def deal(out: Path, rounds: list[Path], parts: int) -> None:
                 pair[wid] = o
             elif code != "D":
                 flags[wid].append(f"{code} {why}")
-    done = {w for (w,) in conn.execute("SELECT work_id::text FROM ref.book_check WHERE tag LIKE 'second:%' AND revoked_at IS NULL")}
+    if faults:
+        flags |= known(conn, faults, list(also))
+    done = set() if faults else {w for (w,) in conn.execute("SELECT work_id::text FROM ref.book_check WHERE tag LIKE 'second:%' AND revoked_at IS NULL")}
     ids = [w for w in {**flags, **pair} if w not in done]
     fakes = [w for (w,) in conn.execute("""SELECT v.work_id::text FROM ref.book_verified v JOIN catalog.work w ON w.id = v.work_id AND w.visibility = 'listed'
         WHERE v.popularity >= 2 ORDER BY md5(v.work_id::text || %s) LIMIT %s""", (out.name, len(ids) // FAKE_EVERY))]
@@ -72,6 +94,9 @@ def deal(out: Path, rounds: list[Path], parts: int) -> None:
         (out / f"r{p}").mkdir(parents=True, exist_ok=True)
         (out / f"r{p}" / "cards.txt").write_text("\n".join(t) + "\n", encoding="utf-8", newline="\n")
     (out / "cards.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8", newline="\n")
+    with conn.cursor() as cur:      # "in hand" in the overview until it is recorded: s8 to s11 were answered, carried out and never written down
+        cur.executemany("INSERT INTO ref.work_claim (work_id, round) VALUES (%s, %s) ON CONFLICT DO NOTHING", [(r["id"], f"second:{out.name}") for r in rows if not r["fake"]])
+    conn.commit()
     print(f"{len(rows)} lines, {sum(r['fake'] for r in rows)} made-up flags, {len(done & ({*flags, *pair}))} looked at before, parts {[len(t) for t in text.values()]}")
 
 
@@ -95,7 +120,7 @@ def answers(out: Path) -> tuple[dict[int, dict], dict[int, list[list[str]]], lis
     for p in sorted({c["part"] for c in cards.values()}):
         silent = [n for n, c in cards.items() if c["part"] == p and n not in said and n not in paired and c["said"]]
         if silent:
-            bad.append(f"r{p}: {len(silent)} lines without an answer: {silent[:12]}")
+            bad.append(f"r{p}: {len(silent)} {SILENT}: {silent[:12]}")
     return cards, said, bad
 
 
@@ -169,6 +194,11 @@ def lines_of(c: dict, ans: list[list[str]], cards: dict[int, dict], recs: list[t
             out.append({"action": "set", "entity_type": "work", "id": c["id"], "field": "orig_title", "value": arg})
             if len(v) > 1 and re.fullmatch(r"[a-z]{2,3}", v[1]):
                 out.append({"action": "set", "entity_type": "work", "id": c["id"], "field": "orig_lang", "value": v[1]})
+        elif code == "Y":
+            if re.fullmatch(r"\d{3,4}|-", arg):
+                out.append({"action": "set", "entity_type": "work", "id": c["id"], "field": "first_year", "value": None if arg == "-" else int(arg)})
+            else:
+                park.append(f"first year: {arg}")
         elif code == "P":
             park.append(arg)
     return [{**x, "reason": f"wide reading: {why}; second look: {'; '.join(' '.join(a) for a in ans)}"[:400], "confidence": "high", "pattern": "wide-reading"} for x in out], park
@@ -237,15 +267,19 @@ def decide(out: Path) -> bool:
 
 
 def record(out: Path) -> None:
-    if not decide(out):
+    """What was answered is written down; a line without an answer stays open. Only lines that cannot be read stop it."""
+    cards, said, bad = answers(out)
+    for b in bad:
+        print("PROBLEM", b)
+    if any(SILENT not in b for b in bad):
         raise SystemExit("not recorded: the answers have problems")
-    cards, said, _ = answers(out)
     conn, tag = connect_(), f"second:{out.name}"
     rows = [(c["id"], f"ai:{tag}:r{c['part']}", f"s:{tag}", "ok" if {a[0] for a in said[c["n"]]} <= {"NO"} else "unknown" if {a[0] for a in said[c["n"]]} <= {"NO", "P"} else "wrong",
              json.dumps([{"prop": a[0], "problem": " ".join(a[1:])} for a in said[c["n"]] if a[0] != "NO"], ensure_ascii=False), tag)
             for c in cards.values() if not c["fake"] and said[c["n"]]]
     with conn.cursor() as cur:
         cur.executemany("INSERT INTO ref.book_check (work_id, reader, seen, verdict, issues, tag) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (work_id, reader, seen) DO NOTHING", rows)
+    conn.execute("DELETE FROM ref.work_claim WHERE round = %s", (tag,))
     conn.commit()
     print(f"recorded {len(rows)}: {dict(Counter(r[3] for r in rows))}")
 
@@ -256,9 +290,12 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("rounds", nargs="*", type=Path)
     ap.add_argument("--parts", type=int, default=1)
+    ap.add_argument("--faults", type=int, default=0, help="deal: this many known faults instead of rounds")
+    ap.add_argument("--also", type=Path, help="deal --faults: a file of book ids to take first, whatever their level")
     a = ap.parse_args()
     if a.cmd == "deal":
-        deal(a.out, a.rounds or ap.error("deal needs the rounds"), a.parts)
+        deal(a.out, a.rounds if a.rounds or a.faults else ap.error("deal needs the rounds, or --faults"), a.parts, a.faults,
+             a.also.read_text(encoding="utf-8").split() if a.also else ())
     else:
         (decide if a.cmd == "decide" else record)(a.out)
 

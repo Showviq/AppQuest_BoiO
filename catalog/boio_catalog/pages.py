@@ -18,7 +18,7 @@ from . import enrich, ol_covers, publishers as pubs, purok
 from .alalc import is_alalc, title_lexicon, to_bangla
 from .bn_names import load_names
 from .build import (COVER_SOURCE, DESCRIPTION_LICENSE, DISPLAY_DESCRIPTION_SOURCES, PROFILE_FIELDS, Cand, RegistrantBlocks, _publisher_rows, _year,
-                    author_languages, clean as clean_text, contents_lines, description_value, ol_description)
+                    author_languages, clean as clean_text, contents_lines, description_value, ol_description, same_original)
 from .core_pages import ROLES, edition_credits, edition_row, record_order, work_row
 from .core_pages2 import edition_publisher, listing, person_name
 from .en_names import load_names as load_en_names
@@ -237,6 +237,9 @@ def books(conn, works: set | None) -> Counter:
         vis, hint = listing(row["title"], [(s.rows[e], s.recs[e], [x for x, k in s.isbn[e] if k != "claimed"]) for e in es], [house[e] for e in es], institutions)
         lib = None if is_bangla(row["title"]) else row["title"]
         row |= {f: v for f, v in mine.items() if f in row}
+        if "orig_title" not in mine:   # a corrected title takes the misspelt "original" along; readers would see the old one below it
+            slip = "title" in mine and row["orig_lang"] == "bn" and is_bangla(row["title"]) and row["orig_title"] and not is_bangla(row["orig_title"])
+            row["orig_title"] = row["title"] if slip else same_original(row["title"], row["orig_title"], row["orig_lang"])
 
         # what the sources call it, for search
         roms = Counter(r["title_rom"] for r, _, _ in eds if r["title_rom"])
