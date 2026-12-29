@@ -1,10 +1,14 @@
 // A catalog work as the app's Book (the shape shelves, logs and lists use). Demo books keep
 // their enrichment (ratings, blurb …); any other work gets empty Boi-O data.
 
-import { clothFor } from "@/components/catalog/catalog-cover";
+import { clothFor } from "@/lib/cloth";
+import { type BookType, bookType } from "@/lib/book-types";
 import { type Book, getBook } from "@/lib/mock-data";
 import { nameIn } from "@/lib/names";
 import type { RelatedWork, Work, WorkHit } from "@/server/catalog/db";
+
+/** Left out for an ordinary book: a device remembers thousands of these. */
+const typeOf = (t: BookType) => (t === "book" ? {} : { type: t });
 
 export function bookFromWork(w: Work): Book {
   const demo = getBook(w.id);
@@ -32,6 +36,7 @@ export function bookFromWork(w: Work): Book {
     cover: clothFor(w.id),
     coverUrl,
     blurb: "",
+    ...typeOf(w.type),
   };
 }
 
@@ -82,5 +87,6 @@ export function bookFromHit(h: WorkHit): Book {
     cover: clothFor(h.work_id),
     coverUrl: h.cover_url,
     blurb: "",
+    ...typeOf(bookType(h.kind_hint, h.kind)),
   };
 }

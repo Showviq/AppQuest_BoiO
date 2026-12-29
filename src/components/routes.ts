@@ -19,6 +19,8 @@ const sections: Record<string, Section> = {
   "/search": { bn: "খুঁজুন", label: "Search", parent: "/discover" },
   "/browse": { bn: "ব্রাউজ", label: "Browse", parent: "/discover" },
   "/genre": { bn: "ধরন", label: "Genres", parent: "/discover" },
+  "/study": { bn: "পড়াশোনা", label: "Study", parent: "/genre" },
+  "/sacred-texts": { bn: "ধর্মগ্রন্থ", label: "Sacred texts", parent: "/genre" },
   "/request-book": { bn: "বই যোগের অনুরোধ", label: "Request a book", parent: "/search" },
   "/scan": { bn: "স্ক্যান", label: "Scan", parent: "/discover" },
   "/book": { bn: "বই", label: "Books", parent: "/discover" },

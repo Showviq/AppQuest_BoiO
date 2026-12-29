@@ -87,13 +87,13 @@ export function SortToggle({ value, onChange }: { value: SaySort; onChange: (v: 
   );
 }
 
-/** `highlights` false (a reference work, lib/book-types.ts): reviews only, no Highlights tab. */
-export function ReadersSay({ workId, workHref, mine, onWrite, note, highlights = true }: { workId: string; workHref: string; /** My own reviews of it: they come first. */ mine: AnyLog[]; onWrite: () => void; note?: string; highlights?: boolean }) {
+/** What the book's type takes (lib/book-types.ts): a reference work has reviews only, a study book highlights only. */
+export function ReadersSay({ workId, workHref, mine, onWrite, note, reviews: canReview = true, highlights = true }: { workId: string; workHref: string; /** My own reviews of it: they come first. */ mine: AnyLog[]; onWrite: () => void; note?: string; reviews?: boolean; highlights?: boolean }) {
   const t = useT();
   const num = useNum();
   const countText = useCountText();
   const { highlights: myAll } = useHighlights();
-  const [tab, setTab] = useState<"reviews" | "highlights">("reviews");
+  const [tab, setTab] = useState<"reviews" | "highlights">(canReview ? "reviews" : "highlights");
   const [sort, setSort] = useSaySort();
   const [shown, setShown] = useState(FIRST);
   const [adding, setAdding] = useState(false);
@@ -148,7 +148,7 @@ export function ReadersSay({ workId, workHref, mine, onWrite, note, highlights =
       </div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label={t("What readers say", "পাঠকেরা যা বলছেন")} className="inline-flex rounded-full border border-line bg-surface p-0.5">
-          {tabBtn("reviews", t("Reviews", "রিভিউ"), countText(mine.length, reviews.total))}
+          {canReview && tabBtn("reviews", t("Reviews", "রিভিউ"), countText(mine.length, reviews.total))}
           {highlights && tabBtn("highlights", t("Highlights", "হাইলাইট"), countText(myMarks.length, marked.total))}
         </div>
         {(have > 1 || !now.ready) && <SortToggle value={sort} onChange={(v) => { setSort(v); setShown(FIRST); }} />}

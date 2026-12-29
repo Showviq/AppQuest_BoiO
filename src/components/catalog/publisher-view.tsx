@@ -46,6 +46,7 @@ export function PublisherView({
   verified,
   picks = [],
   reports,
+  study,
   followers = 0,
   posts,
   team,
@@ -64,6 +65,8 @@ export function PublisherView({
   picks?: PickHit[];
   /** Its reports and documents (unlisted, catalog/RULES.md "Book types"): a Reports tab when any. */
   reports?: { list: WorkPage; filters: CatalogFilters };
+  /** Its study books, the same way. */
+  study?: { list: WorkPage; filters: CatalogFilters };
   followers?: number;
   /** Its updates, first page. */
   posts?: PostList;
@@ -112,19 +115,24 @@ export function PublisherView({
   const pickSection = home ? null : <StaffPicks publisherId={publisher.id} seed={picks} />;
   const tabs = [
     ...(team || posts?.posts.length ? [{ id: "posts", label: t("Updates", "আপডেট"), content: team ? <PublisherUpdates id={publisher.id} team initial={posts} /> : <div className="mt-4"><AuthorPostList personId={publisher.id} initial={posts} /></div> }] : []),
-    ...(reports
-      ? [
-          {
-            id: "reports",
-            label: t("Reports", "প্রতিবেদন"),
-            content: (
-              <div className="mt-4">
-                <WorkTabList first={reports.list} filters={reports.filters} />
-              </div>
-            ),
-          },
-        ]
-      : []),
+    ...([
+      ["study", t("Study", "পড়াশোনা"), study],
+      ["reports", t("Reports", "প্রতিবেদন"), reports],
+    ] as const).flatMap(([id, label, of]) =>
+      of
+        ? [
+            {
+              id,
+              label,
+              content: (
+                <div className="mt-4">
+                  <WorkTabList first={of.list} filters={of.filters} />
+                </div>
+              ),
+            },
+          ]
+        : [],
+    ),
     ...(team ? [{ id: "manage", label: t("Manage", "পরিচালনা"), content: <PublisherManage id={publisher.id} name={name} samples={(sections.find((s) => s.hits.length)?.hits ?? list.hits).slice(0, 4)} /> }] : []),
   ];
   const follow = (

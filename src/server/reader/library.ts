@@ -44,10 +44,6 @@ export async function canonicalWork(workId: string): Promise<{ id: string; caps:
   return { id: w.id, caps: capsOf(bookType(w.kind_hint)) };
 }
 
-export async function workCaps(workId: string): Promise<BookCaps | null> {
-  return (await canonicalWork(workId))?.caps ?? null;
-}
-
 async function workOrThrow(workId: string) {
   const w = await canonicalWork(workId);
   if (!w) throw new ReaderError(404, "Book not found.");
@@ -140,7 +136,7 @@ export async function saveBook(userId: string, workId: string, input: Row) {
     return { id: idOf(n), body, page: n.page == null ? null : whole(n.page, 100000, "Page"), created_at: dateOrNull(n.date) ?? new Date() };
   });
   if (!caps.log && (sessions.length || logs.some((l) => l.state !== "finished" || l.started_on))) throw new ReaderError(400, "This kind of book can only be shelved.");
-  const e = input.entry === undefined || input.entry === null ? input.entry : readEntry(input.entry as Row, caps);
+  const e = input.entry === undefined || input.entry === null ? input.entry : readEntry(input.entry as Row);
   const gone = (input.gone ?? {}) as Row;
   const goneLogs = ids(gone.logs);
 
@@ -153,14 +149,14 @@ export async function saveBook(userId: string, workId: string, input: Row) {
 
   await db.transaction().execute(async (trx) => {
     if (e === null) await trx.deleteFrom("library.entry").where("user_id", "=", userId).where("work_id", "=", work).execute();
-    else if (e) await putEntry(trx, userId, work, e);
+    else if (e) await putEntry(trx, userId, work, e, caps);
 
     const mine = { user_id: userId, work_id: work };
     if (goneLogs.length) {
       await trx.updateTable("library.log").set({ deleted_at: new Date() }).where("user_id", "=", userId).where("id", "in", goneLogs).where("deleted_at", "is", null).execute();
       await trx.updateTable("social.activity").set({ deleted_at: new Date() }).where("actor_id", "=", userId).where("object_id", "in", goneLogs).where("deleted_at", "is", null).execute();
     }
-    for (const l of logs) await putLog(trx, userId, work, l);
+    for (const l of logs) await putLog(trx, userId, work, l, caps);
     for (const [table, rows, out] of [
       ["library.reading_session", sessions, ids(gone.sessions)],
       ["library.note", notes, ids(gone.notes)],
@@ -185,14 +181,12 @@ export async function saveBook(userId: string, workId: string, input: Row) {
   });
 }
 
-function readEntry(input: Row, caps: BookCaps) {
+function readEntry(input: Row) {
   const shelf = String(input.shelf ?? "none") as EntryStatus;
   if (!Object.hasOwn(STATUS_TO_DB, shelf)) throw new ReaderError(400, "Unknown status.");
   const rating = halfStars(input.rating);
   const copyPages = input.pages == null ? null : Number(input.pages);
   if (copyPages !== null && !(Number.isInteger(copyPages) && copyPages >= 1 && copyPages <= 100000)) throw new ReaderError(400, "Pages in your copy: 1 to 100,000.");
-  if (shelf !== "none" && !caps.log) throw new ReaderError(400, "This kind of book can only be shelved.");
-  if (rating !== null && !caps.rate) throw new ReaderError(400, "This kind of book can't be rated.");
   return {
     favourite: input.favourite === true,
     row: {
@@ -211,8 +205,17 @@ function readEntry(input: Row, caps: BookCaps) {
   };
 }
 
-async function putEntry(trx: Transaction<DB>, userId: string, work: string, e: ReturnType<typeof readEntry>) {
-  const prev = await trx.selectFrom("library.entry").select(["status", "favourite_pos"]).where("user_id", "=", userId).where("work_id", "=", work).forUpdate().executeTakeFirst();
+/**
+ * A book's type can change after readers used it (catalog/RULES.md "Book types"). The browser sends the whole entry,
+ * so what the type no longer allows is refused only when it is new: what was stored stays, and the rest still saves.
+ */
+async function putEntry(trx: Transaction<DB>, userId: string, work: string, e: ReturnType<typeof readEntry>, caps: BookCaps) {
+  const prev = await trx.selectFrom("library.entry").select(["status", "rating", "favourite_pos"]).where("user_id", "=", userId).where("work_id", "=", work).forUpdate().executeTakeFirst();
+  if (!caps.log && e.row.status && e.row.status !== prev?.status) throw new ReaderError(400, "This kind of book can only be shelved.");
+  if (!caps.rate) {
+    if (e.row.rating !== null && e.row.rating !== (prev?.rating ?? null)) throw new ReaderError(400, "This kind of book can't be rated.");
+    e.row.rating = prev?.rating ?? null;
+  }
   // Favourite 10: keep the slot, or take the first free one (none free: stays off).
   let favourite_pos: number | null = null;
   if (e.favourite) {
@@ -236,17 +239,15 @@ async function putEntry(trx: Transaction<DB>, userId: string, work: string, e: R
   if (was === "want" || was === "reading")
     await sql`UPDATE social.activity SET deleted_at = now() WHERE actor_id = ${userId} AND work_id = ${work} AND verb = ${was === "want" ? "want" : "started"}
       AND deleted_at IS NULL AND created_at > now() - interval '10 minutes'`.execute(trx);
-  if (row.status === "want" || row.status === "reading")
+  if (caps.shared && (row.status === "want" || row.status === "reading"))
     await trx.insertInto("social.activity").values({ actor_id: userId, verb: row.status === "want" ? "want" : "started", work_id: work }).execute();
 }
 
 function readLog(l: Row, caps: BookCaps) {
   const review = typeof l.review === "string" && l.review.trim() ? l.review.trim() : null;
   if (review && review.length > REVIEW_MAX) throw new ReaderError(400, `Review: at most ${REVIEW_MAX} characters.`);
-  if (review && !caps.review) throw new ReaderError(400, "This kind of book can't be reviewed.");
   if (!review && !caps.log) throw new ReaderError(400, "This kind of book can only be shelved.");
   const rating = halfStars(l.rating);
-  if (rating !== null && !caps.rate) throw new ReaderError(400, "This kind of book can't be rated.");
   const videoId = videoIdOf(l.videoId);
   if (videoId && !review) throw new ReaderError(400, "Write a line of review to go with the video.");
   const editionRating = l.editionRating == null ? null : Number(l.editionRating);
@@ -276,9 +277,12 @@ function readLog(l: Row, caps: BookCaps) {
 /** What other readers see of a reading: a review, or a finish with its day. */
 const shows = (l: { review: string | null; state: string; finished_on: unknown }) => (l.review ? "reviewed" : l.state === "finished" && l.finished_on ? "logged" : null);
 
-async function putLog(trx: Transaction<DB>, userId: string, work: string, l: ReturnType<typeof readLog>) {
-  const was = await trx.selectFrom("library.log").select(["user_id", "work_id", "review", "state", "finished_on", "deleted_at"]).where("id", "=", l.id).forUpdate().executeTakeFirst();
+async function putLog(trx: Transaction<DB>, userId: string, work: string, l: ReturnType<typeof readLog>, caps: BookCaps) {
+  const was = await trx.selectFrom("library.log").select(["user_id", "work_id", "rating", "review", "state", "finished_on", "deleted_at"]).where("id", "=", l.id).forUpdate().executeTakeFirst();
   if (was && (was.user_id !== userId || was.work_id !== work)) throw new ReaderError(404, "Not found.");
+  // A review from before the book's type changed may stay as it is or go; nothing new is written (putEntry has the why).
+  if (l.review && !caps.review && l.review !== was?.review) throw new ReaderError(400, "This kind of book can't be reviewed.");
+  if (!caps.rate) l.rating = was?.rating ?? null;
   if (l.review && !l.is_earlier) {
     const other = await trx
       .selectFrom("library.log").select("id")
@@ -300,7 +304,7 @@ async function putLog(trx: Transaction<DB>, userId: string, work: string, l: Ret
     .execute();
   if (now === before) return;
   await trx.updateTable("social.activity").set({ deleted_at: new Date() }).where("actor_id", "=", userId).where("object_id", "=", id).where("deleted_at", "is", null).execute();
-  if (!now) return;
+  if (!now || !caps.shared) return;
   // Undo brings the line back instead of adding a second.
   const back = await sql`UPDATE social.activity SET deleted_at = NULL WHERE id = (
       SELECT id FROM social.activity WHERE actor_id = ${userId} AND object_id = ${id} AND verb = ${now} ORDER BY created_at DESC LIMIT 1) RETURNING id`.execute(trx);

@@ -3,6 +3,7 @@
 // My review of a book: stars, words, or both (docs/14-reading-model.md). One review per book, so the form
 // opens on the one I have. What is typed is kept on this device until it is saved. Also the book picker.
 
+import { capsOf } from "@/lib/book-types";
 import { By } from "@/components/names";
 import { ChevronRight, Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -76,13 +77,13 @@ export function ReviewForm({
   const [book, setBook] = useState<Book | undefined>(initialBookId ? getBook(initialBookId) : undefined);
   const chosen = book?.id;
   useEffect(() => onBook?.(chosen), [chosen, onBook]);
-  if (!book) return <BookPicker onPick={setBook} />;
+  if (!book) return <BookPicker onPick={setBook} can="review" />;
   const own = book.id === initialBookId;
   return <Details key={book.id} book={book} onChange={own ? undefined : () => setBook(undefined)} onDone={onDone} editions={own ? editions : undefined} edition={edition} />;
 }
 
 /** Pick a book: my Reading / Want list first, or search the catalog (useBookSearch). */
-export function BookPicker({ onPick: pick, only }: { onPick: (b: Book) => void; only?: "reading" }) {
+export function BookPicker({ onPick: pick, only, can }: { onPick: (b: Book) => void; only?: "reading"; /** What the book is picked for: a type that has none can't be chosen. */ can?: "review" | "highlight" }) {
   const t = useT();
   const num = useNum();
   const { library } = useLibrary();
@@ -123,15 +124,22 @@ export function BookPicker({ onPick: pick, only }: { onPick: (b: Book) => void; 
           <li key={b.id}>
             <button
               type="button"
+              disabled={!!can && !capsOf(b.type)[can]}
               onClick={() => onPick(b)}
-              className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-surface-2"
+              className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors enabled:hover:bg-surface-2 disabled:opacity-60"
             >
               <BookCover book={b} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-serif">{b.title}</span>
                 <span className="block truncate text-sm text-ink-soft">
-                  <By b={b} />
-                  {b.year ? <> · {num(b.year)}</> : null}
+                  {can && !capsOf(b.type)[can] ? (
+                    can === "review" ? t("Not reviewed here", "এ ধরনের বইয়ের রিভিউ হয় না") : t("No highlights for this kind of book", "এ ধরনের বইয়ের হাইলাইট হয় না")
+                  ) : (
+                    <>
+                      <By b={b} />
+                      {b.year ? <> · {num(b.year)}</> : null}
+                    </>
+                  )}
                 </span>
               </span>
               <ChevronRight size={18} className="shrink-0 text-ink-soft" aria-hidden />

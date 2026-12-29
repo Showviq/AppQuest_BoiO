@@ -12,19 +12,22 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
   // Author / publisher lists live on their own pages.
   delete filters.author;
   delete filters.publisher;
+  delete filters.type;
   try {
     // A series the query names (or nearly): same cards and order as the suggestions dropdown.
     // First page only: later pages are just the books.
     const seriesFor = page === 1 && filters.q && !filters.subject && !filters.genre && !filters.period ? filters.q : null;
     // Discover search is grouped (D-027): matching authors and publishers above the books.
     const none: EntityPage = { hits: [], hasMore: false };
-    const [list, stats, series, people, publishers, pieces] = await Promise.all([
+    const [list, stats, series, people, publishers, pieces, documents] = await Promise.all([
       listWorksPage(filters, page),
       catalogStats(),
       seriesFor ? searchSeries(seriesFor, 3).catch((): SeriesHit[] => []) : Promise.resolve([]),
       seriesFor ? listEntities("person", { q: seriesFor, limit: 4 }).catch(() => none) : none,
       seriesFor ? listEntities("publisher", { q: seriesFor, limit: 3 }).catch(() => none) : none,
       seriesFor ? searchPieces(seriesFor, 4).catch((): PieceHit[] => []) : Promise.resolve([]),
+      // Study books, reports and magazine issues: a group of their own under the books (catalog/RULES.md "Book types").
+      page === 1 && filters.q ? listWorksPage({ ...filters, type: "documents" }, 1).catch(() => undefined) : undefined,
     ]);
     return (
       <CatalogSearch
@@ -35,6 +38,7 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
         people={people.hits}
         publishers={publishers.hits}
         pieces={pieces}
+        documents={documents}
       />
     );
   } catch {

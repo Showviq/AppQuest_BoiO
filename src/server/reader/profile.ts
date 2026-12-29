@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import type { ActivityItem, ActivityPage, ProfileList } from "@/lib/activity";
+import { capsOf } from "@/lib/book-types";
 import { bookFromHit } from "@/lib/catalog-book";
 import { OWNED_MAX, type ReaderProfile } from "@/lib/reader-data";
 import { getWorkHitsAsAsked } from "@/server/catalog/db";
@@ -46,11 +47,14 @@ export async function readerProfile(viewer: string | null, handle: string): Prom
         ])
       : null,
   ]);
-  const books = rest?.[0].rows ?? [];
+  const entries = rest?.[0].rows ?? [];
+  const all = entries.length ? (await getWorkHitsAsAsked([...new Set(entries.map((b) => b.work_id))])).map(bookFromHit) : [];
+  // Sacred texts they own or read stay theirs (D-121).
+  const kept = new Set(all.filter((b) => !capsOf(b.type).shared && id !== viewer).map((b) => b.id));
+  const books = entries.filter((b) => !kept.has(b.work_id));
   const featured = books.filter((b) => b.favourite_pos !== null).map((b) => b.work_id);
   const owned = books.filter((b) => b.favourite_pos === null).map((b) => b.work_id);
   const n = rest?.[1].rows[0];
-  const shown = [...new Set([...featured, ...owned])];
   return {
     who: asWho(them),
     open: them.open,
@@ -68,7 +72,7 @@ export async function readerProfile(viewer: string | null, handle: string): Prom
       shelves: n?.shelves ?? 0,
     },
     mutuals: { names: mutual?.rows.map((r) => r.name) ?? [], count: mutual?.rows[0]?.n ?? 0 },
-    books: shown.length ? (await getWorkHitsAsAsked(shown)).map(bookFromHit) : [],
+    books: all.filter((b) => !kept.has(b.id)),
   };
 }
 
@@ -103,5 +107,5 @@ export async function profileItems(viewer: string | null, handle: string, list: 
   }[list];
   const { rows } = await query.execute(db);
   const { page, next } = cut(rows, n);
-  return { ...(await cardsOf(viewer, page.map((r) => ({ kind: KIND[list], id: r.id, at: ms(r.us) })), { shelfBooks: false })), next };
+  return { ...(await cardsOf(viewer, page.map((r) => ({ kind: KIND[list], id: r.id, at: ms(r.us) })), { shelfBooks: false, reviews: list === "reviews" })), next };
 }

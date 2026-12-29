@@ -6,7 +6,7 @@ import { useTransition } from "react";
 import { BundleNotice, SeriesSection, SkeletonWorkRows } from "@/components/catalog/parts";
 import { EntityRow } from "@/components/catalog/entity-directory";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
-import { WorkList } from "@/components/catalog/work-list";
+import { OtherTypes, WorkList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
 import { BackButton, Button, EmptyState, PageTitle } from "@/components/ui";
 import { ListFilters } from "@/components/catalog/list-filters";
@@ -28,6 +28,7 @@ export function CatalogSearch({
   people = [],
   publishers = [],
   pieces = [],
+  documents,
   offline = false,
 }: {
   filters: CatalogFilters;
@@ -41,6 +42,8 @@ export function CatalogSearch({
   publishers?: EntityHit[];
   /** Poems, stories and essays whose title matches (catalog.piece). */
   pieces?: PieceHit[];
+  /** Study books, reports and magazine issues that match. */
+  documents?: WorkPage;
   offline?: boolean;
 }) {
   const t = useT();
@@ -150,7 +153,7 @@ export function CatalogSearch({
                 second={Boolean(filters.q)}
                 href={(n) => pageHref("/browse", filterQuery(filters), n)}
                 empty={
-                  series.length || bundle || people.length || publishers.length || pieces.length ? (
+                  series.length || bundle || people.length || publishers.length || pieces.length || documents?.hits.length ? (
                     <></>
                   ) : (
                     <EmptyState
@@ -184,6 +187,14 @@ export function CatalogSearch({
               />
             )}
             {!pending && <SeriesSection list={weakSeries} className="mt-8" />}
+            {!pending && (
+              <OtherTypes
+                list={documents}
+                filters={{ ...filters, type: "documents" }}
+                title={t("Study & reference documents", "পড়াশোনা ও দলিল")}
+                open={!hits.length && !series.length}
+              />
+            )}
           </div>
         </>
       )}

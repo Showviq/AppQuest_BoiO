@@ -14,7 +14,7 @@ import { bookHref } from "@/lib/links";
 import { type Book, getBook } from "@/lib/mock-data";
 import { SHELF_VIEWS, type ShelfView } from "@/lib/reader-data";
 import { BookPeek } from "./book-peek";
-import { TRIM, spineOf } from "./spine";
+import { TRIM, pileOrder, spineOf } from "./spine";
 import { useColours } from "./spine-colours";
 
 const ICON = { covers: LayoutGrid, spines: LibraryBig, list: List };
@@ -118,7 +118,7 @@ function PileView({ books, read, open, onOpen }: { books: Book[]; read?: (id: st
     return () => ro.disconnect();
   }, []);
   const d = density(books.length, width);
-  const boards = chunk(chunk(books, d.high), d.piles);
+  const boards = chunk(chunk(books, d.high).map(pileOrder), d.piles);
   return (
     <div ref={box} className="overflow-hidden rounded-2xl bg-[#2b2018] shadow-[inset_0_0_30px_rgba(0,0,0,.55)] ring-1 ring-black/20">
       {boards.map((piles, i) => (

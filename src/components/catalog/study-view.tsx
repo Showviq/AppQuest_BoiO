@@ -1,0 +1,68 @@
+"use client";
+
+// /study: the books people have to study, by field; /sacred-texts: sacred texts by faith (D-121).
+
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { Rows, WorkList } from "@/components/catalog/work-list";
+import { useNum, useT } from "@/components/i18n";
+import { BackButton, Chip, PageTitle, Rail } from "@/components/ui";
+import { filterQuery, pageHref } from "@/lib/catalog-params";
+import { groupNum } from "@/lib/dates";
+import { FAITHS, type FaithSlug, OTHER_FAITH, STUDY_FIELDS } from "@/lib/study";
+import type { WorkHit, WorkPage } from "@/server/catalog/db";
+
+const hrefOf = (field: string | undefined, page = 1) => pageHref("/study", filterQuery({ field }), page);
+
+export function StudyView({ list, counts, field }: { list: WorkPage; counts: { total: number; fields: Record<string, number> }; field?: string }) {
+  const t = useT();
+  const num = useNum();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const pick = (f?: string) => start(() => router.push(hrefOf(f), { scroll: false }));
+  const count = (n: number) => <span className="tabular-nums opacity-70">{num(groupNum(n))}</span>;
+  return (
+    <>
+      <BackButton href="/genre" />
+      <PageTitle subtitle={t("Textbooks, professional manuals, job and language tests", "পাঠ্যবই, পেশাগত বই, চাকরি ও ভাষা পরীক্ষার বই")}>{t("Study", "পড়াশোনা")}</PageTitle>
+      <Rail as="div" role="group" label={t("Fields", "বিষয়")} className="gap-2 pb-1">
+        <Chip active={!field} onClick={() => pick()}>
+          {t("All", "সব")} {count(counts.total)}
+        </Chip>
+        {STUDY_FIELDS.filter((f) => counts.fields[f.slug] || f.slug === field).map((f) => (
+          <Chip key={f.slug} active={f.slug === field} onClick={() => pick(f.slug === field ? undefined : f.slug)}>
+            {t(f.en, f.bn)} {count(counts.fields[f.slug] ?? 0)}
+          </Chip>
+        ))}
+      </Rail>
+      <div className={`mt-3 transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
+        <WorkList list={list} href={(n) => hrefOf(field, n)} />
+      </div>
+    </>
+  );
+}
+
+export function SacredTextsView({ groups }: { groups: { faith: FaithSlug; hits: WorkHit[] }[] }) {
+  const t = useT();
+  const num = useNum();
+  return (
+    <>
+      <span data-no-ads hidden />
+      <BackButton href="/genre/religion" />
+      <PageTitle>{t("Sacred texts", "ধর্মগ্রন্থ")}</PageTitle>
+      <div className="flex flex-col gap-10">
+        {groups.map(({ faith, hits }) => {
+          const f = FAITHS.find((x) => x.slug === faith) ?? OTHER_FAITH;
+          return (
+            <section key={faith} aria-labelledby={`h-${faith}`}>
+              <h2 id={`h-${faith}`} className="font-display text-lg font-bold tracking-tight">
+                {t(f.en, f.bn)} <span className="text-sm font-normal tabular-nums text-ink-soft">{num(hits.length)}</span>
+              </h2>
+              <Rows hits={hits} />
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}

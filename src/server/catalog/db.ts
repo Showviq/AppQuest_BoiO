@@ -7,8 +7,9 @@ import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-of
 import { Pool } from "pg";
 import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, NO_BANGLA_MARK, type Genre, type Period } from "@/lib/genres";
 import { type MagazineAbout, majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
-import { type BookType, bookType } from "@/lib/book-types";
-import { PAGE, pageCount } from "@/lib/catalog-params";
+import { type BookType, SCRIPTURE_PAGES, bookType, capsOf } from "@/lib/book-types";
+import { LIST_TYPES, type ListType, PAGE, pageCount } from "@/lib/catalog-params";
+import { FAITHS, type FaithSlug, HADITH, OTHER_FAITH, STUDY_FIELDS, faithOf, fieldHas, getStudyField } from "@/lib/study";
 import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
 
@@ -155,6 +156,10 @@ export type WorkHit = {
   cover_url: string | null;
   /** URL key (/book/<slug>); null on builds without catalog.slug. */
   slug: string | null;
+  /** Its book type as stored (lib/book-types.ts bookType); null = a book. */
+  kind_hint?: string | null;
+  /** With no author: who else made it, for the line under the title. */
+  maker?: { role: "editor" | "compiler" | "translator"; name: string; alt: string | null } | null;
   /** We hold no Bangla edition of this foreign book (D-095); lists tag it. */
   no_bangla?: boolean;
   /** Only on a person's list: their role(s) on this work, e.g. "translator". */
@@ -343,8 +348,10 @@ export type ListParams = {
   publisher?: string;
   /** Leave this work out (More by this author). */
   exclude?: string;
-  /** Only this book type; "report" lists a publisher's reports (unlisted works, own tab). */
-  type?: "report";
+  /** Only these book types, listed or not (lib/catalog-params.ts LIST_TYPES). */
+  type?: ListType;
+  /** With type "study": a field of study (lib/study.ts). */
+  field?: string;
   /**
    * With `author`: anthologies are left out of an author's list (unless they edited it) and
    * "only" lists just those ("Appears in"). catalog/RULES.md "Anthologies".
@@ -510,8 +517,18 @@ async function loadResolveKey(type: EntityType, key: string): Promise<{ id: stri
   return rows[0] ? { id, slug: rows[0].slug ?? null } : null;
 }
 
+/** A sacred text has no author (catalog/RULES.md "Scripture"), whatever a seller typed there. */
+const WROTE = (cols: Set<string>, authors: string) => (cols.has("kind_hint") ? `CASE WHEN b.kind_hint IS DISTINCT FROM 'scripture' THEN ${authors} END` : authors);
+const IS_HADITH = (cols: Set<string>) => `(b.title${cols.has("subjects") ? " || ' ' || coalesce(array_to_string(b.subjects, ' '), '')" : ""}) ~* '${HADITH}'`;
+/** The editor, else the translator, credited on most of its editions. A sacred text: its translator first, but a hadith's compiler. */
+const MAKER = (cols: Set<string>) => `(SELECT json_build_object('role', ${cols.has("kind_hint") ? `CASE WHEN c.role = 'editor' AND b.kind_hint = 'scripture' AND ${IS_HADITH(cols)} THEN 'compiler' ELSE c.role END` : "c.role"}, 'name', ${NAME("mp")}, 'alt', ${NAME_ALT("mp")})
+   FROM catalog.edition me JOIN catalog.contribution c ON c.edition_id = me.id JOIN catalog.person mp ON mp.id = c.person_id
+   WHERE me.work_id = b.work_id AND c.role IN ('editor', 'translator')
+   GROUP BY c.role, mp.id ORDER BY ${cols.has("kind_hint") ? `(c.role = 'editor') = (b.kind_hint IS DISTINCT FROM 'scripture' OR ${IS_HADITH(cols)})` : "c.role = 'editor'"} DESC, count(*) DESC, min(c.position), mp.id LIMIT 1)`;
 const HIT_COLS = (cols: Set<string>) =>
-  `b.work_id, b.title, CASE WHEN lower(b.title_rom) <> lower(b.title) THEN b.title_rom END AS title_rom, b.authors, ${AUTHORS_EN()} AS authors_en, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
+  `b.work_id, b.title, CASE WHEN lower(b.title_rom) <> lower(b.title) THEN b.title_rom END AS title_rom,
+   ${WROTE(cols, "b.authors")} AS authors, ${WROTE(cols, AUTHORS_EN())} AS authors_en, ${cols.has("kind_hint") ? "b.kind_hint" : "NULL::text"} AS kind_hint,
+   CASE WHEN ${WROTE(cols, "b.authors")} IS NULL THEN ${MAKER(cols)} END AS maker, b.year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
    b.publisher_bn, b.publisher_en, b.edition_count::int AS edition_count, ${COVER()} AS cover_url,
    ${slugSql(cols.has(SLUGS) ? "work" : null, "b.work_id")} AS slug,
    ${cols.has("subjects") ? `coalesce('${NO_BANGLA_MARK}' = ANY(b.subjects), false)` : "false"} AS no_bangla,
@@ -541,21 +558,26 @@ function orderBy(sort: Sort, cols: Set<string>) {
 }
 
 /**
- * Visibility (catalog/RULES.md, catalog.work.visibility): 'listed' works show everywhere; 'unlisted'
- * ones (Arabic/Urdu titles, exam guides and textbooks, foreign Open Library-only books) only in an
- * ISBN scan and in search when the query is their exact title; 'hidden' ones nowhere (book page 404).
+ * Visibility (catalog/RULES.md, catalog.work.visibility): 'listed' works show where their type does (lib/book-types.ts,
+ * D-121); 'unlisted' ones (Arabic/Urdu titles, foreign Open Library-only books) only in an ISBN scan and in search when
+ * the query is their exact title; 'hidden' ones nowhere (book page 404).
  * Builds without the column list everything.
  */
 const LISTED = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility = 'listed'" : "true");
-const NOT_HIDDEN = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility <> 'hidden'" : "true");
+/** Not of this type. One condition each, never NOT IN: the partial indexes of book_search are found by the exact text. */
+const NOT_TYPE = (cols: Set<string>, ...types: Exclude<BookType, "book">[]) => (cols.has("kind_hint") ? types.map((x) => `b.kind_hint IS DISTINCT FROM '${x}'`) : []);
+const NOT_HIDDEN = (cols: Set<string>) =>
+  [cols.has("visibility") ? "b.visibility <> 'hidden'" : "true", ...(SCRIPTURE_PAGES ? [] : NOT_TYPE(cols, "scripture"))].join(" AND ");
+/** An author's or publisher's own books: study books have their own tab, sacred texts their own page. */
+const OWN_LIST = (cols: Set<string>) => [LISTED(cols), ...NOT_TYPE(cols, "academic", "scripture")].join(" AND ");
 /**
  * Discovery surfaces (browse, rails, popular, genre pages): listed works whose type is discoverable
- * (lib/book-types.ts: reference works are listed, so authors and publishers show them, but stay out
- * of Discover), and backed by a second source (catalog/RULES.md "Backed"): a work known only from one
+ * (reference works show on their author's and publisher's page, study books and sacred texts on pages of their
+ * own), not switched off for Discover one by one (`quiet`: a promised cure, erotica, a dispute), and backed by a second source (catalog/RULES.md "Backed"): a work known only from one
  * store listing stays on its author's and publisher's pages and in search, not in Discover.
  */
 const DISCOVERABLE = (cols: Set<string>) =>
-  [LISTED(cols), cols.has("kind_hint") ? "b.kind_hint IS DISTINCT FROM 'reference'" : null, cols.has("backed") ? "b.backed" : null]
+  [LISTED(cols), ...NOT_TYPE(cols, "reference", "academic", "scripture"), cols.has("quiet") ? "NOT b.quiet" : null, cols.has("backed") ? "b.backed" : null]
     .filter(Boolean)
     .join(" AND ");
 
@@ -906,11 +928,11 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
   // Without a query (browse, rails, popular, author and publisher lists): listed works only.
   // With one, see the search branch below.
   const where: string[] =
-    p.type === "report"
-      ? [NOT_HIDDEN(cols), cols.has("kind_hint") ? "b.kind_hint = 'report'" : "false"]
+    p.type
+      ? [NOT_HIDDEN(cols), cols.has("kind_hint") ? `b.kind_hint = ANY(${arg(LIST_TYPES[p.type])}::text[])` : "false"]
       : q
         ? []
-        : [p.author || p.publisher ? LISTED(cols) : DISCOVERABLE(cols)];
+        : [p.author || p.publisher ? OWN_LIST(cols) : DISCOVERABLE(cols)];
   if (p.lang && /^[a-z]{2,3}$/.test(p.lang) && cols.has("lang")) where.push(`b.lang = ${arg(p.lang)}`);
   if (p.subject) {
     const subjects = await subjectNames(p.subject);
@@ -924,6 +946,8 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
     const subjects = await genreSubjects(p.genre);
     where.push(subjects.length ? `b.subjects && ${arg(subjects)}::text[]` : "false");
   }
+  const field = getStudyField(p.field);
+  if (field) where.push(`b.subjects && ${arg((await subjectList()).filter((s) => fieldHas(field, s)))}::text[]`);
   if (isUuid(p.exclude)) where.push(`b.work_id <> ${arg(p.exclude)}`);
   // Periods (lib/genres.ts PERIODS): Classic ≤ 1960, New = this year and last, Modern between.
   const year = new Date().getUTCFullYear();
@@ -945,8 +969,9 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
                WHERE e.work_id = b.work_id AND c.person_id = ${a}) AS role`;
     // Anthologies they wrote for (not edited) go to "Appears in", not their own books.
     const inAnthology = `(${ANTHOLOGY(cols)} AND NOT ${EDITS(a)})`;
-    where.push(p.anthology === "only" ? inAnthology : `NOT ${inAnthology}`);
-    if (!q && p.anthology !== "only" && HAS_SETS(cols)) where.push(`NOT ${SET_VOLUME(a)}`);
+    // One tab holds all their study books: volumes and multi-author ones too.
+    if (!p.type) where.push(p.anthology === "only" ? inAnthology : `NOT ${inAnthology}`);
+    if (!q && !p.type && p.anthology !== "only" && HAS_SETS(cols)) where.push(`NOT ${SET_VOLUME(a)}`);
   }
   // A publisher's list shows the publisher's own edition: its cover (stored copy or Open Library, as on the
   // book page, D-061) and year, and links to it. The best of theirs: with a cover, with an ISBN, newest.
@@ -1032,6 +1057,14 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
            AND (drv.tot <= 2000 OR NOT EXISTS (SELECT 1 FROM al WHERE NOT (c.fuzzy_words && al.a)))`
       : `SELECT c.work_id FROM serving.book_search c, q
          WHERE NOT q.many ${seriesKeys ? "AND NOT EXISTS (SELECT 1 FROM ss)" : ""} AND q.n <% c.search_text`;
+    // Study books, reports and magazine issues answer in a group of their own ("documents"); unlisted works and those
+    // only when the query is their exact title, and then they stand with the books, not in the group.
+    const found =
+      p.type === "documents"
+        ? "NOT b.exact"
+        : p.type
+          ? "true"
+          : `((${[LISTED(cols), ...NOT_TYPE(cols, ...LIST_TYPES.documents)].join(" AND ")}) OR b.exact) AND ${NOT_HIDDEN(cols)}`;
     const client = await pool.connect();
     try {
       // one round trip; JIT would compile this query's large cost estimate for ~400 ms of a 20 ms run
@@ -1071,8 +1104,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
                ${seriesKeys ? "UNION ALL SELECT se.work_id FROM catalog.series_entry se WHERE se.series_id IN (SELECT id FROM ss)" : ""})
                ${where.length ? `AND ${where.join(" AND ")}` : ""})
            SELECT ${HIT_COLS(cols)}${role}${pubCols} FROM b${pubJoin}
-           -- unlisted works only on an exact title match; hidden never
-           WHERE ${cols.has("visibility") ? "(b.visibility = 'listed' OR (b.visibility = 'unlisted' AND b.exact))" : "true"}
+           WHERE ${found}
            ORDER BY ${order} ${page}`,
           args,
         )
@@ -1198,6 +1230,35 @@ export async function genrePage(slug: string, sort: Sort | undefined, page: numb
   const p: ListParams = { genre: [slug], sort, limit: PAGE };
   const head = await lasting(`genre-list:${slug}:${sort ?? ""}:${PAGE}:counted`, () => listWorks({ ...p, count: true }));
   return pageAfter(head, page, (n) => listWorks({ ...p, offset: (n - 1) * PAGE }));
+}
+
+/** How many study books each field has (lib/study.ts), and all together. */
+export async function studyCounts(): Promise<{ total: number; fields: Record<string, number> }> {
+  return lasting("study-counts", async () => {
+    const cols = await servingCols();
+    if (!cols.has("kind_hint")) return { total: 0, fields: {} };
+    const { rows } = await pool.query<{ subjects: string[]; n: number }>(
+      `SELECT coalesce(b.subjects, '{}') AS subjects, count(*)::int AS n FROM serving.book_search b WHERE b.kind_hint = 'academic' AND ${NOT_HIDDEN(cols)} GROUP BY 1`,
+    );
+    const fields: Record<string, number> = {};
+    for (const f of STUDY_FIELDS) fields[f.slug] = rows.reduce((sum, r) => sum + (r.subjects.some((s) => fieldHas(f, s)) ? r.n : 0), 0);
+    return { total: rows.reduce((sum, r) => sum + r.n, 0), fields };
+  });
+}
+
+/** Every sacred text we hold, by faith, each in the order of its name. */
+export async function sacredTexts(): Promise<{ faith: FaithSlug; hits: WorkHit[] }[]> {
+  return lasting("sacred-texts", async () => {
+    const cols = await servingCols();
+    if (!cols.has("kind_hint") || !SCRIPTURE_PAGES) return [];
+    const { rows } = await pool.query<WorkHit & { subjects: string[] }>(
+      `SELECT ${HIT_COLS(cols)}, coalesce(b.subjects, '{}') AS subjects FROM serving.book_search b WHERE b.kind_hint = 'scripture' AND ${NOT_HIDDEN(cols)} ORDER BY b.title, b.work_id LIMIT 2000`,
+    );
+    return [...FAITHS, OTHER_FAITH].flatMap(({ slug }) => {
+      const hits = rows.filter((r) => faithOf(r.title, r.subjects) === slug).map(({ subjects, ...h }) => (void subjects, h));
+      return hits.length ? [{ faith: slug, hits }] : [];
+    });
+  });
 }
 
 /** A genre page's rails: Popular, New and Classics within the genre (cached like Discover). */
@@ -1461,7 +1522,7 @@ async function loadWork(id: string): Promise<Work | null> {
       ),
     );
   // Hidden works (catalog/RULES.md "Visibility") have no page; middleware already 404s them.
-  if (!w.rows[0] || w.rows[0].visibility === "hidden") return null;
+  if (!w.rows[0] || w.rows[0].visibility === "hidden" || (w.rows[0].kind_hint === "scripture" && !SCRIPTURE_PAGES)) return null;
   delete w.rows[0].visibility;
   const kindHint: string | null = w.rows[0].kind_hint ?? null;
   delete w.rows[0].kind_hint;
@@ -1571,23 +1632,26 @@ async function loadWork(id: string): Promise<Work | null> {
   const mainAuthors = authors.rows.filter((a) => a.role === "author").length;
   const contentAuthors = new Set(structure.contents.flatMap((c) => (c.author ? [c.author.trim().toLowerCase()] : []))).size;
   const anthology = mainAuthors >= ANTHOLOGY_MIN_AUTHORS || (structure.series.length === 0 && contentAuthors >= 2);
-  if (!descAllowed(work.description_source)) Object.assign(work, { description: null, description_source: null, description_url: null, description_en: null });
+  const type = bookType(kindHint, structure.kind);
+  const { shared } = capsOf(type);
+  if (!shared || !descAllowed(work.description_source)) Object.assign(work, { description: null, description_source: null, description_url: null, description_en: null });
 
   return {
     ...work,
-    authors: authors.rows,
+    // A sacred text has no author, and its page says only what the printed book does (catalog/RULES.md "Scripture").
+    authors: shared ? authors.rows : authors.rows.filter((a) => a.role !== "author"),
     editions: editions.rows.map((e) => ({ ...e, offers: offers.get(e.id) ?? [] })),
     default_edition_id: defaultEdition,
     subjects: subjects.rows.map((s) => s.subject),
     translations,
-    adaptations: related.filter((r) => r.dir === "adaptation").map(relatedWork),
-    adapted_from: related.filter((r) => r.dir === "source").map(relatedWork),
+    adaptations: shared ? related.filter((r) => r.dir === "adaptation").map(relatedWork) : [],
+    adapted_from: shared ? related.filter((r) => r.dir === "source").map(relatedWork) : [],
     ...structure,
     contents,
-    type: bookType(kindHint, structure.kind),
+    type,
     anthology,
-    about,
-    pieces: inBook.filter((p) => !shown.has(p.id)).map(({ evidence, ...p }) => (void evidence, p)),
+    about: shared ? about : [],
+    pieces: !shared ? [] : inBook.filter((p) => !shown.has(p.id)).map(({ evidence, ...p }) => (void evidence, p)),
   };
 }
 
@@ -2096,7 +2160,7 @@ export async function searchSeries(q: string, limit = 3): Promise<SeriesHit[]> {
               (SELECT json_agg(x) FROM (
                  SELECT b2.work_id AS id, b2.title, ${COVER("b2")} AS url
                  FROM catalog.series_entry s2 JOIN serving.book_search b2 ON b2.work_id = s2.work_id
-                 WHERE s2.series_id = s.id AND ${NOT_HIDDEN(cols).replace("b.", "b2.")}
+                 WHERE s2.series_id = s.id AND ${NOT_HIDDEN(cols).replaceAll("b.", "b2.")}
                  ORDER BY (b2.cover_url IS NOT NULL) DESC, s2.is_collection, s2.sort_key NULLS LAST LIMIT 3) x) AS covers,
               json_agg(json_build_array(b.authors, se.is_collection, ${AUTHORS_EN()}) ORDER BY se.sort_key NULLS LAST, b.title) AS entries
        FROM catalog.series_entry se JOIN serving.book_search b ON b.work_id = se.work_id

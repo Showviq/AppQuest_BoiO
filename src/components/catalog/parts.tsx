@@ -2,6 +2,7 @@
 
 // Building blocks for catalog lists: rows, rail tiles, skeletons, chip links.
 
+import { bookType, typeLabel } from "@/lib/book-types";
 import { By } from "@/components/names";
 import { Library, Newspaper, Package, Search } from "lucide-react";
 import Link from "next/link";
@@ -43,8 +44,9 @@ export function useVolumeLabel() {
 }
 
 /** Collection / Volume / Magazine badges for a list hit; nothing for a single book. */
-export function KindBadges({ h }: { h: Pick<WorkHit, "kind" | "volume"> }) {
+export function KindBadges({ h }: { h: Pick<WorkHit, "kind" | "volume" | "kind_hint"> }) {
   const t = useT();
+  const type = typeLabel(bookType(h.kind_hint));
   const vol = useVolumeLabel()(h.volume);
   if (h.kind === "periodical") {
     return (
@@ -53,9 +55,11 @@ export function KindBadges({ h }: { h: Pick<WorkHit, "kind" | "volume"> }) {
       </Badge>
     );
   }
-  if (h.kind !== "collection" && h.kind !== "part") return null;
+  const label = type && <Badge>{t(type.en, type.bn)}</Badge>;
+  if (h.kind !== "collection" && h.kind !== "part") return label;
   return (
     <>
+      {label}
       {h.kind === "collection" ? (
         <Badge tone="forest">
           <Library size={12} aria-hidden /> {t("Collection", "সংকলন")}
@@ -178,7 +182,7 @@ export function WorkRow({ h, second = false }: { h: WorkHit; /** Its second titl
         <div className="min-w-0 flex-1">
           <p className="font-serif text-lg leading-snug">{h.title}</p>
           {second && h.title_rom && <p className="truncate text-xs text-ink-soft">{h.title_rom}</p>}
-          <p className="mt-0.5 truncate text-sm text-forest"><By b={h} unknown /></p>
+          <p className="mt-0.5 truncate text-sm text-forest"><By b={h} /></p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {h.year ? <span>{num(h.year)}</span> : null}
             {(h.publisher_bn || h.publisher_en) && <span className="truncate">{h.publisher_bn ?? h.publisher_en}</span>}
@@ -211,7 +215,7 @@ export function WorkTile({ h }: { h: WorkHit }) {
         <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} fill />
       </span>
       <span className="mt-2 block line-clamp-2 font-serif text-sm leading-snug underline-offset-4 group-hover:underline">{h.title}</span>
-      <span className="block line-clamp-1 text-xs text-ink-soft"><By b={h} unknown /></span>
+      <span className="block line-clamp-1 text-xs text-ink-soft">{h.authors || h.maker ? <By b={h} /> : (h.publisher_bn ?? h.publisher_en)}</span>
     </Link>
   );
 }

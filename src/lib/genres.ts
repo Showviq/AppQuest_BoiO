@@ -9,7 +9,7 @@
 // Mock books (genres: string[]) map through MOCK_GENRE.
 
 import {
-  Atom, Backpack, BookImage, BookOpen, Contact, Drama, Feather, Fingerprint, Flag, Ghost, Heart, HeartPulse, Hourglass,
+  Atom, Backpack, BookImage, BookOpen, Contact, Cpu, Drama, Feather, Fingerprint, Flag, Ghost, Heart, HeartPulse, Hourglass,
   Landmark, Languages, Laugh, Lightbulb, MoonStar, Music, Palette, PenLine, Plane, Rocket, Scale, Scroll, ScrollText,
   Shapes, Sparkles, Sprout, TrendingUp,
   type LucideIcon,
@@ -263,6 +263,17 @@ export const GENRES: Genre[] = [
     about: ["Popular science, space, animals and the natural world.", "জনপ্রিয় বিজ্ঞান, মহাকাশ, প্রাণী ও প্রকৃতি।"],
     match: /\bscien(ce|tific|tists?)\b|\bnature\b|animal|space|astronomy|environment|outdoors|agricultur|farming|gardening|\b(biology|physics|ecology|botany|zoology|mathematics|birds?|climatic changes)\b/i,
     except: not(TEXTBOOK, FICTION, /computer science|social science|political|\bscientist and|^scientists?$|islam (&|and) science|library science|genius/),
+  },
+  {
+    slug: "technology",
+    en: "Technology & computing",
+    bn: "প্রযুক্তি ও কম্পিউটার",
+    icon: Cpu,
+    tint: "#4f46e5",
+    about: ["Computers, programming, the internet and how things work.", "কম্পিউটার, প্রোগ্রামিং, ইন্টারনেট ও প্রযুক্তি।"],
+    match: /computer|programming|software|\binternet\b|information[ -]technology|artificial intelligence|\brobot|^technology$/i,
+    // Not TEXTBOOK whole: shops file learn-to-code books under "Computer Science & Engineering".
+    except: not(/department of|\bhsc\b|\bssc\b|\bbcs\b|admission|job preparation|class [0-9]|social aspects/, FICTION),
   },
   {
     slug: "self-help",

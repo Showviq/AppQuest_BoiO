@@ -4,6 +4,7 @@
 // out from this browser (D-060). What a tap does is decided in lib/reading.ts (docs/14-reading-model.md);
 // screens use useReading() (components/library/use-reading.ts), which adds the message and Undo.
 
+import { capsOf } from "@/lib/book-types";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ensureBooks } from "@/components/book-loader";
 import { deviceBooks, saveDeviceBooks } from "@/components/device-copy";
@@ -174,14 +175,17 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       const waiting = early.current.splice(0);
       if (waiting.length && guestMay("mine", () => waiting.forEach((f) => f()))) waiting.forEach((f) => f());
       const now = Date.now();
-      const idle = Object.entries(latest.current.library).filter(([, e]) => idleTooLong(e, now));
-      const moved = idle.map(([bookId]) => {
-        const undo = act(bookId, (s, c) => stop(s, c, true));
-        // Undo also starts the 60 days again, or the next visit would move it once more.
-        return { bookId, undo: () => undo() && (act(bookId, keep), true) };
-      });
-      // Told once their titles are here.
-      if (moved.length) void ensureBooks(moved.map((m) => m.bookId)).finally(() => setNotices(moved));
+      const idle = () => Object.entries(latest.current.library).filter(([, e]) => idleTooLong(e, now)).map(([bookId]) => bookId);
+      // Once their titles and types are here: a sacred text is never "Not finished" (lib/book-types.ts `shared`).
+      if (idle().length)
+        void ensureBooks(idle()).finally(() => {
+          const moved = idle().filter((bookId) => capsOf(getBook(bookId)?.type).shared).map((bookId) => {
+            const undo = act(bookId, (s, c) => stop(s, c, true));
+            // Undo also starts the 60 days again, or the next visit would move it once more.
+            return { bookId, undo: () => undo() && (act(bookId, keep), true) };
+          });
+          if (moved.length) setNotices(moved);
+        });
       // Books first seen on this device: fetch their cards, then show them. The demo books too, for
       // their catalog covers (Home's rails).
       void ensureBooks([...Object.keys(mine.library), ...mine.logs.map((l) => l.bookId), ...books.map((b) => b.id)]).then((added) => added && setMine({ ...latest.current }));

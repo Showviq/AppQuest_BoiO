@@ -42,15 +42,17 @@ export default async function PublisherPage({
     const uid = await getSessionUserId();
     const seed = picksFor(publisher.id);
     const reportFilters = { publisher: publisher.id, type: "report" as const };
+    const studyFilters = { publisher: publisher.id, type: "study" as const };
     const role = teamRole(uid, publisher.id).catch(() => null);
-    const [list, claim, pickHits, reports, followers, posts, team, invite, page] = await Promise.all([
+    const [list, claim, pickHits, reports, study, followers, posts, team, invite, page] = await Promise.all([
       listWorksPage(filters, parsePage(sp)),
       pageClaim("publisher", publisher.id, uid).catch(() => undefined),
       getWorkHits(seed.map((x) => x.workId))
         .then((h) => atPublisherEdition(h, publisher.id))
         .catch(() => []),
-      // Reports and documents are unlisted (catalog/RULES.md "Book types"): their own tab.
+      // Reports and documents, and study books, are not in the main list (catalog/RULES.md "Book types"): their own tabs.
       listWorksPage(reportFilters, 1).catch(() => undefined),
+      listWorksPage(studyFilters, 1).catch(() => undefined),
       followerCount(publisher.id, "publisher").catch(() => 0),
       listPosts(uid, { by: publisher.id, kind: "post" }).catch(() => undefined),
       role,
@@ -74,6 +76,7 @@ export default async function PublisherPage({
           sections={claim?.claimed ? page?.sections : undefined}
           tab={typeof sp.tab === "string" ? sp.tab : undefined}
           reports={reports?.hits.length ? { list: reports, filters: reportFilters } : undefined}
+          study={study?.hits.length ? { list: study, filters: studyFilters } : undefined}
           footer={<CatalogPageActions key="actions" staff={!!(await getStaff())} type="publisher" id={publisher.id} claim={claim} />}
         />
     );

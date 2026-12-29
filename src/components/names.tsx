@@ -5,7 +5,9 @@ import { useLang, useT } from "@/components/i18n";
 import { nameIn, namesIn, personNames } from "@/lib/names";
 
 /** A book (author, authorAlt) or a search hit (authors, authors_en). */
-type Credited = { author?: string | null; authorAlt?: string | null; authors?: string | null; authors_en?: string | null };
+type Credited = { author?: string | null; authorAlt?: string | null; authors?: string | null; authors_en?: string | null; maker?: Maker | null };
+/** Who made a book that has no author. */
+type Maker = { role: "editor" | "compiler" | "translator"; name: string; alt?: string | null };
 
 /** Writers' names in the reader's language (D-118): the one place that decides, besides lib/names.ts. */
 export function useNames() {
@@ -21,11 +23,22 @@ export function useNames() {
   );
 }
 
-/** The writers of a book, as text. */
-export function By({ b, unknown = false }: { b: Credited | null | undefined; unknown?: boolean }) {
+/**
+ * The writers of a book, as text; without one, its editor or translator with the role (catalog/RULES.md "Who made
+ * it"). Nobody named: nothing. We say "unknown" only where a source does.
+ */
+export function By({ b }: { b: Credited | null | undefined }) {
   const t = useT();
-  const text = useNames().by(b);
-  return <>{text || (unknown ? t("Unknown author", "লেখক অজানা") : "")}</>;
+  const names = useNames();
+  const text = names.by(b);
+  if (text || !b?.maker) return <>{text}</>;
+  const name = names.name(b.maker);
+  const line = {
+    editor: t(`Edited by ${name}`, `সম্পাদনা: ${name}`),
+    compiler: t(`Compiled by ${name}`, `সংকলন: ${name}`),
+    translator: t(`Translated by ${name}`, `অনুবাদ: ${name}`),
+  };
+  return <>{line[b.maker.role]}</>;
 }
 
 /** One writer's name. */

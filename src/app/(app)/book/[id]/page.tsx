@@ -10,6 +10,7 @@ import { CatalogPageActions } from "@/components/catalog/page-actions";
 import { getStaff } from "@/server/auth/roles";
 import { getSessionUserId } from "@/server/auth/session";
 import { workEditable } from "@/server/catalog/review";
+import { capsOf } from "@/lib/book-types";
 import type { CastPerson } from "@/lib/characters";
 import { charactersIn } from "@/server/characters";
 import { peopleIn } from "@/server/characters/people";
@@ -39,13 +40,15 @@ export default async function BookPage({
     throw e;
   }
   if (!work) notFound();
-  const triviaP = workTrivia(work.id); // "Did you know?" (catalog/RULES.md "Trivia")
+  // A sacred text's page keeps to facts (lib/book-types.ts `shared`).
+  const { shared } = capsOf(work.type);
+  const triviaP = shared ? workTrivia(work.id) : []; // "Did you know?" (catalog/RULES.md "Trivia")
   const statsP = workStats(work.id).catch((): WorkStats | undefined => undefined); // ratings from library.work_stats
-  const castP = charactersIn(work.id).catch((): string[] => []);
-  const peopleP = peopleIn("work", work.id).catch((): CastPerson[] => []);
+  const castP = shared ? charactersIn(work.id).catch((): string[] => []) : [];
+  const peopleP = shared ? peopleIn("work", work.id).catch((): CastPerson[] => []) : [];
   // An anthology (catalog/RULES.md "Anthologies"): About the editors only, never a tab per writer.
   const about = await authorsAbout(
-    work.authors.filter((a) => a.role === (work.anthology ? "editor" : "author")).map((a) => a.id),
+    work.authors.filter((a) => shared && a.role === (work.anthology ? "editor" : "author")).map((a) => a.id),
     work.id,
   ).catch((): AuthorAbout[] => []);
   // A verified author / publisher of this book may edit its safe fields (docs/07-catalog-plan.md D).

@@ -28,7 +28,8 @@ type ShelvesApi = ReturnType<typeof useShelves>;
 
 /**
  * The actions card on the book page. Owns its sheets. `caps` (lib/book-types.ts) hides what the
- * book's type does not allow: a report or a magazine issue can only be shelved.
+ * book's type does not allow: a report or a magazine issue can only be shelved, and a book read in private
+ * (`shared` false) has no "Not finished": nobody keeps score of it.
  */
 export function BookActions({
   book,
@@ -122,9 +123,11 @@ export function BookActions({
           <div className="-mx-1 mt-1">
             <CopyRow book={book} editions={editions} onChange={() => setSheet("copy")} />
           </div>
-          <button type="button" onClick={() => go.stop(book.id)} className="mt-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft hover:bg-surface hover:text-ink">
-            <BookX size={14} aria-hidden /> {t("Not finished", "অসমাপ্ত")}
-          </button>
+          {caps.shared && (
+            <button type="button" onClick={() => go.stop(book.id)} className="mt-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft hover:bg-surface hover:text-ink">
+              <BookX size={14} aria-hidden /> {t("Not finished", "অসমাপ্ত")}
+            </button>
+          )}
         </div>
       )}
 
@@ -163,6 +166,12 @@ export function BookActions({
         </div>
       )}
 
+      {!caps.shared && (
+        <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-ink-soft">
+          <Lock size={13} aria-hidden /> {t("Only you see that you read it", "আপনি পড়ছেন, তা শুধু আপনি দেখেন")}
+        </p>
+      )}
+
       {(caps.log || caps.rate || caps.review) && (
         <div className="mt-3 flex gap-2">
           <button
@@ -192,16 +201,16 @@ export function BookActions({
       {caps.log && <BookDiary book={book} onAdd={() => setSheet("update")} />}
 
       <ShelvesSheet book={book} api={shelvesApi} open={sheet === "shelves"} onClose={close} />
-      <ReviewSheet open={sheet === "review"} onClose={close} bookId={book.id} editions={editions} edition={edition} />
-      {(sheet === "update" || sheet === "copy") && <UpdateSheet key={sheet} book={book} editions={editions} atCopy={sheet === "copy"} open onClose={close} onFinish={() => setSheet("review")} />}
+      {caps.review && <ReviewSheet open={sheet === "review"} onClose={close} bookId={book.id} editions={editions} edition={edition} />}
+      {(sheet === "update" || sheet === "copy") && <UpdateSheet key={sheet} book={book} editions={editions} atCopy={sheet === "copy"} open onClose={close} onFinish={caps.review ? () => setSheet("review") : undefined} />}
       <DatesSheet book={book} open={sheet === "dates"} onClose={close} />
-      <StatusSheet book={book} open={sheet === "status"} onClose={close} total={total} />
+      <StatusSheet book={book} caps={caps} open={sheet === "status"} onClose={close} total={total} />
     </section>
   );
 }
 
 /** The status that is on was tapped again, and there is something to lose: say what the reader can do. */
-function StatusSheet({ book, open, onClose, total }: { book: Book; open: boolean; onClose: () => void; total: number }) {
+function StatusSheet({ book, caps, open, onClose, total }: { book: Book; caps: BookCaps; open: boolean; onClose: () => void; total: number }) {
   const t = useT();
   const num = useNum();
   const { library, logs } = useLibrary();
@@ -223,7 +232,7 @@ function StatusSheet({ book, open, onClose, total }: { book: Book; open: boolean
     </button>
   );
   const goes = [
-    e?.rating ? t("your stars", "রেটিং") : null,
+    e?.rating && caps.rate ? t("your stars", "রেটিং") : null,
     mine.some((l) => l.review) ? t("your review", "রিভিউ") : null,
     dates ? t(`${dates === 1 ? "the date" : `${dates} dates`}`, `${num(dates)}টি তারিখ`) : null,
   ].filter(Boolean);
@@ -238,7 +247,7 @@ function StatusSheet({ book, open, onClose, total }: { book: Book; open: boolean
       ) : (
         <>
           {row(<BookCheck size={18} aria-hidden />, t("Finished", "শেষ করেছি"), () => go.finish(book.id, total))}
-          {row(<BookX size={18} aria-hidden />, isRereading(e) ? t("Stop re-reading", "আবার পড়া থামান") : t("Not finished", "অসমাপ্ত"), () => go.stop(book.id))}
+          {caps.shared && row(<BookX size={18} aria-hidden />, isRereading(e) ? t("Stop re-reading", "আবার পড়া থামান") : t("Not finished", "অসমাপ্ত"), () => go.stop(book.id))}
           {row(<BookmarkPlus size={18} aria-hidden />, t("Later: back to the Reading list", "পরে পড়ব: পড়ার তালিকায়"), () => go.want(book.id))}
           {row(<Trash2 size={18} aria-hidden />, t("I'm not reading this", "এটি পড়ছি না"), () => go.clear(book.id), true)}
         </>

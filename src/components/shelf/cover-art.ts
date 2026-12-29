@@ -6,7 +6,7 @@ import type { SpineColours } from "@/lib/cover-palette";
 import { coverSrc } from "@/lib/cover-src";
 import type { Book } from "@/lib/mock-data";
 import type { ShelfCoverStyle } from "@/lib/reader-data";
-import { TRIM, spineOf } from "./spine";
+import { TRIM, pileOrder, spineOf } from "./spine";
 
 export const W = 160;
 export const DEFAULT_COLOR = "#2e3192";
@@ -172,7 +172,7 @@ export function coverArt(s: ArtShelf, books: Book[], colours: Colours, h = 90, {
       return [...out, { k: "rect", x: 26, y: h / 2 - 21, w: 108, h: 42, fill: CREAM, r: 1.5 }, { k: "path", d: `M29 ${h / 2 - 18}h102v36h-102z`, stroke: "#18242c", width: 0.5, dash: "2 1.4", o: 0.6 }, ...title(s.name, 34, h / 2 - 16, 92, 32, 13, "#18242c", true)];
     }
     case "stack": {
-      const list = books.slice(0, tall ? 14 : 8);
+      const list = pileOrder(books.slice(0, tall ? 14 : 8));
       const side = name && !tall;
       const [px, pw] = side ? [80, 74] : [22, W - 44];
       const each = Math.min(tall ? 13 : 11, (h - 18) / list.length);
@@ -208,7 +208,8 @@ export function coverArt(s: ArtShelf, books: Book[], colours: Colours, h = 90, {
             continue;
           }
           let y = base;
-          const pile = Array.from({ length: levels - ((bo + sl) % 2) }, () => at(next++));
+          // Drawn from the bottom up.
+          const pile = pileOrder(Array.from({ length: levels - ((bo + sl) % 2) }, () => at(next++)).reverse()).reverse();
           for (const b of pile) {
             const sp = spineOf(b);
             const th = (inner / levels) * sp.thick;

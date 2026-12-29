@@ -4,6 +4,21 @@
 // Classic period.
 
 import { genreOfSubjectParam, getGenre, type Period } from "@/lib/genres";
+import { getStudyField } from "@/lib/study";
+
+/**
+ * Lists of one or a few book types (catalog/RULES.md "Book types"), as the values of work.kind_hint. These types stay
+ * out of the ordinary lists, so each has a place of its own:
+ * report = a publisher's Reports tab; study = the Study page and tabs; documents = the second group in search;
+ * consult = the closed row on a genre page.
+ */
+export const LIST_TYPES = {
+  report: ["report"],
+  study: ["academic"],
+  documents: ["academic", "report", "periodical"],
+  consult: ["academic", "reference"],
+} as const;
+export type ListType = keyof typeof LIST_TYPES;
 
 export type CatalogSort = "relevance" | "popular" | "newest";
 export type CatalogFilters = {
@@ -16,8 +31,9 @@ export type CatalogFilters = {
   period?: Period;
   author?: string;
   publisher?: string;
-  /** "report": a publisher's reports and documents (catalog/RULES.md "Book types"). */
-  type?: "report";
+  type?: ListType;
+  /** With type "study": a field of study (lib/study.ts). */
+  field?: string;
   /** "only": an author's anthologies (catalog/RULES.md "Anthologies"), the "Appears in" list. */
   anthology?: "only";
 };
@@ -71,7 +87,8 @@ export function parseFilters(raw: Raw): CatalogFilters {
     period: p === "classic" || p === "modern" || p === "new" ? p : undefined,
     author: get("author"),
     publisher: get("publisher"),
-    type: get("type") === "report" ? "report" : undefined,
+    type: Object.hasOwn(LIST_TYPES, get("type") ?? "") ? (get("type") as ListType) : undefined,
+    field: getStudyField(get("field"))?.slug,
     anthology: get("anthology") === "only" ? "only" : undefined,
   };
 }

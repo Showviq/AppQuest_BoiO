@@ -12,6 +12,9 @@ export type Spine = SpineColours & {
   trim: 0 | 1 | 2 | 3 | 4;
 };
 
+/** A pile from the top down: nothing lies on a sacred text, so it comes first. */
+export const pileOrder = (pile: Book[]) => [...pile.filter((b) => b.type === "scripture"), ...pile.filter((b) => b.type !== "scripture")];
+
 export function spineOf(b: Pick<Book, "id" | "pages" | "cover">, colours?: SpineColours): Spine {
   let n = 0;
   for (const c of b.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;

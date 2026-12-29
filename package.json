@@ -31,6 +31,7 @@
     "smoke:tips": "node scripts/smoke/tips.mjs",
     "smoke:series": "node scripts/smoke/series.mjs",
     "smoke:characters": "node scripts/smoke/characters.mjs",
+    "smoke:types": "node scripts/smoke/types.mjs",
     "db:seed-demo": "tsx scripts/db/seed-demo.mts",
     "db:demo-pages": "node scripts/db/demo-pages.mjs",
     "test-accounts": "node scripts/db/test-accounts.mjs",

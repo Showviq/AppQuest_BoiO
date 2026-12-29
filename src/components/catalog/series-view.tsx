@@ -385,7 +385,7 @@ function BookRow({ h, series, label }: { h: SeriesItem; series: string; label?: 
         <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="font-serif leading-snug">{bookTitleInSeries(h.title, series)}</p>
-          <p className="truncate text-sm text-forest"><By b={h} unknown /></p>
+          <p className="truncate text-sm text-forest"><By b={h} /></p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
             {h.year ? <span>{num(h.year)}</span> : null}
             {h.kind === "part" && <Badge>{t("Volume", "খণ্ড")}</Badge>}

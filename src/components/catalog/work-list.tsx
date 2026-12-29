@@ -3,9 +3,9 @@
 import { SearchX } from "lucide-react";
 import { useRef, useState } from "react";
 import { WorkRow } from "@/components/catalog/parts";
-import { useT } from "@/components/i18n";
+import { useNum, useT } from "@/components/i18n";
 import { Pager } from "@/components/pager";
-import { EmptyState, motionOK } from "@/components/ui";
+import { Accordion, EmptyState, motionOK } from "@/components/ui";
 import { type CatalogFilters, PAGE, filterQuery, pageCount } from "@/lib/catalog-params";
 import type { WorkHit, WorkPage } from "@/server/catalog/db";
 
@@ -33,6 +33,24 @@ export function WorkList({ list, href, empty, second }: { list: WorkPage; second
       <Rows hits={list.hits} second={second} />
       <Pager page={list.page} pages={pageCount(list.total)} hasMore={list.hasMore} href={href} />
     </>
+  );
+}
+
+/**
+ * Under a list of books: the ones of other types that answer the same question (study books, reference works,
+ * reports), closed so they never crowd the books. `open`: there is nothing else to show.
+ */
+export function OtherTypes({ list, filters, title, open }: { list: WorkPage | undefined; filters: CatalogFilters; title: string; open?: boolean }) {
+  const num = useNum();
+  if (!list?.hits.length) return null;
+  const count = list.total ?? list.hits.length;
+  return (
+    <div className="mt-8 border-t border-line">
+      {/* By filters: another search starts from its own first page. */}
+      <Accordion key={filterQuery(filters)} title={title} meta={num(count) + (list.total === undefined && list.hasMore ? "+" : "")} defaultOpen={open}>
+        <WorkTabList first={list} filters={filters} />
+      </Accordion>
+    </div>
   );
 }
 

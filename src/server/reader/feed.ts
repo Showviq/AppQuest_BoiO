@@ -2,6 +2,7 @@ import "server-only";
 import { type RawBuilder, sql } from "kysely";
 import { ART_BOOKS } from "@/components/shelf/cover-art";
 import { type ActivityItem, type ActivityPage, type Who } from "@/lib/activity";
+import { capsOf } from "@/lib/book-types";
 import { bookFromHit } from "@/lib/catalog-book";
 import { getWorkHitsAsAsked } from "@/server/catalog/db";
 import { db } from "@/server/db";
@@ -66,8 +67,9 @@ export async function activityPage(viewer: string | null, before: string | null,
 export type CardKey = { kind: Kind; id: string; at: number };
 
 /** The cards of these items, in this order, with the names and books they show. The caller has checked that the viewer may see them.
+ * reviews: a list of reviews only, where a finished book without one has no place.
  * shelfBooks false: a list of shelves, whose covers ask for their own books when they are nearly on screen (shelf-cover.tsx). */
-export async function cardsOf(viewer: string | null, page: CardKey[], { shelfBooks = true } = {}): Promise<Omit<ActivityPage, "next" | "total">> {
+export async function cardsOf(viewer: string | null, page: CardKey[], { shelfBooks = true, reviews = false } = {}): Promise<Omit<ActivityPage, "next" | "total">> {
   const ids = (k: Kind) => page.filter((x) => x.kind === k).map((x) => x.id);
   /** Nothing of a kind on this page: no query for it. */
   const ask = <T,>(k: Kind, run: (list: string[]) => Promise<T[]>): Promise<T[]> => (ids(k).length ? run(ids(k)) : Promise.resolve([]));
@@ -90,25 +92,42 @@ export async function cardsOf(viewer: string | null, page: CardKey[], { shelfBoo
   ]);
   const who = new Map(users.map((u): [string, Who] => [u.id, { ...u.who, handle: u.id === viewer ? "me" : u.who.handle }]));
   const books = hits.map(bookFromHit);
-  const known = new Set(books.map((b) => b.id));
+  const caps = new Map(books.map((b) => [b.id, capsOf(b.type)]));
 
   const now = Date.now();
   const at = new Map(page.map((k) => [k.id, k.at]));
   const base = (id: string) => ({ id, at: at.get(id)! });
-  // A book the catalog no longer shows has no card.
+  // Every list of readers' reviews, finished books and highlights comes through here, so what a book's type keeps
+  // private or doesn't take (D-121) is left out here. Its own reader still sees it.
+  /** A log as others may see it: none for a book the catalog no longer shows, or one read in private. */
+  const readable = (l: (typeof logs)[number]) => {
+    const c = caps.get(l.work_id);
+    if (!c || (!c.shared && l.user_id !== viewer)) return [];
+    const review = c.review ? l.review : null;
+    // An old review of a book that takes none leaves the finished date, when there is one.
+    if (reviews && !review) return [];
+    if (l.review && !review && !(l.state === "finished" && l.finished_on)) return [];
+    return [{ ...l, review, rating: c.rate ? l.rating : null, has_spoiler: l.has_spoiler && !!review, video_id: review ? l.video_id : null }];
+  };
   const made: ActivityItem[] = [
-    ...logs.filter((l) => known.has(l.work_id)).map((l) => ({ ...base(l.id), kind: "log" as const, log: logOf(l, who.get(l.user_id)!.handle, now) })),
-    ...wants.filter((w) => known.has(w.work_id!)).map((w) => ({ ...base(w.id), kind: "want" as const, handle: who.get(w.actor_id)!.handle, bookId: w.work_id! })),
-    ...highlights.map((h) => ({ ...base(h.id), kind: "highlight" as const, highlight: highlightOf(h, who.get(h.user_id)!.handle) })),
+    ...logs.flatMap(readable).map((l) => ({ ...base(l.id), kind: "log" as const, log: logOf(l, who.get(l.user_id)!.handle, now) })),
+    ...wants.filter((w) => caps.get(w.work_id!)?.shared).map((w) => ({ ...base(w.id), kind: "want" as const, handle: who.get(w.actor_id)!.handle, bookId: w.work_id! })),
+    ...highlights.filter((h) => caps.has(h.work_id) && (h.user_id === viewer || caps.get(h.work_id)!.highlight)).map((h) => ({ ...base(h.id), kind: "highlight" as const, highlight: highlightOf(h, who.get(h.user_id)!.handle) })),
     ...shelves.map((s) => ({ ...base(s.id), kind: "shelf" as const, shelf: shelfOf(s, who.get(s.owner_id)!.handle) })),
     ...posts.map((post) => ({ ...base(post.id), kind: "post" as const, post })),
     ...threads.map((thread) => ({ ...base(thread.id), kind: "thread" as const, thread })),
   ];
   const byId = new Map(made.map((i) => [i.id, i]));
+  // A book whose only card was left out goes with it: its name in the answer would say who read it.
+  const used = new Set([
+    ...made.flatMap((i) => (i.kind === "log" ? i.log.bookId : i.kind === "want" ? i.bookId : i.kind === "highlight" ? i.highlight.bookId : [])),
+    ...covers.flat(),
+    ...threads.flatMap((th) => th.books.map((b) => b.id)),
+  ]);
 
   return {
     items: page.flatMap((k) => byId.get(k.id) ?? []),
     people: [...who.values()],
-    books,
+    books: books.filter((b) => used.has(b.id)),
   };
 }

@@ -144,6 +144,8 @@ User: set rules for which books to list, hide, or list without ratings.
   books on a drawn shelf. Leaving it out was considered: safer, but people look for it. One switch takes the pages down.
 - **Pilot:** two readers who did not see each other gave 100 mixed books the same type 96 times, and all 73 times both were sure. Both put a BCS medical
   book under coaching: job tests are now named there. A shop's "Department of …" was right for 4 books of 8.
+- **A name tells too:** the first test showed that a list with the card taken out still sent the book along, so who read a sacred text could be
+  seen in the answer. `scripts/smoke/types.mjs` asks every list other readers can open.
 - **Nothing is erased:** records and ids stay. A left-out book on a reader's shelf keeps its page until decided.
 - **Order:** rules and a blind pilot, app, pipeline, data in undoable batches; the app is deployed before the snapshot. Rules: `catalog/RULES.md`
   "What we take in", "Book types"; readers: `catalog/briefs/type-reader.md`.

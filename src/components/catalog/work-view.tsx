@@ -7,7 +7,8 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookActions } from "@/components/book-actions";
-import { CatalogCover, clothFor } from "@/components/catalog/catalog-cover";
+import { CatalogCover } from "@/components/catalog/catalog-cover";
+import { clothFor } from "@/lib/cloth";
 import { ExternalImg } from "@/components/external-media";
 import type { CastPerson } from "@/lib/characters";
 import { coverSrc } from "@/lib/cover-src";
@@ -19,6 +20,7 @@ import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
 import { ReviewSheet } from "@/components/log/review-form";
 import { capsOf } from "@/lib/book-types";
+import { isHadith } from "@/lib/study";
 import { type AnyLog } from "@/components/log/review-card";
 import { Stars } from "@/components/stars";
 import { Sheet } from "@/components/sheet";
@@ -212,7 +214,9 @@ export function WorkView({
   // Anthologies (catalog/RULES.md): the header credits the editors, else two authors "and N others";
   // everyone is under Contributors.
   // A book no one is credited as writing (a memorial volume) names its editors too.
-  const editors = work.anthology || !authors.length ? credits.filter((a) => a.role === "editor") : [];
+  // A sacred text is named by its translator; only a hadith collection has a compiler.
+  const compiled = !caps.shared && isHadith(work.title, work.subjects);
+  const editors = (work.anthology || !authors.length) && (caps.shared || compiled || !edTranslators.length) ? credits.filter((a) => a.role === "editor") : [];
   const openContributors = () => {
     const box = document.getElementById("w-contributors");
     const d = box?.querySelector("details");
@@ -311,12 +315,13 @@ export function WorkView({
           )}
           <p className="mt-1 font-medium text-forest">
             {!authors.length && !editors.length ? (
-              t("Unknown author", "লেখক অজানা")
+              // Who made it (catalog/RULES.md): a translator has a line of their own below; else the publisher; else nothing.
+              edTranslators.length ? null : (ed.publisher ?? null)
             ) : !work.anthology && authors.length ? (
               personLinks(authors)
             ) : editors.length ? (
               <>
-                {t("Edited by ", "সম্পাদনা: ")}
+                {compiled ? t("Compiled by ", "সংকলন: ") : t("Edited by ", "সম্পাদনা: ")}
                 {personLinks(editors.slice(0, 2))}
                 {editors.length > 2 && t(` +${editors.length - 2}`, ` + আরও ${num(editors.length - 2)} জন`)}
               </>
@@ -374,7 +379,7 @@ export function WorkView({
               {t("", " অবলম্বনে")}
             </p>
           ))}
-          {readingNow > 0 && (
+          {caps.shared && readingNow > 0 && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink">
               <span className="size-2 rounded-full bg-lime ring-2 ring-forest/30" aria-hidden />
               {t(`${num(groupNum(readingNow))} reading now`, `${num(readingNow)} জন এখন পড়ছেন`)}
@@ -400,8 +405,8 @@ export function WorkView({
         <BookActions book={book} caps={caps} editions={choices} edition={ed.id} />
       </div>
 
-      {caps.log && <BookReaders workId={work.id} />}
-      <BookGroups workId={work.id} />
+      {caps.shared && caps.log && <BookReaders workId={work.id} />}
+      {caps.shared && <BookGroups workId={work.id} />}
 
       <WhereToBuy key={ed.id} editions={work.editions} current={ed.id} editionHref={(e) => `${workHref}?edition=${e.id}`} />
 
@@ -474,7 +479,7 @@ export function WorkView({
 
       <AboutAuthor authors={about} editors={work.anthology} />
 
-      <BookPosts workId={work.id} className="mt-8" />
+      {caps.shared && <BookPosts workId={work.id} className="mt-8" />}
 
       {work.anthology && (
       <Card className="mt-6 px-4">
@@ -530,18 +535,20 @@ export function WorkView({
       )}
 
       {/* Reviews and highlights, shared across editions; only what the book's type allows */}
-      {caps.review && (
+      {(caps.review || caps.highlight) && (
         <ReadersSay
           workId={work.id}
           workHref={workHref}
           mine={mine}
           onWrite={() => setLogOpen(true)}
           note={many ? t("Reviews of any edition appear here.", "যেকোনো সংস্করণের রিভিউ এখানে দেখা যাবে।") : undefined}
+          reviews={caps.review}
           highlights={caps.highlight}
         />
       )}
 
-      <ReviewSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={choices} edition={ed.id} />
+      {!caps.shared && <span data-no-ads hidden />}
+      {caps.review && <ReviewSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={choices} edition={ed.id} />}
     </>
   );
 }

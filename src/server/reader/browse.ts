@@ -1,6 +1,7 @@
 import "server-only";
 import { type RawBuilder, sql } from "kysely";
 import { type ActivityPage, type Browse, type BrowseBooks, COUNT_MAX } from "@/lib/activity";
+import { capsOf } from "@/lib/book-types";
 import { bookFromHit } from "@/lib/catalog-book";
 import { UUID_RE } from "@/lib/reader-data";
 import { getWorkHitsAsAsked } from "@/server/catalog/db";
@@ -165,7 +166,7 @@ export async function browsePage(viewer: string | null, b: Browse, before: strin
   const last = page.at(-1);
   const kind = b.kind === "reviews" ? ("log" as const) : ("highlight" as const);
   return {
-    ...(await cardsOf(viewer, page.map((r) => ({ kind, id: r.id, at: ms(r.us) })))),
+    ...(await cardsOf(viewer, page.map((r) => ({ kind, id: r.id, at: ms(r.us) })), { reviews: b.kind === "reviews" })),
     next: rows.length > n && last ? cursorFor(last, now) : null,
     total,
   };
@@ -193,7 +194,11 @@ export async function browseBooks(viewer: string | null, b: Browse): Promise<Bro
             SELECT count(*)::int AS n FROM (
               SELECT 1 FROM ${TABLE[b.kind]} x WHERE x.work_id = t.id AND ${wanted(viewer, b)} AND ${mayRead(viewer)} LIMIT ${EXACT_MAX + 1}) y) c
           WHERE c.n > 0 ORDER BY 2 DESC, t.id`.execute(db);
-  return { counts: rows.map((r) => [r.id, r.n]), books: rows.length ? (await getWorkHitsAsAsked(rows.map((r) => r.id))).map(bookFromHit) : [] };
+  const all = rows.length ? (await getWorkHitsAsAsked(rows.map((r) => r.id))).map(bookFromHit) : [];
+  // The list itself leaves these out too (feed.ts cardsOf).
+  const books = all.filter((x) => capsOf(x.type)[b.kind === "reviews" ? "review" : "highlight"]);
+  const ok = new Set(books.map((x) => x.id));
+  return { counts: rows.filter((r) => ok.has(r.id)).map((r) => [r.id, r.n]), books };
 }
 
 /** One highlight, for its own page: mine, or a public one I may see; otherwise nothing. */

@@ -68,6 +68,7 @@ export async function putHighlight(userId: string, id: string, b: Record<string,
   }
   const found = await canonicalWork(String(b.bookId ?? ""));
   if (!found) throw new ReaderError(404, "Book not found.");
+  if (!found.caps.highlight) throw new ReaderError(400, "This kind of book has no highlights.");
   const counts = await sql<{ book: number; hour: number }>`
     SELECT count(*) FILTER (WHERE work_id = ${found.id} AND deleted_at IS NULL)::int AS book,
            -- deleted ones count toward the hour, so delete-and-add can't get round the limit

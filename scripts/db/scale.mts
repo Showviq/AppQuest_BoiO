@@ -15,6 +15,7 @@
 import { spawnSync } from "node:child_process";
 import pg from "pg";
 import type { ActivityPage } from "@/lib/activity";
+import { type BookCaps, bookType, capsOf } from "@/lib/book-types";
 import { databaseUrl, loadEnv } from "./migrate.mjs";
 
 const NAME = "boio_scale";
@@ -209,19 +210,21 @@ const same = (name: string, fast: string[], slow: string[]) => {
   const at = slow.findIndex((x, i) => x !== fast[i]);
   say(slow.length > 0 && fast.length >= slow.length && at < 0, `${name}: the same ${slow.length} in the same order${at < 0 ? "" : `, until ${at}`}`);
 };
-// A book the catalog doesn't show has no card, so what readers wrote about it is in no list.
+// A book the catalog doesn't show has no card, so what readers wrote about it is in no list. Nor is a review or a
+// highlight of a book whose type takes none (lib/book-types.ts).
 const { getWorkHitsAsAsked } = await import("@/server/catalog/db");
 const allBooks = (await sc.query("SELECT id FROM public.w")).rows.map((r) => r.id as string);
-const hasCard = new Set<string>();
-for (let i = 0; i < allBooks.length; i += 1000) for (const h of await getWorkHitsAsAsked(allBooks.slice(i, i + 1000))) hasCard.add(h.work_id);
-const noCard = allBooks.filter((id) => !hasCard.has(id));
+const hasCard = new Map<string, BookCaps>();
+for (let i = 0; i < allBooks.length; i += 1000) for (const h of await getWorkHitsAsAsked(allBooks.slice(i, i + 1000))) hasCard.set(h.work_id, capsOf(bookType(h.kind_hint)));
+const without = { reviews: allBooks.filter((id) => !hasCard.get(id)?.review), highlights: allBooks.filter((id) => !hasCard.get(id)?.highlight), any: allBooks.filter((id) => !hasCard.has(id)) };
 const asked = Number(far.next!.split("_")[3]);
 for (const kind of ["reviews", "highlights"] as const) {
   const table = kind === "reviews" ? "library.log" : "library.highlight";
-  const which = kind === "reviews" ? "x.review IS NOT NULL AND x.user_id <> $1" : "x.visibility = 'public'";
+  // My own highlight of any book stays in my lists.
+  const which = kind === "reviews" ? "x.review IS NOT NULL AND x.user_id <> $1 AND x.work_id <> ALL($3::uuid[])" : "x.visibility = 'public' AND (x.work_id <> ALL($3::uuid[]) OR (x.user_id = $1 AND x.work_id <> ALL($4::uuid[])))";
   const slow = async (now: number, extra = "true", order = "x.heart_count * CASE WHEN x.created_at >= $2::timestamptz THEN 4 ELSE 1 END DESC,") =>
-    (await sc.query(`SELECT x.id FROM ${table} x WHERE ${which} AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND $2::timestamptz IS NOT NULL AND ${extra} AND x.work_id <> ALL($3::uuid[]) AND social.can_view($1, x.user_id)
-      ORDER BY ${order} x.created_at DESC, x.id DESC LIMIT 1500`, [me, new Date(now - 30 * 86_400_000), noCard])).rows.map((r) => r.id as string);
+    (await sc.query(`SELECT x.id FROM ${table} x WHERE ${which} AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND $2::timestamptz IS NOT NULL AND $4::uuid[] IS NOT NULL AND ${extra} AND social.can_view($1, x.user_id)
+      ORDER BY ${order} x.created_at DESC, x.id DESC LIMIT 1500`, [me, new Date(now - 30 * 86_400_000), without[kind], without.any])).rows.map((r) => r.id as string);
   const check = async (name: string, query: string, extra?: string, order?: string) => {
     const first = await browsePage(me, q(query), null, 1);
     const now = first.next ? Number(first.next.split("_")[3]) : asked;
@@ -242,12 +245,13 @@ const slowFeed = (await sc.query(`
   WITH who AS (SELECT f.followee_id AS id FROM social.follow f WHERE f.follower_id = $1 AND f.status = 'accepted' AND social.can_view($1, f.followee_id))
   SELECT id FROM (
     SELECT l.id, CASE WHEN l.review IS NOT NULL THEN l.created_at ELSE least(l.created_at, ((l.finished_on + 1)::timestamp AT TIME ZONE 'Asia/Dhaka') - interval '1 second') END AS at
-      FROM library.log l JOIN who ON who.id = l.user_id WHERE l.deleted_at IS NULL AND l.hidden_at IS NULL AND (l.review IS NOT NULL OR (l.state = 'finished' AND l.finished_on IS NOT NULL))
-    UNION ALL SELECT a.id, a.created_at FROM social.activity a JOIN who ON who.id = a.actor_id WHERE a.verb = 'want' AND a.deleted_at IS NULL
+      FROM library.log l JOIN who ON who.id = l.user_id WHERE l.deleted_at IS NULL AND l.hidden_at IS NULL AND l.work_id <> ALL($4::uuid[])
+        AND ((l.review IS NOT NULL AND l.work_id <> ALL($2::uuid[])) OR (l.state = 'finished' AND l.finished_on IS NOT NULL))
+    UNION ALL SELECT a.id, a.created_at FROM social.activity a JOIN who ON who.id = a.actor_id WHERE a.verb = 'want' AND a.deleted_at IS NULL AND a.work_id <> ALL($4::uuid[])
       AND EXISTS (SELECT 1 FROM library.entry e WHERE e.user_id = a.actor_id AND e.work_id = a.work_id AND e.status = 'want')
-    UNION ALL SELECT h.id, h.created_at FROM library.highlight h JOIN who ON who.id = h.user_id WHERE h.visibility = 'public' AND h.deleted_at IS NULL AND h.hidden_at IS NULL
+    UNION ALL SELECT h.id, h.created_at FROM library.highlight h JOIN who ON who.id = h.user_id WHERE h.visibility = 'public' AND h.deleted_at IS NULL AND h.hidden_at IS NULL AND h.work_id <> ALL($3::uuid[])
     UNION ALL SELECT s.id, s.created_at FROM social.shelf s JOIN who ON who.id = s.owner_id WHERE s.is_public AND s.deleted_at IS NULL AND s.hidden_at IS NULL) x
-  ORDER BY at DESC, id DESC LIMIT 1000`, [me])).rows.map((r) => r.id as string);
+  ORDER BY at DESC, id DESC LIMIT 1000`, [me, without.reviews, without.highlights, without.any])).rows.map((r) => r.id as string);
 same("Activity", feed.ids, slowFeed);
 
 await sc.end();

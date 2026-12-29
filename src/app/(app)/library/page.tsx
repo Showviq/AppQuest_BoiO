@@ -21,6 +21,7 @@ import { useReading } from "@/components/library/use-reading";
 import { ShelfGrid } from "@/components/profile/bookshelf";
 import { readAt } from "@/components/profile/profile-tabs";
 import { EmptyState, PageTitle, Rail, Tabs, buttonClass, cn } from "@/components/ui";
+import { capsOf } from "@/lib/book-types";
 import { type Book, getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 import { isFinish } from "@/lib/reading";
@@ -73,8 +74,10 @@ function Library() {
     .sort((a, b) => b.at - a.at);
 
 
+  /** Just finished: a review, where its type takes one. */
+  const offerReview = (b: Book) => setLogFor(capsOf(b.type).review ? b.id : null);
   const quick = (b: Book, e: Entry, n: number) => {
-    if (go.update(b.id, { page: e.page + n })) setLogFor(b.id);
+    if (go.update(b.id, { page: e.page + n })) offerReview(b);
   };
 
 
@@ -296,7 +299,7 @@ function Library() {
           open
           onClose={() => setProgressFor(null)}
           onFinish={() => {
-            setLogFor(progressFor.id);
+            offerReview(progressFor);
             setProgressFor(null);
           }}
         />

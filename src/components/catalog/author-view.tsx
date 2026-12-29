@@ -38,6 +38,7 @@ export function AuthorView({
   filters,
   list,
   appearsIn,
+  study,
   pieces = [],
   verified,
   sets,
@@ -51,6 +52,8 @@ export function AuthorView({
   list: WorkPage;
   /** Anthologies they wrote for (catalog/RULES.md "Anthologies"): their own tab, not in Books. */
   appearsIn?: { filters: CatalogFilters; list: WorkPage };
+  /** Their study books (catalog/RULES.md "Book types"), counted apart from the list. */
+  study?: { filters: CatalogFilters; list: WorkPage };
   /** Their famous poems and stories with a page of their own (catalog.piece). */
   pieces?: PieceRef[];
   /** Claimed and verified (catalog.owner). */
@@ -137,6 +140,7 @@ export function AuthorView({
           },
         ]
       : []),
+    ...(study ? [{ id: "study", label: t("Study", "পড়াশোনা"), content: <WorkTabList first={study.list} filters={study.filters} /> }] : []),
     { id: "reviews", label: t("Reviews", "রিভিউ"), content: reviewsTab },
   ];
 

@@ -1,10 +1,14 @@
 import "server-only";
 import { sql } from "kysely";
+import { BOOK_CAPS } from "@/lib/book-types";
 import { REVIEW_MAX } from "@/lib/limits";
 import { SERIES_AVERAGE_MIN, type SeriesReview, type SeriesSocial, UUID_RE } from "@/lib/reader-data";
 import { type SeriesHit, seriesCards } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { ReaderError } from "./library";
+
+/** Types whose stars don't count, though a reader may have given some before the type was set. */
+const UNRATED = Object.entries(BOOK_CAPS).flatMap(([type, caps]) => (caps.rate ? [] : [type]));
 
 /** Hearts and written reviews on a series (D-067). No stars: the average comes from its books' ratings. */
 
@@ -68,7 +72,9 @@ export async function seriesSocial(viewer: string | null, seriesId: string): Pro
     sql<{ readers: number; average: number | null }>`
       SELECT count(*)::int AS readers, (avg(a) / 2)::float8 AS average FROM (
         SELECT avg(e.rating) AS a FROM library.entry e
-        WHERE e.rating IS NOT NULL AND e.work_id IN (SELECT work_id FROM catalog.series_entry WHERE series_id = ${series}) GROUP BY e.user_id) x`.execute(db),
+        WHERE e.rating IS NOT NULL AND e.work_id IN (
+          SELECT se.work_id FROM catalog.series_entry se JOIN catalog.work w ON w.id = se.work_id
+          WHERE se.series_id = ${series} AND (w.kind_hint IS NULL OR w.kind_hint <> ALL(${UNRATED}::text[]))) GROUP BY e.user_id) x`.execute(db),
     sql<{ id: string; user_id: string; handle: string; name: string | null; review: string; has_spoiler: boolean; heart_count: number; comment_count: number; comments_off: boolean; created_at: Date }>`
       SELECT r.id, r.user_id, u.handle, u.display_name AS name, r.review, r.has_spoiler, r.heart_count, r.comment_count, r.comments_off, r.created_at
       FROM library.series_review r JOIN identity.app_user u ON u.id = r.user_id AND u.deleted_at IS NULL

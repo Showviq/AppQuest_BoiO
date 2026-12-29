@@ -372,7 +372,7 @@ export function HighlightForm({ initialBookId, editing, onBook, onDone }: { init
   const [book, setBook] = useState<Book | undefined>(start ? getBook(start) : undefined);
   const chosen = book?.id;
   useEffect(() => onBook?.(chosen), [chosen, onBook]);
-  if (!book) return <BookPicker onPick={setBook} />;
+  if (!book) return <BookPicker onPick={setBook} can="highlight" />;
   return <HighlightDetails book={book} editing={editing} onChange={start ? undefined : () => setBook(undefined)} onDone={onDone} />;
 }
 

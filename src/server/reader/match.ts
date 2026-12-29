@@ -39,6 +39,12 @@ const LIST = 30;
 /** Reviews are popular by the hearts on the newest this many activities, so new reviewers get a turn. */
 const RECENT_ACTIVITY = 5000;
 
+/**
+ * Books whose readers may be matched and listed. A sacred text is read in private (lib/book-types.ts `shared`), so it
+ * neither brings readers together nor shows under "books in common".
+ */
+const isShared = (work: RawBuilder<unknown>) => sql`NOT EXISTS (SELECT 1 FROM catalog.work pw WHERE pw.id = ${work} AND pw.kind_hint = 'scripture')`;
+
 type Viewer = string | null;
 /** `limit`: how many at most. `among`: SQL for the user ids to match within, e.g. sql`SELECT user_id FROM …`. */
 export type MatchOptions = { limit?: number; among?: RawBuilder<unknown> };
@@ -75,7 +81,7 @@ const othersOf = (viewer: string, status: BookReaderStatus, among?: RawBuilder<u
 export async function similarTaste(viewer: string, { limit = LIST, among }: MatchOptions = {}): Promise<SimilarReader[]> {
   const { rows } = await sql<CardRow & { common: number; alike: boolean }>`
     WITH mine AS MATERIALIZED (
-      SELECT work_id, rating FROM library.entry WHERE user_id = ${viewer} AND status = 'read'
+      SELECT work_id, rating FROM library.entry WHERE user_id = ${viewer} AND status = 'read' AND ${isShared(sql`work_id`)}
       ORDER BY (favourite_pos IS NOT NULL) DESC, rating DESC NULLS LAST, updated_at DESC LIMIT ${MINE}
     ), scored AS (
       SELECT e.user_id, count(*)::int AS common,
@@ -98,7 +104,7 @@ export async function similarTaste(viewer: string, { limit = LIST, among }: Matc
 export async function readingTheSame(viewer: string, { limit = LIST, among }: MatchOptions = {}): Promise<SameBookReader[]> {
   const { rows } = await sql<CardRow & { work_id: string }>`
     WITH mine AS MATERIALIZED (
-      SELECT work_id FROM library.entry WHERE user_id = ${viewer} AND status = 'reading' ORDER BY updated_at DESC LIMIT 20
+      SELECT work_id FROM library.entry WHERE user_id = ${viewer} AND status = 'reading' AND ${isShared(sql`work_id`)} ORDER BY updated_at DESC LIMIT 20
     ), found AS (
       SELECT * FROM (
         SELECT DISTINCT ON (e.user_id) e.user_id, m.work_id, ${progressAt} AS at
@@ -116,7 +122,7 @@ export async function readingTheSame(viewer: string, { limit = LIST, among }: Ma
 export async function readMyFavourites(viewer: string, { limit = LIST, among }: MatchOptions = {}): Promise<FavouritesReader[]> {
   const { rows } = await sql<CardRow & { ids: string[] }>`
     WITH mine AS MATERIALIZED (
-      SELECT work_id, favourite_pos FROM library.entry WHERE user_id = ${viewer} AND favourite_pos IS NOT NULL
+      SELECT work_id, favourite_pos FROM library.entry WHERE user_id = ${viewer} AND favourite_pos IS NOT NULL AND ${isShared(sql`work_id`)}
     ), found AS (
       SELECT e.user_id, array_agg(m.work_id::text ORDER BY m.favourite_pos) AS ids, avg(e.rating) AS liked
       FROM mine m ${othersOf(viewer, "read", among)}
@@ -191,16 +197,17 @@ const FACES = 5;
 /** Readers of a book, people I follow first, then the newest. */
 async function bookReaderPage(viewer: Viewer, workId: string, status: BookReaderStatus, offset: number, limit: number, pool: number): Promise<BookReaderPage> {
   const now = status === "reading" ? active : sql`true`;
+  const open = isShared(sql`${workId}::uuid`);
   const { rows } = await sql<CardRow & { rating: number | null; review_id: string | null }>`
     WITH mine AS (
       SELECT e.user_id, e.rating, e.updated_at, true AS friend
       FROM social.follow f JOIN library.entry e ON e.user_id = f.followee_id AND e.work_id = ${workId} AND e.status = ${status}
-      WHERE f.follower_id = ${viewer}::uuid AND f.status = 'accepted' AND ${now}
+      WHERE f.follower_id = ${viewer}::uuid AND f.status = 'accepted' AND ${now} AND ${open}
       ORDER BY e.updated_at DESC LIMIT ${pool}
     ), others AS (
       SELECT e.user_id, e.rating, e.updated_at, false AS friend
       FROM library.entry e JOIN identity.app_user o ON o.id = e.user_id AND NOT o.is_private AND o.show_in_readers AND o.deleted_at IS NULL
-      WHERE e.work_id = ${workId} AND e.status = ${status} AND ${now} AND e.user_id IS DISTINCT FROM ${viewer}::uuid
+      WHERE e.work_id = ${workId} AND e.status = ${status} AND ${now} AND ${open} AND e.user_id IS DISTINCT FROM ${viewer}::uuid
         AND NOT EXISTS (SELECT 1 FROM social.follow f WHERE f.follower_id = ${viewer}::uuid AND f.followee_id = e.user_id AND f.status = 'accepted')
       ORDER BY e.updated_at DESC LIMIT ${pool}
     ), page AS (
@@ -249,11 +256,11 @@ export async function tasteCompare(viewer: Viewer, handle: string): Promise<Tast
     sql<{ work_id: string; mine: number | null; theirs: number | null }>`
       SELECT e.work_id, m.rating AS mine, e.rating AS theirs
       FROM library.entry e JOIN library.entry m ON m.user_id = ${viewer} AND m.work_id = e.work_id AND m.status = 'read'
-      WHERE e.user_id = ${them} AND e.status = 'read'
+      WHERE e.user_id = ${them} AND e.status = 'read' AND ${isShared(sql`e.work_id`)}
       ORDER BY (m.rating IS NOT NULL AND e.rating IS NOT NULL) DESC, coalesce(m.rating, 0) + coalesce(e.rating, 0) DESC, e.work_id LIMIT ${COMPARE}`.execute(db),
     sql<{ work_id: string; rating: number | null }>`
       SELECT e.work_id, e.rating FROM library.entry e
-      WHERE e.user_id = ${them} AND (e.rating >= 8 OR e.favourite_pos IS NOT NULL)
+      WHERE e.user_id = ${them} AND (e.rating >= 8 OR e.favourite_pos IS NOT NULL) AND ${isShared(sql`e.work_id`)}
         AND NOT EXISTS (SELECT 1 FROM library.entry m WHERE m.user_id = ${viewer} AND m.work_id = e.work_id AND m.status IN ('read', 'reading', 'not_finished'))
       ORDER BY e.favourite_pos NULLS LAST, e.rating DESC NULLS LAST, e.work_id LIMIT ${COMPARE}`.execute(db),
   ]);
@@ -274,7 +281,7 @@ export async function undatedBooks(viewer: Viewer, handle: string, page: number)
   const them = (await sql<{ id: string }>`SELECT u.id FROM identity.app_user u WHERE u.handle = ${h} AND u.deleted_at IS NULL AND social.can_view(${viewer}::uuid, u.id)`.execute(db)).rows[0]?.id;
   if (!them) return nothing;
   const at = Number.isInteger(page) && page > 0 && page < 1000 ? page * UNDATED_PAGE : 0;
-  const undated = sql`FROM library.entry e WHERE e.user_id = ${them} AND (e.status = 'read' OR e.read_before)
+  const undated = sql`FROM library.entry e WHERE e.user_id = ${them} AND (e.status = 'read' OR e.read_before) AND ${isShared(sql`e.work_id`)}
     AND NOT EXISTS (SELECT 1 FROM library.log l WHERE l.user_id = e.user_id AND l.work_id = e.work_id AND l.state = 'finished'
                     AND l.finished_on IS NOT NULL AND l.deleted_at IS NULL AND l.hidden_at IS NULL)`;
   const [books, count] = await Promise.all([

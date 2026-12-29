@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { NOT_FINISHED_AFTER_DAYS, askStillReading, useLibrary } from "@/components/library-store";
 import { useReading } from "@/components/library/use-reading";
+import { capsOf } from "@/lib/book-types";
 import { getBook } from "@/lib/mock-data";
 import { bookHref } from "@/lib/links";
 
@@ -46,7 +47,7 @@ export function StillReadingPrompt({ className = "" }: { className?: string }) {
   const t = useT();
   const go = useReading();
   const { library } = useLibrary();
-  const idle = Object.entries(library).filter(([, e]) => askStillReading(e));
+  const idle = Object.entries(library).filter(([id, e]) => askStillReading(e) && capsOf(getBook(id)?.type).shared);
   if (!idle.length) return null;
   return (
     <ul className={`flex flex-col gap-2 ${className}`} aria-label={t("Still reading?", "এখনো পড়ছেন?")}>

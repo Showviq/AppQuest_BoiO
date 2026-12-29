@@ -4,6 +4,7 @@
 // fields below are its demo enrichment (ratings, blurb …). Catalog works a reader has
 // shelved or logged are remembered here too (rememberBook), so lists can show them.
 
+import type { BookType } from "@/lib/book-types";
 import { MOCK_WORKS, type MockBookId, W, workIdFor } from "@/lib/mock/catalog-map";
 
 export type Book = {
@@ -21,6 +22,8 @@ export type Book = {
   seenAt?: number;
   /** The cover is known only to this device (a demo book's catalog cover): shown after the page loads, so the server's HTML matches. */
   deviceCover?: boolean;
+  /** Not an ordinary book: what readers can do with it differs (lib/book-types.ts). */
+  type?: BookType;
   title: string; // display title (original language)
   titleAlt: string; // English / transliterated title
   author: string;

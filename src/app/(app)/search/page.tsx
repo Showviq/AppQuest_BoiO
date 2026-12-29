@@ -12,6 +12,7 @@ import { RequestBookLink } from "@/components/catalog/book-request";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { BundleNotice, KindBadges, NoBanglaBadge, SeriesSection, SeriesStack, seriesCount, workHref } from "@/components/catalog/parts";
 import { useNum, useT } from "@/components/i18n";
+import { OtherTypes } from "@/components/catalog/work-list";
 import { useShelves } from "@/components/library/shelves-store";
 import { FollowButton } from "@/components/social/follow-button";
 import { Avatar, BackButton, Badge, Button, Chip, EmptyState, Rail, SkeletonList, buttonClass } from "@/components/ui";
@@ -25,11 +26,12 @@ import { nameOf } from "@/components/social/readers-store";
 import { shelvesOf, useItems } from "@/components/social/use-items";
 import { useRead } from "@/components/social/use-read";
 import type { ReaderCard } from "@/lib/reader-match";
+import { PAGE, filterQuery } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
 import {
   type SearchKind, type Suggestion, authorRating, resultCount, searchAll, searchKinds, shelfHref, suggestAll,
 } from "@/lib/search";
-import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
+import type { Bundle, SeriesHit, WorkHit, WorkPage } from "@/server/catalog/db";
 import { mockAuthorHref, mockPublisherHref, seriesHref } from "@/lib/links";
 import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
 import { usePersonPhotos } from "@/components/catalog/person-photos";
@@ -104,6 +106,8 @@ function SearchInner() {
   const [booksMore, setBooksMore] = useState(false);
   // An ISBN that is a store bundle, not a book.
   const [bundle, setBundle] = useState<Bundle | null>(null);
+  /** Study books, reports and magazine issues that match (catalog/RULES.md "Book types"). */
+  const [documents, setDocuments] = useState<WorkPage>();
   const [booksFor, setBooksFor] = useState("");
   /** The book search gave no answer: that is not "nothing matches". */
   const [failed, setFailed] = useState(false);
@@ -136,8 +140,13 @@ function SearchInner() {
   useEffect(() => {
     setSeries([]);
     setPeople([]);
+    setDocuments(undefined);
     if (submitted.trim().length < 2) return;
     const ctl = new AbortController();
+    fetch(`/api/catalog/works?${filterQuery({ q: submitted, type: "documents" }, { limit: PAGE })}`, { signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { hits?: WorkHit[]; hasMore?: boolean }) => setDocuments({ hits: d.hits ?? [], hasMore: Boolean(d.hasMore), page: 1 }))
+      .catch(() => {});
     fetch(`/api/catalog/series?q=${encodeURIComponent(submitted)}`, { signal: ctl.signal })
       .then((r) => r.json())
       .then((d: { series?: SeriesHit[] }) => setSeries(d.series ?? []))
@@ -210,6 +219,7 @@ function SearchInner() {
   const strongSeries = shownSeries.filter((x) => x.strong);
   const weakSeries = shownSeries.filter((x) => !x.strong);
   const total = resultCount(mock) - mock.book.length + books.length + shownSeries.length;
+  const count = total + people.length + (filter === "all" || filter === "book" ? (documents?.hits.length ?? 0) : 0);
   const booksLoading = Boolean(submitted) && booksFor !== submitted;
 
   const remember = (v: string) => {
@@ -393,7 +403,7 @@ function SearchInner() {
       ) : (
         <div className="mt-4">
           <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft" aria-live="polite">
-            {t(`${total + people.length} results`, `${n(total + people.length)}টি ফলাফল`)}
+            {t(`${count} results`, `${n(count)}টি ফলাফল`)}
             {bridge && <Badge>{bridge}</Badge>}
           </p>
 
@@ -421,7 +431,7 @@ function SearchInner() {
                 {t("Try again", "আবার চেষ্টা করুন")}
               </Button>
             </div>
-          ) : total === 0 && (bundle || people.length > 0) && !failed ? null : total === 0 ? (
+          ) : total === 0 && (bundle || people.length > 0 || documents?.hits.length) && !failed ? null : total === 0 ? (
             <EmptyState
               icon={SearchX}
               title={char ? t(`No books for “${submitted}”`, `“${submitted}” দিয়ে বই মেলেনি`) : t(`Nothing matches “${submitted}”`, `“${submitted}” মেলেনি`)}
@@ -476,7 +486,7 @@ function SearchInner() {
                             <p className="break-words text-sm text-ink-soft">
                               {[b.title_rom, names.by(b)].filter(Boolean).join(" · ")}
                             </p>
-                            {(b.year || b.no_bangla || (b.kind && b.kind !== "single")) && (
+                            {(b.year || b.no_bangla || b.kind_hint || (b.kind && b.kind !== "single")) && (
                               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
                                 {b.year ? <span>{n(b.year)}</span> : null}
                                 <KindBadges h={b} />
@@ -547,6 +557,9 @@ function SearchInner() {
               {weakSeries.length > 0 && shown("book") && <SeriesSection list={weakSeries} />}
               {shown("book") && !booksLoading && <RequestBookLink title={submitted} className="self-center" />}
             </div>
+          )}
+          {shown("book") && !booksLoading && (
+            <OtherTypes list={documents} filters={{ q: submitted, type: "documents" }} title={t("Study & reference documents", "পড়াশোনা ও দলিল")} open={total === 0} />
           )}
         </div>
       )}

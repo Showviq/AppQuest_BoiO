@@ -83,11 +83,11 @@ function MyGroupLinks() {
   );
 }
 
-/** One ad slot, labelled as an ad; sample until there are advertisers. */
+/** One ad slot, labelled as an ad; sample until there are advertisers. None beside a page marked `data-no-ads` (sacred texts). */
 export function RailAd() {
   const t = useT();
   return (
-    <aside aria-label={t("Advertisement", "বিজ্ঞাপন")} className="rounded-2xl border border-dashed border-line-strong/60 bg-surface-2/50 p-4">
+    <aside aria-label={t("Advertisement", "বিজ্ঞাপন")} className="rounded-2xl border border-dashed border-line-strong/60 bg-surface-2/50 p-4 [body:has([data-no-ads])_&]:hidden">
       <p className="flex items-center justify-between text-2xs font-semibold uppercase tracking-wider text-ink-soft">
         {t("Ad", "বিজ্ঞাপন")}
         <DemoBadge />
