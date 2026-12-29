@@ -114,6 +114,7 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 .venv/Scripts/python -m boio_catalog series [--dry]    # ~35 s: recompute kinds, series and contents alone
 .venv/Scripts/python -m boio_catalog slugs             # after every build that changed works
 .venv/Scripts/python -m boio_catalog covers mirror     # ~15 covers/s, resumable: new covers → .data/covers (D-061), then apply
+.venv/Scripts/python -m boio_catalog covers treat      # Rokomari covers that still have the watermark: takes it off (mirror does it for new ones)
 .venv/Scripts/python -m boio_catalog covers stats      # files per source and status; works with a cover
 .venv/Scripts/python -m boio_catalog covers photos --top 2000   # Wikidata portraits for the most-read authors
 .venv/Scripts/python -m boio_catalog publishers-site fetch   # publishers' own sites → raw (1 req/s), then: publishers-site match, covers apply, covers mirror
