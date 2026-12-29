@@ -159,6 +159,7 @@ function namesDecidedOnce() {
     if (rel(f) in NAMES_ALLOWED) continue;
     lines(f).forEach((l, i) => {
       if (/name_bn\s*\?\?\s*[\w.]*name_rom|coalesce\([\w.]*name_bn, ?[\w.]*name_rom\)/.test(l)) found.push(`${rel(f)}:${i + 1} picks a spelling itself: use useNames() or NAME()`);
+      if (/\.tsx$/.test(f) && /\$\{(?:\w+\.)*(?:b|book|w|h)\??\.authors?\}|^\s*(?:\w+\.)*(?:b|book)\.author\s*$|>\{(?:\w+\.)*(?:b|book|w|h)\??\.authors?(?:\s*\?\?[^}]*)?\}/.test(l)) found.push(`${rel(f)}:${i + 1} shows the Bangla view's name in both languages: use <By b={…} /> or useNames().by()`);
       if (/\bt\(\s*[\w.?]*titleAlt\b|["'`][^"'`]*\$\{[\w.?]*titleAlt/.test(l) && !/lib\/search\.ts$/.test(rel(f))) found.push(`${rel(f)}:${i + 1} another title for the English view: a book's title is the same in both`);
     });
   }

@@ -83,7 +83,7 @@ export function CharacterView({ id, text, books, all, total, social: first }: Pr
       {next && (
         <Link href={bookHref(next.slug ?? next.id)} className="card-hover mt-5 flex items-center gap-4 rounded-2xl border border-line bg-surface p-3 shadow-xs">
           <span className="w-14 shrink-0">
-            <CatalogCover id={next.id} title={next.title} author={next.author ?? ""} url={next.cover} size="sm" fill />
+            <CatalogCover id={next.id} title={next.title} author={next.author ?? ""} authorEn={next.authorAlt} url={next.cover} size="sm" fill />
           </span>
           <span className="min-w-0">
             <span className="block text-sm font-semibold text-forest">{met ? t("Meet again in", "আবার দেখা হোক") : t("Start here", "এখান থেকে শুরু")}</span>
@@ -111,7 +111,7 @@ export function CharacterView({ id, text, books, all, total, social: first }: Pr
           {books.map((b) => (
             <li key={b.id} className="w-24 shrink-0">
               <Link href={bookHref(b.slug ?? b.id)} className="group block">
-                <CatalogCover id={b.id} title={b.title} author={b.author ?? ""} url={b.cover} size="sm" fill />
+                <CatalogCover id={b.id} title={b.title} author={b.author ?? ""} authorEn={b.authorAlt} url={b.cover} size="sm" fill />
                 <span className="mt-1.5 line-clamp-2 text-xs leading-snug group-hover:text-forest">{b.title}</span>
                 {isRead(library[b.id]) && <span className="text-xs font-medium text-forest">{t("Read", "পড়েছি")}</span>}
               </Link>

@@ -454,7 +454,7 @@ function slugSql(type: EntityType | null, idExpr: string) {
 let personScript = false;
 /** A book's writers as the English view shows them (serving.book_search b), NULL on builds without. */
 let englishAuthors = false;
-const AUTHORS_EN = () => (englishAuthors ? "b.authors_en" : "NULL::text");
+export const AUTHORS_EN = () => (englishAuthors ? "b.authors_en" : "NULL::text");
 /** A work's title as shown (D-118): catalog.title_shown, unless the title was edited since. */
 const SHOWN_TITLE = (col: "title" | "title_rom" | "kind"): string => {
   const ts = `(SELECT ts.${col} FROM catalog.title_shown ts WHERE ts.work_id = work.id AND ts.built = work.title)`;

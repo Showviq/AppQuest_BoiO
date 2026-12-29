@@ -3,7 +3,7 @@
 // "Share as card" (D-027): the quote-card image generator, opened from a highlight
 // (?h=<highlight id>, mine or one I may see) or with ?book=&text=. Was /quote.
 
-import { By } from "@/components/names";
+import { By, useNames } from "@/components/names";
 import { Download } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -121,7 +121,7 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, max: number) {
 
 function draw(
   canvas: HTMLCanvasElement,
-  o: { design: Design; quote: string; book: Book; family: string; size: Size; aspect: Aspect; cover: boolean }
+  o: { design: Design; quote: string; book: Book; by: string; family: string; size: Size; aspect: Aspect; cover: boolean }
 ) {
   const w = 1080;
   const h = o.aspect === "square" ? 1080 : 1920;
@@ -157,7 +157,7 @@ function draw(
   y += 40;
   c.fillStyle = o.design.soft;
   c.font = `${Math.round(fs * 0.55)}px ${o.family}`;
-  c.fillText(`— ${o.book.title} · ${o.book.author}`, pad, y);
+  c.fillText(`— ${o.book.title} · ${o.by}`, pad, y);
   y += 60;
 
   if (o.cover) {
@@ -215,6 +215,7 @@ function QuoteInner() {
   const sansProbe = useRef<HTMLSpanElement>(null);
 
   const book = getBook(bookId) ?? books[0];
+  const by = useNames().by(book);
   const design = designs.find((d) => d.id === designId) ?? designs[0];
 
   useEffect(() => {
@@ -222,12 +223,12 @@ function QuoteInner() {
     // next/font uses generated family names — read them off probe elements, wait for load.
     const family = getComputedStyle((typo === "serif" ? serifProbe : sansProbe).current!).fontFamily;
     Promise.all([document.fonts.load(`40px ${family}`, "অa"), document.fonts.ready]).catch(() => {}).then(() => {
-      if (live && canvas.current) draw(canvas.current, { design, quote, book, family, size, aspect, cover });
+      if (live && canvas.current) draw(canvas.current, { design, quote, book, by, family, size, aspect, cover });
     });
     return () => {
       live = false;
     };
-  }, [design, quote, book, typo, size, aspect, cover]);
+  }, [design, quote, book, by, typo, size, aspect, cover]);
 
   const download = () => {
     canvas.current?.toBlob((blob) => {

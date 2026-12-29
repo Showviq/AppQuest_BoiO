@@ -290,13 +290,16 @@ export const books: Book[] = demoBooks.map((b) => ({
 
 /* ── Catalog works the reader has used (shelved, logged …), kept on this device ─── */
 
-const KNOWN = "boio-books-v1";
+/** Raise the number when what a Book holds changes: older copies are shown until fetched again, which happens at once. */
+const KNOWN = "boio-books-v2"; // v2: authorAlt is the name in English letters (D-118)
+const KNOWN_BEFORE = "boio-books-v1";
 const known = new Map<string, Book>();
 let loaded = false;
 function loadKnown() {
   if (loaded || typeof window === "undefined") return;
   loaded = true;
   try {
+    for (const b of JSON.parse(localStorage.getItem(KNOWN_BEFORE) ?? "[]") as Book[]) known.set(b.id, { ...b, seenAt: 0 });
     for (const b of JSON.parse(localStorage.getItem(KNOWN) ?? "[]") as Book[]) known.set(b.id, b);
   } catch {}
 }
@@ -307,6 +310,7 @@ const FRESH_MS = 24 * 60 * 60 * 1000;
 function saveKnown() {
   try {
     localStorage.setItem(KNOWN, JSON.stringify([...known.values()].slice(-500)));
+    localStorage.removeItem(KNOWN_BEFORE);
   } catch {}
 }
 

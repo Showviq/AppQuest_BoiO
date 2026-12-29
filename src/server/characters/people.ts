@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { CHARACTERS, type CastPerson, type PersonHit, type PersonSocial, type Place, findCharacters, getCharacter } from "@/lib/characters";
+import { AUTHORS_EN, servingCols } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { ReaderError } from "@/server/reader/error";
 import { changeCharacter, characterSocial, charactersIn, charactersOfSeries, homesOf, kept, setHeart } from ".";
@@ -18,21 +19,22 @@ const at = (type: Place["type"], id: string) => `${type}:${id}`;
 /** Every book and series with characters, of either kind, the most read first. It changes with a catalog build or a new batch. */
 const places = kept(10 * 60_000, async () => {
   const homes = CHARACTERS.flatMap((c) => homesOf(c.id));
+  await servingCols(); // for AUTHORS_EN
   const { rows } = await sql<Place & { rom: string | null }>`
     WITH home AS (SELECT * FROM unnest(${homes.map((h) => h.type)}::text[], ${homes.map((h) => h.id)}::uuid[]) AS h(entity_type, id)),
     at AS (SELECT entity_type, entity_id FROM library.book_character_in
            UNION SELECT h.entity_type, coalesce((SELECT new_id FROM catalog.redirect r WHERE r.entity_type = h.entity_type AND r.old_id = h.id LIMIT 1), h.id) FROM home h)
-    SELECT 'work' AS type, b.work_id::text AS id, b.title, b.title_rom AS rom, b.authors AS author, b.popularity::float8 AS pop,
+    SELECT 'work' AS type, b.work_id::text AS id, b.title, b.title_rom AS rom, b.authors AS author, ${sql.raw(AUTHORS_EN())} AS "authorAlt", b.popularity::float8 AS pop,
            (SELECT s.slug FROM catalog.slug s WHERE s.entity_type = 'work' AND s.entity_id = b.work_id AND s.is_primary LIMIT 1) AS slug
     FROM at JOIN serving.book_search b ON at.entity_type = 'work' AND b.work_id = at.entity_id AND b.visibility = 'listed'
     UNION ALL
-    SELECT 'series', s.id::text, s.title, s.title_rom, top.authors, top.pop,
+    SELECT 'series', s.id::text, s.title, s.title_rom, top.authors, top.authors_en, top.pop,
            (SELECT g.slug FROM catalog.slug g WHERE g.entity_type = 'series' AND g.entity_id = s.id AND g.is_primary LIMIT 1)
     FROM at JOIN catalog.series s ON at.entity_type = 'series' AND s.id = at.entity_id
-    JOIN LATERAL (SELECT b.authors, sum(b.popularity) OVER ()::float8 AS pop FROM catalog.series_entry e JOIN serving.book_search b ON b.work_id = e.work_id AND b.visibility = 'listed'
+    JOIN LATERAL (SELECT b.authors, ${sql.raw(AUTHORS_EN())} AS authors_en, sum(b.popularity) OVER ()::float8 AS pop FROM catalog.series_entry e JOIN serving.book_search b ON b.work_id = e.work_id AND b.visibility = 'listed'
                   WHERE e.series_id = s.id ORDER BY b.popularity DESC LIMIT 1) top ON true
     ORDER BY pop DESC NULLS LAST, title`.execute(db);
-  return new Map(rows.map(({ type, id, title, author, slug, rom }) => [at(type, id), { place: { type, id, title, author, slug } satisfies Place, words: plain(`${title} ${rom ?? ""} ${author ?? ""}`) }]));
+  return new Map(rows.map(({ type, id, title, author, authorAlt, slug, rom }) => [at(type, id), { place: { type, id, title, author, authorAlt, slug } satisfies Place, words: plain(`${title} ${rom ?? ""} ${author ?? ""} ${authorAlt ?? ""}`) }]));
 });
 
 /** Who else is in this book, or in this series. */

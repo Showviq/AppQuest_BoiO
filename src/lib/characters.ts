@@ -191,7 +191,7 @@ export type CharacterText = {
   /** The book to begin with. */
   start: string;
 };
-export type CastBook = { id: string; slug: string | null; title: string; author: string | null; cover: string | null; /** A volume that collects several. */ collection: boolean };
+export type CastBook = { id: string; slug: string | null; title: string; author: string | null; /** In English letters. */ authorAlt: string | null; cover: string | null; /** A volume that collects several. */ collection: boolean };
 export type CharacterSocial = {
   hearts: number;
   hearted: boolean;
@@ -207,7 +207,7 @@ export type CharacterSocial = {
 /** Someone without a page of their own (D-108): a name and a line; src/server/characters/people.ts. */
 export type CastPerson = { id: string; bn: string; en: string; line: Two };
 /** Where they are: a book, or a series as a whole. */
-export type Place = { type: "work" | "series"; id: string; title: string; author: string | null; slug: string | null };
+export type Place = { type: "work" | "series"; id: string; title: string; author: string | null; /** In English letters. */ authorAlt: string | null; slug: string | null };
 export type PersonHit = CastPerson & { place: Place };
 /** A profile: who the quiz said they are, and whom they love (with a page of their own, and without). */
 export type ReaderCharacters = { which: CharacterId | null; loved: CharacterId[]; people: CastPerson[] };

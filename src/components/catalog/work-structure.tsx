@@ -9,6 +9,7 @@ import Link from "next/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
+import { By } from "@/components/names";
 import { Stars } from "@/components/stars";
 import { Badge, Card } from "@/components/ui";
 import { bookHref, pieceHref, seriesHref } from "@/lib/links";
@@ -125,7 +126,7 @@ function Row({
           {piece && !w && <Feather size={13} className="mr-1 inline text-marigold" aria-hidden />}
           {w?.title ?? title}
         </p>
-        {(w?.authors ?? author) && <p className="truncate text-sm text-forest">{w?.authors ?? author}</p>}
+        {(w?.authors ?? author) && <p className="truncate text-sm text-forest"><By b={w?.authors ? w : { author }} /></p>}
         {rating > 0 && (
           <span className="mt-1 flex items-center gap-1 text-xs text-ink-soft">
             <Stars value={rating} size={11} />

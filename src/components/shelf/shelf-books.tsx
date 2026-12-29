@@ -4,7 +4,7 @@
 // list with the owner's notes. In the first two a tap opens the book in a popup (book-peek.tsx). The owner
 // picks the default; a visitor's switch lasts for the visit.
 
-import { By } from "@/components/names";
+import { By, useNames } from "@/components/names";
 import { Check, LayoutGrid, LibraryBig, List } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -75,11 +75,12 @@ function ReadMark() {
 
 function CoverView({ books, numbered, read, onOpen }: Omit<ViewProps, "notes"> & { onOpen: (id: string) => void }) {
   const n = useNum();
+  const names = useNames();
   return (
     <ol className="grid grid-cols-3 gap-4 sm:grid-cols-4">
       {books.map((b, i) => (
         <li key={b.id} className="min-w-0">
-          <button type="button" aria-haspopup="dialog" aria-label={`${b.title}, ${b.author}`} onClick={() => onOpen(b.id)} className="relative block w-full rounded-lg transition-transform duration-200 hover:-translate-y-1 active:scale-[.97]">
+          <button type="button" aria-haspopup="dialog" aria-label={`${b.title}, ${names.by(b)}`} onClick={() => onOpen(b.id)} className="relative block w-full rounded-lg transition-transform duration-200 hover:-translate-y-1 active:scale-[.97]">
             <BookCover book={b} fill />
             {numbered && <span className="absolute -left-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-lime px-1 text-2xs font-bold text-on-lime shadow-sm">{n(i + 1)}</span>}
             {read?.(b.id) && (
@@ -105,6 +106,7 @@ const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.
 
 /** Books lying flat, spines towards us, in piles on boards: the titles stay level, which Bangla needs. */
 function PileView({ books, read, open, onOpen }: { books: Book[]; read?: (id: string) => boolean; open: string | null; onOpen: (id: string) => void }) {
+  const names = useNames();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(340);
   const colours = useColours(books);
@@ -131,8 +133,8 @@ function PileView({ books, read, open, onOpen }: { books: Book[]; read?: (id: st
                       <button
                         type="button"
                         aria-haspopup="dialog"
-                        aria-label={`${b.title}, ${b.author}`}
-                        title={`${b.title}, ${b.author}`}
+                        aria-label={`${b.title}, ${names.by(b)}`}
+                        title={`${b.title}, ${names.by(b)}`}
                         onClick={() => onOpen(b.id)}
                         className={`relative flex items-center overflow-hidden rounded-[3px] text-left shadow-[inset_0_2px_0_rgba(255,255,255,.16),inset_0_-5px_6px_-2px_rgba(0,0,0,.28)] transition-transform duration-200 hover:translate-x-1.5 focus-visible:translate-x-1.5 ${open === b.id ? "translate-x-4 brightness-110" : ""}`}
                         style={{ background: s.bg, color: s.fg, height: Math.round(d.row * s.thick), width: `${Math.round(s.length * 100)}%` }}

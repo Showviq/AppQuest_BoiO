@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { CHARACTERS, type CastBook, type CastIndex, type CharacterId, type CharacterSocial, type CharacterText, type Place, TRAITS_PER_READER, type TraitId, getCharacter, shortId } from "@/lib/characters";
+import { AUTHORS_EN, servingCols } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { ReaderError } from "@/server/reader/error";
 import { CAST, TIES } from "./cast";
@@ -35,13 +36,14 @@ const castBooks = kept(10 * 60_000, async (): Promise<Books> => {
   // Characters who share a series share its rows: it is asked for once.
   const series = [...new Set(CHARACTERS.flatMap((c) => seriesOf(c.id)))];
   const works = [...new Set(CHARACTERS.flatMap((c) => CAST[c.id].works ?? []))];
+  await servingCols(); // AUTHORS_EN needs to know whether this build has the names in English letters
   const { rows } = await sql<CastBook & { asked: string }>`
     WITH asked AS (
       SELECT s::text AS asked, se.work_id, se.sort_key::float8 AS ord, se.is_collection AS collection FROM unnest(${series}::uuid[]) s
       JOIN catalog.series_entry se ON se.series_id = coalesce((SELECT new_id FROM catalog.redirect WHERE entity_type = 'series' AND old_id = s LIMIT 1), s)
       UNION ALL
       SELECT w::text, coalesce((SELECT new_id FROM catalog.redirect WHERE entity_type = 'work' AND old_id = w LIMIT 1), w), NULL, false FROM unnest(${works}::uuid[]) w)
-    SELECT a.asked, b.work_id::text AS id, b.title, b.authors AS author, b.cover_url AS cover, a.collection,
+    SELECT a.asked, b.work_id::text AS id, b.title, b.authors AS author, ${sql.raw(AUTHORS_EN())} AS "authorAlt", b.cover_url AS cover, a.collection,
            (SELECT s.slug FROM catalog.slug s WHERE s.entity_type = 'work' AND s.entity_id = b.work_id AND s.is_primary LIMIT 1) AS slug
     FROM asked a JOIN serving.book_search b ON b.work_id = a.work_id AND b.visibility = 'listed'
     ORDER BY a.collection, a.ord NULLS LAST, b.title`.execute(db);

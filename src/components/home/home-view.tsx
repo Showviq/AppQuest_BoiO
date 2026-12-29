@@ -357,7 +357,7 @@ function PickedForYou() {
                     {t("", "-এর মতো")}
                   </>
                 ) : (
-                  book.author
+                  <By b={book} />
                 )
               }
             />
