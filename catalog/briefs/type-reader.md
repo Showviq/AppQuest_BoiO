@@ -63,5 +63,6 @@ Answer EVERY line in `out.tsv` beside the cards (UTF-8, tab separated, no header
 ```
 n	type	sure|unsure	a few words why (only when unsure)
 ```
-Add a fifth field `quiet` for a book that promises to cure illness (any claimed cure) or is erotica (not a doctor's book on a disease, sex education, or a book about cures). Otherwise four fields.
+Add a fifth field `quiet` for a book that promises to cure illness (any claimed cure) or is erotica (not a doctor's book on a disease, sex education, or a book about cures).
+  Erotica goes by the writer as well as the title (E. L. James, Sylvia Day, Maya Banks, Zane); a romance with explicit scenes is not marked. Otherwise four fields.
 Read every line yourself: no keyword script, no network, no database, no other file of the project. Report only the counts per code.

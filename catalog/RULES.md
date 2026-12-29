@@ -55,6 +55,8 @@ database course is study. Which type, with examples: `briefs/type-reader.md`.
 - **In a correction file:** `{"action": "type", "id": …, "type": "study"}` (the codes of `briefs/type-reader.md`; `"quiet": true` beside it keeps a book out
   of Discover) and `{"action": "leave_out", "id": …, "why": "school"}` (school, coaching, form). Any other word is refused, and so is `unlist` or `hide` without a `reason`: a type says why by itself, hiding does not.
 - **Not in Discover**, a switch on one book: a promised cure, erotica, a dispute. Found by search and on its author's page.
+  Erotica is a book whose main point is sex. Judge it by the writer too: *Bared to You* and *Priest* do not say it in the title. A romance with explicit
+  scenes (also "dark romance"), a literary novel, sex education, health, history and art stay in Discover.
 - **A writer we cannot match.** Try other spellings first (Bangla variants, Latin spellings, sound, pen names, short forms).
   Still unknown: a writer with 3 or more distinct works, or a known identity (Wikidata, library), enters with those works
   under one spelling. A writer with one or two works and no known identity waits for a second source.
