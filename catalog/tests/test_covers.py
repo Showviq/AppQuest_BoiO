@@ -267,7 +267,7 @@ def mark_folder(root: Path) -> Path:
     import numpy as np
     root.mkdir()
     for name, (h, w) in {"line260": (40, 260), "line185": (30, 185), "line112": (20, 112), "corner260": (72, 60), "corner185": (40, 40),
-                         **{f"strip{i}": (60, 60) for i in range(9)}, "bold260": (52, 260), "solid112": (75, 82)}.items():
+                         **{f"strip{i}": (60, 60) for i in range(11)}, "bold260": (52, 260), "solid112": (75, 82)}.items():
         a, M = np.zeros((h, w, 3), np.float32), np.zeros((h, w), bool)
         far = np.hypot(*(np.mgrid[0:h, 0:w] - 20))
         if name == "line260":

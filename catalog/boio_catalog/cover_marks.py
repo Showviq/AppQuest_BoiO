@@ -33,7 +33,7 @@ STRIP_FAINT = .15                        # pictures without the mark fit up to a
 # much easier over a whole cover, so size of the match, fit and edges are weighed together (_anywhere): of 3,271 covers 3 reach
 # this with the drawings mirrored, which no cover carries.
 OUTLINES = (0, 7, 8)
-BANDS = (2, 3, 4)
+BANDS = (2, 3, 4, 9, 10)                 # the name on a grey band; 9 and 10: drawing 4 smaller, higher on the cover
 SURE = 1.7
 STRONG = 3.5                             # some covers carry it this many times stronger
 BOLD = slice(160, 212)                   # rows of the bolder web address on a 260x372 cover
@@ -50,7 +50,7 @@ class Result:
 class Marks:
     """The measured marks. a: how much of the picture the mark hides, b: the colour it adds, M: where it is."""
 
-    FILES = ("line260", "line185", "line112", "corner260", "corner185", *(f"strip{i}" for i in (*range(STRIPS), *OUTLINES[1:])), "bold260", "solid112")
+    FILES = ("line260", "line185", "line112", "corner260", "corner185", *(f"strip{i}" for i in range(11)), "bold260", "solid112")
 
     def __init__(self, folder: Path):
         gone = [n for n in self.FILES if not (Path(folder) / f"m_{n}.npz").exists()]
@@ -62,7 +62,7 @@ class Marks:
                 m[n] = {k: z[k] for k in z.files}
         self.line = {w: m[f"line{w}"] for w in SIZES}
         self.corner = {w: m[f"corner{w}"] for w in (260, 185)}
-        self.strips = [m[f"strip{i}"] for i in range(STRIPS)]
+        self.strips = [m[f"strip{i}"] for i in range(11)]
         self.outlines = {i: _drawing(m[f"strip{i}"]) for i in OUTLINES}
         self.bold, self.solid = m["bold260"], m["solid112"]
         self.disc = {(w, i): _disc(self.line[w][f"a{i}"]) for w in SIZES for i in range(LINES[w]) if f"a{i}" in self.line[w]}
