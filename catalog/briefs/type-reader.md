@@ -32,6 +32,12 @@ Go down this list and stop at the first that fits:
 - A numbered course book of a school publisher ("গ্রামার - ৫", "কম্পিউটার - ৩") is `school` though no class is named.
 - An office's or NGO's yearly report is a `report` also when a trade publisher sells it.
 - Magazine festival numbers (ঈদ সংখ্যা) are `magazine`.
+  So are souvenirs (স্মরণিকা).
+- A numbered or lettered drawing series of a school publisher ("ড্র অ্যান্ড কালার - ৩, বি") is `school`, every volume alike. A single book that teaches drawing is a book.
+- Activity, sticker, puzzle, "read and colour" and pattern books, blank notebooks and planners: `form`.
+- Homeopathy: a home guide is a book; materia medica, repertory, case-taking are `study`.
+- Programming: for people at work or learning alone, a book; a course text, `study`. A field guide to birds or plants is a book.
+- A test for an MBA or a foreign university (GMAT, CAT) is `coaching`, IELTS and job tests are `study`.
 
 | Example | Type |
 |---|---|
@@ -53,5 +59,5 @@ Answer EVERY line in `out.tsv` beside the cards (UTF-8, tab separated, no header
 ```
 n	type	sure|unsure	a few words why (only when unsure)
 ```
-Add a fifth field `quiet` for a book that promises to cure illness (any claimed cure) or is erotica. Otherwise four fields.
+Add a fifth field `quiet` for a book that promises to cure illness (any claimed cure) or is erotica (not a doctor's book on a disease, sex education, or a book about cures). Otherwise four fields.
 Read every line yourself: no keyword script, no network, no database, no other file of the project. Report only the counts per code.
