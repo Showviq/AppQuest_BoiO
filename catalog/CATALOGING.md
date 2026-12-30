@@ -226,6 +226,10 @@ selection (same editor, or same contents) at another publisher is an edition: th
 | Both readers called a role by inference, neither saw a page | held: two guesses are not a proof |
 | Planted books showed: the author's name always in its main spelling | they take a spelling from the author's own records |
 | Wikimedia answered 403 to a nameless program | the agent name in the brief (D-069) |
+| Both readers say "a reprint's year, the right one not found", each in their own words, and `decide` parks it (47 of one round) | when both name `first_year` and neither gives a year, the year is cleared (`set` first_year null) by hand from `parked.jsonl` |
+| A round's own notes said the opposite of the brief about volumes | the round's file adds names and folders only; rules stay in the brief |
+| An "importer: missing" book was held under a Latin title with a shop's remark ("Premer Golpo [HA]") | look the ISBN up first, then the title, then the title by sound |
+| "Not the same person" was once recorded for want of proof and later blocked a proven join | record it only on proof that they differ; unproven stays open |
 
 ## 4b. Without the owner checking each step
 

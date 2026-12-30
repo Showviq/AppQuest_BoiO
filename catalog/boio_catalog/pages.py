@@ -751,7 +751,7 @@ def touched(conn, sets: list[int]) -> dict:
                 records_.add((r["source"], r["source_id"]))
     if records_:
         src, sid = zip(*records_)
-        ids |= {e for (e,) in conn.execute("SELECT edition_id::text FROM core.record_link WHERE (source, source_id) IN (SELECT * FROM unnest(%s::text[], %s::text[]))",
+        ids |= {e for (e,) in conn.execute("SELECT edition_id::text FROM core.record_link WHERE edition_id IS NOT NULL AND (source, source_id) IN (SELECT * FROM unnest(%s::text[], %s::text[]))",
                                            (list(src), list(sid)))}
     kind = dict(conn.execute("SELECT id::text, kind FROM core.thing WHERE id = ANY(%s::uuid[])", (list(ids),)).fetchall())
     # an undone split takes its new thing away: whatever it was, its page goes

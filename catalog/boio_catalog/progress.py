@@ -278,6 +278,14 @@ def books(level: str, n: int) -> None:
     conn.rollback()
 
 
+WRITERS = """
+CREATE TEMP TABLE todo ON COMMIT DROP AS
+SELECT l.id, l.pop, l.bn, l.level, a.p FROM lvl l
+LEFT JOIN (SELECT DISTINCT ON (e.work_id) e.work_id, c.person_id p FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id AND c.role = 'author'
+           ORDER BY 1, c.position) a ON a.work_id = l.id
+WHERE NOT EXISTS (SELECT 1 FROM ref.work_claim k WHERE k.work_id = l.id)"""
+
+
 def next_deep(n: int) -> None:
     conn = connect_()
     conn.execute(LEVELS)

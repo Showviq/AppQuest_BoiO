@@ -373,7 +373,9 @@ def line(conn, o: dict, who: str) -> None:
         q(f"UPDATE core.series SET {f} = %s WHERE id = %s", (o[f], s))
         if f == "title":        # still found by its old name
             old = q("SELECT names FROM core.series WHERE id = %s", (s,)).fetchone()[0]
-            q("UPDATE core.series SET names = %s, phon = %s WHERE id = %s", (*spellings(conn, [*old, o[f]]), s))
+            q("UPDATE core.series SET names = %s, phon = %s WHERE id = %s", (*spellings(conn, [x for x in (*old, o[f], o.get("title_rom")) if x]), s))
+            if "title_rom" in o:    # the old name in English letters would stay beside the new one
+                q("UPDATE core.series SET title_rom = %s WHERE id = %s", (o["title_rom"], s))
     elif a == "not_person":
         if not q("UPDATE core.credit SET role = 'none', basis = %s WHERE person_id = %s AND role <> 'none'", (who, now(conn, o["person"], "person"))).rowcount:
             raise No("credited nowhere")
