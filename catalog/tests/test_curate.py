@@ -132,6 +132,10 @@ class Live(unittest.TestCase):
                    ("isbn_same_edition", "edition", ref, "ai-curator", "same book")
             assert d["data"] == {"isbn": isbn, "source": source, "source_id": sid}
             kept = C.q1(conn, "SELECT id FROM catalog.edition WHERE isbn13 = %s", (isbn,))
+            if not kept:   # no registry record: another edition may hold it as claimed
+                split_ed = C.key_ids(conn, "edition", [f"src:{source}:{sid}"]).get(f"src:{source}:{sid}")
+                kept = C.q1(conn, """SELECT entity_id id FROM catalog.identifier WHERE entity_type = 'edition' AND scheme = 'isbn_claimed'
+                                     AND value = %s AND entity_id IS DISTINCT FROM %s::uuid ORDER BY entity_id LIMIT 1""", (isbn, split_ed))
             assert (kept and d["subject_id"] == kept["id"]) or (not kept and d["subject_id"] is None)
             q = C.q1(conn, "SELECT status, decided_by, note FROM catalog.review_queue WHERE id = %s", (r["id"],))
             assert (q["status"], q["decided_by"], q["note"]) == ("rejected", "ai-curator", "same book")

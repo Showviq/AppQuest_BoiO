@@ -210,6 +210,7 @@ cd catalog
 | 6. Copy | `scp …/snap_<ts>.tar ubuntu@<server>:/var/lib/boio/snapshots/` | Keep the last two files on the server, delete older ones |
 | 7. Load + swap | on the server: `.venv/bin/python -m boio_catalog snapshot load /var/lib/boio/snapshots/snap_<ts>.tar` | 5–10 min; the app keeps serving. Prints push counts and conflicts, replayed overrides and the swap time. `--no-swap` stages only, then `snapshot activate <name>` |
 | 7b. Demo pages | on the server, in `/opt/boio`: `npm run db:demo-pages` | While the site is a demo (D-102): a load replaces the tables the test accounts' invented pages live in |
+| 7c. Merged books | on the server, in `/opt/boio`: `npm run db:characters` | Runs `ops.reconcile_catalog_ids()`, so readers' rows follow books merged since the last load. A deploy does it too (`scripts/deploy.sh`), a load alone does not |
 | 8. Check | `snapshot status`; open a book, an author, a series, search, scan an ISBN | |
 
 `load` can also run from the build machine through the tunnel. It's slower, because the data crosses the tunnel uncompressed (`ssh -C` helps).
