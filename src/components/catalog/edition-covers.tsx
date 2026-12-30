@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ExternalImg } from "@/components/external-media";
+import { volumeCuts } from "@/components/catalog/work-volumes";
 import { useNum, useT } from "@/components/i18n";
 import { Button, cn, motionOK } from "@/components/ui";
 import { coverSrc } from "@/lib/cover-src";
+import { volumeLabel } from "@/lib/editions";
 import type { Edition, Work } from "@/server/catalog/db";
 
 /** Covers shown before "Show all", in full rows: two of 4 on a phone, one of 6 when wider. The rest are not in the page, so a book with 70 covers loads like any other. */
@@ -18,9 +20,9 @@ export function EditionCovers({ work, current, href }: { work: Work; current: Ed
   const num = useNum();
   const [all, setAll] = useState(false);
   const list = useMemo(() => {
-    const seen = new Set([current.cover_url]);
+    const seen = new Set([current.cover_url, ...volumeCuts(work, current).flatMap((c) => c.tiles.map((x) => x.ed?.cover_url))]); // the volumes have their covers above
     return work.editions.filter((e) => e.cover_url && !seen.has(e.cover_url) && seen.add(e.cover_url));
-  }, [work.editions, current.cover_url]);
+  }, [work, current]);
   if (!list.length) return null;
   return (
     <section aria-labelledby="w-covers" className="mt-8">
@@ -32,7 +34,7 @@ export function EditionCovers({ work, current, href }: { work: Work; current: Ed
       </div>
       <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
         {(all ? list : list.slice(0, FIRST)).map((e, i) => {
-          const label = [e.publisher, e.pub_year ? num(e.pub_year) : null].filter(Boolean).join(" · ") || t("Publisher unknown", "প্রকাশক অজানা");
+          const label = [e.volume && volumeLabel(e.volume, t, num), e.publisher, e.pub_year ? num(e.pub_year) : null].filter(Boolean).join(" · ") || t("Publisher unknown", "প্রকাশক অজানা");
           return (
             <li key={e.id} className={cn("min-w-0", !all && i >= FIRST_WIDE && "sm:hidden")}>
               <Link

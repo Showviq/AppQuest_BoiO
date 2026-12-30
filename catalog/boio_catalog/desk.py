@@ -23,8 +23,9 @@ import psycopg
 
 from . import pages, sacred
 from .db import opened
-from .series import SERIES_PHON_MIN
+from .series import COLLECTION_RE, SERIES_PHON_MIN, work_text
 from .text import Normalizer, title_phon_keys
+from .volumes import VOLUME, ends, plain, volume_of
 
 ROLE = {"authors": "author", "editors": "editor", "translators": "translator", "narrators": "narrator"}
 MERGE = {"merge_work": ("from", "into"), "merge_edition": ("from", "into"), "same_series": ("series", "into"), "same_person": ("a", "b"), "same_publisher": ("a", "b"),
@@ -32,7 +33,7 @@ MERGE = {"merge_work": ("from", "into"), "merge_edition": ("from", "into"), "sam
 FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint", "quiet"},
           "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en", "awards", "genres", "photo"},
           "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
-          "edition": {"publisher_id", "publisher_status", "title", "pub_year", "lang", "format", "pages"}}
+          "edition": {"publisher_id", "publisher_status", "title", "pub_year", "lang", "format", "pages", "volume"}}
 TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags", "format", "pages", "publisher", "ol_work"}
 
 
@@ -73,12 +74,12 @@ def left_out(conn, work: str) -> bool:
     return bool(one(conn, "SELECT status = 'withheld' AND reason LIKE 'left out: %%' FROM core.thing WHERE id = %s", work))
 
 
-def held_by_readers(conn, work: str) -> list[str]:
-    """The reader tables with a row on this book: a book somebody shelved or reviewed does not lose its page by a list."""
+def held_by_readers(conn, thing: str, kind: str = "work") -> list[str]:
+    """The reader tables with a row on this book (or series): what somebody shelved or reviewed does not lose its page by a list."""
     if not one(conn, "SELECT to_regclass('ops.id_ref')"):
         return []
-    at = conn.execute("SELECT tbl, col FROM ops.id_ref WHERE entity_type = 'work' AND NOT typed ORDER BY n").fetchall()
-    return [t for t, c in at if one(conn, f"SELECT EXISTS (SELECT 1 FROM {t} WHERE {c} = %s)", work)]
+    at = conn.execute("SELECT tbl, col FROM ops.id_ref WHERE entity_type = %s AND NOT typed ORDER BY n", (kind,)).fetchall()
+    return [t for t, c in at if one(conn, f"SELECT EXISTS (SELECT 1 FROM {t} WHERE {c} = %s)", thing)]
 
 
 def edition(conn, ref: str) -> str:
@@ -173,6 +174,76 @@ def apart(conn, a: str, b: str, why: str, who: str) -> None:
                     ON CONFLICT (a, b) DO UPDATE SET verdict = excluded.verdict, why = excluded.why, who = excluded.who, at = now()""", (a, b, a, b, why, who))
 
 
+def set_out(conn, w: str, to: str) -> None:
+    """Volumes sold together have no page of their own (RULES.md "Sets of volumes"): the address and the ISBN lead to the book, or to the series of its
+    volumes (pages.redirects). The records stay on it, so the next listing of that set comes here too."""
+    conn.execute("DELETE FROM core.series_book WHERE work_id = %s", (w,))
+    if not conn.execute("UPDATE core.thing SET status = 'withheld', reason = %s WHERE id = %s AND status = 'live'", (f"a set of volumes sold together: {to}", w)).rowcount:
+        raise No("the set has no page")
+
+
+def one_book(conn, o: dict, who: str) -> None:
+    """The pages of a book's volumes become its one page (D-122): {"volumes": [{"work", "volume"}], "work": the page of the whole book, or
+    "title" for a page made new; "total": how many volumes it has}. Every edition keeps saying which volume it is; readers' rows follow."""
+    q, vols = conn.execute, {now(conn, x["work"], "work"): x.get("volume") for x in o["volumes"]}
+    if any(v and not VOLUME.fullmatch(v) for v in vols.values()):
+        raise No("a volume is 2, 1-2 or 14/2")
+    stays = now(conn, o["work"], "work") if o.get("work") else None
+    parts = sorted((w for w in vols if w != stays), key=lambda w: ends(vols[w] or "0"))
+    works = [*parts, *([stays] if stays else [])]
+    boxes = [b for b in dict.fromkeys(now(conn, x, "work") for x in o.get("sets") or ()) if b not in works]
+    if not works:
+        raise No("no page named")
+    if any(left_out(conn, w) or w in sacred.BY_ID for w in [*works, *boxes]):
+        raise No("one of them is left out of the catalog, or a sacred text")
+    title = o.get("title") or one(conn, "SELECT title FROM catalog.work WHERE id = %s", stays)
+    if not title or volume_of(title):
+        raise No("its title still names a volume: give `title`")
+    rom = o.get("title_rom") or one(conn, "SELECT title_rom FROM catalog.work WHERE id = %s", stays or parts[0])
+    for w in works:
+        # an edition's own title says its volume (pages.books); else the page it was on does, and where a reader read that title otherwise ("স্বাধীনতা ’৭১ - ১ম খণ্ড")
+        misread = volume_of(one(conn, "SELECT title FROM catalog.work WHERE id = %s", w))
+        for e, t in q("SELECT c.id::text, e.title FROM core.edition c LEFT JOIN catalog.edition e ON e.id = c.id WHERE c.work_id = %s", (w,)).fetchall():
+            said = volume_of(t)
+            if vols.get(w) and said != vols[w] and (not said or said == misread and not said.startswith(vols[w] + "/")) and one(conn, "SELECT 1 FROM core.fixed_value WHERE thing_id = %s AND field = 'volume'", e) is None:
+                value(conn, e, "volume", vols[w], who)
+        # what was said of a volume's page is not true of the book
+        off = ["tie title", "tie title_rom"] + (["title", "title_rom", "subtitle", "visibility"] if w != stays else [])
+        if volume_of(one(conn, "SELECT value #>> '{}' FROM core.fixed_value WHERE thing_id = %s AND field = 'orig_title'", w)):
+            off.append("orig_title")
+        if not COLLECTION_RE.search(work_text(title)):
+            off.append("kind")
+        q("DELETE FROM core.fixed_value WHERE thing_id = %s AND field = ANY(%s)", (w, off))
+    q("DELETE FROM core.contents WHERE work_id = ANY(%s::uuid[])", (parts,))
+    # a series of nothing but these pages is the book itself: its address leads there (pages.redirects)
+    ours = [s for (s,) in q("""SELECT b.series_id::text FROM core.series_book b JOIN core.thing t ON t.id = b.series_id AND t.status = 'live' GROUP BY 1
+                               HAVING bool_and(b.work_id = ANY(%s::uuid[])) AND bool_or(b.work_id = ANY(%s::uuid[]))""", ([*works, *boxes], [*vols, *boxes])).fetchall()]
+    for s in ours:
+        if at := held_by_readers(conn, s, "series"):
+            raise No(f"readers have its series ({', '.join(at)})")
+        q("DELETE FROM core.series_book WHERE series_id = %s", (s,))
+    # a series of volumes with others left in it: the book is not "volume 1" of it
+    q("""DELETE FROM core.series_book b USING core.series s WHERE s.id = b.series_id AND s.kind IN ('set', 'parts') AND b.work_id = ANY(%s::uuid[])""",
+      ([w for w, v in vols.items() if v],))
+    stays = stays or new(conn, "work")
+    # judged two pages because they are two volumes: that stays on record, but no longer in the way
+    q("""UPDATE desk.pair SET verdict = 'unclear', why = left('volumes of one book now; before: ' || why, 1000)
+         WHERE verdict = 'different' AND a = ANY(%s::uuid[]) AND b = ANY(%s::uuid[])""", ([*works, stays],) * 2)
+    for w in parts:
+        q("SELECT desk.merge(%s, %s)", (w, stays))
+        if vols[w]:                  # its old address opens the page at this volume (pages.redirects)
+            q("UPDATE core.thing SET reason = %s WHERE id = %s", (f"volume {vols[w]}", w))
+    for b in boxes:
+        set_out(conn, b, stays)
+    for s in ours:
+        q("UPDATE core.thing SET status = 'gone', reason = %s WHERE id = %s", (f"one book: {stays}", s))
+    value(conn, stays, "one_book", o.get("total") or True, who)
+    value(conn, stays, "title", title, who)
+    for f, v in (("title_rom", plain(rom) if rom else None), ("subtitle", None)):      # else the editions' most used, a volume's, would show
+        if one(conn, "SELECT 1 FROM core.fixed_value WHERE thing_id = %s AND field = %s", stays, f) is None:
+            value(conn, stays, f, v, who)
+
+
 def line(conn, o: dict, who: str) -> None:
     """One correction, inside a change set already begun."""
     a, q = o["action"], conn.execute
@@ -227,6 +298,8 @@ def line(conn, o: dict, who: str) -> None:
             raise No("a place in a series: series_add")
         if f not in FIELDS.get(kind, ()):
             raise No(f"a {kind} has no {f}")
+        if f == "volume" and v is not None and not VOLUME.fullmatch(str(v)):
+            raise No("a volume is 2, 1-2 or 14/2; null: the whole book")
         if f in ALLOWED and (kind == "work" or f == "visibility") and v not in ALLOWED[f]:
             raise No(f"{f} is one of {', '.join(sorted(map(str, ALLOWED[f])))}, not {v}")
         if kind == "work" and f == "visibility" and v != "listed" and not o.get("reason"):
@@ -344,6 +417,28 @@ def line(conn, o: dict, who: str) -> None:
         if works & set(sacred.BY_ID):
             raise No("one of them is on the list")
         q("INSERT INTO desk.reading (thing_id, reader, verdict, at) SELECT unnest(%s::uuid[]), %s, %s, now()", (sorted(works), who, sacred.NOT_ONE))
+    elif a == "one_book":
+        one_book(conn, o, who)
+    elif a == "set_out":                # into: the book, or the series of its volumes; not said: the one series it is in
+        w = now(conn, o["id"], "work")
+        to = o.get("into") or [s for (s,) in q("SELECT series_id::text FROM core.series_book WHERE work_id = %s", (w,)).fetchall()]
+        if isinstance(to, list):
+            if len(to) != 1 or not one(conn, "SELECT 1 FROM core.series_book b JOIN core.thing t ON t.id = b.work_id AND t.status = 'live' WHERE b.series_id = %s AND b.work_id <> %s LIMIT 1", to[0], w):
+                raise No("no page to lead to: give `into`")
+            to = to[0]
+        kind = one(conn, "SELECT kind FROM core.thing WHERE id = %s AND status = 'live'", to)
+        if kind not in ("work", "series"):
+            raise No("into: a book or a series with a page")
+        if left_out(conn, w) or w in sacred.BY_ID or w == to:
+            raise No("not a set")
+        if kind == "series" and (at := held_by_readers(conn, w)):
+            raise No(f"readers have it ({', '.join(at)})")
+        set_out(conn, w, to)
+    elif a == "own_volumes":            # read, and each is a book (or a volume) of its own: `volumes deal` asks no more
+        if o["what"] not in ("series", "set", "unsure"):       # unsure: two readers could not tell or did not agree; a person may, by the open.tsv of that round
+            raise No("what: series, set or unsure")
+        q("INSERT INTO desk.reading (thing_id, reader, verdict, at) SELECT unnest(%s::uuid[]), %s, %s, now()",
+          (sorted({now(conn, w, "work") for w in o["works"]}), who, f"volumes: {o['what']}"))
     elif a in ("unlist", "hide"):       # the page stays, by its address and by search; or nobody sees it
         if not o.get("reason"):         # a type says why by itself, this does not
             raise No("say why (reason), or give its type")

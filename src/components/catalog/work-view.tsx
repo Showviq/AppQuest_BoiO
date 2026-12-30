@@ -38,6 +38,7 @@ import type { WorkStats } from "@/server/reader/library";
 import { rememberBook } from "@/lib/mock-data";
 import type { AuthorAbout, Edition, RelatedWork, Trivia, Work } from "@/server/catalog/db";
 import { EditionCovers } from "@/components/catalog/edition-covers";
+import { WorkVolumes } from "@/components/catalog/work-volumes";
 import { BookCast } from "@/components/characters/rows";
 import { WorkTrivia } from "@/components/catalog/trivia";
 import { WhereToBuy } from "@/components/catalog/where-to-buy";
@@ -45,7 +46,7 @@ import { AboutAuthor } from "@/components/catalog/about-author";
 import { BookPosts } from "@/components/social/author-posts";
 import { BookPieces } from "@/components/catalog/piece-ui";
 import { groupNum } from "@/lib/dates";
-import { FORMAT, editionChoices } from "@/lib/editions";
+import { FORMAT, editionChoices, volumeLabel, volumeOrder } from "@/lib/editions";
 
 const LANG: Record<string, [string, string]> = {
   bn: ["Bangla", "বাংলা"],
@@ -402,6 +403,8 @@ export function WorkView({
         <BookActions book={book} caps={caps} editions={choices} edition={ed.id} />
       </div>
 
+      <WorkVolumes work={work} current={ed} href={(e) => `${workHref}?edition=${e.id}`} />
+
       {caps.log && <BookReaders workId={work.id} />}
       <BookGroups workId={work.id} />
 
@@ -639,10 +642,10 @@ function EditionPicker({
   const needle = norm(q);
   const match = (e: Edition) =>
     !needle ||
-    norm([translators.get(e.id), e.title, e.publisher, e.pub_year, e.isbn13, ...e.claimed_isbns, e.format && FORMAT[e.format]?.join(" "), e.lang && langName(e.lang)].join(" ")).includes(
+    norm([e.volume && volumeLabel(e.volume, t, num), translators.get(e.id), e.title, e.publisher, e.pub_year, e.isbn13, ...e.claimed_isbns, e.format && FORMAT[e.format]?.join(" "), e.lang && langName(e.lang)].join(" ")).includes(
       needle,
     );
-  const filtered = sections.map((s) => ({ ...s, eds: s.eds.filter(match) })).filter((s) => s.eds.length > 0);
+  const filtered = sections.map((s) => ({ ...s, eds: work.one_book ? s.eds.filter(match).sort((a, b) => volumeOrder(a.volume) - volumeOrder(b.volume)) : s.eds.filter(match) })).filter((s) => s.eds.length > 0);
   const count = filtered.reduce((n, s) => n + s.eds.length, 0);
 
   return (
@@ -689,7 +692,7 @@ function EditionPicker({
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-ink">{e.publisher || t("Publisher unknown", "প্রকাশক অজানা")}</p>
                           <p className="truncate text-xs text-ink-soft">
-                            {[e.pub_year ? num(e.pub_year) : null, translators.get(e.id)].filter(Boolean).join(" · ")}
+                            {[e.volume && volumeLabel(e.volume, t, num), e.pub_year ? num(e.pub_year) : null, translators.get(e.id)].filter(Boolean).join(" · ")}
                           </p>
                         </div>
                         <FormatBadge format={e.format} />
@@ -819,7 +822,7 @@ function EditionBox({
   const num = useNum();
   const langName = useLangName();
   const fmtLabel = ed.format && FORMAT[ed.format] ? t(...FORMAT[ed.format]) : null;
-  const summary = [ed.publisher, ed.pub_year ? num(ed.pub_year) : null].filter(Boolean).join(" · ");
+  const summary = [ed.volume && volumeLabel(ed.volume, t, num), ed.publisher, ed.pub_year ? num(ed.pub_year) : null].filter(Boolean).join(" · ");
   return (
     <Card className="mt-3 px-4">
       <Accordion
@@ -841,6 +844,12 @@ function EditionBox({
                 <dd>
                   <FormatBadge format={ed.format} />
                 </dd>
+              </>
+            )}
+            {ed.volume && (
+              <>
+                <dt>{t("Volume", "খণ্ড")}</dt>
+                <dd className="text-ink">{volumeLabel(ed.volume, t, num)}</dd>
               </>
             )}
             {ed.publisher && (

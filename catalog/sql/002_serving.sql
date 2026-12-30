@@ -274,9 +274,11 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   -- 3 = an ebook's or audiobook's, shown only when no printed edition has one).
   -- A work whose shown language has no cover gets the generated cover, not another language's.
   -- The URL is our stored copy's key when there is one (D-061); only an Open Library cover shows without one.
+  -- One volume of a one-book work (D-122, extra.volume) comes after a complete edition, the earliest volume first.
   -- rk: a Rokomari cover (watermarked); any other cover is preferred, per edition and per work (D-061).
   SELECT DISTINCT ON (e.id) e.work_id, e.id AS edition_id, coalesce(c.file, c.url) AS url,
-         CASE WHEN e.format IN ('ebook', 'audiobook') THEN 3 WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END AS lvl, (c.source = 'rokomari') AS rk
+         CASE WHEN e.format IN ('ebook', 'audiobook') THEN 3 WHEN e.extra->>'volume' IS NULL THEN CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END
+              ELSE 2.1 + (least(split_part(split_part(e.extra->>'volume', '/', 1), '-', 1)::int, 90) - 1) * 0.005 + CASE WHEN e.isbn13 IS NOT NULL THEN 0 ELSE 0.002 END END AS lvl, (c.source = 'rokomari') AS rk
   FROM catalog.edition e
   JOIN catalog.work w ON w.id = e.work_id
   JOIN wl ON wl.work_id = e.work_id
@@ -305,7 +307,7 @@ SELECT w.id                                  AS work_id,
        ts.kind                                AS second_kind,   -- what title_rom is: spelling | translation | bangla, NULL unlabelled
        coalesce(w.first_year, ed.min_year)    AS year,
        ed.lang,
-       ed.pages,
+       CASE WHEN w.extra ? 'one_book' THEN (w.extra->'one_book'->>'pages')::int ELSE ed.pages END AS pages,    -- of the whole book, never of one volume
        ed.edition_count,
        (ver.work_id IS NOT NULL)              AS verified,
        ed.registered,

@@ -23,6 +23,7 @@ from .core_fill import copy_of
 from .core_pages import record_order
 from .db import opened
 from .text import Normalizer, bundle_marker, is_bangla, is_generic_title, is_publishers_choice, isbn13, names_compatible, strip_title_tags, title_phon_keys
+from .volumes import plain, volume_of
 
 ROLES = (("authors", "author"), ("translators", "translator"), ("editors", "editor"), ("narrators", "narrator"))
 
@@ -54,6 +55,9 @@ class Held:
         self.norm.prime(list({n for n, *_ in said}))
         for n, p, k in said:
             self.houses[self.norm(n)][p] += k
+        self.one = {w for (w,) in q("SELECT thing_id::text FROM core.fixed_value WHERE field = 'one_book'")}      # books whose volumes share a page (D-122)
+        self.volume = dict(q("SELECT thing_id::text, value #>> '{}' FROM core.fixed_value WHERE field = 'volume'").fetchall())
+        self.by_book = defaultdict(set)          # a one-book work by its title without the volume
         for k, c in self.recs.items():
             if k in self.work:
                 self.add(k, c)
@@ -73,6 +77,12 @@ class Held:
         for t in title_phon_keys(c.title):
             self.by_sound[t].append(k)
         self.on[self.work[k]].append(k)
+        if self.work[k] in self.one and c.title:
+            self.by_book[self.key(plain(c.title) if volume_of(c.title) else c.title)].add(self.work[k])
+
+    def volume_at(self, k) -> str | None:
+        e = self.edition[k]
+        return self.volume[e] if e in self.volume else volume_of(self.recs[k].title)
 
     def names(self, c) -> list[str]:
         return [n for f, _ in ROLES for n in getattr(c, f, None) or ()]
@@ -140,6 +150,12 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
     elif ol:
         return "ask", None, None, "its Open Library work is on two books"
 
+    # a volume of a book that has one page for all its volumes: there, whether we hold that volume or not
+    if mine and volume_of(c.title) and (t := h.key(plain(c.title))):
+        ws = {w for w in h.by_book.get(t, ()) if seen(h.on[w]) and theirs(w)}
+        if len(ws) == 1 and not another_writer(w := next(iter(ws))):
+            return "here", w, edition(h, c, w, seen), "a volume of one book"
+
     # the same title by the same person
     if mine:
         for how, keys, index in (("same title and person", tk, h.by_title), ("same sound and person", {s for s in sound if len(s) >= 5}, h.by_sound)):
@@ -182,6 +198,8 @@ def edition(h: Held, c, w: str, seen) -> str | None:
         if o.source == c.source or not (o.publisher and c.publisher and h.norm(o.publisher) == h.norm(c.publisher)):
             continue
         theirs = {isbn13(x) for x in o.isbns} - {None}
+        if w in h.one and h.volume_at(k) != volume_of(c.title):
+            continue
         if (mine and theirs and not mine & theirs) or (o.format or "") != (c.format or "") and "ebook" in (o.format, c.format):
             continue
         if not o.year or not c.year or o.year == c.year:

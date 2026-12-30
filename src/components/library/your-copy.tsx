@@ -12,7 +12,7 @@ import { rememberEditionCovers } from "@/components/library/my-cover";
 import { useLibrary } from "@/components/library-store";
 import { useToast } from "@/components/toast";
 import { Button, Spinner, cn, field, searchField } from "@/components/ui";
-import { type EditionChoice, copyPages, editionLabel } from "@/lib/editions";
+import { type EditionChoice, copyPages, editionLabel, nextVolume, volumeLabel } from "@/lib/editions";
 import type { Book } from "@/lib/mock-data";
 import { UUID_RE } from "@/lib/reader-data";
 
@@ -72,22 +72,27 @@ export function CopyRow({ book, editions, onChange }: { book: Book; editions?: E
   );
 }
 
-/** Pick the edition, correct or add its page count. */
-export function CopyForm({ book, editions, onDone }: { book: Book; editions?: EditionChoice[]; onDone: () => void }) {
+/** Pick the edition, correct or add its page count. `next`: the volume is finished, so opens on the one after it, or on "Another edition" when that is not in the list. */
+export function CopyForm({ book, editions, next, onDone }: { book: Book; editions?: EditionChoice[]; next?: boolean; onDone: () => void }) {
   const t = useT();
   const num = useNum();
   const toast = useToast();
   const { library, set } = useLibrary();
   const entry = library[book.id];
-  const [picked, setPicked] = useState<string | undefined>(entry?.editionId);
-  const [pages, setPages] = useState(() => String(copyPages(entry, book) || ""));
+  const [after] = useState(() => {
+    const mine = next ? editions?.find((e) => e.id === entry?.editionId) : undefined;
+    return mine && editions ? nextVolume(mine, editions) : undefined;
+  });
+  const first = next ? after?.id : entry?.editionId;
+  const [picked, setPicked] = useState<string | undefined>(first);
+  const [pages, setPages] = useState(() => String((next ? after?.pages : copyPages(entry, book)) || ""));
   const [q, setQ] = useState("");
   const list = editions ?? [];
   const needle = q.trim().toLowerCase();
   const shown = list
-    .filter((e) => !needle || [e.title, e.publisher, e.year, e.translators].join(" ").toLowerCase().includes(needle))
-    // The reader's own first, so a long list opens on it.
-    .sort((a, b) => Number(b.id === entry?.editionId) - Number(a.id === entry?.editionId));
+    .filter((e) => !needle || [e.title, e.publisher, e.year, e.translators, e.volume && volumeLabel(e.volume, t, num)].join(" ").toLowerCase().includes(needle))
+    // The reader's own first (or the volume to read next), so a long list opens on it.
+    .sort((a, b) => Number(b.id === first) - Number(a.id === first));
   const n = Number(pages);
   // An edition that is not listed says nothing by itself: it needs its page count.
   const missing = list.length > 0 && !picked && pages === "";
@@ -132,7 +137,10 @@ export function CopyForm({ book, editions, onDone }: { book: Book; editions?: Ed
       onSubmit={(e) => {
         e.preventDefault();
         if (bad || missing) return;
-        set(book.id, { editionId: picked, pages: n || undefined });
+        // Another volume of the book starts at its own first page.
+        const volumeOf = (id?: string) => list.find((e) => e.id === id)?.volume ?? null;
+        const turned = entry?.shelf === "reading" && (next ? picked === undefined || picked !== entry.editionId : volumeOf(picked) !== null && volumeOf(picked) !== volumeOf(entry.editionId));
+        set(book.id, { editionId: picked, pages: n || undefined, ...(turned ? { page: 0 } : {}) });
         toast(t("Copy saved", "কপি সংরক্ষিত"), "success");
         onDone();
       }}

@@ -15,7 +15,7 @@ export function bookFromWork(w: Work): Book {
   const coverUrl = w.sacred?.cover ?? (w.editions.find((e) => e.cover_url)?.cover_url ?? null);
   if (demo?.enriched) return { ...demo, coverUrl: coverUrl ?? demo.coverUrl };
   const authors = w.authors.filter((a) => a.role === "author");
-  const pages = Math.max(0, ...w.editions.map((e) => e.pages ?? 0));
+  const pages = w.one_book ? (w.one_book.pages ?? 0) : Math.max(0, ...w.editions.map((e) => e.pages ?? 0)); // never one volume's
   const lang = w.editions[0]?.lang;
   const years = w.editions.map((e) => e.pub_year).filter((y): y is number => Boolean(y));
   return {

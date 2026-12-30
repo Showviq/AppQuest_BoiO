@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-122 | 2026-12-30 | One book printed in volumes has one page (প্রথম আলো); its volumes are shown on it as editions, so shelves, ratings and reviews do not scatter. Books of their own (Dune) and sets of separate pieces (রচনাবলী) keep a page each. A box set has no page beside its volumes. Two blind readers decide, never the title (changes part of D-065) | Accepted |
 | D-121 | 2026-12-29 | A book has one type, chosen by why people open it, and everything else follows: book, scripture (new), study, reference, report or magazine issue. School books, admission and coaching guides, colouring books and registers leave the catalog. No stars or reviews on study books; scripture keeps a plain page without author, stars, reviews or highlights. Genre is the topic, apart from the type (changes D-031) | Accepted |
 | D-120 | 2026-12-29 | The catalog is corrected, not rebuilt: a small permanent core (what exists, what belongs together, what we corrected), every change logged and undoable, pages worked out from it; rules only place new records and suggest | Accepted |
 | D-119 | 2026-12-28 | Trilogies and series are shown as a series, in order, and a collection of whole books is linked to those books: its page lists them, theirs says where they are also collected. Named by one reader and agreed by a second. The collection keeps its own ratings. An anthology of single stories or poems gets no such links. Colouring books, planners, reports and other things that are no books leave the catalog | Accepted |
@@ -127,6 +128,25 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-122 · One book in volumes has one page (2026-12-30, Accepted)
+- **Why:** প্রথম আলো had three pages (the whole, ১ and ২), so its readers, ratings and reviews were in three places and search showed one novel three times.
+- **One page** when the numbers are cuts of one work. **A page each** when every number is a book of its own (Dune 1 to 6, Henry IV) or a selection of separate pieces (collected works, গল্পগুচ্ছ, আবোল তাবোল).
+- **On the page:** a Volumes block with the complete book and each volume. Each edition says which volume it is, in the picker, "Your copy" and the labels. The complete edition is shown first; pages are those of the whole.
+- **Reading:** the last page of a volume does not finish the book, except the last volume; choosing the next volume starts its pages again.
+- **Old addresses** of a volume open the book at that volume; a series that was only the volumes leads to the book.
+- **Who decides:** two blind readers with planted series among the cards; joined only when both name the same pages and volumes. Each join is one `desk` line and can be undone.
+- **Box sets** (user 2026-12-30: "should these exist?"): volumes sold together have no page when the book or its volumes have one. The old address and the
+  ISBN lead there; title, ISBNs and records are kept, so box sets of partner publishers can become an entity of their own later. A set that is our only
+  record of a work stays, as the page of that work.
+- **Publishers cut a long book differently** (volume 4 of one is not volume 4 of another): the Volumes block shows one publisher's volumes at a time.
+- **A volume we do not hold** has an empty place in the block, so nobody takes three volumes for the whole book. The count of volumes comes from the
+  records; for one publisher's set, up to its last volume held. The page opens on a complete edition, else on the earliest volume held.
+- **Reading past what we hold:** the last volume held does not finish the book when more are known; the next one can be entered as "Another edition".
+  "Read" without having started counts the whole book's pages, never one volume's.
+- **Read 2026-12-30/31:** all 1,500 groups that needed a reader, in three batches; none of the 76 planted series was joined. 455 books in volumes on one page.
+- **Known limits:** a review written on a volume's page without a chosen edition does not say which volume it was about; who had read only volume 1 now has the book as read.
+- **Changed:** in D-065 a volume of one continuous work had a page of its own. That stays only where readers could not agree.
 
 ### D-121 · What we list, and what readers can do with it (2026-12-29, Accepted)
 

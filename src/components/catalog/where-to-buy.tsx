@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useNum, useT } from "@/components/i18n";
 import { useToast } from "@/components/toast";
 import { Badge, Card } from "@/components/ui";
+import { volumeLabel } from "@/lib/editions";
 import type { Edition, Offer } from "@/server/catalog/db";
 
 type Row = { o: Offer; ed: Edition; other: boolean };
@@ -63,6 +64,7 @@ export function WhereToBuy({ editions, current, editionHref }: { editions: Editi
                   {o.demo && <Badge>{t("Demo", "ডেমো")}</Badge>}
                 </p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-soft">
+                  {ed.volume && <span>{volumeLabel(ed.volume, t, num)}</span>}
                   {out ? (
                     <span>{t("Out of stock", "স্টকে নেই")}</span>
                   ) : o.delivery_days ? (

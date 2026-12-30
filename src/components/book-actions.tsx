@@ -20,7 +20,7 @@ import { useToast } from "@/components/toast";
 import { Button, Progress, Switch, cn, field } from "@/components/ui";
 import type { Book } from "@/lib/mock-data";
 import { BOOK_CAPS, type BookCaps, capsOf } from "@/lib/book-types";
-import { type EditionChoice, copyPages } from "@/lib/editions";
+import { type EditionChoice, copyPages, volumeLabel } from "@/lib/editions";
 import { SHELF_NAME_MAX } from "@/lib/limits";
 import { hasProgress, isFinish, isRereading, myReview, readLoses } from "@/lib/reading";
 
@@ -70,6 +70,8 @@ export function BookActions({
   const onScreen = editions?.find((e) => e.id === (entry?.editionId ?? edition));
   // Until the reader has a copy or a page, the edition on screen stands in (demo books have no editions).
   const total = entry?.editionId || entry?.pages || reading || dnf ? copyPages(entry, book) : onScreen ? (onScreen.pages ?? 0) : book.pages;
+  // "Read" is said of the book: not started, one volume's pages are not what was read (D-122).
+  const readPages = !reading && !page && onScreen?.volume ? book.pages : total;
   const start = () => go.start(book.id, onScreen && { editionId: onScreen.id, pages: onScreen.pages ?? undefined });
 
   const toggle = (on: boolean) =>
@@ -88,7 +90,7 @@ export function BookActions({
               <BookOpen size={24} aria-hidden />
               {isRereading(entry) ? t("Re-reading", "আবার পড়ছি") : t("Reading", "পড়ছি")}
             </button>
-            <button type="button" aria-pressed={read} className={toggle(read)} onClick={() => (!read ? go.finish(book.id, total) : readLoses(state) ? setSheet("status") : go.clear(book.id))}>
+            <button type="button" aria-pressed={read} className={toggle(read)} onClick={() => (!read ? go.finish(book.id, readPages) : readLoses(state) ? setSheet("status") : go.clear(book.id))}>
               <BookCheck size={24} aria-hidden />
               {t("Read", "পড়েছি")}
             </button>
@@ -112,6 +114,7 @@ export function BookActions({
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm">
+                {entry?.editionId && onScreen?.volume && `${volumeLabel(onScreen.volume, t, num)} · `}
                 {t("p.", "পৃ.")} <b className="tabular-nums">{num(page)}</b>
                 {total > 0 && <span className="text-ink-soft"> / {num(total)}</span>}
               </p>

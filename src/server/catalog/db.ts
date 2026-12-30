@@ -135,7 +135,7 @@ export function catalogEdited(): void {
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
  * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
  */
-const PAGE_SHAPE = "9"; // raise it when what a page's data holds changes: pages kept by older code are then not used
+const PAGE_SHAPE = "12"; // raise it when what a page's data holds changes: pages kept by older code are then not used
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
   const day = new Date().toISOString().slice(0, 10);
@@ -207,13 +207,15 @@ export type Edition = {
   lang: string | null;
   format: string | null;
   edition_stmt: string | null;
+  /** Which volume of a one-book work it is ("2", "1-2"; D-122); null: the whole book. */
+  volume: string | null;
   price_bdt: string | null;
   price_date: string | null;
   cover_url: string | null;
   offers: Offer[];
   /** Who this edition credits (catalog.contribution): person ids and roles, in credit order. */
   credits: { id: string; role: string }[];
-  /** Data level for the edition rule (D-034): 1 cover + ISBN, 2 cover, 3 ISBN, 4 neither, 5 ebook or audiobook. */
+  /** Data level for the edition rule (D-034; one volume of the book comes after a complete edition): 1 cover + ISBN, 2 cover, 3 ISBN, 4 neither, 5 ebook or audiobook. */
   level: number;
 };
 
@@ -254,6 +256,8 @@ export type Work = {
   authors: { id: string; slug: string | null; name: string; alt: string | null; role: string }[];
   subjects: string[];
   editions: Edition[];
+  /** One book printed in volumes (D-122): how many there are, and the pages of the whole when known. */
+  one_book: { volumes: number; pages?: number } | null;
   /** The edition shown when the reader has not chosen one (D-034): today's pick among the best-level editions. */
   default_edition_id: string | null;
   /** In display order. Empty on builds without serving.work_translation. */
@@ -774,13 +778,14 @@ async function bundleByIsbn(isbn: string, cols: Set<string>): Promise<Bundle | n
       [isbn],
     )
     .catch(() => ({ rows: [] as { title: string; ids: string[] }[] })); // build without catalog.bundle
-  // A set of volumes (catalog.set_bundle): the volumes of its series that it covers.
+  // A set of volumes (catalog.set_bundle): the book it is a set of, or the volumes of its series that it covers.
   const set = rows.length
     ? []
     : (
         await pool
           .query<{ title: string; ids: string[] }>(
-            `SELECT sb.title, coalesce(array_agg(se.work_id::text ORDER BY se.sort_key) FILTER (WHERE se.work_id IS NOT NULL), '{}') AS ids
+            `SELECT sb.title, coalesce(array_agg(se.work_id::text ORDER BY se.sort_key) FILTER (WHERE se.work_id IS NOT NULL), '{}')
+                    || ARRAY(SELECT r.new_id::text FROM catalog.redirect r WHERE r.entity_type = 'work' AND r.old_id = sb.work_id) AS ids
              FROM catalog.set_bundle sb
              LEFT JOIN catalog.series_entry se ON se.series_id = sb.series_id
                AND se.sort_key >= sb.first_vol AND se.sort_key <= coalesce(sb.last_vol, 999)
@@ -1132,7 +1137,7 @@ async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
   const cols = await servingCols();
   const { rows } = await pool.query<WorkHit & { asked: string }>(
     `SELECT x.asked::text AS asked, ${HIT_COLS(cols)},
-            ${UNLESS_SACRED(cols, "(SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY e.pages) FROM catalog.edition e WHERE e.work_id = b.work_id AND e.pages > 0)")} AS pages
+            ${UNLESS_SACRED(cols, "(SELECT CASE WHEN w1.extra ? 'one_book' THEN (w1.extra->'one_book'->>'pages')::int ELSE (SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY e.pages) FROM catalog.edition e WHERE e.work_id = b.work_id AND e.pages > 0) END FROM catalog.work w1 WHERE w1.id = b.work_id)")} AS pages
      FROM unnest($1::uuid[]) AS x(asked)
      JOIN serving.book_search b ON b.work_id = coalesce((SELECT new_id FROM catalog.redirect WHERE old_id = x.asked), x.asked)
      WHERE ${NOT_HIDDEN(cols)}`,
@@ -1510,7 +1515,7 @@ async function loadWork(id: string): Promise<Work | null> {
   const w = await pool
     .query(
       `SELECT id, ${slugOf("work", "id")} AS slug, ${SHOWN_TITLE("title")} AS title, ${SHOWN_TITLE("title_rom")} AS title_rom, ${SHOWN_TITLE("kind")} AS second_kind, orig_title, orig_lang, subtitle, first_year,
-              description, description_source, description_url, visibility, kind_hint${(await servingCols()).has(PROFILES) ? ", description_en" : ""}
+              description, description_source, description_url, visibility, kind_hint, extra->'one_book' AS one_book${(await servingCols()).has(PROFILES) ? ", description_en" : ""}
        FROM catalog.work WHERE id = $1`,
       [wid],
     )
@@ -1518,7 +1523,7 @@ async function loadWork(id: string): Promise<Work | null> {
       // Builds before orig_title/orig_lang
       pool.query(
         `SELECT id, ${slugOf("work", "id")} AS slug, title, title_rom, NULL AS orig_title, NULL AS orig_lang, subtitle, first_year,
-                description, description_source, description_url, 'listed' AS visibility, NULL AS kind_hint
+                description, description_source, description_url, 'listed' AS visibility, NULL AS kind_hint, NULL AS one_book
          FROM catalog.work WHERE id = $1`,
         [wid],
       ),
@@ -1539,14 +1544,18 @@ async function loadWork(id: string): Promise<Work | null> {
       `SELECT e.id, e.isbn13, e.title, e.title_rom, e.subtitle, coalesce(pb.name_bn, pb.name_en) AS publisher, ${pubId} AS publisher_id,
               ${slugOf("publisher", pubId)} AS publisher_slug,
               coalesce(e.extra->>'publisher_status' IN ('confirmed_self', 'likely_self'), false) AS self_published,
-              e.pub_year, e.pages, e.lang, e.format, e.edition_stmt, e.price_bdt::text, e.price_date::text,
+              e.pub_year, e.pages, e.lang, e.format, e.edition_stmt, e.extra->>'volume' AS volume, e.price_bdt::text, e.price_date::text,
               (SELECT ${cover.url} FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where} ORDER BY ${cover.order} LIMIT 1) AS cover_url,
               coalesce((SELECT json_agg(json_build_object('id', c.person_id, 'role', c.role) ORDER BY c.role, c.position)
                         FROM catalog.contribution c WHERE c.edition_id = e.id), '[]') AS credits,
               CASE WHEN e.format IN ('ebook', 'audiobook') THEN 5 -- never the edition shown first when a printed one exists (D-115)
+                   -- one volume of the book: after a complete edition with a cover, the earliest volume first, as in 002_serving.sql (D-122)
+                   WHEN e.extra->>'volume' IS NOT NULL
+                   THEN CASE WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where}) THEN 2.1 ELSE 4.1 END
+                        + (least(split_part(split_part(e.extra->>'volume', '/', 1), '-', 1)::int, 90) - 1) * 0.005 + CASE WHEN e.isbn13 IS NOT NULL THEN 0 ELSE 0.002 END
                    WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where})
                    THEN CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END
-                   ELSE CASE WHEN e.isbn13 IS NOT NULL THEN 3 ELSE 4 END END AS level,
+                   ELSE CASE WHEN e.isbn13 IS NOT NULL THEN 3 ELSE 4 END END::float8 AS level,
               coalesce((SELECT array_agg(i.value) FROM catalog.identifier i
                         WHERE i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'isbn_claimed'), '{}') AS claimed_isbns
        FROM catalog.edition e LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
@@ -1642,6 +1651,7 @@ async function loadWork(id: string): Promise<Work | null> {
       ...work, first_year: null, orig_title: null, orig_lang: null, subtitle: null, description: null, description_source: null, description_url: null, description_en: null,
       authors: [], editions: [], default_edition_id: null, subjects: [], translations: [], adaptations: [], adapted_from: [],
       contents: [], contained_in: [], part_of: null, series: [], kind: "single", type, anthology: false, about: [], pieces: [],
+      one_book: null,
       sacred: { cover: sacredCover(sacred), about: sacred.about, credit: sacred.credit },
     };
   }

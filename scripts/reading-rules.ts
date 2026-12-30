@@ -4,6 +4,7 @@
 //   npm run rules
 
 import { addDays, dayKey } from "@/lib/dates";
+import { missingVolumes, moreAfter, nextVolume, volumeOrder } from "@/lib/editions";
 import {
   type BookState, type Step, addDate, clear, difference, editNote, editSession, finish, hasProgress, hasRead, isRereading, keep, myReview,
   rate, readLoses, removeReview, review, setDate, start, stop, update, wantIt,
@@ -134,6 +135,22 @@ is("F13 change or delete a note", [editNote(mid, c(1), mid.entry!.notes![0].id, 
 const there = difference(reviewed, clear(reviewed, c(4)))!;
 const back = difference(clear(reviewed, c(4)), reviewed)!;
 is("F14 Undo of Read off brings the review and dates back", [there.gone.logs.length, back.logs[0].review, back.entry?.rating], [1, "প্রথমবার", 4]);
+
+// G. One volume of a book (D-122): the form passes no page total, so the volume's last page does not end the book
+s = update(start(none, c()), c(0, 0), { page: 480 });
+is("G1 the last page of a volume: still reading", [at(s), s.entry?.page, pages(s)], ["reading", 480, 480]);
+s = update({ ...s, entry: { ...s.entry!, page: 0 } }, c(1, 0), { page: 20 });
+is("G2 the next volume starts at its own page 1, the pages add up", [at(s), pages(s)], ["reading", 500]);
+is("G3 Finished ends the book", at(update(s, c(2, 776), { page: 776, finished: true })), "read");
+
+const vol = (volume: string | null, publisher = "A", volumes = 4) => ({ id: `${publisher}${volume}`, title: "", publisher, year: null, format: null, translators: null, pages: null, cover: null, volume, volumes });
+is("G4 the last volume we hold is not the last of the book", moreAfter("3", [vol("1"), vol("3")]), true);
+is("G5 the last volume ends it", moreAfter("4", [vol("1"), vol("4")]), false);
+is("G6 a part of a volume: more of that volume follows", [moreAfter("2/1", [vol("2/1", "A", 2), vol("2/2", "A", 2)]), moreAfter("2/2", [vol("2/2", "A", 2)])], [true, false]);
+is("G7 the next volume: the same publisher's, else another's", [nextVolume(vol("1"), [vol("2", "B"), vol("2")])?.id, nextVolume(vol("1"), [vol("2", "B")])?.id], ["A2", "B2"]);
+is("G8 the next volume is not held: none is offered", nextVolume(vol("1"), [vol("1"), vol("3")]), undefined);
+is("G9 empty places", [missingVolumes(["1", "3"], 4), missingVolumes(["1", "10"], 10), missingVolumes(["1-2", "3/1"], 3), missingVolumes([null, "2"], 2)], [["2", "4"], ["2-9"], [], ["1"]]);
+is("G10 volumes in order, parts by number", ["1/10", "2", "1/2", "10", null].sort((a, b) => volumeOrder(a) - volumeOrder(b)), [null, "1/2", "1/10", "2", "10"]);
 
 console.log(failures ? `\n${failures} failed` : "reading rules: every scenario passed");
 process.exit(failures ? 1 : 0);

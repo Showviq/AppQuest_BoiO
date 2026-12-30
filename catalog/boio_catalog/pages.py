@@ -24,6 +24,7 @@ from .core_pages import ROLES, edition_credits, edition_row, record_order, work_
 from .core_pages2 import edition_publisher, listing, person_name
 from .en_names import load_names as load_en_names
 from .text import is_academic, is_bangla, strip_title_tags
+from .volumes import ends, layout, of_a_volume, volume_of
 
 SCHEME = {"nanl": "nanl", "rokomari": "rokomari_id", "ol_edition": "ol_edition", "purok": "purok"}
 WORK = ("id", "title", "title_rom", "subtitle", "orig_lang", "orig_title", "first_year", "extra", "description", "description_source", "description_url",
@@ -237,6 +238,15 @@ def books(conn, works: set | None) -> Counter:
                            ("work",) if works is None else ("work", ids)):
         if f == "description" and lang in ("bn", "en"):
             summary[w][lang] = v.get("text")
+    # a one-book page has the texts of all the pages it came from: its own first, and never one that is about a single volume (D-122)
+    whole = [w for w in ids if s.fixed[w].get("one_book")]
+    texts: dict = defaultdict(dict)
+    for w, e, lang, v in q("""SELECT coalesce(r.new_id, e.entity_id)::text w, e.entity_id::text, e.lang, e.value->>'text' FROM catalog.enrichment e LEFT JOIN catalog.redirect r ON r.old_id = e.entity_id
+            WHERE e.revoked_at IS NULL AND e.tier IN (1, 2) AND e.entity_type = 'work' AND e.field = 'description' AND e.lang IN ('bn', 'en') AND coalesce(r.new_id, e.entity_id) = ANY(%s::uuid[])
+            ORDER BY r.new_id IS NOT NULL, e.created_at DESC, e.id DESC""", (whole,)):
+        texts[w].setdefault(e, {}).setdefault(lang, v)
+    for w in whole:
+        summary[w] = next((x for x in texts[w].values() if not any(map(of_a_volume, x.values()))), {})
     off, no_cover = covers_off(conn)
     copy = once(conn, "copies", lambda: dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok'").fetchall()))
     media = {}
@@ -305,6 +315,11 @@ def books(conn, works: set | None) -> Counter:
         if "description" in mine and (d := description_value(mine["description"])):
             shown = d
         extra = {"contents": lines} if (lines := contents_lines(mine.get("contents"))) else {}
+        volume = {}
+        if told := mine.get("one_book"):     # one book in volumes (D-122): which volume each edition is, and how long the whole is
+            vs, extra["one_book"] = layout([(s.fixed[e]["volume"] if "volume" in s.fixed[e] else volume_of(s.rows[e]["title"]),
+                                             s.fixed[e].get("pages") or s.rows[e]["pages"], house[e]) for e in es], told if type(told) is int else None)
+            volume = {e: v for e, v in zip(es, vs) if v}
         t["work"].append((w, row["title"], row["title_rom"], row["subtitle"], row["orig_lang"], row["orig_title"], row["first_year"], J(extra), *shown,
                           mine.get("visibility", vis), hint, mine.get("kind") or ("periodical" if hint == "periodical" else "single"), en, bool(mine.get("quiet"))))
         t["subject"] += {(w, x[:300], "openlibrary" if c.source == "ol_edition" else c.source) for _, _, cs in eds for c in cs for x in c.subjects}
@@ -315,6 +330,8 @@ def books(conn, works: set | None) -> Counter:
             st = {"isbn_registered": reg} if reg else {}
             price_date = next((c.price_date for c in cs if c.price is not None and c.price_date), None) if r["price_bdt"] is not None else None
             r |= {f: v for f, v in own.items() if f in r}
+            if e in volume:
+                st["volume"] = volume[e]
             if "publisher_status" in own:
                 st["publisher_status"] = own["publisher_status"]
             elif "publisher_id" in own:
@@ -552,7 +569,29 @@ def redirects(conn) -> int:
           SELECT kind, id, merged_into, 1 FROM core.thing WHERE status = 'merged'
           UNION ALL SELECT f.kind, f.id, t.merged_into, n + 1 FROM f JOIN core.thing t ON t.id = f.into_id AND t.status = 'merged' WHERE n < 50)
         SELECT DISTINCT ON (id) kind, id, into_id FROM f ORDER BY id, n DESC""").fetchall()
-    return sync(conn, "redirect", ("entity_type", "old_id", "new_id"), rows, "EXISTS (SELECT 1 FROM core.thing x WHERE x.id = t.old_id)", (), ("entity_type", "old_id"))
+    # a series that was only the volumes of one book leads to the book; a type of its own, so that no reader's series row moves to a book
+    into = {i: x for _, i, x in rows}
+    rows += [("series_work", i, into.get(w, w)) for i, w in conn.execute("""SELECT id, substring(reason FROM 11)::uuid FROM core.thing
+        WHERE kind = 'series' AND status = 'gone' AND reason LIKE 'one book: %'""").fetchall()]
+    # volumes sold together: to the book; to a series the app goes by catalog.set_bundle, which also answers a scan of the set's ISBN
+    sold = conn.execute("""SELECT t.id, x.id, x.kind FROM core.thing t JOIN core.thing y ON y.id = substring(t.reason FROM 33)::uuid
+        LEFT JOIN LATERAL (WITH RECURSIVE g(id, kind, status, into_id, n) AS (SELECT y.id, y.kind, y.status, y.merged_into, 1
+            UNION ALL SELECT z.id, z.kind, z.status, z.merged_into, n + 1 FROM g JOIN core.thing z ON z.id = g.into_id WHERE n < 50)
+          SELECT id, kind FROM g WHERE status = 'live') x ON true
+        WHERE t.kind = 'work' AND t.status = 'withheld' AND t.reason LIKE 'a set of volumes sold together: %'""").fetchall()
+    rows += [("work", i, to) for i, to, kind in sold if kind == "work"]
+    conn.execute("DELETE FROM catalog.set_bundle b USING core.thing t WHERE t.id = b.work_id AND (t.status <> 'withheld' OR t.reason LIKE 'a set of volumes sold together: %')")
+    for i, to, kind in sold:
+        title, isbns = conn.execute("""SELECT (array_agg(r.data->>'title' ORDER BY l.source DESC))[1], coalesce(array_agg(DISTINCT b.isbn) FILTER (WHERE b.isbn IS NOT NULL), '{}')
+            FROM core.edition e LEFT JOIN core.record_link l ON l.edition_id = e.id LEFT JOIN clean.record r USING (source, source_id) LEFT JOIN core.isbn b ON b.edition_id = e.id
+            WHERE e.work_id = %s""", (i,)).fetchone()
+        a, b = ends(volume_of(title) or "1")
+        conn.execute("INSERT INTO catalog.set_bundle (work_id, series_id, title, first_vol, last_vol, isbns) VALUES (%s, %s, %s, %s, %s, %s)",
+                     (i, to if kind == "series" else None, title or "", a, b if b > a else None, isbns))
+    n = sync(conn, "redirect", ("entity_type", "old_id", "new_id"), rows, "EXISTS (SELECT 1 FROM core.thing x WHERE x.id = t.old_id)", (), ("entity_type", "old_id"))
+    conn.execute("""UPDATE catalog.redirect r SET reason = t.reason FROM core.thing t
+        WHERE t.id = r.old_id AND t.status = 'merged' AND t.reason LIKE 'volume %' AND r.reason IS DISTINCT FROM t.reason""")
+    return n
 
 
 # ───────────── whole-catalog facts ─────────────

@@ -63,6 +63,8 @@ class ReaderMoves(unittest.TestCase):
         # books that one reader has both of: where rows are dropped
         both = self.c.execute("""SELECT a.work_id::text, b.work_id::text FROM library.entry a JOIN library.entry b ON b.user_id = a.user_id AND b.work_id > a.work_id
                                  JOIN catalog.work x ON x.id = a.work_id JOIN catalog.work y ON y.id = b.work_id ORDER BY 1, 2""").fetchall()
+        # addresses that led to them before the test: they go along, and come back with their book
+        led = dict(self.c.execute("SELECT old_id::text, new_id::text FROM catalog.redirect WHERE new_id = ANY(%s::uuid[])", (sorted({x for v in ids.values() for x in v}),)).fetchall())
         start = self.state()
         for _ in range(12):
             joined = []
@@ -87,7 +89,7 @@ class ReaderMoves(unittest.TestCase):
                 # taken apart: what leads through it leads to it again
                 below = [old]
                 for x in below:
-                    below += [y for y in into if into[y] == x]
+                    below += [y for y in into if into[y] == x] + [y for y in led if led[y] == x]
                 del into[old]
                 self.c.execute("DELETE FROM catalog.redirect WHERE old_id = %s", (old,))
                 self.c.execute("UPDATE catalog.redirect SET new_id = %s WHERE old_id = ANY(%s::uuid[])", (old, below[1:]))

@@ -60,9 +60,10 @@ async function isStaff(req: NextRequest) {
  * req.nextUrl's host is the internal one, which sent visitors to https://localhost:3000, and Next
  * refuses a relative Location here: the host comes from the proxy's X-Forwarded-Host / Host.
  */
-function redirectTo(req: NextRequest, pathname: string) {
+function redirectTo(req: NextRequest, pathname: string, edition?: string | null) {
   const url = req.nextUrl.clone();
   url.pathname = pathname;
+  if (edition && !url.searchParams.has("edition")) url.searchParams.set("edition", edition);
   const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))?.split(",")[0].trim();
   if (host && /^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
     const [name, port] = host.split(":");
@@ -71,6 +72,37 @@ function redirectTo(req: NextRequest, pathname: string) {
     url.protocol = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() === "http" ? "http:" : url.protocol;
   }
   return NextResponse.redirect(url, 308);
+}
+
+/** The edition a volume's old page stands for, when it is now part of its book's page (catalog.redirect.reason "volume 2"). */
+async function volumeEdition(key: string): Promise<string | null> {
+  try {
+    const { rows } = await pool.query<{ id: string }>(
+      `SELECT e.id FROM catalog.redirect r JOIN catalog.edition e ON e.work_id = r.new_id AND r.reason = 'volume ' || (e.extra->>'volume')
+       WHERE r.entity_type = 'work' AND r.reason LIKE 'volume %'
+         AND (r.old_id = $2::uuid OR r.old_id = (SELECT entity_id FROM catalog.slug WHERE entity_type = 'work' AND slug = lower($1)))
+       ORDER BY e.isbn13 IS NULL, e.pub_year DESC NULLS LAST, e.id LIMIT 1`,
+      [key, UUID.test(key) ? key : null],
+    );
+    return rows[0]?.id ?? null;
+  } catch {
+    return null; // the catalog is busy: the book itself will do
+  }
+}
+
+/** A series that was only the volumes of one book (catalog/RULES.md "One book in volumes") leads to the book. */
+async function bookOfSeries(key: string): Promise<string | null> {
+  try {
+    const { rows } = await pool.query<{ key: string }>(
+    `SELECT coalesce((SELECT slug FROM catalog.slug p WHERE p.entity_type = 'work' AND p.entity_id = w.id AND p.is_primary), w.id::text) AS key
+     FROM catalog.redirect r JOIN catalog.work w ON w.id = r.new_id AND w.visibility <> 'hidden'
+     WHERE r.entity_type = 'series_work' AND (r.old_id = $2::uuid OR r.old_id = (SELECT entity_id FROM catalog.slug WHERE entity_type = 'series' AND slug = lower($1)))`,
+    [key, UUID.test(key) ? key : null],
+  );
+    return rows[0]?.key ?? null;
+  } catch {
+    return null; // the catalog is busy
+  }
 }
 
 /**
@@ -131,11 +163,15 @@ export async function middleware(req: NextRequest) {
     return legacyUrl ? to(key) : NextResponse.next();
   }
 
+  // A volume that had a page of its own (D-122): the book, opened at that volume.
+  if (found?.slug && found.slug !== key && type === "work") return redirectTo(req, `/${base}/${encodeURIComponent(found.slug)}`, await volumeEdition(key));
   if (found) return (found.slug && found.slug !== key) || legacyUrl ? to(found.slug ?? key) : NextResponse.next();
   const old = Object.hasOwn(legacy, key) ? (legacy as Record<string, { slug: string }>)[key] : undefined;
   if (old) return to(old.slug);
   const series = type === "work" ? await seriesOfSet(key) : null;
   if (series) return redirectTo(req, `/series/${encodeURIComponent(series)}`);
+  const book = type === "series" ? await bookOfSeries(key) : null;
+  if (book) return redirectTo(req, `/book/${encodeURIComponent(book)}`);
   // Unknown key. (A work built after the last `slugs` run is found by its UUID, with no slug.)
   return notFound(req);
 }

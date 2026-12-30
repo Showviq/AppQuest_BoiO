@@ -11,7 +11,7 @@ import { CopyForm, CopyRow, useEditions } from "@/components/library/your-copy";
 import { useLibrary } from "@/components/library-store";
 import { Sheet } from "@/components/sheet";
 import { Button, Counter, Field, field, textareaField } from "@/components/ui";
-import { type EditionChoice, copyPages } from "@/lib/editions";
+import { type EditionChoice, copyPages, moreAfter, volumeLabel } from "@/lib/editions";
 import { DIARY_NOTE_MAX } from "@/lib/limits";
 import type { Book } from "@/lib/mock-data";
 
@@ -40,12 +40,24 @@ export function UpdateForm({ book, onDone, onFinish, editions: given, atCopy = f
   const { library } = useLibrary();
   const reading = useReading();
   const editions = useEditions(book.id, given);
-  const [copyOpen, setCopyOpen] = useState(atCopy);
+  const [copyOpen, setCopyOpen] = useState<boolean | "next">(atCopy);
   const entry = library[book.id];
   const total = copyPages(entry, book);
+  // My copy is one volume of the book, with more to come (D-122): its last page ends the volume, not the book.
+  const mine = editions?.find((e) => e.id === entry?.editionId)?.volume ?? null;
+  const volume = mine && editions && moreAfter(mine, editions) ? mine : null;
+  // A copy that is not in the list, of a book in volumes: perhaps one volume, so only "Finished" ends the book.
+  const unlisted = !entry?.editionId && !!entry?.pages && entry.pages !== book.pages && !!editions?.some((e) => e.volume);
+  const goesOn = !!volume || unlisted;
   const start = entry?.page ?? 0;
   // Kept as typed, so the box can be emptied while typing a new number.
   const [typed, setTyped] = useState(String(start));
+  // The saved page changed under the form (the next volume starts at 0): show that one.
+  const [shown, setShown] = useState(start);
+  if (shown !== start) {
+    setShown(start);
+    setTyped(String(start));
+  }
   const [minutes, setMinutes] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const page = Math.max(0, Math.floor(Number(typed) || 0));
@@ -55,17 +67,27 @@ export function UpdateForm({ book, onDone, onFinish, editions: given, atCopy = f
   const past = page > last;
   // A finished book takes notes; its page number is done with.
   const noteOnly = entry?.shelf === "read";
-  const ends = known && page === total && page !== start;
+  const ends = known && !goesOn && page === total && page !== start;
+  const volumeDone = known && goesOn && page === total;
   const dirty = note.trim() !== "" || (!noteOnly && (page !== start || Number(minutes) > 0));
 
-  const save = (finished = false) => {
+  const save = (finished = false, stay = false) => {
     const mins = Math.min(1440, Math.max(0, Math.floor(Number(minutes) || 0)));
-    const done = reading.update(book.id, noteOnly ? { note } : { page: finished && known ? total : page, minutes: mins, note, finished }, total);
+    const done = reading.update(book.id, noteOnly ? { note } : { page: finished && known ? total : page, minutes: mins, note, finished }, goesOn && !finished ? 0 : total);
+    if (stay) return;
     if (done && onFinish) onFinish();
     else onDone();
   };
 
-  if (copyOpen) return <CopyForm book={book} editions={editions} onDone={() => (atCopy ? onDone() : setCopyOpen(false))} />;
+  /** What I read of this volume is kept before the next one starts at its own first page. */
+  const nextVolume = () => {
+    if (dirty) save(false, true);
+    setNote("");
+    setMinutes(null);
+    setCopyOpen("next");
+  };
+
+  if (copyOpen) return <CopyForm book={book} editions={editions} next={copyOpen === "next"} onDone={() => (atCopy ? onDone() : setCopyOpen(false))} />;
 
   const step = (n: number) => setTyped(String(Math.min(last, page + n)));
   return (
@@ -113,6 +135,14 @@ export function UpdateForm({ book, onDone, onFinish, editions: given, atCopy = f
           {past && (
             <p role="alert" className="mt-2 text-sm text-danger">
               {t(`Your copy has ${total} pages. Which page are you on?`, `আপনার কপিতে ${num(total)} পৃষ্ঠা। এখন কোন পৃষ্ঠায়?`)}
+            </p>
+          )}
+          {volumeDone && !past && (
+            <p role="status" className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm text-ink-soft">
+              {volume ? t(`End of ${volumeLabel(volume, t, num).toLowerCase()}`, `${volumeLabel(volume, t, num)} শেষ`) : t("End of your copy", "আপনার কপি শেষ")}
+              <button type="button" onClick={nextVolume} className="inline-flex min-h-9 items-center font-semibold text-forest underline-offset-4 hover:underline">
+                {t("Next volume", "পরের খণ্ড")}
+              </button>
             </p>
           )}
           {known && (

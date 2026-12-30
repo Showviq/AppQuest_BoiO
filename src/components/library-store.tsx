@@ -89,7 +89,7 @@ type Ctx = {
    */
   act: (bookId: string, rule: Act, total?: number, then?: (before: BookState) => void) => () => boolean;
   /** Facts beside the reading: owned, for sale, favourite, which copy. */
-  set: (bookId: string, patch: Pick<Partial<Entry>, "owned" | "forSale" | "favourite" | "editionId" | "pages">) => void;
+  set: (bookId: string, patch: Pick<Partial<Entry>, "owned" | "forSale" | "favourite" | "editionId" | "pages" | "page">) => void;
   /** Books the app just moved to Not finished (this load); cleared by dismissNotices. */
   notices: { bookId: string; undo: () => boolean }[];
   dismissNotices: () => void;
