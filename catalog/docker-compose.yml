@@ -12,6 +12,8 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - boio_catalog_data:/var/lib/postgresql/data
+    # Parallel queries share memory here; the default 64 MB is too little ("could not resize shared memory segment").
+    shm_size: 256mb
     # Keep the footprint small on a 16 GB machine.
     command: >
       postgres -c shared_buffers=256MB -c work_mem=16MB
