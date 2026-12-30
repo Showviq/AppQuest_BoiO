@@ -10,6 +10,7 @@ caller's transaction. The formulas are core_pages.py and core_pages2.py. Search 
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter, defaultdict
 from weakref import WeakKeyDictionary
 
@@ -206,6 +207,15 @@ def scripture_page(s: Slice, w: str, es: list, house: dict, t: dict) -> list[tup
     return rows
 
 
+def latin_form(title: str, rom: str | None) -> str | None:
+    """The Latin form of a title that is in Latin letters already ends where the title does: what a source adds after it ("penguin twentieth
+    century classics", "an inspector rebus novel") would stand under the title like a subtitle."""
+    if not rom or is_bangla(title):
+        return rom
+    words, got = (re.findall(r"\w+", x.lower()) for x in (title, rom))
+    return " ".join(words) if words and len(got) > len(words) and got[:len(words)] == words else rom
+
+
 def books(conn, works: set | None) -> Counter:
     """catalog.* rows of these books and their editions."""
     s, n, q = Slice(conn, works), Counter(), conn.execute
@@ -265,6 +275,9 @@ def books(conn, works: set | None) -> Counter:
 
         # what the sources call it, for search
         roms = Counter(r["title_rom"] for r, _, _ in eds if r["title_rom"])
+        if "title_rom" not in mine and (short := latin_form(row["title"], row["title_rom"])) != row["title_rom"]:
+            t["alias"].append((w, row["title_rom"], "romanized"))
+            row["title_rom"] = short
         if roms and title_en.get(w) and (top := roms.most_common(1)[0][0]) != title_en[w]:
             t["alias"].append((w, top, "romanized"))
         conv = [to_bangla(strip_title_tags(r["title"]) or r["title"]) for r, _, _ in eds if r["title"] and not is_bangla(r["title"]) and is_alalc(r["title"])]

@@ -282,8 +282,11 @@ def line(conn, o: dict, who: str) -> None:
         s = new(conn, "series")
         names, phon = spellings(conn, [o["title"], o.get("title_rom")])
         q("INSERT INTO core.series (id, title, title_rom, kind, names, phon) VALUES (%s, %s, %s, %s, %s, %s)", (s, o["title"], o.get("title_rom"), o.get("kind") or "story", names, phon))
-        for i, w in enumerate(o["works"], 1):
-            q("INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)", (s, now(conn, w, "work"), str(i), i, who))
+        at = o.get("pos") or range(1, len(o["works"]) + 1)   # `pos`: the real numbers when a volume is missing, null for a book without one
+        if len(at) != len(o["works"]):
+            raise No("pos: one place a book")
+        for n, w in zip(at, o["works"]):
+            q("INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)", (s, now(conn, w, "work"), None if n is None else f"{n:g}", n, who))
     elif a == "series_add":
         n = o.get("pos")
         q("""INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)

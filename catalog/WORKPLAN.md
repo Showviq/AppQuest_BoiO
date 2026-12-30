@@ -94,7 +94,7 @@ Covers run beside all of it and cost no reading:
    - *Unread books*: `progress deal $V/wide/wN --books 2500 --parts 4`, one agent a part with `briefs/wide-reader.md`, the cheaper model;
      `progress collect` (a part that noticed fewer than half its planted books is read again), `progress record`. Then `second_look deal`, a fresh reader with
      `briefs/second-look.md`, `decide`, read the lines, `record`. Do not deal and record at the same time.
-   - *Series* after new writers or many new books: `series_look` (`deal`, `series-look.md`; `check`, `series-check.md`; `decide`).
+   - *Series* after new writers or many new books: `series_look` (`deal OUT --after` the earlier rounds, `series-look.md`; `check`, `series-check.md`; `decide`).
 4. **Correct** at once: `desk apply FILE --who <round> --dry-run`, read it, then without. `parked.tsv` waits for a source. An undo names its change set.
 5. **`close_session.sh`** once, when corrections or new books came in.
 6. **Close.** `progress all --write internal/catalog-state` (main checkout), the journal, `internal/active-work.md`, commit. What refused goes into `sources.md`.

@@ -76,11 +76,24 @@ class Look(unittest.TestCase):
             (out / "c1" / "out.tsv").write_text("1\tYES\n2\tYES\n3\tNO\tswapped\n4\tYES\n", encoding="utf-8")
             L.decide(out)
             lines = [json.loads(x) for x in (out / "apply.jsonl").read_text(encoding="utf-8").splitlines()]
-            self.assertEqual([(x["id"], x["field"], x["value"]) for x in lines if x["action"] == "set"],
-                             [(W[1], "series", "one"), (W[1], "series_pos", 1), (W[2], "series", "one"), (W[2], "series_pos", 2)])
+            self.assertEqual([(x["title"], x["works"], x["pos"]) for x in lines if x["action"] == "series_new"], [("one", [W[1], W[2]], [1, 2])])
             self.assertEqual([x["items"] for x in lines if x["action"] == "holds"],
                              [[{"title": "book 1", "work": W[1]}, {"title": "lost book", "work": None}]])
             self.assertIn("two proposals", (out / "parked.tsv").read_text(encoding="utf-8"))
+
+            # the writer has the series: only the missing book is added; a book of another series parks the proposal
+            L.decide(out, {("p", "one"): "S"}, {W[1]})
+            lines = [json.loads(x) for x in (out / "apply.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([(x["series"], x["work"], x["pos"]) for x in lines if x["action"] == "series_add"], [("S", W[2], 2)])
+            L.decide(out, {}, {W[1]})
+            self.assertIn("another series", (out / "parked.tsv").read_text(encoding="utf-8"))
+
+    def test_new_foreign_writers_are_dealt(self):
+        book = lambda lang, pop=1, kind="single": (W[0], "t", None, 2000, kind, "p", "a", pop, None, False, lang)
+        self.assertTrue(L.dealt_to([book("en")] * 3, set(), 0))
+        self.assertFalse(L.dealt_to([book("en")] * 2, set(), 0))
+        self.assertFalse(L.dealt_to([book("bn")] * 3, set(), 0))
+        self.assertTrue(L.dealt_to([book("bn")] * 3, {W[0]}, 0))
 
 
 if __name__ == "__main__":
