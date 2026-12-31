@@ -226,9 +226,17 @@ selection (same editor, or same contents) at another publisher is an edition: th
 | Both readers called a role by inference, neither saw a page | held: two guesses are not a proof |
 | Planted books showed: the author's name always in its main spelling | they take a spelling from the author's own records |
 | Wikimedia answered 403 to a nameless program | the agent name in the brief (D-069) |
-| Both readers say "a reprint's year, the right one not found", each in their own words, and `decide` parks it (47 of one round) | when both name `first_year` and neither gives a year, the year is cleared (`set` first_year null) by hand from `parked.jsonl` |
+| Both readers say "a reprint's year, the right one not found", each in their own words, and `decide` parks it (47 of one round) | when both name `first_year` and neither gives a year, `decide` clears it: no year is better than a wrong one |
 | A round's own notes said the opposite of the brief about volumes | the round's file adds names and folders only; rules stay in the brief |
 | An "importer: missing" book was held under a Latin title with a shop's remark ("Premer Golpo [HA]") | look the ISBN up first, then the title, then the title by sound |
+| A book sold under a famous name: the right author came in, and the translator stood beside them as a second author | read each `set authors` line with two names before applying |
+| One namesake became three pages, once for each wording of the readers' label | join the `split_person` lines of one person before applying |
+| A page made of merged volumes showed a volume's title | set the title without the volume in the same batch |
+| Planted books showed by a library's spelling of the name on an ISBN record | a record takes the spelling its own source uses |
+| Two readers wrote outside the project: a path with a space, not quoted | the tools refuse a folder that does not exist |
+| Volumes with one ISBN between them were joined as records of one edition, so `split_edition` alone cannot part them | `move_record` each record to its own book's edition; without a page of its own: `move_record` into nothing, then `split_edition` |
+| Books of namesakes nobody could name were split off under one label, as if one person | one label a book when the person is not known |
+| A missing book came with its writer spelled another way, and would have made a second page | read the preview for "NEW" before `place`, and spell the name as on the page |
 | "Not the same person" was once recorded for want of proof and later blocked a proven join | record it only on proof that they differ; unproven stays open |
 
 ## 4b. Without the owner checking each step

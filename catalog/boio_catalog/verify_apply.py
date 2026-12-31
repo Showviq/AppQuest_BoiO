@@ -115,6 +115,11 @@ def current(conn, ids) -> dict[str, str]:
     return now
 
 
+def no_year(x: dict) -> bool:
+    """This reader says the first year is wrong and names no better one."""
+    return any(i["prop"] == "first_year" and not re.search(r"\d", str(i.get("should_be") or "")) for i in x.get("issues") or [])
+
+
 def decide(out: Path) -> None:
     from .db import connect
     from .series import parse_title
@@ -199,6 +204,11 @@ def decide(out: Path) -> None:
                 continue
             if r["outcome"] not in ("fix", "look_closer"):
                 continue
+            # a reprint's year, and neither reader found the right one: no year is better than a wrong one
+            if r["outcome"] == "fix" and no_year(a) and no_year(b):
+                do(why, action="set", entity_type="work", id=wid, field="first_year", value=None)
+                if not ok:
+                    continue
             if r["outcome"] == "look_closer" or not ok:
                 if {"mixed"} == set(said(a)) & set(said(b)) and is_publishers_choice(r["title"]):
                     n["selections: left to the importer's rule"] += 1

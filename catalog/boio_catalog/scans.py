@@ -79,7 +79,7 @@ def attach(books: list[dict], scans: list[dict]) -> list[str]:
     """Puts on every card the scans with its title, and returns the author's scans that fit no card. books: the cards."""
     by, left = defaultdict(list), []
     for b in books:
-        for t in {b.get("title"), b.get("title_en"), b.get("orig_title"), *(r.get(k) for r in b["sources"] for k in ("title", "title_rom"))} - {None}:
+        for t in {b.get("title"), b.get("title_en"), b.get("orig_title"), *(r.get(k) for r in b.get("sources", ()) for k in ("title", "title_rom"))} - {None}:
             for k in titles(t):
                 by[k].append(b)
     for x in sorted(scans, key=lambda x: x["identifier"]):
@@ -148,6 +148,8 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["fetch"]:
         fetch()
     elif len(sys.argv) > 3 and sys.argv[1] == "title":
+        if not Path(sys.argv[2]).is_dir():
+            sys.exit(f"no folder {sys.argv[2]}: put the path in quotes")
         title(Path(sys.argv[2]), sys.argv[3:])
     else:
         print(__doc__)

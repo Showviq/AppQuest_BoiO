@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from boio_catalog import verify
-from boio_catalog.verify import fold, outcome, skeleton
+from boio_catalog.verify import fold, outcome, own_spelling, skeleton
 
 
 def ans(whose="this", verdict="ok", *props):
@@ -69,6 +69,15 @@ class Dealing(unittest.TestCase):
                 verify.settle(out, 1)
             self.assertEqual([x.get("id") for x in verify.rows(out / "c10" / "w.open.jsonl")], [None, "b1"])
             self.assertEqual([x.get("id") for x in verify.rows(out / "c11" / "w.open.jsonl")], [None, "b2"])
+
+
+class PlantedName(unittest.TestCase):
+    def test_a_record_spells_the_name_as_its_source_does(self):
+        spelt = [("nanl", "Joy Goswami"), ("ol_edition", "Jaẏa Gosvāmī"), ("rokomari", "জয় গোস্বামী")]
+        self.assertEqual(own_spelling(spelt, "nanl", False), ["Joy Goswami"])
+        self.assertEqual(own_spelling(spelt, "ol_edition", False), ["Jaẏa Gosvāmī"])
+        self.assertEqual(own_spelling(spelt, "nanl", True), ["জয় গোস্বামী"])
+        self.assertEqual(own_spelling(spelt[1:], "nanl", False), [])     # a library's spelling would give it away
 
 
 if __name__ == "__main__":

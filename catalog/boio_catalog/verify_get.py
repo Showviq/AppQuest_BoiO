@@ -121,6 +121,8 @@ def main() -> None:
     ap.add_argument("--find", help="show only the places where this stands")
     ap.add_argument("--chars", type=int, default=3000)
     a = ap.parse_args()
+    if not a.folder.is_dir():       # an unquoted path with a space saved pages outside the project
+        ap.error(f"no folder {a.folder}: put the path in quotes")
     for url in a.urls:
         what, page = get(a.folder, url, _httpx)
         print(f"## {url}\n{what}" + (f" | {page}" if page else ""))

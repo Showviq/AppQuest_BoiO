@@ -28,7 +28,7 @@ Work in `catalog/`, with `PYTHONIOENCODING=utf-8`. PY = `"L:/LEARNING/Learning C
   the imprint: প্রথম প্রকাশ / প্রথম সংস্করণ with a year is the best proof of a first year (Bengali year + 593; from পৌষ/১৭ on + 594). That is `proof` `scan`.
   A later সংস্করণ proves only that the book is older. About 8 books a reader, so choose: a doubtful first year, writer or role.
 - A card's own source page (a shop's, the library's) is worth opening when the author looks wrong: it settles it. It is no `proof`.
-  Shop pages: 12 a reader, all readers wait in one queue, so ask for them early and in one command. First the books that look wrong, then
+  Shop pages: 12 a reader (or what ROUND.md says), all readers wait in one queue, so ask for them early and in one command. First the books that look wrong, then
   plausible ones that rest on one shop record: strangers' books have hidden there. The first 429 or 403 ends it.
   Quicker and nearer the source: the publisher's own feed (`kathaprokash.com/products.json`; its book pages open empty) and
   `archive.org/details/ID`, which names a scan's writer when the picture shows blank leaves.

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from boio_catalog.text import is_publishers_choice
 from boio_catalog.verify import dump, settled
-from boio_catalog.verify_apply import agreed, groups, label, mixed, names, remembered, role, title_ok, year
+from boio_catalog.verify_apply import agreed, groups, label, mixed, names, no_year, remembered, role, title_ok, year
 
 
 def x(**i):
@@ -25,6 +25,10 @@ class Agreed(unittest.TestCase):
     def test_year(self):
         self.assertIsNone(year("1970s, exact year not found"))
         self.assertIsNone(year(None))
+
+    def test_a_wrong_year_without_a_right_one(self):
+        self.assertTrue(no_year(x(first_year="")) and no_year(x(first_year="not found")))
+        self.assertFalse(no_year(x(first_year="1955")) or no_year(x(title="")) or no_year({}))
 
     def test_titles_that_wait(self):
         self.assertIsNotNone(title_ok("Bau", "বউ", False))

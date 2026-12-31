@@ -106,6 +106,12 @@ def book_cards(conn, work_ids: list[str], pid: str | None) -> list[tuple]:
     return out
 
 
+def own_spelling(spelt, source: str, bangla: bool) -> list[str]:
+    """How the author's own records of this source write the name, in this script; else the other sources but the library's."""
+    same = [(s, x) for s, x in spelt if any("\u0980" <= ch <= "\u09ff" for ch in x) == bangla]
+    return [x for s, x in same if s == source] or [x for s, x in same if s != "ol_edition"]
+
+
 def export(out: Path, authors: Path, parts: int) -> None:
     from .db import connect
     conn = connect()
@@ -119,18 +125,18 @@ def export(out: Path, authors: Path, parts: int) -> None:
         if len(got) != 1:
             sys.exit(f"{w}: {len(got)} people")
         ids[w] = got[0][0]
-    cards, plants, renamed, rng = [], {}, {}, random.Random(20261227)
+    cards, plants, renamed, rng = [], {}, {}, random.Random(out.name)
     strangers = conn.execute("""SELECT b.work_id::text, b.title FROM ref.book_verified b JOIN ref.book_fact f USING (work_id)
         WHERE f.prop = 'author' AND f.status = 'confirmed' AND b.title ~ '[\u0980-\u09ff]' AND length(b.title) > 7
-        ORDER BY md5(work_id::text) LIMIT 400""").fetchall()
+        ORDER BY md5(work_id::text || %s) LIMIT 400""", (out.name,)).fetchall()     # other strangers each round: core-4 and core-5 had the same
     for w, pid in ids.items():
         p = conn.execute("SELECT name_bn, name_rom, born, died, wikidata_qid, bio_en FROM catalog.person WHERE id = %s", (pid,)).fetchone()
         ids_here = [r[0] for r in conn.execute("""SELECT DISTINCT e.work_id::text FROM catalog.contribution c
             JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = %s""", (pid,))]
         books = book_cards(conn, ids_here, pid)
         n_real = len(books)
-        spelt = [x[0] for x in conn.execute("SELECT name FROM catalog.credit_source WHERE person_id = %s ORDER BY source, source_id, name", (pid,))]
-        left = attach([b[0] for b in books], shelf.of([p[0] or "", p[1] or "", *spelt]))
+        spelt = conn.execute("SELECT source, name FROM catalog.credit_source WHERE person_id = %s ORDER BY source, source_id, name", (pid,)).fetchall()
+        left = attach([b[0] for b in books], shelf.of([p[0] or "", p[1] or "", *(x for _, x in spelt)]))
         for b in books:
             if b[0].get("scans"):
                 b[4].append("scan list")
@@ -143,8 +149,9 @@ def export(out: Path, authors: Path, parts: int) -> None:
             fake["role_here"] = ["author"]
             for r in fake["sources"]:
                 bn = any("\u0980" <= ch <= "\u09ff" for ch in " ".join(r.get("authors", [])))
-                # as the author's own records spell it: the one main spelling gave the plants away (batch 6)
-                own = [x for x in spelt if any("\u0980" <= ch <= "\u09ff" for ch in x) == bn]
+                # as the author's own records spell it: the one main spelling gave the plants away (batch 6), and so did
+                # a library's spelling ("Jaẏa Gosvāmī") on an ISBN record (core-4): a record of the same source first
+                own = own_spelling(spelt, r["rec"].split(":", 1)[0], bn)
                 r["authors"] = renamed[r["rec"]] = [rng.choice(own) if own else (p[0] if bn else p[1]) or p[0] or p[1]]
             fake.pop("more_sources", None)
             books.append((fake, sw, "plant", False, []))
