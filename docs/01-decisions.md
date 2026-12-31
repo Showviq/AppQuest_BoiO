@@ -6,7 +6,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 |---|---|---|---|
 | D-128 | 2027-01-01 | Volumes that several publishers number each for themselves are separate sets everywhere, also the collected volumes of a story series (কাকাবাবু সমগ্র: আনন্দ, অর্ঘ্য): a tab per publisher, and "next volume" stays with the same publisher. | Accepted |
 | D-127 | 2027-01-01 | One volume that binds separate works of different writers (সী উলফ, কালো তীর, প্রাইড অ্যান্ড প্রেজুডিস) is nobody's own book: it stands under "Appears in" on their pages, also when they are only two or three. A reader marks it (`together`); the number of authors alone does not tell it from a book written together. A translator or editor keeps it in their own list | Accepted |
-| D-126 | 2027-01-01 | Books from abroad get two more signs beside readers: the writer has a Bangla Wikipedia page, or the book has a Wikipedia article of its own; a book about South Asia or Islam needs 15 readers or three publishers. A sign puts the book before a reader, it does not bring it in (adds to D-116) | Proposed |
+| D-126 | 2027-01-01 | Books from abroad get two more signs beside readers: the writer has a Bangla Wikipedia page, or the book has a Wikipedia article of its own; a book about South Asia or Islam needs 15 readers or three publishers. A sign puts the book before a reader, it does not bring it in (adds to D-116) | Accepted |
 | D-122 | 2026-12-30 | One book printed in volumes has one page (প্রথম আলো); its volumes are shown on it as editions, so shelves, ratings and reviews do not scatter. Books of their own (Dune) and sets of separate pieces (রচনাবলী) keep a page each. A box set has no page beside its volumes. Two blind readers decide, never the title (changes part of D-065) | Accepted |
 | D-121 | 2026-12-29 | A book has one type, chosen by why people open it, and everything else follows: book, scripture (new), study, reference, report or magazine issue. School books, admission and coaching guides, colouring books and registers leave the catalog. No stars or reviews on study books; scripture keeps a plain page without author, stars, reviews or highlights. Genre is the topic, apart from the type (changes D-031) | Accepted |
 | D-120 | 2026-12-29 | The catalog is corrected, not rebuilt: a small permanent core (what exists, what belongs together, what we corrected), every change logged and undoable, pages worked out from it; rules only place new records and suggest | Accepted |
@@ -147,7 +147,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 - **Not read:** about 4,700 English titles of two or three writers without a sign; by the sample about 1 in 100 is such a volume.
 - **Left as they are:** Marx and Engels, তারানাথ তান্ত্রিক (father and son, one series), তিন গোয়েন্দা.
 
-### D-126 · How a serious book nobody counted comes in (2027-01-01, Proposed)
+### D-126 · How a serious book nobody counted comes in (2027-01-01, Accepted)
 - **Why:** Mala Sen (*India's Bandit Queen*) and Susan Brownmiller (*Against Our Will*) were missing. Nobody had left them out: no reader ever saw them.
   Open Library has five of their nine books, but D-116 looks at a writer only from 100 readers in all, or with a Bangla edition we hold. They have 16 and 94.
   Its readers lean to fiction, so books on rights, history and politics fall below the line; and even asked, both would have scored "other".
