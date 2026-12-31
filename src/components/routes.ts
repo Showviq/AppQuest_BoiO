@@ -27,6 +27,7 @@ const sections: Record<string, Section> = {
   "/author": { bn: "লেখক", label: "Authors", parent: "/authors" },
   "/publisher": { bn: "প্রকাশক", label: "Publishers", parent: "/publishers" },
   "/authors": { bn: "লেখক", label: "Authors", parent: "/discover" },
+  "/topic": { bn: "বিষয়", label: "Topics", parent: "/discover" },
   "/authors/all": { bn: "সব লেখক", label: "All authors", parent: "/authors" },
   "/publishers": { bn: "প্রকাশক", label: "Publishers", parent: "/discover" },
   "/shelf": { bn: "শেলফ", label: "Shelves", parent: "/discover" },

@@ -95,6 +95,7 @@ def main(argv=None) -> None:
     sub.add_parser("purok", add_help=False, help="our own records for entries no source has (purok --help)")
     s = sub.add_parser("trivia", add_help=False, help="'Did you know?' facts for famous works (trivia --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("topics", add_help=False, help="topics: a period, an event, a place (topics --help)")
     s = sub.add_parser("genres", add_help=False, help="genres by class number, title, author; wrong categories off a book (genres --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("links", add_help=False, help="external links: check reported, sweep stored (links --help)")
@@ -165,6 +166,10 @@ def main(argv=None) -> None:
     if argv[:1] == ["name-score"]:   # near-misspelt names of people, a read-only report (name_score_run.py, RULES.md)
         from .name_score_run import main as name_score_main
         name_score_main(argv[1:])
+        return
+    if argv[:1] == ["topics"]:   # finer than a genre (topics.py, RULES.md "Topics")
+        from .topics import main as topics_main
+        topics_main(argv[1:])
         return
     if argv[:1] == ["genres"]:   # genres beyond the categories (genres.py, RULES.md "Genres")
         from .genres import main as genres_main

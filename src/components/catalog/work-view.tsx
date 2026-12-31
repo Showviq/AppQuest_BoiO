@@ -28,6 +28,8 @@ import { Accordion, BackButton, Badge, Card, motionOK, searchField } from "@/com
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { GenreChips } from "@/components/catalog/genre-ui";
+import { TopicChips } from "@/components/catalog/topic-ui";
+import { topicsOfSubjects } from "@/lib/topics";
 import { bookGenres, NO_BANGLA_MARK } from "@/lib/genres";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
 import { audiobooksFor } from "@/lib/mock/audio";
@@ -246,6 +248,7 @@ export function WorkView({
   const readingNow = stats ? book.readingNow : book.readingNow + (isReading(library[work.id]) ? 1 : 0);
   const many = work.editions.length > 1;
   const genres = useMemo(() => bookGenres(work.subjects, book.genres), [work.subjects, book.genres]);
+  const topics = useMemo(() => topicsOfSubjects(work.subjects), [work.subjects]);
   const recordings = audiobooksFor(work.id);
   const taka = (p: string) => `৳${num(Number(p).toFixed(0))}`;
   // For "Your copy" (D-072) and the review's "Edition you read" (D-034).
@@ -387,6 +390,7 @@ export function WorkView({
         </div>
         </div>
         <GenreChips genres={genres} className="relative mt-3" />
+        <TopicChips topics={topics} className="relative mt-1.5" />
       </header>
 
       <EditionBox

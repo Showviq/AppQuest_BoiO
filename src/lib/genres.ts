@@ -51,6 +51,9 @@ export const NO_BANGLA_MARK = "Boi-O: no Bangla edition found";
  */
 export const GENRE_MARK = "Boi-O genre: ";
 
+/** A topic the catalog gives a book (lib/topics.ts); never a genre, whatever words are in its name. */
+export const TOPIC_MARK = "Boi-O topic: ";
+
 // Seller "department" textbooks and exam guides are not reading genres.
 const TEXTBOOK = /department of|\bhsc\b|\bssc\b|admission|job preparation|engineering|medical|nursing|dental|class [0-9]/i;
 // A category of made-up writing is not also a subject genre ("Political Novel" is not Politics).
@@ -392,6 +395,7 @@ export const genreHref = (slug: string) => `/genre/${slug}`;
 /** marked: the catalog carries g.mark (false only on an older build, where the subject rules stand in). */
 export function genreHas(g: Genre, subject: string, marked = true) {
   const s = subject.trim();
+  if (s.startsWith(TOPIC_MARK)) return false;
   if (s.startsWith(GENRE_MARK)) return s === GENRE_MARK + g.slug || BY_SLUG.get(s.slice(GENRE_MARK.length))?.parent === g.slug;
   if (g.mark && marked) return s === g.mark;
   if (g.exact?.some((x) => x.toLowerCase() === s.toLowerCase())) return true;

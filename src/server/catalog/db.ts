@@ -5,7 +5,8 @@
 import "server-only";
 import { demoOffer, demoOffersOn, isDemoPartner } from "@/server/catalog/demo-offers";
 import { Pool } from "pg";
-import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, NO_BANGLA_MARK, type Genre, type Period } from "@/lib/genres";
+import { CLASSIC_UNTIL, GENRES, genreHas, genreOfSubjectParam, genresOfSubjects, getGenre, NO_BANGLA_MARK, TOPIC_MARK, type Genre, type Period } from "@/lib/genres";
+import { TOPICS } from "@/lib/topics";
 import { type MagazineAbout, majorAuthors, type Placed, type SeriesKind } from "@/lib/catalog-series";
 import { type BookType, SCRIPTURE_PAGES, bookType } from "@/lib/book-types";
 import { LIST_TYPES, type ListType, PAGE, pageCount } from "@/lib/catalog-params";
@@ -349,6 +350,8 @@ export type ListParams = {
   subject?: string;
   /** Boi-O genre slugs (lib/genres.ts); several = any of them. */
   genre?: string[];
+  /** A topic (lib/topics.ts), on top of everything else. */
+  topic?: string;
   era?: "classic";
   period?: Period;
   author?: string;
@@ -705,6 +708,35 @@ export async function genreCounts(): Promise<Record<string, number>> {
   }
 }
 
+/** Books of each topic (lib/topics.ts), as its page lists them. */
+export async function topicCounts(): Promise<Record<string, number>> {
+  return lasting("topic-counts", async () => {
+    const cols = await servingCols();
+    if (!cols.has("subjects")) return {};
+    const marks = TOPICS.map((x) => TOPIC_MARK + x.slug);
+    const { rows } = await pool.query<{ s: string; n: number }>(
+      `SELECT x.s, count(*)::int AS n FROM serving.book_search b, unnest(b.subjects) AS x(s) WHERE b.subjects && $1::text[] AND x.s = ANY($1::text[]) AND ${DISCOVERABLE(cols)} GROUP BY 1`,
+      [marks],
+    );
+    return Object.fromEntries(rows.map((r) => [r.s.slice(TOPIC_MARK.length), r.n]));
+  });
+}
+
+/** Who wrote most on a topic: [person id, books on it], the most read first among as many books. */
+export async function topicAuthorRank(slug: string): Promise<[id: string, works: number][]> {
+  return lasting(`topic-authors:${slug}`, async () => {
+    const cols = await servingCols();
+    if (!cols.has("subjects") || !cols.has("author_ids")) return [];
+    const { rows } = await pool.query<{ id: string; n: number }>(
+      `SELECT x.id::text, count(*)::int AS n FROM serving.book_search b, unnest(b.author_ids) AS x(id)
+       WHERE b.subjects @> $1::text[] AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)}
+       GROUP BY 1 ORDER BY n DESC, sum(coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0)) DESC, 1 LIMIT 12`,
+      [[TOPIC_MARK + slug]],
+    );
+    return rows.map((r): [string, number] => [r.id, r.n]);
+  });
+}
+
 /** An author is in a genre from this many books in it: one book on a wrong shelf places nobody. */
 const GENRE_AUTHOR_BOOKS = 3;
 
@@ -967,6 +999,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
     const subjects = await genreSubjects(p.genre);
     where.push(subjects.length ? `b.subjects && ${arg(subjects)}::text[]` : "false");
   }
+  if (p.topic) where.push(cols.has("subjects") ? `b.subjects @> ${arg([TOPIC_MARK + p.topic])}::text[]` : "false");
   const field = getStudyField(p.field);
   if (field) where.push(`b.subjects && ${arg((await subjectList()).filter((s) => fieldHas(field, s)))}::text[]`);
   if (isUuid(p.exclude)) where.push(`b.work_id <> ${arg(p.exclude)}`);

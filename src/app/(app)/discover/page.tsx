@@ -1,5 +1,5 @@
 import { DiscoverView } from "@/components/catalog/discover-view";
-import { discoverRails, genreCounts } from "@/server/catalog/db";
+import { discoverRails, genreCounts, topicCounts } from "@/server/catalog/db";
 import { authorsByGenre } from "@/server/catalog/entities";
 import { lovedSeries } from "@/server/reader/series";
 
@@ -13,11 +13,12 @@ const AUTHOR_GENRES = 8;
 
 /** Front door for books: search, Browse by genre, then rails. Rails with no data are left out. */
 export default async function Discover() {
-  const [rails, counts, loved, authors] = await Promise.all([
+  const [rails, counts, loved, authors, topics] = await Promise.all([
     discoverRails(RAIL_GENRES).catch(() => []),
     genreCounts().catch((): Record<string, number> => ({})),
     lovedSeries().catch(() => []),
     authorsByGenre().catch(() => []),
+    topicCounts().catch((): Record<string, number> => ({})),
   ]);
-  return <DiscoverView rails={rails} counts={counts} loved={loved} authors={authors.slice(0, AUTHOR_GENRES)} />;
+  return <DiscoverView rails={rails} counts={counts} loved={loved} authors={authors.slice(0, AUTHOR_GENRES)} topics={topics} />;
 }

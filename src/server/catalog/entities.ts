@@ -4,7 +4,7 @@
 // (catalog.alias variants, trigram-indexed), plus a phonetic match for the best-known
 // names so "humaiun" still finds হুমায়ূন আহমেদ. Read-only, like db.ts.
 import "server-only";
-import { NAME, NAME_ALT, catalogVersion, catalogPool as pool, genreAuthorRank, genreCounts, servingCols } from "./db";
+import { NAME, NAME_ALT, catalogVersion, catalogPool as pool, genreAuthorRank, genreCounts, servingCols, topicAuthorRank } from "./db";
 import { pageCount } from "@/lib/catalog-params";
 import { GENRES } from "@/lib/genres";
 import { latinPhonKey } from "./phon";
@@ -158,6 +158,12 @@ export async function authorsByGenre(perGenre = 12): Promise<GenreAuthors[]> {
 /** The most read authors of one genre. */
 export async function topAuthors(genre: string, limit = 12): Promise<EntityHit[]> {
   const top = ((await genreAuthorRank())[genre] ?? []).slice(0, limit);
+  return details("person", top.map(([id]) => id), new Map(top));
+}
+
+/** The writers with most books on a topic. */
+export async function topicAuthors(slug: string): Promise<EntityHit[]> {
+  const top = await topicAuthorRank(slug);
   return details("person", top.map(([id]) => id), new Map(top));
 }
 

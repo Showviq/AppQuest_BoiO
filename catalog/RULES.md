@@ -676,6 +676,19 @@ rows, following merges; the build never touches the table. Precision over recall
 Run `genres plan --out DIR` and read the samples before `genres apply`; after a build, `genres apply` again (it replaces the last
 rules run) and refresh serving. `genres revoke --tag` takes a run back.
 
+## Topics (D-125)
+
+A period, an event or a place a book is set in or about, finer than a genre: `topics.py`, the app's list is `src/lib/topics.ts` (same slugs).
+A row of `catalog.work_genre`, action `add`, subject "Boi-O topic: <slug>"; `genres apply` leaves these rows alone.
+
+- **The rules only propose**, from words in the title and library subjects. Only 8% of the books have a text, so the text is not asked.
+- **Every list is read before it is written.** `topics plan --out DIR`, read, then a file of what to take out and what to add (`catalog/briefs/topics-1.jsonl`), then `topics apply FILE --tag ai:topics-<n>`.
+- **Take out:** the word means something else (মেঘে ঢাকা, Indigo the novel, বনপলাশির পদাবলী), the topic is only a boundary of the title ("from Plassey to 1971" stays under British rule, "up to Plassey" does not), a book on literature that merely calls itself old.
+- **Add** a well-known book whose title says nothing (কালবেলা, The Book Thief), only when it is certain.
+- Partition is 1947; বঙ্গভঙ্গ of 1905 belongs to British rule. Histories of Dhaka University are not "Dhaka".
+- A topic is offered from 15 books (`TOPIC_MIN`).
+- A new topic: a rule in `topics.py`, an entry in `topics.ts`, the reading. `topics revoke --tag` takes a run back; both show after a serving refresh.
+
 ## Book types
 
 A work's type (`work.kind_hint`) decides where the app lists it and what readers can do with it. The app reads one map, `src/lib/book-types.ts`; change a type's rules there only.

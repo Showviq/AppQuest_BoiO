@@ -62,7 +62,7 @@ const sideTabs: Tab[] = [
 ];
 
 // Sub-sections highlight the tab they belong to (e.g. /diary → Me on mobile, Library on desktop; /goals → Profile).
-const discovery = ["/search", "/discover", "/browse", "/scan", "/book", "/author", "/authors", "/publisher", "/publishers", "/shelf"];
+const discovery = ["/search", "/discover", "/browse", "/scan", "/book", "/topic", "/author", "/authors", "/publisher", "/publishers", "/shelf"];
 const social = ["/activity", "/u", "/thread", "/reviews", "/review", "/pieces", "/community-highlights"];
 const mine = ["/library", "/diary", "/shelves", "/stats", "/goals", "/highlights"];
 

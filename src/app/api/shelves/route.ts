@@ -1,17 +1,19 @@
 import type { NextRequest } from "next/server";
 import { ACTIVITY_PAGE } from "@/lib/activity";
 import { getGenre } from "@/lib/genres";
+import { getTopic, topicTheme } from "@/lib/topics";
 import { UUID_RE } from "@/lib/reader-data";
 import { publicRead } from "@/server/reader/public";
 import { exploreShelves, findShelves, shelvesWith } from "@/server/reader/shelf-lists";
 
 /**
  * Public shelves: by name or description (?q=), with a book on them (?book=), or all of them page by page
- * (?sort=popular|new, ?before=). ?genre= narrows the first and the last.
+ * (?sort=popular|new, ?before=). ?genre= or ?topic= narrows the first and the last.
  */
 export const GET = (req: NextRequest) => {
   const p = req.nextUrl.searchParams;
-  const theme = getGenre(p.get("genre"))?.slug ?? null;
+  const topic = getTopic(p.get("topic"));
+  const theme = topic ? topicTheme(topic.slug) : (getGenre(p.get("genre"))?.slug ?? null);
   const q = p.get("q")?.trim();
   const book = p.get("book");
   return publicRead((viewer) =>

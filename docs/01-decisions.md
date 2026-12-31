@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-125 | 2026-12-31 | Topics: what a book is set in or about, finer than a genre. A short list of our own (periods, events, places), each book marked in the catalog after its list was read; no free tags. Trial of ten: Language Movement, Partition, the 1943 famine, the Naxalite years, World War II, ancient Bengal, the Mughal period, British rule, Dhaka, the Sundarbans | Accepted (trial) |
 | D-124 | 2026-12-31 | Discover is easier to search: a search box inside every genre, authors shown by what they write (everyone on a page of their own), and a page to find readers' shelves by name, genre, most saved or newest. Boi-O starts it with 20 shelves of its own | Accepted |
 | D-123 | 2026-12-31 | Quick actions on covers, as on Letterboxd: under a mouse a bar on the cover (Read, Reading, Reading list, ⋯), on a phone a sheet when the cover is held. A tap still opens the book | Accepted |
 | D-122 | 2026-12-30 | One book printed in volumes has one page (প্রথম আলো); its volumes are shown on it as editions, so shelves, ratings and reviews do not scatter. Books of their own (Dune) and sets of separate pieces (রচনাবলী) keep a page each. A box set has no page beside its volumes. Two blind readers decide, never the title (changes part of D-065) | Accepted |
@@ -130,6 +131,15 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-125 · Topics (2026-12-31, Accepted as a trial)
+- **Why:** readers look for "books about Partition" or "novels of the Mughal court". A genre is too wide for that, and a word search finds only titles that say it.
+- **Not free tags:** the same thing would get ten spellings, and nobody could trust a list. A topic is ours, with a name in both languages.
+- **Not the text of the books:** 8% of the catalog has one.
+- **How a book gets a topic:** rules propose from titles and library subjects, a reader goes through the whole list, takes out the wrong ones and adds known books whose title says nothing (catalog/RULES.md "Topics"). Of about 2,300 proposed, 1,856 stayed, and 55 were added by hand.
+- **Where:** `/topic`, `/topic/<slug>` (search, genres, language, years; authors; shelves), a row on Discover, the search box, a chip on the book's page. 1971 is already a genre and is shown among them.
+- **"Set in" is not "published in":** the years filter of a list is about publication.
+- **Next, if readers use it:** about sixty topics in the same three groups; readers' suggestions; author rounds marking topics as they read.
 
 ### D-124 · Finding books, authors and shelves (2026-12-31, Accepted)
 - **Why:** a genre of 15,000 books could only be scrolled, Authors was one flat list of names, and a shelf was found by luck.

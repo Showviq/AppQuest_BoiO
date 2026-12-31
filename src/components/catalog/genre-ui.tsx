@@ -13,9 +13,9 @@ import { useTerm } from "@/lib/i18n-terms";
 import { groupNum } from "@/lib/dates";
 
 /** Soft tinted background + accent colour for a genre. */
-export const genreTint = (g: Genre) => ({ background: `color-mix(in srgb, ${g.tint} 14%, transparent)`, color: g.tint });
+export const genreTint = (g: Pick<Genre, "tint">) => ({ background: `color-mix(in srgb, ${g.tint} 14%, transparent)`, color: g.tint });
 
-export function GenreIcon({ g, size = 18, className = "" }: { g: Genre; size?: number; className?: string }) {
+export function GenreIcon({ g, size = 18, className = "" }: { g: Pick<Genre, "icon" | "tint">; size?: number; className?: string }) {
   const Icon = g.icon;
   return (
     <span aria-hidden className={`grid shrink-0 place-items-center rounded-xl ${className}`} style={genreTint(g)}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { matchTopics, topicHref } from "@/lib/topics";
 import { shelvesOf } from "@/components/social/use-items";
 import type { ActivityPage } from "@/lib/activity";
 import type { PublicShelf } from "@/lib/reader-data";
@@ -113,11 +114,13 @@ export function CatalogSearchBox({
 
   // One list for arrow keys: genres, strong series, books, then one weak series.
   const genres = matchGenres(q);
-  const g0 = genres.length;
+  const topics = matchTopics(q);
+  const g0 = genres.length + topics.length;
   const top = series.filter((x) => x.strong).slice(0, 2);
   const below = series.filter((x) => !x.strong).slice(0, 1);
   const options = [
     ...genres.map((g) => ({ key: `g-${g.slug}`, href: genreHref(g.slug) })),
+    ...topics.map((x) => ({ key: `t-${x.slug}`, href: topicHref(x.slug) })),
     ...top.map((x) => ({ key: `s-${x.id}`, href: seriesHref(x.slug ?? x.id) })),
     ...hits.map((h) => ({ key: h.work_id, href: workHref(h) })),
     ...below.map((x) => ({ key: `s-${x.id}`, href: seriesHref(x.slug ?? x.id) })),
@@ -257,13 +260,13 @@ export function CatalogSearchBox({
         >
           {g0 > 0 && (
             <li role="presentation" className="px-4 pb-1 pt-2 font-display text-2xs font-semibold uppercase tracking-wider text-ink-soft">
-              {t("Genres", "ধরন")}
+              {topics.length ? t("Genres and topics", "ধরন ও বিষয়") : t("Genres", "ধরন")}
             </li>
           )}
-          {genres.map((g, i) => (
-            <li key={g.slug} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
+          {[...genres.map((g) => ({ g, href: genreHref(g.slug) })), ...topics.map((g) => ({ g, href: topicHref(g.slug) }))].map(({ g, href }, i) => (
+            <li key={href} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
               <Link
-                href={genreHref(g.slug)}
+                href={href}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setOpen(false)}
                 className={`flex min-h-11 items-center gap-3 px-4 py-1.5 transition-colors hover:bg-surface-2 ${i === active ? "bg-surface-2" : ""}`}
