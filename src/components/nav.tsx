@@ -80,7 +80,8 @@ const sideOwner: Record<string, string> = Object.fromEntries([
 function activeTab(path: string, list: { href: string }[], owner: Record<string, string>) {
   if (path === "/") return "/";
   // Readers' highlights and a highlight's page are Community; only /highlights (mine) and the card are Library.
-  const root = /^\/highlights\/(?!card$)/.test(path) ? "/community-highlights" : `/${path.split("/")[1]}`;
+  // Everyone's shelves are Discover, mine are Library.
+  const root = /^\/highlights\/(?!card$)/.test(path) ? "/community-highlights" : path === "/shelves/explore" ? "/shelf" : `/${path.split("/")[1]}`;
   const own = list.find((t) => t.href !== "/" && root === t.href);
   if (own) return own.href;
   const mapped = owner[root];

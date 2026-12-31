@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-124 | 2026-12-31 | Discover is easier to search: a search box inside every genre, authors shown by what they write (everyone on a page of their own), and a page to find readers' shelves by name, genre, most saved or newest. Boi-O starts it with 20 shelves of its own | Accepted |
 | D-123 | 2026-12-31 | Quick actions on covers, as on Letterboxd: under a mouse a bar on the cover (Read, Reading, Reading list, ⋯), on a phone a sheet when the cover is held. A tap still opens the book | Accepted |
 | D-122 | 2026-12-30 | One book printed in volumes has one page (প্রথম আলো); its volumes are shown on it as editions, so shelves, ratings and reviews do not scatter. Books of their own (Dune) and sets of separate pieces (রচনাবলী) keep a page each. A box set has no page beside its volumes. Two blind readers decide, never the title (changes part of D-065) | Accepted |
 | D-121 | 2026-12-29 | A book has one type, chosen by why people open it, and everything else follows: book, scripture (new), study, reference, report or magazine issue. School books, admission and coaching guides, colouring books and registers leave the catalog. No stars or reviews on study books; scripture keeps a plain page without author, stars, reviews or highlights. Genre is the topic, apart from the type (changes D-031) | Accepted |
@@ -129,6 +130,15 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-124 · Finding books, authors and shelves (2026-12-31, Accepted)
+- **Why:** a genre of 15,000 books could only be scrolled, Authors was one flat list of names, and a shelf was found by luck.
+- **Genre page:** its own search box. Results replace the rails; nothing found offers the same search in all books.
+- **Authors:** `/authors` has a row for each genre, the genre with most books first; `/authors?genre=` is everyone in one genre; `/authors/all` is the flat list. An author is in a genre from three books in it, ordered by how read those books are. Anthologies don't count.
+- **Shelves:** `/shelves/explore`, linked from Discover, Library and the genre pages. The search box suggests shelves, and a book's page shows the shelves it is on.
+- **A shelf's genres** are those at least two of its books, and three in ten, share. They are stored when it is saved (`social.shelf.themes`). Sacred texts are neither counted nor told about (D-121).
+- **Boi-O's own shelves:** `npm run db:boio-shelves`, by the account "boio", which nobody can sign in to. They carry no made-up saves.
+- **After a change of the genre rules:** `npm run db:shelf-themes`.
 
 ### D-123 · Quick actions on covers (2026-12-31, Accepted)
 - **Why:** marking a book took opening its page first. Readers go through many covers at once, on Discover, a genre or a shelf.

@@ -33,6 +33,8 @@
     "smoke:characters": "node scripts/smoke/characters.mjs",
     "smoke:types": "node scripts/smoke/types.mjs",
     "db:seed-demo": "tsx scripts/db/seed-demo.mts",
+    "db:boio-shelves": "tsx scripts/db/boio-shelves.mts",
+    "db:shelf-themes": "tsx --conditions=react-server scripts/db/shelf-themes.mts",
     "db:demo-pages": "node scripts/db/demo-pages.mjs",
     "test-accounts": "node scripts/db/test-accounts.mjs",
     "prepare": "node -e \"try{require('child_process').execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}\""

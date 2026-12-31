@@ -1,27 +1,22 @@
 "use client";
 
-import { Feather, Library, ScanBarcode, Store } from "lucide-react";
+import { BookHeart, Feather, Library, ScanBarcode, Store } from "lucide-react";
 import Link from "next/link";
+import { AuthorsPick } from "@/components/catalog/authors-by-genre";
 import { GenreGrid } from "@/components/catalog/genre-ui";
 import { SeriesTile, WorkTile } from "@/components/catalog/parts";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
-import { RailHead, ShelfTile } from "@/components/home/parts";
+import { RailHead } from "@/components/home/parts";
+import { ShelfRail } from "@/components/shelf/shelf-rail";
 import { useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
-import { Avatar, PageTitle, Rail } from "@/components/ui";
-import { shelvesOf, useItems } from "@/components/social/use-items";
-import { popularAuthors } from "@/lib/search";
+import { PageTitle, Rail } from "@/components/ui";
 import type { Rail as CatalogRail, SeriesHit } from "@/server/catalog/db";
-import { mockAuthorHref } from "@/lib/links";
-import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
-import { usePersonPhotos } from "@/components/catalog/person-photos";
+import type { GenreAuthors } from "@/server/catalog/entities";
 import { topGenres } from "@/lib/genres";
 
-export function DiscoverView({ rails, counts = {}, loved = [] }: { rails: CatalogRail[]; counts?: Record<string, number>; loved?: SeriesHit[] }) {
+export function DiscoverView({ rails, counts = {}, loved = [], authors = [] }: { rails: CatalogRail[]; counts?: Record<string, number>; loved?: SeriesHit[]; authors?: GenreAuthors[] }) {
   const t = useT();
-  const shelves = shelvesOf(useItems("/api/popular?kinds=shelves").items);
-  const authors = popularAuthors().slice(0, 10);
-  const photos = usePersonPhotos(authors.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
   const bookRail = (r: CatalogRail) => (
     <section key={r.id} aria-labelledby={`h-d-${r.id}`} className="mt-10">
       <RailHead id={`h-d-${r.id}`} title={t(...r.title)} href={r.href} more={t("See all", "সব দেখুন")} />
@@ -61,10 +56,11 @@ export function DiscoverView({ rails, counts = {}, loved = [] }: { rails: Catalo
 
       <CatalogSearchBox large />
 
-      <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
+      <div className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         {[
           { href: "/browse", label: t("All books", "সব বই"), icon: Library },
           { href: "/authors", label: t("Authors", "লেখক"), icon: Feather },
+          { href: "/shelves/explore", label: t("Shelves", "শেলফ"), icon: BookHeart },
           { href: "/publishers", label: t("Publishers", "প্রকাশক"), icon: Store },
         ].map(({ href, label, icon: Icon }) => (
           <Link
@@ -97,30 +93,14 @@ export function DiscoverView({ rails, counts = {}, loved = [] }: { rails: Catalo
         </section>
       )}
 
-      <section aria-labelledby="h-d-shelves" className="mt-10">
-        <RailHead id="h-d-shelves" title={t("Popular shelves", "জনপ্রিয় শেলফ")} href="/search?type=shelf" />
-        <Rail className="gap-3 pb-2 pt-1">
-          {shelves.map((s) => (
-            <li key={s.id} className="w-44 shrink-0">
-              <ShelfTile shelf={s} href={`/shelf/${s.id}`} />
-            </li>
-          ))}
-        </Rail>
-      </section>
+      <ShelfRail url="/api/popular?kinds=shelves" id="h-d-shelves" title={t("Popular shelves", "জনপ্রিয় শেলফ")} href="/shelves/explore" className="mt-10" />
 
-      <section aria-labelledby="h-d-authors" className="mt-10">
-        <RailHead id="h-d-authors" title={t("Authors", "লেখক")} href="/authors" />
-        <Rail className="gap-4 pb-2 pt-1">
-          {authors.map((a) => (
-            <li key={a.id} className="w-20 shrink-0">
-              <Link href={mockAuthorHref(a.id)} className="group flex flex-col items-center gap-1.5 text-center">
-                <Avatar name={a.nameAlt} size="lg" photo={photos[MOCK_PEOPLE[a.id]?.id ?? ""]} />
-                <span className="line-clamp-2 text-xs leading-tight group-hover:text-forest">{a.name}</span>
-              </Link>
-            </li>
-          ))}
-        </Rail>
-      </section>
+      {authors.length > 0 && (
+        <section aria-labelledby="h-d-authors" className="mt-10">
+          <RailHead id="h-d-authors" title={t("Authors", "লেখক")} href="/authors" more={t("See all", "সব দেখুন")} />
+          <AuthorsPick rows={authors} />
+        </section>
+      )}
     </div>
   );
 }

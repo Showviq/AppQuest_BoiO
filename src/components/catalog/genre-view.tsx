@@ -2,23 +2,25 @@
 
 // /genre (all genres) and /genre/<slug> (D-028).
 
-import { PersonName } from "@/components/names";
-import { BookOpen, ChevronRight, GraduationCap, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronRight, GraduationCap, type LucideIcon, SearchX } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { AuthorRail, genreAuthorsHref } from "@/components/catalog/authors-by-genre";
 import { GenreIcon, GenreTile, SubGenreChips } from "@/components/catalog/genre-ui";
 import { ListFilters } from "@/components/catalog/list-filters";
+import { LiveSearch } from "@/components/catalog/live-search";
 import { SkeletonWorkRows, WorkTile } from "@/components/catalog/parts";
 import { OtherTypes, WorkList } from "@/components/catalog/work-list";
 import { RailHead } from "@/components/home/parts";
+import { ShelfRail } from "@/components/shelf/shelf-rail";
 import { useNum, useT } from "@/components/i18n";
-import { Avatar, BackButton, PageTitle, Rail } from "@/components/ui";
+import { BackButton, EmptyState, PageTitle, Rail, buttonClass } from "@/components/ui";
 import { type CatalogFilters, filterQuery, pageHref } from "@/lib/catalog-params";
 import { GENRES, getGenre, subGenres, topGenres } from "@/lib/genres";
-import { authorHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
-import type { Rail as CatalogRail, TopAuthor, WorkPage } from "@/server/catalog/db";
+import type { Rail as CatalogRail, WorkPage } from "@/server/catalog/db";
+import type { EntityHit } from "@/server/catalog/entities";
 
 /** `study`: how many study books we hold (they have a page of their own). */
 export function GenreIndex({ counts, study = 0 }: { counts: Record<string, number>; study?: number }) {
@@ -81,7 +83,7 @@ export function GenreView({
 }: {
   slug: string;
   rails: CatalogRail[];
-  authors: TopAuthor[];
+  authors: EntityHit[];
   count?: number;
   filters: CatalogFilters;
   list: WorkPage;
@@ -98,9 +100,12 @@ export function GenreView({
   const g = getGenre(slug)!;
   const name = t(g.en, g.bn);
 
-  // The genre is the page: the URL keeps only sort, language and period.
-  const hrefOf = (f: CatalogFilters, page: number) => pageHref(path, filterQuery({ sort: f.sort, lang: f.lang, period: f.period }), page, "#all");
+  // The genre is the page: the URL keeps only the search, sort, language and period.
+  const hrefOf = (f: CatalogFilters, page: number) => pageHref(path, filterQuery({ q: f.q, sort: f.sort, lang: f.lang, period: f.period }), page, f.q ? "" : "#all");
   const nav = (next: CatalogFilters) => start(() => router.push(hrefOf(next, 1), { scroll: false }));
+  // Typing replaces the address, so Back leaves the page instead of going through every letter.
+  const search = (q: string) => start(() => router.replace(hrefOf({ ...filters, q: q || undefined, sort: filters.sort === "relevance" ? undefined : filters.sort }, 1), { scroll: false }));
+  const q = filters.q;
 
   return (
     <>
@@ -117,7 +122,9 @@ export function GenreView({
         </div>
       </header>
 
-      {sacred && <OtherPage href="/sacred-texts" icon={BookOpen} title={t("Sacred texts", "ধর্মগ্রন্থ")} />}
+      <LiveSearch q={q ?? ""} onSearch={search} busy={pending} placeholder={t(`Search in ${g.en}`, `${g.bn}: খুঁজুন`)} label={t(`Search in ${g.en}`, `${g.bn}: খুঁজুন`)} />
+
+      {sacred && !q && <OtherPage href="/sacred-texts" icon={BookOpen} title={t("Sacred texts", "ধর্মগ্রন্থ")} />}
 
       {rails.map((r) => (
         <section key={r.id} aria-labelledby={`h-g-${r.id}`} className="mt-8">
@@ -134,31 +141,21 @@ export function GenreView({
 
       {authors.length > 0 && (
         <section aria-labelledby="h-g-authors" className="mt-8">
-          <RailHead id="h-g-authors" title={t(`Top authors in ${g.en}`, `${g.bn}: শীর্ষ লেখক`)} />
-          <Rail className="gap-4 pb-2 pt-1">
-            {authors.map((a) => (
-              <li key={a.id} className="w-20 shrink-0">
-                <Link href={authorHref(a.slug ?? a.id)} className="group flex flex-col items-center gap-1.5 text-center">
-                  <Avatar name={a.alt ?? a.name} size="lg" photo={a.photo} />
-                  <span className="line-clamp-2 text-xs leading-tight group-hover:text-forest"><PersonName p={a} /></span>
-                  <span className="text-2xs tabular-nums text-ink-soft">
-                    {num(a.works)} {t("books", "বই")}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </Rail>
+          <RailHead id="h-g-authors" title={t(`Top authors in ${g.en}`, `${g.bn}: শীর্ষ লেখক`)} href={genreAuthorsHref(slug)} more={t("See all", "সব দেখুন")} />
+          <AuthorRail authors={authors} />
         </section>
       )}
 
-      <section id="all" aria-labelledby="h-g-all" className="mt-10 scroll-mt-20">
-        <h2 id="h-g-all" className="font-display text-xl font-extrabold tracking-tight">
+      {rails.length > 0 && <ShelfRail url={`/api/shelves?genre=${slug}&limit=12`} id="h-g-shelves" title={t("Shelves", "শেলফ")} href={`/shelves/explore?genre=${slug}`} className="mt-8" />}
+
+      <section id="all" aria-labelledby="h-g-all" className={`${q ? "mt-5" : "mt-10"} scroll-mt-20`}>
+        <h2 id="h-g-all" className={q ? "sr-only" : "font-display text-xl font-extrabold tracking-tight"}>
           {t(`All ${g.en.toLowerCase()} books`, `সব ${g.bn}`)}
         </h2>
         <ListFilters
           filters={filters}
           set={(patch) => nav({ ...filters, ...patch })}
-          clear={() => nav({})}
+          clear={() => nav({ q })}
           total={list.total}
           genrePicker={false}
         />
@@ -169,8 +166,25 @@ export function GenreView({
             </div>
           ) : (
             <>
-              <WorkList list={list} href={(n) => hrefOf(filters, n)} />
-              <OtherTypes list={consult} filters={{ genre: [slug], type: "consult" }} title={t("Study & reference", "পড়াশোনা ও রেফারেন্স")} />
+              <WorkList
+                list={list}
+                second={!!q}
+                href={(n) => hrefOf(filters, n)}
+                empty={
+                  q && (
+                    <EmptyState
+                      icon={SearchX}
+                      title={t(`Not found in ${g.en}`, `${g.bn}: পাওয়া যায়নি`)}
+                      action={
+                        <Link href={`/browse?q=${encodeURIComponent(q)}`} className={buttonClass("secondary", "sm")}>
+                          {t("Search all books", "সব বইয়ে খুঁজুন")}
+                        </Link>
+                      }
+                    />
+                  )
+                }
+              />
+              <OtherTypes list={consult} filters={{ q, genre: [slug], type: "consult" }} title={t("Study & reference", "পড়াশোনা ও রেফারেন্স")} />
             </>
           )}
         </div>

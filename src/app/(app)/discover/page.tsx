@@ -1,5 +1,6 @@
 import { DiscoverView } from "@/components/catalog/discover-view";
 import { discoverRails, genreCounts } from "@/server/catalog/db";
+import { authorsByGenre } from "@/server/catalog/entities";
 import { lovedSeries } from "@/server/reader/series";
 
 export const dynamic = "force-dynamic";
@@ -7,12 +8,16 @@ export const dynamic = "force-dynamic";
 /** Genre rails after Popular / New / Classics (D-028). Rails with too few books are left out. */
 const RAIL_GENRES = ["thriller-mystery", "translated", "liberation-war", "poetry", "children"];
 
+/** Discover shows this many genres above its row of authors; the rest are on /authors. */
+const AUTHOR_GENRES = 8;
+
 /** Front door for books: search, Browse by genre, then rails. Rails with no data are left out. */
 export default async function Discover() {
-  const [rails, counts, loved] = await Promise.all([
+  const [rails, counts, loved, authors] = await Promise.all([
     discoverRails(RAIL_GENRES).catch(() => []),
     genreCounts().catch((): Record<string, number> => ({})),
     lovedSeries().catch(() => []),
+    authorsByGenre().catch(() => []),
   ]);
-  return <DiscoverView rails={rails} counts={counts} loved={loved} />;
+  return <DiscoverView rails={rails} counts={counts} loved={loved} authors={authors.slice(0, AUTHOR_GENRES)} />;
 }

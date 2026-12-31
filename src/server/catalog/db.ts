@@ -705,33 +705,46 @@ export async function genreCounts(): Promise<Record<string, number>> {
   }
 }
 
-export type TopAuthor = { id: string; slug: string | null; name: string; alt: string | null; works: number; photo: string | null };
+/** An author is in a genre from this many books in it: one book on a wrong shelf places nobody. */
+const GENRE_AUTHOR_BOOKS = 3;
 
-/** People with the most listed works in these genres (popular ones first on ties). */
-export async function topAuthors(slugs: string[], limit = 12): Promise<TopAuthor[]> {
-  return lasting(`top-authors:${slugs.join(",")}:${limit}`, () => queryTopAuthors(slugs, limit));
-}
-async function queryTopAuthors(slugs: string[], limit: number): Promise<TopAuthor[]> {
-  const cols = await servingCols();
-  if (!cols.has("subjects") || !cols.has("author_ids")) return [];
-  const names = await genreSubjects(slugs);
-  if (!names.length) return [];
-  const slug = slugSql(cols.has(SLUGS) ? "person" : null, "p.id");
-  const { rows } = await pool.query<TopAuthor>(
-    `WITH a AS (
-       SELECT x.id, count(*)::int AS works, sum(coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0)) AS pop
+/**
+ * Who writes in each genre, most read first (all their books' popularity in it added up): [person id, books in the
+ * genre]. One pass over the books for all genres, as countGenres.
+ */
+export async function genreAuthorRank(): Promise<Record<string, [id: string, works: number][]>> {
+  return lasting("genre-authors", async () => {
+    const cols = await servingCols();
+    if (!cols.has("subjects") || !cols.has("author_ids")) return {};
+    const subjects = await subjectList();
+    const slugsOf = new Map<string, string[]>();
+    for (const g of GENRES) {
+      const mark = marked(g, subjects);
+      for (const x of subjects) if (genreHas(g, x, mark)) slugsOf.set(x, [...(slugsOf.get(x) ?? []), g.slug]);
+    }
+    const { rows } = await pool.query<{ id: string; subjects: string[]; n: number; pop: number }>(
+      `SELECT x.id::text, b.subjects, count(*)::int AS n, sum(coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0))::float AS pop
        FROM serving.book_search b, unnest(b.author_ids) AS x(id)
-       WHERE b.subjects && $1::text[] AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)}
-       GROUP BY x.id ORDER BY works DESC, pop DESC LIMIT $2)
-     SELECT p.id, ${slug} AS slug, ${NAME()} AS name,
-            ${NAME_ALT()} AS alt, a.works,
-            p.profile->'photo'->>'copy' AS photo
-     FROM a JOIN catalog.person p ON p.id = a.id
-     WHERE coalesce(p.name_bn, p.name_rom) IS NOT NULL
-     ORDER BY a.works DESC, a.pop DESC`,
-    [names, limit],
-  );
-  return rows;
+       WHERE b.subjects <> '{}' AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)} GROUP BY 1, 2`,
+    );
+    const by = new Map<string, Map<string, { n: number; pop: number }>>();
+    for (const r of rows)
+      for (const slug of new Set(r.subjects.flatMap((x) => slugsOf.get(x) ?? []))) {
+        const people = by.get(slug) ?? by.set(slug, new Map()).get(slug)!;
+        const p = people.get(r.id) ?? people.set(r.id, { n: 0, pop: 0 }).get(r.id)!;
+        p.n += r.n;
+        p.pop += r.pop;
+      }
+    return Object.fromEntries(
+      [...by].map(([slug, people]) => [
+        slug,
+        [...people]
+          .filter(([, p]) => p.n >= GENRE_AUTHOR_BOOKS)
+          .sort(([x, a], [y, b]) => b.pop - a.pop || b.n - a.n || (x < y ? -1 : 1))
+          .map(([id, p]): [string, number] => [id, p.n]),
+      ]),
+    );
+  });
 }
 
 /** People's photos (stored copies, D-061) by id, for lists that know only the id (the demo authors). */

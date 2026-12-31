@@ -161,6 +161,8 @@ Measured targets are N1/N2. Each row lists the index that serves the query.
 | Activity (friends) | Logs, "want to read", highlights, shelves and posts of followees, newest first | `log_feed`, `activity_want` + `entry_want`, `highlight_user`, `shelf_recent` (see §6) |
 | Bell dot | `user_stats.pending_requests` + unread notifications | Primary key, `notification_unread` (partial) |
 | Popular shelves | Public shelves by saves | `shelf_popular` (partial) |
+| Explore shelves (D-124) | Public shelves by saves or newest, of one genre | `shelf_popular`, `shelf_new`, `shelf_themes` (partial) |
+| Shelves with this book (D-124) | The last 400 that took it, by saves | `shelf_item_work` |
 | Reader / shelf / group search | Trigram match on name and handle | GIN `gin_trgm_ops` indexes |
 | Marketplace browse | Active listings, newest or by area and price | `listing_browse`, `listing_area_price` (partial: active only) |
 | Seller inbox | Deals waiting on my listings | `deal_seller_inbox` |

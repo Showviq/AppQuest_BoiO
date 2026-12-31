@@ -18,6 +18,7 @@ import { KindBadge, SeriesLines, WorkStructure } from "@/components/catalog/work
 import { useLang, useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
+import { ShelfRail } from "@/components/shelf/shelf-rail";
 import { ReviewSheet } from "@/components/log/review-form";
 import { capsOf } from "@/lib/book-types";
 import { type AnyLog } from "@/components/log/review-card";
@@ -545,6 +546,10 @@ export function WorkView({
           reviews={caps.review}
           highlights={caps.highlight}
         />
+      )}
+
+      {caps.shared && caps.shelve && (
+        <ShelfRail url={`/api/shelves?book=${work.id}`} id="h-w-shelves" title={t("Shelves with this book", "যেসব শেলফে বইটি আছে")} className="mt-10" />
       )}
 
       {caps.review && <ReviewSheet open={logOpen} onClose={() => setLogOpen(false)} bookId={book.id} editions={choices} edition={ed.id} />}

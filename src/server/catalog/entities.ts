@@ -4,8 +4,9 @@
 // (catalog.alias variants, trigram-indexed), plus a phonetic match for the best-known
 // names so "humaiun" still finds হুমায়ূন আহমেদ. Read-only, like db.ts.
 import "server-only";
-import { NAME, NAME_ALT, catalogVersion, catalogPool as pool, servingCols } from "./db";
+import { NAME, NAME_ALT, catalogVersion, catalogPool as pool, genreAuthorRank, genreCounts, servingCols } from "./db";
 import { pageCount } from "@/lib/catalog-params";
+import { GENRES } from "@/lib/genres";
 import { latinPhonKey } from "./phon";
 
 export type EntityHit = {
@@ -141,6 +142,34 @@ async function details(kind: Kind, ids: string[], works: Map<string, number>): P
   });
 }
 
+/** Authors of one genre. `works` counts their books in it. */
+export type GenreAuthors = { genre: string; authors: EntityHit[] };
+
+/** A row of authors for every genre that has enough of them, the genre with most books first. */
+export async function authorsByGenre(perGenre = 12): Promise<GenreAuthors[]> {
+  const [by, counts] = await Promise.all([genreAuthorRank(), genreCounts()]);
+  const rows = GENRES.filter((g) => (by[g.slug]?.length ?? 0) >= 4)
+    .sort((a, b) => (counts[b.slug] ?? 0) - (counts[a.slug] ?? 0))
+    .map((g) => ({ genre: g.slug, top: by[g.slug].slice(0, perGenre) }));
+  const people = new Map((await details("person", [...new Set(rows.flatMap((r) => r.top.map(([id]) => id)))], new Map())).map((p) => [p.id, p]));
+  return rows.map((r) => ({ genre: r.genre, authors: r.top.flatMap(([id, works]) => (people.has(id) ? [{ ...people.get(id)!, works }] : [])) }));
+}
+
+/** The most read authors of one genre. */
+export async function topAuthors(genre: string, limit = 12): Promise<EntityHit[]> {
+  const top = ((await genreAuthorRank())[genre] ?? []).slice(0, limit);
+  return details("person", top.map(([id]) => id), new Map(top));
+}
+
+/** A numbered page of one genre's authors, most read first; with `q`, those whose name matches, best match first. */
+export async function genreAuthorPage(genre: string, q: string, page: number) {
+  const works = new Map((await genreAuthorRank())[genre] ?? []);
+  const ids = q.trim() ? (await matches("person", q)).filter((id) => works.has(id)) : [...works.keys()];
+  const pages = pageCount(ids.length, ENTITY_PAGE) ?? 1;
+  const n = Math.min(page, pages);
+  return { hits: await details("person", ids.slice((n - 1) * ENTITY_PAGE, n * ENTITY_PAGE), works), page: n, pages };
+}
+
 /** A numbered directory page; a page past the end gives the last one. */
 export async function entityPage(kind: Kind, q: string, page: number) {
   const at = (n: number) => listEntities(kind, { q, offset: (n - 1) * ENTITY_PAGE });
@@ -165,6 +194,15 @@ export async function listEntities(kind: Kind, p: { q?: string; offset?: number;
     return { hits: await details(kind, ids, r.works), hasMore: offset + limit < r.listed.length, total: r.listed.length };
   }
 
+  const ranked = await matches(kind, q);
+  const ids = ranked.slice(offset, offset + limit);
+  return { hits: await details(kind, ids, r.works), hasMore: offset + limit < ranked.length, total: ranked.length };
+}
+
+/** Everyone a name matches, best first. */
+async function matches(kind: Kind, asked: string): Promise<string[]> {
+  const q = asked.trim().slice(0, 80);
+  const r = await rank(kind);
   // Every spelling the catalog knows (alias variants carry Bangla, English and romanized forms).
   const { rows } = await pool.query<{ id: string; s: number }>(
     `WITH q AS (SELECT catalog.norm($2) AS n)
@@ -186,11 +224,9 @@ export async function listEntities(kind: Kind, p: { q?: string; offset?: number;
     }
   }
 
-  const ranked = [...score]
+  return [...score]
     .filter(([id]) => r.works.has(id))
     .map(([id, s]) => ({ id, v: s + 0.35 * Math.log10(1 + (r.works.get(id) ?? 0)) }))
     .sort((a, b) => b.v - a.v)
     .map((x) => x.id);
-  const ids = ranked.slice(offset, offset + limit);
-  return { hits: await details(kind, ids, r.works), hasMore: offset + limit < ranked.length, total: ranked.length };
 }

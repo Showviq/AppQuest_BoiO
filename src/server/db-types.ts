@@ -544,6 +544,29 @@ export interface OpsCoverColour {
   fg: string;
 }
 
+export interface OpsIdMove {
+  at: Generated<Timestamp>;
+  back_at: Timestamp | null;
+  before: Json | null;
+  col: string;
+  entity_type: string;
+  id: Generated<Int8>;
+  key: Json;
+  new_id: string;
+  old_id: string;
+  tbl: string;
+  what: string;
+}
+
+export interface OpsIdRef {
+  both_there: string | null;
+  col: string;
+  entity_type: string;
+  n: number;
+  tbl: string;
+  typed: Generated<boolean>;
+}
+
 export interface OpsNotification {
   actor_id: string | null;
   created_at: Generated<Timestamp>;
@@ -625,6 +648,7 @@ export interface SocialShelf {
   photo_key: string | null;
   photo_version: Generated<number>;
   save_count: Generated<number>;
+  themes: Generated<string[]>;
   updated_at: Generated<Timestamp>;
   view: Generated<string>;
 }
@@ -700,6 +724,8 @@ export interface DB {
   "library.which_character": LibraryWhichCharacter;
   "library.work_stats": LibraryWorkStats;
   "ops.cover_colour": OpsCoverColour;
+  "ops.id_move": OpsIdMove;
+  "ops.id_ref": OpsIdRef;
   "ops.notification": OpsNotification;
   "ops.report": OpsReport;
   "ops.schema_migration": OpsSchemaMigration;

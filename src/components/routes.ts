@@ -27,6 +27,7 @@ const sections: Record<string, Section> = {
   "/author": { bn: "লেখক", label: "Authors", parent: "/authors" },
   "/publisher": { bn: "প্রকাশক", label: "Publishers", parent: "/publishers" },
   "/authors": { bn: "লেখক", label: "Authors", parent: "/discover" },
+  "/authors/all": { bn: "সব লেখক", label: "All authors", parent: "/authors" },
   "/publishers": { bn: "প্রকাশক", label: "Publishers", parent: "/discover" },
   "/shelf": { bn: "শেলফ", label: "Shelves", parent: "/discover" },
 
@@ -35,6 +36,7 @@ const sections: Record<string, Section> = {
   "/stats": { bn: "পরিসংখ্যান", label: "Stats", parent: "/profile" },
   "/year": { bn: "বইয়ের বছর", label: "Year in Books", parent: "/profile" },
   "/shelves": { bn: "শেলফ", label: "Shelves", parent: "/library" },
+  "/shelves/explore": { bn: "শেলফ খুঁজুন", label: "Explore shelves", parent: "/discover" },
   "/highlights": { bn: "হাইলাইট", label: "Highlights", parent: "/library" },
   // Full paths (checked before the first segment): Browse is Community (D-059), the card belongs to mine.
   "/highlights/browse": { bn: "পাঠকদের হাইলাইট", label: "Readers' highlights", parent: "/community" },

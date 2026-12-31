@@ -4,15 +4,18 @@
 // search of their own (Bangla, English or Banglish). The query and the page live in the URL (?q=&page=).
 
 import { useNames } from "@/components/names";
-import { BadgeCheck, DatabaseZap, Search as SearchIcon, SearchX, X } from "lucide-react";
+import { BadgeCheck, DatabaseZap, SearchX, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useTransition } from "react";
+import { AuthorRows, genreAuthorsHref } from "@/components/catalog/authors-by-genre";
+import { LiveSearch } from "@/components/catalog/live-search";
 import { useNum, useT } from "@/components/i18n";
 import { Pager } from "@/components/pager";
-import { Avatar, BackButton, EmptyState, PageTitle, Spinner } from "@/components/ui";
+import { Avatar, BackButton, Chip, EmptyState, PageTitle, Rail, buttonClass } from "@/components/ui";
 import { authorHref, publisherHref } from "@/lib/links";
-import type { EntityHit } from "@/server/catalog/entities";
+import { getGenre, topGenres } from "@/lib/genres";
+import type { EntityHit, GenreAuthors } from "@/server/catalog/entities";
 import { groupNum } from "@/lib/dates";
 import { pageHref } from "@/lib/catalog-params";
 
@@ -53,12 +56,19 @@ export function EntityRow({ kind, h }: { kind: Kind; h: EntityHit }) {
   );
 }
 
+/**
+ * A searchable list with numbered pages. Authors have three views of it (D-124): `/authors` (rows of authors by genre,
+ * given as `explore`, until something is searched), one genre's authors (`genre`), and everyone (`everyone`).
+ */
 export function EntityDirectory({
   kind,
   q,
   hits,
   page,
   pages,
+  genre,
+  everyone = false,
+  explore,
   offline = false,
 }: {
   kind: Kind;
@@ -66,78 +76,63 @@ export function EntityDirectory({
   hits: EntityHit[];
   page: number;
   pages: number;
+  genre?: string;
+  everyone?: boolean;
+  explore?: GenreAuthors[];
   offline?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [term, setTerm] = useState(q);
-  const base = kind === "person" ? "/authors" : "/publishers";
+  const people = kind === "person";
+  const g = getGenre(genre);
+  const base = !people ? "/publishers" : everyone ? "/authors/all" : "/authors";
+  const query = (v: string) => [g ? `genre=${g.slug}` : "", v ? `q=${encodeURIComponent(v)}` : ""].filter(Boolean).join("&");
+  const search = (v: string) => start(() => router.replace(pageHref(base, query(v), 1), { scroll: false }));
 
-  const query = (v: string) => (v ? `q=${encodeURIComponent(v)}` : "");
-
-  // Follow the URL when it changes from outside (Back), not when it catches up with typing.
-  const sent = useRef(q);
-  useEffect(() => {
-    if (q !== sent.current) setTerm(q);
-    sent.current = q;
-  }, [q]);
-  const search = (v: string) => {
-    sent.current = v;
-    start(() => router.replace(pageHref(base, query(v), 1), { scroll: false }));
-  };
-  // Search as you type (debounced): the server page re-renders with ?q=, from page 1.
-  useEffect(() => {
-    const v = term.trim();
-    if (v === q) return;
-    const timer = setTimeout(() => search(v), 300);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [term]);
-
-  const title = kind === "person" ? t("Authors", "লেখক") : t("Publishers", "প্রকাশক");
+  const title = !people ? t("Publishers", "প্রকাশক") : g ? t(`${g.en}: authors`, `${g.bn}: লেখক`) : everyone ? t("All authors", "সব লেখক") : t("Authors", "লেখক");
+  const rows = explore && !q ? explore : null;
 
   return (
     <>
-      <BackButton />
-      <PageTitle>{title}</PageTitle>
-      <form
-        role="search"
-        className="relative mb-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          search(term.trim());
-        }}
+      <BackButton href={people && (g || everyone) ? "/authors" : undefined} />
+      <PageTitle
+        action={
+          people && !everyone ? (
+            <Link href="/authors/all" className={buttonClass("outline", "sm", "min-h-10")}>
+              <Users size={16} aria-hidden /> {t("All authors", "সব লেখক")}
+            </Link>
+          ) : undefined
+        }
       >
-        <SearchIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden />
-        <input
-          type="search"
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          enterKeyHint="search"
-          placeholder={kind === "person" ? t("Name, Bangla or Banglish", "নাম, বাংলা বা বাংলিশ") : t("Publisher name", "প্রকাশকের নাম")}
-          aria-label={kind === "person" ? t("Search authors", "লেখক খুঁজুন") : t("Search publishers", "প্রকাশক খুঁজুন")}
-          className="h-12 w-full rounded-full border border-line-strong/50 bg-surface pl-11 pr-12 shadow-xs outline-none placeholder:text-ink-soft/70 hover:border-line-strong [&::-webkit-search-cancel-button]:hidden"
-        />
-        <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center">
-          {pending && <Spinner size={16} className="mr-1 text-ink-soft" />}
-          {term && (
-            <button
-              type="button"
-              onClick={() => setTerm("")}
-              aria-label={t("Clear search", "মুছুন")}
-              className="grid size-10 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
-            >
-              <X size={16} aria-hidden />
-            </button>
-          )}
-        </span>
-      </form>
+        {title}
+      </PageTitle>
+      <LiveSearch
+        q={q}
+        onSearch={search}
+        busy={pending}
+        placeholder={people ? t("Name, Bangla or Banglish", "নাম, বাংলা বা বাংলিশ") : t("Publisher name", "প্রকাশকের নাম")}
+        label={people ? t("Search authors", "লেখক খুঁজুন") : t("Search publishers", "প্রকাশক খুঁজুন")}
+        className="mb-4"
+      />
+      {people && !everyone && !q && <GenrePicks at={g?.slug} />}
 
       {offline ? (
         <EmptyState icon={DatabaseZap} title={t("Catalog is being updated", "ক্যাটালগ হালনাগাদ হচ্ছে")} />
+      ) : rows ? (
+        <AuthorRows rows={rows} />
       ) : hits.length === 0 ? (
-        <EmptyState icon={SearchX} title={t("No matches", "কিছু পাওয়া যায়নি")} />
+        <EmptyState
+          icon={SearchX}
+          title={t("No matches", "কিছু পাওয়া যায়নি")}
+          action={
+            g && q ? (
+              <Link href={`/authors?q=${encodeURIComponent(q)}`} className={buttonClass("secondary", "sm")}>
+                {t("Search all authors", "সব লেখকের মধ্যে খুঁজুন")}
+              </Link>
+            ) : undefined
+          }
+        />
       ) : (
         <>
           <ul className={`divide-y divide-line transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
@@ -151,5 +146,25 @@ export function EntityDirectory({
         </>
       )}
     </>
+  );
+}
+
+/** From one genre's authors to another's; "All" is the page of rows. */
+function GenrePicks({ at }: { at?: string }) {
+  const t = useT();
+  const router = useRouter();
+  // The chosen one first after "All": it is seen without scrolling.
+  const list = [...topGenres].sort((a, b) => Number(b.slug === at) - Number(a.slug === at));
+  return (
+    <Rail as="div" role="group" label={t("Genre", "ধরন")} className="gap-2 pb-2">
+      <Chip active={!at} onClick={() => router.push("/authors")}>
+        {t("All", "সব")}
+      </Chip>
+      {list.map((g) => (
+        <Chip key={g.slug} active={g.slug === at} onClick={() => router.push(genreAuthorsHref(g.slug))}>
+          {t(g.en, g.bn)}
+        </Chip>
+      ))}
+    </Rail>
   );
 }

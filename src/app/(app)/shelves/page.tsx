@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Lock, Plus } from "lucide-react";
+import { Bookmark, Compass, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { ShelfCover } from "@/components/shelf/shelf-cover";
 import { Sheet } from "@/components/sheet";
 import { shelvesOf, useItems } from "@/components/social/use-items";
 import { useToast } from "@/components/toast";
-import { BackButton, Button, Chip, EmptyState, PageTitle } from "@/components/ui";
+import { BackButton, Button, Chip, EmptyState, PageTitle, buttonClass } from "@/components/ui";
 
 export default function Shelves() {
   const { shelves, create } = useShelves();
@@ -51,6 +51,9 @@ export default function Shelves() {
         <Chip active={tab === "saved"} onClick={() => setTab("saved")}>
           {t("Saved", "সেভ করা")} {saved.length > 0 && <span className="tabular-nums">{num(saved.length)}</span>}
         </Chip>
+        <Link href="/shelves/explore" className={buttonClass("ghost", "sm", "ml-auto text-forest")}>
+          <Compass size={16} aria-hidden /> {t("Explore", "খুঁজুন")}
+        </Link>
       </div>
 
       {tab === "saved" ? (

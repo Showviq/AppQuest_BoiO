@@ -1,7 +1,10 @@
 "use client";
 
+import { shelvesOf } from "@/components/social/use-items";
+import type { ActivityPage } from "@/lib/activity";
+import type { PublicShelf } from "@/lib/reader-data";
 import { useNames, Title } from "@/components/names";
-import { BadgeCheck, Feather, Search as SearchIcon, X } from "lucide-react";
+import { BadgeCheck, BookHeart, Feather, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -46,6 +49,7 @@ export function CatalogSearchBox({
   const [people, setPeople] = useState<EntityHit[]>([]);
   const [pubs, setPubs] = useState<EntityHit[]>([]);
   const [pieces, setPieces] = useState<PieceHit[]>([]);
+  const [shelves, setShelves] = useState<PublicShelf[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState(-1);
@@ -61,11 +65,17 @@ export function CatalogSearchBox({
       setPeople([]);
       setPubs([]);
       setPieces([]);
+      setShelves([]);
       return;
     }
     const ctl = new AbortController();
     const timer = setTimeout(async () => {
       setBusy(true);
+      // Readers' shelves come on their own: who may see them depends on who asks, so they are not in the shared answer.
+      void fetch(`/api/shelves?limit=2&q=${encodeURIComponent(term)}`, { signal: ctl.signal })
+        .then((r) => (r.ok ? (r.json() as Promise<ActivityPage>) : null))
+        .then((p) => setShelves(shelvesOf(p?.items ?? [])))
+        .catch(() => {});
       try {
         const res = await fetch(`/api/catalog/suggest?q=${encodeURIComponent(term)}`, { signal: ctl.signal });
         const data = (await res.json()) as {
@@ -114,6 +124,7 @@ export function CatalogSearchBox({
     ...people.map((x) => ({ key: `a-${x.id}`, href: entityHref("person", x) })),
     ...pieces.map((x) => ({ key: `w-${x.id}`, href: pieceHref(x.slug ?? x.id) })),
     ...pubs.map((x) => ({ key: `p-${x.id}`, href: entityHref("publisher", x) })),
+    ...shelves.map((x) => ({ key: `l-${x.id}`, href: `/shelf/${x.id}` })),
   ];
   const groupHead = (label: string) => (
     <li role="presentation" className="border-t border-line px-4 pb-1 pt-2 font-display text-2xs font-semibold uppercase tracking-wider text-ink-soft">
@@ -313,6 +324,30 @@ export function CatalogSearchBox({
           })}
           {pubs.length > 0 && groupHead(t("Publishers", "প্রকাশক"))}
           {pubs.map((x, j) => entityRow("publisher", x, g0 + top.length + hits.length + below.length + people.length + pieces.length + j))}
+          {shelves.length > 0 && groupHead(t("Shelves", "শেলফ"))}
+          {shelves.map((x, j) => {
+            const i = options.length - shelves.length + j;
+            return (
+              <li key={`l-${x.id}`} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
+                <Link
+                  href={`/shelf/${x.id}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setOpen(false)}
+                  className={`flex min-h-11 items-center gap-3 px-4 py-1.5 transition-colors hover:bg-surface-2 ${i === active ? "bg-surface-2" : ""}`}
+                >
+                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-forest-soft text-forest">
+                    <BookHeart size={16} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{x.name}</span>
+                    <span className="block truncate text-xs text-ink-soft">
+                      {num(x.bookIds.length)} {t("books", "বই")}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
           <li role="option" aria-selected={false}>
             <button
               type="button"

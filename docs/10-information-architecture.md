@@ -35,7 +35,7 @@ Decided in D-027 (see [Decisions](01-decisions.md)); design rules in [Design sys
 |---|---|
 | **Home** `/` | Today, Continue, personalised sections (§5) |
 | **Discover** (Home) | `/discover`, `/search`, `/request-book` (from a search), `/browse`, `/genre` (all genres), `/genre/[slug]`, `/highlights/browse` (readers' highlights), `/highlights/[id]`, `/scan`, `/authors`, `/publishers`, `/book/[slug]`, `/book/[slug]/reviews`, `/author/[slug]`, `/publisher/[slug]`, `/shelf/[id]` |
-| **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]`, `/highlights` (mine), `/highlights/card` |
+| **Library** (Profile) | `/library` (?tab=read, list, dnf, owned), `/diary`, `/shelves`, `/shelves/[id]` (`/shelves/explore` is Discover's), `/highlights` (mine), `/highlights/card` |
 | **Profile** (Home) | `/profile`, `/goals`, `/stats`, `/year/[year]` (Year in Books), `/achievements` → `/leaderboard`, `/settings`, `/settings/profile` (edit profile: picture, name, bio; also from the profile's Edit profile button) |
 | **Community** (Home) | `/community` (Activity · Readers · Groups), `/community/[id]` (a group or channel), `/thread/[id]`, `/reviews`, `/highlights/browse`, `/pieces`, `/stories/[id]`, `/u/[handle]`, `/review/[id]` |
 | **Activity** (Home) | `/activity` (Friends · You · Incoming) |
@@ -47,8 +47,8 @@ Covers and themes come later.
 
 Genres (D-028): one Boi-O list (`src/lib/genres.ts`, ~30 genres, a few sub-genres) mapped from the
 catalog's raw subjects by rules. **Discover** = search → **Browse by genre** tiles (two rows, then All
-genres) → rails (Popular, New, Classics, a few genres) → Popular shelves → Authors. A **genre page**
-has sub-genre chips, Popular / New / Classics rails, top authors and the full list. Full lists
+genres) → rails (Popular, New, Classics, a few genres) → Popular shelves → Authors by genre. A **genre page**
+has its own search, sub-genre chips, Popular / New / Classics rails, top authors and the full list. Full lists
 (`/browse`, a genre's list) filter by genre (several, in a sheet), language and period (Classic ≤ 1960,
 Modern, New = last 2 years) and sort by relevance / popular / newest, all in the URL
 (`/browse?genre=novel,poetry&lang=bn&period=classic`). Old `?subject=<group>` and `?era=classic`

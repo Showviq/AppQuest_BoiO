@@ -83,7 +83,7 @@ async function fill() {
   // Reader 1 follows many people, and looks at everything below.
   await run("INSERT INTO social.follow (follower_id, followee_id, status, created_at) SELECT (SELECT id FROM u WHERE n = 1), id, 'accepted', now() - n * interval '1 minute' FROM u WHERE n BETWEEN 2 AND 501 ON CONFLICT DO NOTHING");
   await run("INSERT INTO social.block (blocker_id, blocked_id) SELECT id, (SELECT id FROM u WHERE n = 1) FROM u WHERE n BETWEEN 600 AND 620");
-  await run(`INSERT INTO social.shelf (owner_id, name, description, save_count, created_at) SELECT ${user}, 'Shelf ' || r.i, 'Books for the ' || CASE WHEN r.i % 100 = 0 THEN 'rainy' ELSE 'long' END || ' evenings', floor(power(r.e, 12) * 400)::int, ${ago} FROM ${rows(USERS)}`);
+  await run(`INSERT INTO social.shelf (owner_id, name, description, themes, save_count, created_at) SELECT ${user}, 'Shelf ' || r.i, 'Books for the ' || CASE WHEN r.i % 100 = 0 THEN 'rainy' ELSE 'long' END || ' evenings', CASE WHEN r.i % 1000 = 0 THEN '{horror}' WHEN r.i % 3 = 0 THEN '{novel,classics}' ELSE '{poetry}' END::text[], floor(power(r.e, 12) * 400)::int, ${ago} FROM ${rows(USERS)}`);
   await run(`INSERT INTO social.shelf_item (shelf_id, work_id, position) SELECT s.id, w.id, k FROM (SELECT id, floor(random() * ${W - 10})::int AS at FROM social.shelf) s, generate_series(1, 6) k JOIN LATERAL (SELECT 1) l ON true JOIN public.w w ON true WHERE w.n = s.at + k`);
   await run("SET session_replication_role = origin");
   await run("ANALYZE");
@@ -149,7 +149,7 @@ const { browseBooks, browseOf, browsePage } = await import("@/server/reader/brow
 const { activityPage } = await import("@/server/reader/feed");
 const { profileItems, readerProfile } = await import("@/server/reader/profile");
 const { followList, namesOf } = await import("@/server/reader/people");
-const { findShelves, moreShelves, popularShelves, savedShelves } = await import("@/server/reader/shelf-lists");
+const { findShelves, moreShelves, exploreShelves, popularShelves, shelvesWith, savedShelves } = await import("@/server/reader/shelf-lists");
 const { findReaders } = await import("@/server/reader/match");
 
 const one = async (sql: string) => (await sc.query(sql)).rows[0].id as string;
@@ -180,6 +180,7 @@ for (const [who, viewer] of [["signed in", me], ["signed out", null]] as const) 
     }
   }
 }
+const shelfWalks: Record<string, string[]> = {};
 const far = await walk((c) => browsePage(me, q("kind=reviews"), c, 100), 20);
 await measure("reviews, popular, after 2,000 of them", 12000, () => browsePage(me, q("kind=reviews"), far.next, PAGE));
 const farRecent = await walk((c) => browsePage(me, q("kind=reviews&sort=recent"), c, 100), 20);
@@ -202,6 +203,13 @@ await measure("most saved shelves", 4000, () => popularShelves(null));
 await sc.query("INSERT INTO social.shelf_save (user_id, shelf_id) SELECT $1, id FROM (SELECT id FROM social.shelf ORDER BY save_count DESC LIMIT 200) s ON CONFLICT DO NOTHING", [me]);
 await measure("shelves I saved (200)", 12000, () => savedShelves(me));
 await measure("shelves found by name", 20000, () => findShelves(me, "rainy"));
+for (const sort of ["popular", "new"] as const) {
+  for (const theme of [null, "novel", "horror"]) await measure(`all shelves, ${sort}, ${theme ?? "every genre"}`, 6000, () => exploreShelves(me, { sort, theme, before: null, limit: PAGE }));
+  const farShelf = await walk((c) => exploreShelves(me, { sort, theme: null, before: c, limit: 100 }), 20);
+  await measure(`all shelves, ${sort}, after 2,000 of them`, 6000, () => exploreShelves(me, { sort, theme: null, before: farShelf.next, limit: PAGE }));
+  shelfWalks[sort] = farShelf.ids;
+}
+await measure("shelves with the most shelved book", 12000, () => shelvesWith(me, topBook));
 await measure("more shelves", 4000, async () => moreShelves(me, await one("SELECT id FROM social.shelf LIMIT 1")));
 await measure("readers found by name", 20000, () => findReaders(me, "reader4999"));
 
@@ -240,6 +248,8 @@ for (const kind of ["reviews", "highlights"] as const) {
   }
   await check(`${kind} of people I follow, popular`, `kind=${kind}&who=following&sort=popular`, "x.user_id IN (SELECT followee_id FROM social.follow WHERE follower_id = $1 AND status = 'accepted')");
 }
+for (const [sort, order] of [["popular", "s.save_count DESC, s.id"], ["new", "s.created_at DESC, s.id DESC"]])
+  same(`shelves, ${sort}`, shelfWalks[sort], (await sc.query(`SELECT s.id FROM social.shelf s WHERE s.is_public AND s.deleted_at IS NULL AND s.hidden_at IS NULL AND social.can_view($1, s.owner_id) ORDER BY ${order} LIMIT 1500`, [me])).rows.map((r) => r.id as string));
 const feed = await walk((c) => activityPage(me, c, 97), 12);
 const slowFeed = (await sc.query(`
   WITH who AS (SELECT f.followee_id AS id FROM social.follow f WHERE f.follower_id = $1 AND f.status = 'accepted' AND social.can_view($1, f.followee_id))

@@ -8,6 +8,7 @@ import { SHELF_BOOKS_MAX, SHELF_DESCRIPTION_MAX, SHELF_NAME_MAX, SHELF_NOTE_MAX,
 import { type CustomShelf, SHELF_COVER_STYLES, SHELF_VIEWS, type ShelfPage, UUID_RE } from "@/lib/reader-data";
 import { isShared } from "./kept-private";
 import { ReaderError } from "./library";
+import { themesOf } from "./shelf-themes";
 
 /** Shelves = Letterboxd lists (D-018, D-079): ordered, public or private. Any book type can be shelved (D-031). */
 
@@ -137,6 +138,7 @@ export async function putShelf(userId: string, id: string, b: Record<string, unk
     is_numbered: b.numbered === true,
     cover_style: pick(SHELF_COVER_STYLES, b.coverStyle, "collage"),
     updated_at: new Date(),
+    themes: await themesOf([...items.keys()]),
   };
 
   await db.transaction().execute(async (trx) => {
