@@ -24,7 +24,7 @@ import psycopg
 from . import pages, sacred
 from .db import opened
 from .series import COLLECTION_RE, SERIES_PHON_MIN, work_text
-from .text import Normalizer, title_phon_keys
+from .text import Normalizer, is_bangla, title_phon_keys
 from .volumes import VOLUME, ends, plain, volume_of
 
 ROLE = {"authors": "author", "editors": "editor", "translators": "translator", "narrators": "narrator"}
@@ -304,6 +304,10 @@ def line(conn, o: dict, who: str) -> None:
             raise No(f"{f} is one of {', '.join(sorted(map(str, ALLOWED[f])))}, not {v}")
         if kind == "work" and f == "visibility" and v != "listed" and not o.get("reason"):
             raise No("say why (reason), or give its type")
+        if kind == "work" and f == "description" and v is not None and (v if isinstance(v, dict) else {}).get("source") not in ("author", "publisher"):
+            if not isinstance(v, dict) or not is_bangla(v.get("text") or "") or not (v.get("en") or "").strip() or is_bangla(v["en"]):
+                raise No('an About is in both languages: {"text": Bangla, "en": English, "source": "boio"}')
+            v = {**v, "source": "boio"}
         if f == "publisher_id" and v:
             v = now(conn, v, "publisher")
         if f == "wikidata_qid" and v:

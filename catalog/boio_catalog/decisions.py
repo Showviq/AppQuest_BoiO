@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 LINKED = ("person", "publisher")
 # description_source values an override may set (anything else is shown as a librarian's text)
-DESCRIPTION_SOURCES = {"author", "publisher", "librarian", "wikipedia", "openlibrary"}
+DESCRIPTION_SOURCES = {"boio", "author", "publisher", "librarian", "wikipedia", "openlibrary"}
 
 
 @dataclass

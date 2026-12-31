@@ -183,6 +183,15 @@ class Core(unittest.TestCase):
         self.db.commit()
         return done[0] if done else no[0][1]
 
+    def test_about_is_in_both_languages(self):
+        self.some(1)
+        w = self.ids("work")[0]
+        about = lambda v: self.desk(action="set", entity_type="work", id=w, field="description", value=v)
+        for v in ("শুধু বাংলা", {"text": "শুধু বাংলা"}, {"text": "English only", "en": "English only"}, {"text": "বাংলা", "en": "বাংলা"}):
+            self.assertIn("both languages", about(v))
+        self.assertIsInstance(about({"text": "বাংলা", "en": "English"}), int)
+        self.assertEqual(self.db.execute("SELECT value->>'source' FROM core.fixed_value WHERE thing_id = %s", (w,)).fetchone()[0], "boio")
+
     def test_type_decides_and_is_undone(self):
         self.some(3)
         w = self.ids("work")[0]

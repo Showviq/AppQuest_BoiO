@@ -87,7 +87,8 @@ const DESC_SOURCE: Record<string, [string, string]> = {
 const DESC_BY: Record<string, [string, string]> = {
   author: ["From the author", "লেখকের কাছ থেকে"],
   publisher: ["From the publisher", "প্রকাশকের কাছ থেকে"],
-  librarian: ["From the Boi-O librarians", "বই-ও লাইব্রেরিয়ানদের লেখা"],
+  // no librarians beside Boi-O itself yet: their texts are Boi-O's
+  librarian: ["Boi-O summary", "বই-ও সারসংক্ষেপ"],
   // written by Boi-O from facts (catalog/RULES.md "Author profiles and AI summaries"); no source named
   boio: ["Boi-O summary", "বই-ও সারসংক্ষেপ"],
 };
@@ -739,7 +740,7 @@ function Description({ work }: { work: Work }) {
   const [open, setOpen] = useState(false);
   const { lang } = useLang();
   // a Boi-O summary has both languages: description (Bangla) and description_en
-  const text = (work.description_source === "boio" && lang === "en" && work.description_en ? work.description_en : work.description) ?? "";
+  const text = (lang === "en" && work.description_en ? work.description_en : work.description) ?? "";
   const long = text.length > 280;
   const s = work.description_source;
   const src = !s ? null : DESC_BY[s] ? t(...DESC_BY[s]) : t("Source: ", "উৎস: ") + (DESC_SOURCE[s] ? t(...DESC_SOURCE[s]) : s);

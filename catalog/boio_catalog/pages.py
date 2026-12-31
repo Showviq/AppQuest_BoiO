@@ -114,7 +114,7 @@ def fixed(conn, ids: list | None) -> dict:
                                    () if ids is None else (ids,)):
         out[t][f] = v
         if f in ("bio_bn", "bio_en"):
-            out[t]["bio by"] = "author" if b.startswith("owner:") else "librarian"
+            out[t]["bio by"] = "author" if b.startswith("owner:") else "boio"     # no librarians yet: what the desk writes is Boi-O's
     return out
 
 
@@ -316,7 +316,7 @@ def books(conn, works: set | None) -> Counter:
         if (b := summary.get(w)) and (shown[1] is None or shown[1] in enrich.SUMMARY_REPLACES):
             shown, en = (b.get("bn") or b.get("en"), "boio", None), b.get("en")
         if "description" in mine and (d := description_value(mine["description"])):
-            shown = d
+            shown, en = d, (mine["description"].get("en") or "").strip() or None if isinstance(mine["description"], dict) else None
         extra = {"contents": lines} if (lines := contents_lines(mine.get("contents"))) else {}
         volume = {}
         if told := mine.get("one_book"):     # one book in volumes (D-122): which volume each edition is, and how long the whole is
@@ -470,7 +470,7 @@ def people(conn, ids: set | None) -> Counter:
         text = [bio.get("bn"), bio.get("en"), "boio" if bio.get("bn") or bio.get("en") else None]
         for i, k in enumerate(("bio_bn", "bio_en")):
             if (f.get(k) or "").strip():
-                if text[2] == "boio":
+                if text[2] == "boio" and f["bio by"] != "boio":
                     text[1 - i] = None
                 text[i], text[2] = f[k].strip()[:2000], f["bio by"]
         rows.append((p, f.get("name_bn", bn), f.get("name_rom", rom), f.get("born", _year(d.get("birth_date"))), f.get("died", _year(d.get("death_date"))), qid,
