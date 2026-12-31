@@ -16,7 +16,7 @@ def held(told=None, tag=None):
 
 
 def line(i, *authors, **more):
-    return SimpleNamespace(source="purok", source_id=i, authors=list(authors), translators=[], editors=[], narrators=[], **more)
+    return SimpleNamespace(source="purok", source_id=i, authors=list(authors), translators=[], editors=[], narrators=[], **{"edition_of": None, **more})
 
 
 class Writer(unittest.TestCase):
@@ -48,6 +48,14 @@ class Writer(unittest.TestCase):
         self.assertEqual(ask("Caroline B. Cooney", "cooney"), "ask")
         self.assertEqual(ask("Carolyn Keene", "keene"), "here")
         self.assertEqual(ask("C. Keene (house name)", "keene"), "here")
+
+    def test_an_ebook_goes_to_the_book_it_names(self):
+        h = held()
+        h.key = lambda t: t.lower()
+        h.by_isbn, h.work, h.edition = defaultdict(list), {("purok", "book"): "w"}, {}
+        ebook = lambda of: line("e", title="Quofum", isbns=["9780345509703"], ol_work=None, publisher="Random House", edition_of=of)  # noqa: E731
+        self.assertEqual(place(h, ebook("book"))[:3], ("here", "w", None))
+        self.assertEqual(place(h, ebook("gone"))[0], "ask")
 
 
 if __name__ == "__main__":

@@ -43,6 +43,15 @@ class Rules(unittest.TestCase):
                                    ("popular", 64, [ed("CreateSpace"), ed("Lulu.com")]), ("popular", 0, [])):
             self.assertFalse(I.vouched(tier, readers, eds), (tier, readers, eds))
 
+    def test_a_work_without_readers_must_have_lasted(self):
+        def ed(pub, year):
+            return {"publishers": [pub], "date": year}
+        self.assertTrue(I.lasted([ed("Viking", "1962"), ed("Viking", "1977")]))
+        self.assertTrue(I.lasted([ed("Viking", "1990"), ed("Orion Books", "1991"), ed("Knopf", "1991")]))
+        self.assertTrue(I.lasted([ed("Hodder", "1921")]))
+        for eds in ([ed("Viking", "1990"), ed("Viking", "1995")], [ed("Viking", "")], [], [ed("CreateSpace", "2011"), ed("Lulu.com", "2012"), ed("Viking", "2013")]):
+            self.assertFalse(I.lasted(eds), eds)
+
     def test_institutions_and_foreign_titles(self):
         for n in ("United States", "DK Publishing", "[author not identified]", "Museum of Modern Art Staff"):
             self.assertTrue(I.NO_WRITER.search(n), n)

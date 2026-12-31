@@ -23,6 +23,7 @@ from .text import name_key
 
 POPULAR, EDITIONS = 100, 3          # D-114: a popular book; another work of its writer needs this many editions
 FEW_READERS = 5                     # below this, readers are no sign
+MANY_LEFT = 60                      # a writer with more unread works than this: mostly repackaging (Shakespeare, Blyton)
 KNOWN_READERS = 50                  # below this a book needs evidence beside Open Library's own page (`evidence`)
 
 SETS = re.compile(r"\b(box(ed)?[- ]?set|(gift|book|paperback|hardcover) set|\d+[- ]books?\b|\d+ (novels|volumes|vols)|omnibus|"
@@ -136,6 +137,14 @@ def vouched(tier: str, readers: int, eds: list[dict]) -> str | None:
     if tier == "popular" and real and sum(bool(e["isbn"]) for e in eds) >= 2:
         return "a popular writer, two ISBNs"
     return None
+
+
+def lasted(eds: list[dict]) -> bool:
+    """For a work no reader marked: did it live on? Printed over ten years or more, by three houses, or old. Measured on 450 lines
+    (2026-12-31): of these every second or third is worth a page, of the rest one in six."""
+    houses = {letters(p)[:8] for e in eds for p in e["publishers"][:1] if letters(p) and not MILL.search(p)}
+    ys = [int(m[0]) for e in eds if (m := re.search(r"\b(1[5-9]|20)\d\d\b", e["date"] or ""))]
+    return len(houses) >= 3 or bool(ys) and (max(ys) - min(ys) >= 10 or min(ys) < 1950)
 
 
 AUDIO = re.compile(r"audio|cassette|\bcd\b|mp3|sound recording|playaway", re.I)
@@ -292,7 +301,7 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
                       "year": y, "year_sure": sure, "eds": len(eds), "readers": rd, "subjects": json.loads(subjects)[:4],
                       "langs": sorted({x for e in eds for x in e["langs"]}), "evidence": evidence(eds),
                       "publisher": next((p for e in eng for p in e["publishers"]), None),
-                      **({"tier": tier[who[0]], "sign": signs[ol]} if scored else {}),
+                      **({"tier": tier[who[0]], "sign": signs[ol], "lasted": lasted(eds)} if scored else {}),
                       "cover": wcover if wcover in covers else (covers or [wcover])[0],
                       "isbn_held": hit, "same_title": same[:3], "audio": audio_only(eds)})
         st["to read"] += 1
@@ -311,6 +320,11 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
                 st["held: title held by the same person"] += 1
                 settled.append((c["ol"], "held", "title held by the same person", c["readers"], day, None))
         cards = [{**c, "n": i} for i, c in enumerate((c for c in cards if key(c["title"]) not in have[c["ak"]]), 1)]
+        left = Counter(c["ak"] for c in cards if not c["readers"])
+        keep = [c for c in cards if c["readers"] or (c["lasted"] and left[c["ak"]] <= MANY_LEFT)]
+        st["to read"] -= len(cards) - len(keep)
+        st["no reader, and nothing says it lasted (no decision)"] = len(cards) - len(keep)
+        cards = [{**c, "n": i} for i, c in enumerate(keep, 1)]
     out.mkdir(parents=True, exist_ok=True)
     (out / "cand.json").write_text(json.dumps(cards, ensure_ascii=False), encoding="utf-8")
     (out / "authors.json").write_text(json.dumps(writers, ensure_ascii=False), encoding="utf-8")
@@ -470,7 +484,7 @@ def assemble(out: Path, both: bool) -> None:
                 d["orig_title"] = orig
             if "Y" in f and re.fullmatch(r"\d{4}", f["Y"][0]):
                 d["year_note"] = f"{c['year']}: a reader says {f['Y'][0]}"
-            elif c["year"] and c["year_sure"] and lang.lower() == "en" and c["year"] >= 1950 and "Y" not in f:
+            elif c["readers"] and c["year"] and c["year_sure"] and lang.lower() == "en" and c["year"] >= 1950 and "Y" not in f:
                 d["year"] = c["year"]
             if c["cover"]:
                 d["cover_ol"] = c["cover"]

@@ -30,7 +30,7 @@ n	X	kind	why                    omnibus, selection, short, guide, textbook, manu
 n	D	number                         the same book as another line; keep that one
 n	T	the right title
 n	A	the writer's right name        wrong, not in Latin letters, not the usual spelling, or with a title stuck on (Ph.D.)
-n	CO	missing co-writers             usual spelling, separated by "; "
+n	CO	missing co-writers             usual spelling, separated by "; "; also when the card already names them after `with`: without this line they are dropped
 n	L	code	original title         first written in another language (ISO 639-1; grc for ancient Greek); the title only if you are sure
 n	Y	year                           the shown year is more than one year from the first publication ("-" when you only know it is wrong)
 n	N	who                            the writer is a namesake of a better known writer (the playwright William Gibson)
@@ -40,6 +40,18 @@ n	U	why                            you do not know this book, or cannot tell whe
 The number is the first column of the line, never its position in the file. No line for a number means: you know the book, and all of it
 is right. **Say U rather than let a book pass that you do not know**: a book by a famous writer whose title means nothing to you is a U.
 A year that merely looks late needs no Y when none is shown.
+
+Often missed:
+- Open Library drops articles: `Pregnant Mistress` is The Pregnant Mistress. Give a `T`, but only the article the cover has.
+- A translated book's title must be that of a published English edition, never a gloss of the original (`The Leaders` for Los jefes): `T`, or `U` when it never
+  came out in English.
+- `id` ties the writer, not each book: Open Library mixes namesakes. A book that is another person's gets `N` (or `A` with the real writer).
+- A year taken from a volume of two works (two plays, two novellas) is not the year of the one shown: `Y`.
+- A script or play made from somebody else's story is an adaptation, whoever wrote it.
+
+**Books with under 5 readers, or none:** thin records, half of them no book for us. It must be the writer's OWN book: no spin-off or gift book under a famous name,
+extract, single letter, lecture printed as a pamphlet, exhibition or auction catalogue, paper, report, journal to write in, later selection made by an editor, book
+ABOUT the writer. Collected letters and diaries in their standard edition are fine. Leaving a book out costs little, a wrong page costs more.
 
 Read every line yourself: no keyword script, no network, no database. Write no other file. If writing there is refused, write to the same
 path inside your worktree and say so. Report only the counts per code.

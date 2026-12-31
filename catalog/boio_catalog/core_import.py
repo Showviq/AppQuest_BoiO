@@ -151,6 +151,13 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
         o = h.recs[k]
         return bool(tk & ({h.key(t) for t in h.titles(o)} - {None, ""}) or sound & set(title_phon_keys(o.title)))
 
+    # an ebook or audiobook line says which book it is of (D-115): nothing to look for
+    if c.edition_of:
+        w = h.work.get((c.source, c.edition_of))
+        if not w:
+            return "ask", None, None, "the book it is an edition of is not here"
+        return "here", w, next((h.edition[k] for x in {isbn13(x) for x in c.isbns} - {None} for k in seen(h.by_isbn[x]) if h.work[k] == w), None), "an edition of that book"
+
     # a number names the book, when the title or a person agrees with it: ISBNs are used twice, and mistyped
     found: dict[str, str] = {}
     odd = []
