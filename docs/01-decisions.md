@@ -161,7 +161,7 @@ User: set rules for which books to list, hide, or list without ratings.
 - **Left out:** what is made for a school class or board exam, admission and coaching books, and what nobody reads. One page for a job guide, its yearly
   versions are editions.
 - **Scripture**, all faiths alike: facts only, private reading log, not in Discover, rankings, quizzes, feeds or share images, no ads, never under other
-  books on a drawn shelf. The pages are built from a list of our own (2026-12-30), not from shop records: 75 texts of eight faiths, each with one page, a checked
+  books on a drawn shelf. The pages are built from a list of our own (2026-12-30), not from shop records: 89 texts of eight faiths (75 at first, 14 more on 2026-12-31), each with one page, a checked
   About, our own cover (a main text its own, the others a plain one), and a credit only where the tradition names one person (a hadith's compiler, Vyasa). Records of a text are filed under it; their
   translators, publishers and years are kept and shown nowhere, so a page of editions stays possible. Sorting and cleaning the shop records was tried
   first: they name the wrong author, sell one text under a hundred titles, and never make a whole list. Islam comes first. On a public shelf only the owner
