@@ -139,7 +139,7 @@ FROM catalog.cover c JOIN catalog.edition e ON e.id = c.edition_id JOIN catalog.
 SOURCES = """
 CREATE TEMP TABLE src ON COMMIT DROP AS
 SELECT l.edition_id, l.source, CASE l.source WHEN 'rokomari' THEN 'Rokomari' WHEN 'nanl' THEN 'National Library, ISBN registry (nanl)' WHEN 'ol_edition' THEN 'Open Library'
-  ELSE CASE WHEN t.tag ~ '^purok:(sites|in-sites|kathaprokash)' THEN 'publishers'' own sites (purok)' WHEN t.tag ~ '^purok:(ol-|intl)' THEN 'Open Library (purok)'
+  ELSE CASE WHEN t.tag ~ '^purok:(sites|in-sites|kathaprokash)' THEN 'publishers'' own sites (purok)' WHEN t.tag ~ '^purok:ol-' THEN 'Open Library (purok)' WHEN t.tag ~ '^purok:intl' THEN 'Wikidata, popular foreign books (purok)'
     WHEN t.tag ~ '^purok:wiki' THEN 'Wikipedia, Wikisource (purok)' WHEN t.tag ~ '^purok:dli' THEN 'Digital Library of India (purok)' ELSE 'found while checking, other lists (purok)' END END AS place
 FROM core.record_link l LEFT JOIN LATERAL (SELECT r.data->>'tag' AS tag FROM raw.record r WHERE l.source = 'purok' AND r.source = 'purok' AND r.source_id = l.source_id) t ON true"""
 
