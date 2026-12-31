@@ -221,6 +221,23 @@ class Core(unittest.TestCase):
         self.undo(s)
         self.assertEqual(self.state(), start)
 
+    def test_a_held_back_book_gets_its_page(self):
+        self.some(4)
+        w, other = self.ids("work")[:2]
+        mine = "id = %s OR id IN (SELECT id FROM core.edition WHERE work_id = %s)"
+        self.assertIn("not held back", self.desk(action="give_page", id=other, reason="seen in print"))
+        self.do("hold", (f"UPDATE core.thing SET status = 'withheld', reason = 'one shop only, nothing else vouches for it' WHERE {mine}", (w, w)))
+        start = self.state()
+        self.assertIn("vouches", self.desk(action="give_page", id=w))
+        s = self.desk(action="give_page", id=w, reason="the owner has it")
+        self.assertIsInstance(s, int)
+        self.assertEqual({x for (x,) in self.db.execute(f"SELECT status FROM core.thing WHERE {mine}", (w, w))}, {"live"})
+        self.db.commit()
+        self.undo(s)
+        self.assertEqual(self.state(), start)
+        self.desk(action="leave_out", id=other, why="school")
+        self.assertIn("not held back", self.desk(action="give_page", id=other, reason="a book"))      # left out for what it is
+
     def test_a_sacred_text_takes_its_records_and_gives_them_back(self):
         self.some(3)
         (w, other), start = self.ids("work")[:2], self.state()

@@ -441,6 +441,15 @@ def line(conn, o: dict, who: str) -> None:
             raise No("what: series, set or unsure")
         q("INSERT INTO desk.reading (thing_id, reader, verdict, at) SELECT unnest(%s::uuid[]), %s, %s, now()",
           (sorted({now(conn, w, "work") for w in o["works"]}), who, f"volumes: {o['what']}"))
+    elif a == "give_page":              # held back as one shop's word only, and now something else vouches for it
+        if not o.get("reason"):
+            raise No("say what vouches for it (reason)")
+        w = now(conn, o["id"], "work")
+        if not q("UPDATE core.thing SET status = 'live', reason = NULL WHERE id = %s AND status = 'withheld' AND reason LIKE 'one shop only%%'", (w,)).rowcount:
+            raise No("it is not held back as one shop's word only")
+        q("""UPDATE core.thing SET status = 'live', reason = NULL WHERE status = 'withheld' AND reason LIKE ANY(ARRAY['one shop only%%', 'only on books without a page%%'])
+             AND id IN (SELECT id FROM core.edition WHERE work_id = %s UNION SELECT l.publisher_id FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id WHERE e.work_id = %s
+                        UNION SELECT c.person_id FROM core.credit c JOIN core.record_link l USING (source, source_id) JOIN core.edition e ON e.id = l.edition_id WHERE e.work_id = %s)""", (w, w, w))
     elif a in ("unlist", "hide"):       # the page stays, by its address and by search; or nobody sees it
         if not o.get("reason"):         # a type says why by itself, this does not
             raise No("say why (reason), or give its type")

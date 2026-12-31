@@ -11,7 +11,7 @@ PY="L:/LEARNING/Learning CS/blink-app-quest/catalog/.venv/Scripts/python"; V=../
 **Cost.** About 100,000 tokens an author, nearly all of it the readers: 100 authors are about 10 million tokens, and about an hour of reading. Ask the owner before a round; half a round (50 authors, 7 parts) is the default while their weekly limit is tight.
 
 ## 1. Choose and deal
-1. `$V/ranked.txt` has the 1,000 most-read authors: `id|rank|books|books so far|name`. Take the next ranks, about 350 books a part:
+1. **The list of 1,000 is used up (core-8, 2027-01-01).** Since core-9 the next are the unchecked writers, mostly in Bangla, with the most listed books: 500 of them (50+ books: all; then down to 22) are dealt as core-9 to core-12, `core-9/all-500.txt`. About 150 with 20 or more books are left after those. `$V/ranked.txt` has the 1,000 most-read authors: `id|rank|books|books so far|name`. Take the next ranks, about 350 books a part:
    `awk -F'|' 'NR>417 && NR<=467{print $1}' $V/ranked.txt > $D/authors.txt`. Leave out who is in `ref.author_round`; an id that was merged is in `catalog.redirect`.
 2. `$PY -m boio_catalog.verify export --out $D --authors $D/authors.txt --parts 7`. A worktree has a `.data` of its own: copy
    `.data/catalog/verify/` and `gate/` over first. The list of scans is `$V/scans/items.jsonl`; `$PY -m boio_catalog.scans fetch` gets it anew.

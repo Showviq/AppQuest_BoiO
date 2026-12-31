@@ -46,6 +46,7 @@ From Python always through `catalog/boio_catalog/desk.py`.
 | type | the work's `kind_hint` in `core.fixed_value`; its page works out where it shows |
 | sacred | the book is merged into the text it is, one of `src/lib/sacred-texts.json` (`sacred.py`); `not_sacred`: read, and it is a book |
 | leave out | `core.thing.status = 'withheld'`, reason `left out: school` / `coaching` / `form`; refused while readers have the book |
+| give a page | `give_page`, with what vouches for it: a book held back as one shop's word only gets its page, with its edition, people and publisher |
 | keep apart | a row in `desk.pair` |
 | undo | `desk.undo(change set)`; puts the rows back exactly, or names the later change set that rests on it and changes nothing |
 
