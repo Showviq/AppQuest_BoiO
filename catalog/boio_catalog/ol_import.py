@@ -356,9 +356,19 @@ def deal(out: Path, parts: int) -> None:
 
 
 def pen_name(shown: str, right: str) -> bool:
-    """A corrected name that is another name (Eleanor Burford → Victoria Holt), not another spelling (Mbiti, John S. → John S. Mbiti)."""
-    words = lambda n: {w for w in map(letters, re.split(r"[\s,.]+", n)) if len(w) > 3}  # noqa: E731
-    return bool(words(shown)) and not words(shown) & words(right)
+    """A corrected name that is another name (Eleanor Burford → Victoria Holt; Peggy Parish → Herman Parish), not another spelling
+    (Mbiti, John S. → John S. Mbiti)."""
+    parts = lambda n: [w for w in map(letters, re.split(r"[\s,.]+", n)) if w]  # noqa: E731
+    long = lambda ws: {w for w in ws if len(w) > 3}  # noqa: E731
+    a, b = parts(shown), parts(right)
+    if not long(a):
+        return False
+    if not long(a) & long(b):
+        return True
+    if len(b) < 2 or (len(long(b)) > 1 and long(a) >= long(b)):
+        return False
+    first = b[0]                    # the surname alone is shared: is the given name one of theirs, or its initial?
+    return not any(w.startswith(first[:2]) or (min(len(w), len(first)) == 1 and w[0] == first[0]) for w in a)
 
 
 def answers(out: Path, parts: list[Path]) -> tuple[dict, dict]:
@@ -445,7 +455,9 @@ def assemble(out: Path, both: bool) -> None:
             if "A" in f and pen_name(c["author"], name):      # somebody else's page than the one looked up
                 hit = alias.get(letters(name), set())
                 pid, how, namesake = (next(iter(hit)), "name after the reader's correction", False) if len(hit) == 1 else (None, None, False)
-            if "ol-" + c["ak"] in tagged:                      # a namesake we already told apart by this tag
+            if "N" in f and pid:                               # not the held person this page is tied to; a tag of its own, so that
+                d["person_tag"] = {"name": name, "tag": f"ol-{c['ak']}-other"}   # the held writer's next books do not follow it
+            elif "ol-" + c["ak"] in tagged:                      # a namesake we already told apart by this tag
                 d["person_tag"] = {"name": name, "tag": "ol-" + c["ak"]}
             elif pid:
                 d |= {"person_id": pid, "person_basis": how}

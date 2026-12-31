@@ -122,14 +122,22 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
     tk = {h.key(t) for t in h.titles(c)} - {None, ""}
     sound = set(title_phon_keys(c.title))
 
-    who_me = {p for n in mine for p in h.known(n, hide)}
+    who_me = {p for n in mine for p in h.known(n, hide)} | ({h.told[me][1]} if me in h.told else set())
 
     def names_of(w):
         return [n for k in seen(h.on[w]) for _, n, _ in h.people[k]]
 
+    def on_it(w) -> bool:
+        return any(p in who_me for k in seen(h.on[w]) for p, _, _ in h.people[k])
+
+    def look_alike(w) -> bool:
+        """We know who wrote this record, and the book has somebody else with a name like theirs in the same letters
+        (Carolyn Keene and Caroline B. Cooney each wrote a Last Dance), or the same person misspelt (Harlod Bloom)."""
+        return me in h.told and not on_it(w) and not any(is_bangla(a) != is_bangla(b) and names_compatible(a, b) for a in mine for b in names_of(w))
+
     def theirs(w) -> bool:
         """Does a person of this book stand on the record? By the spelling, or by a spelling we know of them (Farhad Mazhar = ফরহাদ মজহার)."""
-        return any(p in who_me for k in seen(h.on[w]) for p, _, _ in h.people[k]) or same_person(mine, names_of(w))
+        return on_it(w) or same_person(mine, names_of(w))
 
     writers = [n for n in c.authors or ()]
     wrote = {p for n in writers for p in h.known(n, hide)}
@@ -189,6 +197,8 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
                 w = next(iter(ws))
                 if another_writer(w):
                     return "ask", w, None, "the same title and translator or editor, another author"
+                if look_alike(w):
+                    return "ask", w, None, "the same title, and a writer with a name like it"
                 if how == "same sound and person" and any(is_bangla(h.recs[k].title or "") == is_bangla(c.title or "") for k in seen(h.on[w])):
                     return "ask", w, None, "sounds like it, spelt otherwise in the same script"
                 return "here", w, edition(h, c, w, seen), how

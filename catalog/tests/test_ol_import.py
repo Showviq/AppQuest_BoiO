@@ -55,7 +55,8 @@ class Rules(unittest.TestCase):
         self.assertFalse(I.foreign_title("Binya's Blue Umbrella", none))
 
     def test_pen_names(self):
-        self.assertTrue(I.pen_name("Eleanor Burford", "Victoria Holt"))
+        for a, b in (("Eleanor Burford", "Victoria Holt"), ("Peggy Parish", "Herman Parish"), ("Ernest Hemingway", "Edward Hemingway"), ("Stan Berenstain", "Jan Berenstain")):
+            self.assertTrue(I.pen_name(a, b), b)
         for a, b in (("Mbiti, John S.", "John S. Mbiti"), ("Lisa Jane Smith", "L. J. Smith"), ("川上弘美", "Hiromi Kawakami")):
             self.assertFalse(I.pen_name(a, b), a)
 

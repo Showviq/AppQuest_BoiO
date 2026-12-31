@@ -3,7 +3,7 @@ import unittest
 from collections import Counter, defaultdict
 from types import SimpleNamespace
 
-from boio_catalog.core_import import Held, who
+from boio_catalog.core_import import Held, place, who
 
 
 def held(told=None, tag=None):
@@ -33,6 +33,21 @@ class Writer(unittest.TestCase):
         self.assertEqual(who(h, line("a", "John Lewis"), None), [("author", 0, "John Lewis", None, True)])
         h.tagged["ol-OL1A"] = "third"
         self.assertEqual(who(h, line("b", "John Lewis"), None), [("author", 0, "John Lewis", "third", True)])
+
+    def test_a_like_name_on_the_same_title_is_a_question(self):
+        def ask(printed, told):
+            h = held(told={("purok", "a"): ("authors", "keene")})
+            h.key = lambda t: t.lower()
+            h.by_isbn, h.by_ol, h.by_title, h.by_sound, h.by_book, h.one = *(defaultdict(list) for _ in range(5)), set()
+            b = line("b", printed, title="Last Dance", isbns=[], ol_work=None, publisher=None)
+            h.recs, h.work, h.edition = {("purok", "b"): b}, {("purok", "b"): "w"}, {("purok", "b"): "e"}
+            h.by_title["last dance"], h.on["w"] = [("purok", "b")], [("purok", "b")]
+            h.people[("purok", "b")] = [(told, printed, "author")]
+            h.spelt["carolyn keene"]["keene"] = 5
+            return place(h, line("a", "Carolyn Keene", title="Last Dance", isbns=[], ol_work=None, publisher=None))[0]
+        self.assertEqual(ask("Caroline B. Cooney", "cooney"), "ask")
+        self.assertEqual(ask("Carolyn Keene", "keene"), "here")
+        self.assertEqual(ask("C. Keene (house name)", "keene"), "here")
 
 
 if __name__ == "__main__":
