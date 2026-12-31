@@ -348,7 +348,9 @@ SELECT w.id                                  AS work_id,
        w.orig_lang,
        w.visibility,                          -- listed | unlisted | hidden (catalog/RULES.md "Visibility")
        w.kind_hint,                           -- the book's type (001_schema.sql); NULL = book
-       w.quiet                                -- not in Discover
+       w.quiet,                               -- not in Discover
+       -- separate works of several writers: on their pages under "Appears in" (RULES.md "Anthologies")
+       (w.together OR coalesce(cardinality(au.author_ids), 0) >= 4) AS anthology
 FROM catalog.work w
 JOIN ed       ON ed.work_id = w.id
 LEFT JOIN catalog.title_shown ts ON ts.work_id = w.id AND ts.built = w.title

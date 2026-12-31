@@ -27,7 +27,8 @@ const PAGE = 24;
 type Tab = "books" | "volumes";
 
 /**
- * /series/<slug>, laid out by kind. Story and list: the books in order and the omnibus volumes, in tabs.
+ * /series/<slug>, laid out by kind. Story and list: the books in order and the omnibus volumes, in tabs
+ * (the volumes again per publisher when several number their own).
  * Set and parts: volumes named by number ("৫ম খণ্ড"), a tab per publisher when several number their own.
  * Magazine: its issues, newest first, by year.
  * Missing numbers are grey rows that open "Suggest an edit" with the number filled in.
@@ -38,7 +39,9 @@ export function SeriesView({ series, staff, cast, people }: { series: Series; st
   const { books, collections } = series;
   const isSet = series.kind === "set" || series.kind === "parts";
   // Opens on the larger list (তিন গোয়েন্দা: its omnibus volumes).
-  const [tab, setTab] = useState<Tab>(largerSection(books.length, collections.length));
+  // ?set=: from the page of a volume, whose set is among the collections.
+  const fromSet = useSearchParams().has("set") && collections.length > 0;
+  const [tab, setTab] = useState<Tab>(fromSet ? "volumes" : largerSection(books.length, collections.length));
   const [q, setQ] = useState("");
   const social = useSeriesSocial(series.id);
   const [preset, setPreset] = useState<SuggestPreset | null>(null);
@@ -118,8 +121,14 @@ export function SeriesView({ series, staff, cast, people }: { series: Series; st
             ]}
           />
           <div role="tabpanel" aria-label={tab === "books" ? booksTitle : volTitle}>
-            <SeriesProgress key={tab} items={tab === "books" ? books : collections} series={series.title} set={false} />
-            {tab === "books" ? <BookList items={books} series={series.title} onAdd={add} /> : <VolumeList items={collections} series={series.title} onAdd={add} />}
+            {tab === "books" ? (
+              <>
+                <SeriesProgress items={books} series={series.title} set={false} />
+                <BookList items={books} series={series.title} onAdd={add} />
+              </>
+            ) : (
+              <Collections items={collections} series={series.title} onAdd={add} />
+            )}
           </div>
         </div>
       ) : books.length > 0 ? (
@@ -130,7 +139,7 @@ export function SeriesView({ series, staff, cast, people }: { series: Series; st
       ) : (
         collections.length > 0 && (
           <Section id="s-vol" title={volTitle} count={collections.length}>
-            <VolumeList items={collections} series={series.title} onAdd={add} />
+            <Collections items={collections} series={series.title} onAdd={add} />
           </Section>
         )
       )}
@@ -277,6 +286,17 @@ function SetVolumes({ items, series, onAdd }: { items: SeriesItem[]; series: str
         <VolumeList key={shown.key} items={shown.items} series={series} onAdd={onAdd} />
       </div>
     </div>
+  );
+}
+
+/** A story series' omnibus volumes: a tab per publisher when several number their own (কাকাবাবু সমগ্র), else one list. */
+function Collections({ items, series, onAdd }: { items: SeriesItem[]; series: string; onAdd: OnAdd }) {
+  if (items.some((h) => h.set_publisher)) return <SetVolumes items={items} series={series} onAdd={onAdd} />;
+  return (
+    <>
+      <SeriesProgress items={items} series={series} set={false} />
+      <VolumeList items={items} series={series} onAdd={onAdd} />
+    </>
   );
 }
 

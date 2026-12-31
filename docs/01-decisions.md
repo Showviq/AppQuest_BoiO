@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-128 | 2027-01-01 | Volumes that several publishers number each for themselves are separate sets everywhere, also the collected volumes of a story series (কাকাবাবু সমগ্র: আনন্দ, অর্ঘ্য): a tab per publisher, and "next volume" stays with the same publisher. | Accepted |
+| D-127 | 2027-01-01 | One volume that binds separate works of different writers (সী উলফ, কালো তীর, প্রাইড অ্যান্ড প্রেজুডিস) is nobody's own book: it stands under "Appears in" on their pages, also when they are only two or three. A reader marks it (`together`); the number of authors alone does not tell it from a book written together. A translator or editor keeps it in their own list | Accepted |
+| D-126 | 2027-01-01 | Books from abroad get two more signs beside readers: the writer has a Bangla Wikipedia page, or the book has a Wikipedia article of its own; a book about South Asia or Islam needs 15 readers or three publishers. A sign puts the book before a reader, it does not bring it in (adds to D-116) | Proposed |
 | D-122 | 2026-12-30 | One book printed in volumes has one page (প্রথম আলো); its volumes are shown on it as editions, so shelves, ratings and reviews do not scatter. Books of their own (Dune) and sets of separate pieces (রচনাবলী) keep a page each. A box set has no page beside its volumes. Two blind readers decide, never the title (changes part of D-065) | Accepted |
 | D-121 | 2026-12-29 | A book has one type, chosen by why people open it, and everything else follows: book, scripture (new), study, reference, report or magazine issue. School books, admission and coaching guides, colouring books and registers leave the catalog. No stars or reviews on study books; scripture keeps a plain page without author, stars, reviews or highlights. Genre is the topic, apart from the type (changes D-031) | Accepted |
 | D-120 | 2026-12-29 | The catalog is corrected, not rebuilt: a small permanent core (what exists, what belongs together, what we corrected), every change logged and undoable, pages worked out from it; rules only place new records and suggest | Accepted |
@@ -128,6 +131,43 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-128 · Each publisher's volumes are a set of their own (2027-01-01, Accepted)
+- **Why**: /series/kakababu listed two "volume 1"s in one row, and আনন্দ's volume 1 led to অর্ঘ্য's. The split by publisher existed only for pure sets (রবীন্দ্র-রচনাবলি), and only when two publishers held two volumes each.
+- **Rule**: once two publishers have the same number in one series, every volume says whose set it is in (`sets.fill_sets`, worked out each time the series are written, so later volumes follow). In a story series this is about its collections only; the books themselves stay one list. A set that only changed publisher on the way stays one set.
+- **Effect**: 21 series, 158 volumes on 2027-01-01.
+
+### D-127 · A volume of several writers' books is nobody's own book (2027-01-01, Accepted)
+- **Asked by the owner:** a Sheba volume of *Sea Wolf*, *The Black Arrow* and *Pride and Prejudice* stood among Stevenson's own books. "Appears in" was there,
+  but took only books with four or more main authors.
+- **Not a lower limit:** 8,595 books have two or three main authors, nearly all of them written together.
+- **How:** `catalog.work.together`, set by a correction; `serving.book_search.anthology` = marked, or four or more. The book page names all of three or fewer.
+  `python -m boio_catalog.together` lists new volumes with a sign (writers who never met, several titles in one, a collection word, সেবা) that nobody has read.
+- **Read:** the 1,258 books with a sign, 300 others by chance (6 of them were such volumes), then every other Bangla title.
+- **Not read:** about 4,700 English titles of two or three writers without a sign; by the sample about 1 in 100 is such a volume.
+- **Left as they are:** Marx and Engels, তারানাথ তান্ত্রিক (father and son, one series), তিন গোয়েন্দা.
+
+### D-126 · How a serious book nobody counted comes in (2027-01-01, Proposed)
+- **Why:** Mala Sen (*India's Bandit Queen*) and Susan Brownmiller (*Against Our Will*) were missing. Nobody had left them out: no reader ever saw them.
+  Open Library has five of their nine books, but D-116 looks at a writer only from 100 readers in all, or with a Bangla edition we hold. They have 16 and 94.
+  Its readers lean to fiction, so books on rights, history and politics fall below the line; and even asked, both would have scored "other".
+- **Not lower limits:** 289,859 books by 149,850 writers were never looked at. A random look at those with 50+ readers gives textbooks and series romance.
+- **The signs, on those books:**
+
+  | Sign | Books |
+  |---|---|
+  | The writer has a Bangla Wikipedia page, tied by the Open Library number at Wikidata | 3,715 |
+  | … tied by name and birth year | 365 |
+  | … tied by name alone (a reader must first say it is the same person) | 1,017 |
+  | The book has its own English Wikipedia article | 7,236 |
+  | About South Asia or Islam, with 15+ readers or three publishers | 1,166 |
+  | **Any of them** | **12,817, by 7,931 writers** |
+
+- **A sign only deals the book to a reader** (`briefs/ol-reader.md`); film tie-ins, celebrity books and namesakes are among them. First the 3,875 with two signs or 20+ readers.
+- **The list:** `.data/catalog/openlibrary/dump-2026-11-30/similars-20270101.jsonl`; how it was made is in `similars/` beside it. No code or import yet.
+- **The second hole, closed the same day:** in author rounds the English books of our own writers were set aside as foreign. All 205 such titles were
+  checked: 105 were held, 81 proven missing, 19 not proven. An English book by a writer of ours is a missing book (`briefs/author-round.md`).
+- **Limits:** Wikipedia has its own taste; a writer with neither page nor article (and no reader) still needs somebody to name them.
 
 ### D-122 · One book in volumes has one page (2026-12-30, Accepted)
 - **Why:** প্রথম আলো had three pages (the whole, ১ and ২), so its readers, ratings and reviews were in three places and search showed one novel three times.

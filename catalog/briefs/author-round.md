@@ -34,7 +34,7 @@ A session that stops loses nothing: answers are in the folders, and only the par
 3. Two third readers (`c1`, `c2`): "You are the third reader … read briefs/author-verifier.md (sections 0, 2, 3, 6), then DIR/ROUND.md, and settle
    every *.open.jsonl in your folder. What matters: whose book, the role, the title, mixed entries. No pages for first years alone."
 4. Missing books: one or two fresh agents, not the B readers (their long history costs more). Join the `aN/*.gaps.jsonl` into `gN/todo.jsonl` with
-   `part`, `author`, `name` on each line; leave out what is `held`, foreign originals (D-095), and lines with neither year nor publisher unless a scan shows the
+   `part`, `author`, `name` on each line; leave out what is `held`, the foreign originals of foreign writers (D-095; an English book by a writer of ours stays: 81 were lost this way until 2027-01-01), and lines with neither year nor publisher unless a scan shows the
    book. They follow brief section 5 and write `gN/gapcheck.jsonl`; put its lines back as `bN/<author>.gapcheck.jsonl` (N = part).
 5. `collect` and `decide` again.
 

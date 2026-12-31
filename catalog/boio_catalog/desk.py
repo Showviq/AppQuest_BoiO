@@ -30,7 +30,7 @@ from .volumes import VOLUME, ends, plain, volume_of
 ROLE = {"authors": "author", "editors": "editor", "translators": "translator", "narrators": "narrator"}
 MERGE = {"merge_work": ("from", "into"), "merge_edition": ("from", "into"), "same_series": ("series", "into"), "same_person": ("a", "b"), "same_publisher": ("a", "b"),
          "merge_person": ("from", "into"), "merge_publisher": ("from", "into")}
-FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint", "quiet"},
+FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint", "quiet", "together"},
           "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en", "awards", "genres", "photo"},
           "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
           "edition": {"publisher_id", "publisher_status", "title", "pub_year", "lang", "format", "pages", "volume"}}
@@ -40,7 +40,7 @@ TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags"
 # A person picks the type (briefs/type-reader.md); where the book shows and what readers can do with it follow (RULES.md "What we list").
 TYPES = {"book": None, "scripture": "scripture", "study": "academic", "reference": "reference", "report": "report", "magazine": "periodical"}
 LEFT_OUT = ("school", "coaching", "form")
-ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}}
+ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}, "together": {True, False}}
 
 
 class No(Exception):
@@ -361,10 +361,11 @@ def line(conn, o: dict, who: str) -> None:
         for n, w in zip(at, o["works"]):
             q("INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)", (s, now(conn, w, "work"), None if n is None else f"{n:g}", n, who))
     elif a == "series_add":
-        n = o.get("pos")
-        q("""INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)
-             ON CONFLICT (series_id, work_id) DO UPDATE SET number = excluded.number, sort = excluded.sort, basis = excluded.basis""",
-          (now(conn, o["series"], "series"), now(conn, o["work"], "work"), None if n is None else f"{n:g}", n, who))
+        n = o.get("pos")        # a collected volume beside a story series: "collection": true, its place as the others say it: "label": "সমগ্র ৩", "sort": 2003
+        q("""INSERT INTO core.series_book (series_id, work_id, number, sort, is_collection, basis) VALUES (%s, %s, %s, %s, %s, %s)
+             ON CONFLICT (series_id, work_id) DO UPDATE SET number = excluded.number, sort = excluded.sort, basis = excluded.basis,
+                 is_collection = series_book.is_collection OR excluded.is_collection""",
+          (now(conn, o["series"], "series"), now(conn, o["work"], "work"), o.get("label") or (None if n is None else f"{n:g}"), o.get("sort", n), bool(o.get("collection")), who))
     elif a == "series_drop":
         q("DELETE FROM core.series_book WHERE series_id = %s AND work_id = %s", (now(conn, o["series"], "series"), now(conn, o["work"], "work")))
     elif a in ("series_name", "series_kind"):

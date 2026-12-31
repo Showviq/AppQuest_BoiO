@@ -589,10 +589,10 @@ const DISCOVERABLE = (cols: Set<string>) =>
     .join(" AND ");
 
 /**
- * An anthology in lists (catalog/RULES.md "Anthologies"): 4+ main authors (book_search.author_ids
- * holds the main authors, serving.work_author). The Contents rule (2+ authors in a collection outside
- * a series) is checked on the book page only (getWork); it marks no work today. A future
- * book_search.anthology column, if added, is used instead.
+ * An anthology in lists (catalog/RULES.md "Anthologies"): marked as separate works of several writers
+ * (catalog.work.together), or 4+ main authors; book_search.anthology holds both, and a snapshot without
+ * that column is asked by the number alone. The Contents rule (2+ authors in a collection outside
+ * a series) is checked on the book page only (getWork).
  */
 export const ANTHOLOGY_MIN_AUTHORS = 4;
 const ANTHOLOGY = (cols: Set<string>) =>
@@ -619,10 +619,10 @@ const SET_VOLUME = (person: string) =>
   `EXISTS (SELECT 1 FROM catalog.series_entry sv JOIN catalog.work kv ON kv.id = sv.work_id
            WHERE sv.work_id = b.work_id AND (kv.kind IN ('collection', 'part') OR sv.position LIKE '%খণ্ড%') AND sv.series_id IN (${AUTHOR_SETS(person)}))`;
 const HAS_SETS = (cols: Set<string>) => cols.has(KINDS) && cols.has("visibility") && cols.has("author_ids");
-/** Works where this person (SQL expression) is credited as editor: their own anthologies stay in their list. */
+/** Works this person (SQL expression) edited or translated: these stay in their own list. */
 const EDITS = (person: string) =>
   `EXISTS (SELECT 1 FROM catalog.edition ee JOIN catalog.contribution ce ON ce.edition_id = ee.id
-           WHERE ee.work_id = b.work_id AND ce.person_id = ${person} AND ce.role = 'editor')`;
+           WHERE ee.work_id = b.work_id AND ce.person_id = ${person} AND ce.role IN ('editor', 'translator'))`;
 
 /**
  * Every raw subject in the serving view, read once an hour and again when a new snapshot goes live: genres are
@@ -1510,12 +1510,13 @@ async function loadWork(id: string): Promise<Work | null> {
   if (!isUuid(id)) return null;
   const wid = await resolveId(id);
   const slugs = await hasSlugs();
+  const cols = await servingCols();
   const slugOf = (type: EntityType, expr: string) => slugSql(slugs ? type : null, expr);
 
   const w = await pool
     .query(
       `SELECT id, ${slugOf("work", "id")} AS slug, ${SHOWN_TITLE("title")} AS title, ${SHOWN_TITLE("title_rom")} AS title_rom, ${SHOWN_TITLE("kind")} AS second_kind, orig_title, orig_lang, subtitle, first_year,
-              description, description_source, description_url, visibility, kind_hint, extra->'one_book' AS one_book${(await servingCols()).has(PROFILES) ? ", description_en" : ""}
+              description, description_source, description_url, visibility, kind_hint, extra->'one_book' AS one_book${cols.has(PROFILES) ? ", description_en" : ""}${cols.has("anthology") ? ", together" : ""}
        FROM catalog.work WHERE id = $1`,
       [wid],
     )
@@ -1533,9 +1534,10 @@ async function loadWork(id: string): Promise<Work | null> {
   delete w.rows[0].visibility;
   const kindHint: string | null = w.rows[0].kind_hint ?? null;
   delete w.rows[0].kind_hint;
+  const together = Boolean(w.rows[0].together);
+  delete w.rows[0].together;
 
   // a hidden publisher (no page) is shown as text, not linked
-  const cols = await servingCols();
   const cover = EDITION_COVER(cols);
   const pubId = cols.has(PUB_PROFILE) ? "CASE WHEN pb.visibility = 'hidden' THEN NULL ELSE e.publisher_id END" : "e.publisher_id";
   const [authors, editions, subjects, translations, related] = await Promise.all([
@@ -1639,10 +1641,10 @@ async function loadWork(id: string): Promise<Work | null> {
     return p ? { ...c, piece: { id: p.id, slug: p.slug, kind: p.kind } } : c;
   });
   const shown = new Set(contents.flatMap((c) => (c.piece ? [c.piece.id] : [])));
-  // Anthologies (catalog/RULES.md): 4+ main authors, or Contents by 2+ authors outside a series.
+  // Anthologies (catalog/RULES.md): marked so, 4+ main authors, or Contents by 2+ authors outside a series.
   const mainAuthors = authors.rows.filter((a) => a.role === "author").length;
   const contentAuthors = new Set(structure.contents.flatMap((c) => (c.author ? [c.author.trim().toLowerCase()] : []))).size;
-  const anthology = mainAuthors >= ANTHOLOGY_MIN_AUTHORS || (structure.series.length === 0 && contentAuthors >= 2);
+  const anthology = together || mainAuthors >= ANTHOLOGY_MIN_AUTHORS || (structure.series.length === 0 && contentAuthors >= 2);
   const type = bookType(kindHint, structure.kind);
   if (type === "scripture") {
     const sacred = sacredText(wid);

@@ -23,12 +23,13 @@ from .build import (COVER_SOURCE, DESCRIPTION_LICENSE, DISPLAY_DESCRIPTION_SOURC
 from .core_pages import ROLES, edition_credits, edition_row, record_order, work_row
 from .core_pages2 import edition_publisher, listing, person_name
 from .en_names import load_names as load_en_names
-from .text import is_academic, is_bangla, strip_title_tags
+from .sets import fill_sets
+from .text import is_academic, is_bangla, strip_subtitle_tag, strip_title_tags
 from .volumes import ends, layout, of_a_volume, volume_of
 
 SCHEME = {"nanl": "nanl", "rokomari": "rokomari_id", "ol_edition": "ol_edition", "purok": "purok"}
 WORK = ("id", "title", "title_rom", "subtitle", "orig_lang", "orig_title", "first_year", "extra", "description", "description_source", "description_url",
-        "visibility", "kind_hint", "kind", "description_en", "quiet")
+        "visibility", "kind_hint", "kind", "description_en", "quiet", "together")
 EDITION = ("id", "work_id", "isbn13", "title", "title_rom", "subtitle", "publisher_id", "pub_year", "edition_stmt", "pages", "lang", "format",
            "price_bdt", "price_date", "extra")
 PERSON = ("id", "name_bn", "name_rom", "born", "died", "wikidata_qid", "ol_key", "bio_bn", "bio_en", "bio_source", "profile")
@@ -195,7 +196,7 @@ def scripture_page(s: Slice, w: str, es: list, house: dict, t: dict) -> list[tup
     """A sacred text (sacred.py): its page is what our list says, whatever its printings say. They stay behind it as editions, so an ISBN or a
     shop's name for it finds the page; the app shows none of them. → edition rows"""
     text, rows = sacred.BY_ID[w], []
-    t["work"].append((w, text["bn"], text["en"], None, None, None, None, "{}", None, None, None, "listed", "scripture", "single", None, False))
+    t["work"].append((w, text["bn"], text["en"], None, None, None, None, "{}", None, None, None, "listed", "scripture", "single", None, False, False))
     t["alias"] += [(w, x, "variant") for x in text.get("aka", ())]
     for e in es:
         cs, r = s.recs[e], s.rows.get(e) or edition_row([])
@@ -277,6 +278,8 @@ def books(conn, works: set | None) -> Counter:
         vis, hint = listing(row["title"], [(s.rows[e], s.recs[e], [x for x, k in s.isbn[e] if k != "claimed"]) for e in es], [house[e] for e in es], institutions, (mine["kind_hint"],) if "kind_hint" in mine else ())
         if hint == "scripture":     # said to be one, not filed under its text yet (sacred.py): nothing half sorted is shown
             mine = mine | {"visibility": "hidden"}
+        for f in ("title", "orig_title"):     # "Klara and the Sun: A novel": the cover says so, the title does not
+            row[f] = strip_subtitle_tag(row[f])
         lib = None if is_bangla(row["title"]) else row["title"]
         row |= {f: v for f, v in mine.items() if f in row}
         if "orig_title" not in mine:   # a corrected title takes the misspelt "original" along; readers would see the old one below it
@@ -321,7 +324,7 @@ def books(conn, works: set | None) -> Counter:
                                              s.fixed[e].get("pages") or s.rows[e]["pages"], house[e]) for e in es], told if type(told) is int else None)
             volume = {e: v for e, v in zip(es, vs) if v}
         t["work"].append((w, row["title"], row["title_rom"], row["subtitle"], row["orig_lang"], row["orig_title"], row["first_year"], J(extra), *shown,
-                          mine.get("visibility", vis), hint, mine.get("kind") or ("periodical" if hint == "periodical" else "single"), en, bool(mine.get("quiet"))))
+                          mine.get("visibility", vis), hint, mine.get("kind") or ("periodical" if hint == "periodical" else "single"), en, bool(mine.get("quiet")), bool(mine.get("together"))))
         t["subject"] += {(w, x[:300], "openlibrary" if c.source == "ol_edition" else c.source) for _, _, cs in eds for c in cs for x in c.subjects}
         t["identifier"] += [("work", w, sch, v) for sch in s.outside[w] for v in s.outside[w][sch]]
         for e in es:
@@ -329,6 +332,7 @@ def books(conn, works: set | None) -> Counter:
             reg = next((c.date for c in cs if c.source == "nanl" and c.date), None)
             st = {"isbn_registered": reg} if reg else {}
             price_date = next((c.price_date for c in cs if c.price is not None and c.price_date), None) if r["price_bdt"] is not None else None
+            r["title"] = strip_subtitle_tag(r["title"])
             r |= {f: v for f, v in own.items() if f in r}
             if e in volume:
                 st["volume"] = volume[e]
@@ -547,6 +551,20 @@ def publishers(conn, ids: set | None) -> Counter:
     return n
 
 
+def own_sets(conn, entries: list, kind: dict) -> list:
+    """Volumes that several publishers number each for themselves say whose set they are in (sets.fill_sets); in a story
+    series that is its collections."""
+    pub = dict(conn.execute("""SELECT DISTINCT ON (work_id) work_id, publisher_id FROM (
+        SELECT work_id, publisher_id, count(*) AS n, min(pub_year) AS y FROM catalog.edition WHERE publisher_id IS NOT NULL GROUP BY 1, 2) x
+        ORDER BY work_id, n DESC, y NULLS LAST, publisher_id""").fetchall())
+    vols = defaultdict(list)
+    for s, w, number, sort, coll, _, own, _ in entries:
+        if kind.get(s) in ("set", "parts") or (kind.get(s) == "story" and coll):
+            vols[s].append((w, sort if re.search(r"[0-9০-৯]", number or "") else None, pub.get(w), own))
+    got = {(s, w): p for s, v in vols.items() for w, p in fill_sets(v).items()}
+    return [(*e[:6], e[6] or got.get((e[0], e[1])), e[7]) for e in entries]
+
+
 def all_series(conn) -> Counter:
     """catalog.series and series_entry: small enough to look at whole every time."""
     n = Counter()
@@ -557,6 +575,7 @@ def all_series(conn) -> Counter:
                                        FROM core.series s JOIN core.thing t ON t.id = s.id AND t.status = 'live'""").fetchall() if r[0] in held]
     n["series"] = sync(conn, "series", ("id", "title", "title_rom", "source", "names", "phon", "kind", "about", "search"),
                        [(*r[:7], J(r[7]) if r[7] is not None else None, r[8]) for r in rows], "true", (), ("id",))
+    entries = own_sets(conn, entries, {r[0]: r[6] for r in rows})
     n["series_entry"] = sync(conn, "series_entry", ("series_id", "work_id", "position", "sort_key", "is_collection", "source", "set_publisher_id", "set_tag"), entries, "true", (),
                              ("series_id", "work_id"))
     return n

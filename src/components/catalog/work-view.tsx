@@ -315,7 +315,7 @@ export function WorkView({
             {!authors.length && !editors.length ? (
               // Who made it (catalog/RULES.md): a translator has a line of their own below; else the publisher; else nothing.
               edTranslators.length ? null : (ed.publisher ?? null)
-            ) : !work.anthology && authors.length ? (
+            ) : authors.length && (!work.anthology || (!editors.length && authors.length < 4)) ? (
               personLinks(authors)
             ) : editors.length ? (
               <>

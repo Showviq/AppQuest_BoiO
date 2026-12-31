@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog.series import _named_series, _set_base, parse_title, work_text  # noqa: E402
-from boio_catalog.sets import keep_set, line_tag, series_kind, set_lines, span, stated_count, verdict  # noqa: E402
+from boio_catalog.sets import fill_sets, keep_set, line_tag, series_kind, set_lines, span, stated_count, verdict  # noqa: E402
 
 # title, pages, price, volumes listed one by one → verdict, range
 CASES = [
@@ -80,6 +80,13 @@ class Sets(unittest.TestCase):
         self.assertEqual(set_lines(both)["o1"], ("o", ""))
         self.assertEqual(set_lines([("a", "1", "o", ""), ("b", "2", "v", ""), ("c", "3", "v", "")]), {})   # one set
         self.assertEqual(line_tag(work_text("রবীন্দ্র-রচনাবলী : ১ম খন্ড (কালানুক্রমিক)")), "কালানুক্রমিক")
+
+    def test_fill_sets(self):
+        got = fill_sets([("a1", 1, "a", None), ("a", None, "a", None), ("b1", 1, "b", None), ("b2", 2, "b", None), ("x", 3, None, None)])
+        self.assertEqual(got, {"a1": "a", "a": "a", "b1": "b", "b2": "b"})
+        self.assertEqual(fill_sets([("a", 1, "o", None), ("b", 2, "v", None)]), {})      # one set, its publisher changed
+        self.assertEqual(fill_sets([("a", 1, "o", None), ("b", 1, "o", None)]), {})      # one publisher, twice the same number
+        self.assertEqual(fill_sets([("a", 1, "o", "o"), ("b", 2, "v", None)]), {"b": "v"})   # the series is split already
 
     def test_names(self):
         self.assertEqual(_set_base(work_text("আল মাহমুদ রচনাবলি ১ - ১৩খণ্ড")), "আল মাহমুদ রচনাবলি")

@@ -69,6 +69,7 @@ Lanes from the top. Inside a lane: Bangla originals, then foreign books with a B
 | 7 | **Authors in full**, most faults and most readers first | `progress next` | the only way to "verified", ten times the cost |
 | 8 | Corrected books, read again | `progress list corrected`, 40 at random | was the correction right? |
 | 9 | More foreign books by popular, then known writers | `ol_import` | after the Bangla books |
+| 10 | Serious books nobody counted (D-126, waits for a yes) | `similars-20270101.jsonl` beside the dump | 12,817 lines; two signs or 20+ readers first |
 | - | Not: the works with no reader at Open Library that did not last (`ol_import.lasted`), about 28,000 | | one in six is a book for us; the ones that lasted are read |
 
 Covers run beside all of it and cost no reading:
