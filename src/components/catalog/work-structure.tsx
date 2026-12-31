@@ -4,6 +4,8 @@
 // kind badge, "Series: X #3" with previous/next, "Part of …", "Contains: …" and "Also in: …".
 // Ratings stay per work: each contained book shows its own, never the collection's.
 
+import { bookFromRelated } from "@/lib/catalog-book";
+import { CoverMenu } from "@/components/covers/cover-menu";
 import { ChevronLeft, ChevronRight, Feather } from "lucide-react";
 import Link from "next/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
@@ -139,9 +141,11 @@ function Row({
   return (
     <li>
       {w ? (
-        <Link href={bookHref(w.slug ?? w.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
-          {body}
-        </Link>
+        <CoverMenu book={bookFromRelated(w)} layout="row">
+          <Link href={bookHref(w.slug ?? w.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
+            {body}
+          </Link>
+        </CoverMenu>
       ) : piece ? (
         <Link href={pieceHref(piece.slug ?? piece.id)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 hover:bg-surface-2">
           {body}

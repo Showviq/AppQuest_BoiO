@@ -4,6 +4,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-123 | 2026-12-31 | Quick actions on covers, as on Letterboxd: under a mouse a bar on the cover (Read, Reading, Reading list, ⋯), on a phone a sheet when the cover is held. A tap still opens the book | Accepted |
 | D-122 | 2026-12-30 | One book printed in volumes has one page (প্রথম আলো); its volumes are shown on it as editions, so shelves, ratings and reviews do not scatter. Books of their own (Dune) and sets of separate pieces (রচনাবলী) keep a page each. A box set has no page beside its volumes. Two blind readers decide, never the title (changes part of D-065) | Accepted |
 | D-121 | 2026-12-29 | A book has one type, chosen by why people open it, and everything else follows: book, scripture (new), study, reference, report or magazine issue. School books, admission and coaching guides, colouring books and registers leave the catalog. No stars or reviews on study books; scripture keeps a plain page without author, stars, reviews or highlights. Genre is the topic, apart from the type (changes D-031) | Accepted |
 | D-120 | 2026-12-29 | The catalog is corrected, not rebuilt: a small permanent core (what exists, what belongs together, what we corrected), every change logged and undoable, pages worked out from it; rules only place new records and suggest | Accepted |
@@ -128,6 +129,16 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-001 | 2026-11-26 | Product is **Boi-O**, an independent product | Accepted |
 
 ---
+
+### D-123 · Quick actions on covers (2026-12-31, Accepted)
+- **Why:** marking a book took opening its page first. Readers go through many covers at once, on Discover, a genre or a shelf.
+- **PC:** a bar on the cover: Read, Reading, Reading list, ⋯. The status that is on is lit. In list rows the bar stands at the row's end.
+- **Phone:** hold the cover for the sheet; a tap opens the book. The phone's own menu for a held link is turned off on covers only.
+- **⋯ and the sheet:** the same three, Shelves, stars, review, highlight, "I own a copy", Share. What shows follows the book's type (D-121).
+- **Keyboard:** one stop a cover, the ⋯ button; everything is in its sheet.
+- **Same rules as the book page:** a second tap takes a status off, asks first when that loses something, and every change has Undo.
+- **Not on:** small covers in pickers and forms, and the volumes of a set (their row has its own buttons).
+- **How:** `src/components/covers/cover-menu.tsx`, a light wrapper around the link; the sheet is one for the page and loads on first use.
 
 ### D-122 · One book in volumes has one page (2026-12-30, Accepted)
 - **Why:** প্রথম আলো had three pages (the whole, ১ and ২), so its readers, ratings and reviews were in three places and search showed one novel three times.

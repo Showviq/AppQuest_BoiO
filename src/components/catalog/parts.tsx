@@ -2,6 +2,8 @@
 
 // Building blocks for catalog lists: rows, rail tiles, skeletons, chip links.
 
+import { CoverMenu } from "@/components/covers/cover-menu";
+import { bookFromHit } from "@/lib/catalog-book";
 import { bookType, typeLabel } from "@/lib/book-types";
 import { By, Title, useNames } from "@/components/names";
 import { Library, Newspaper, Package, Search } from "lucide-react";
@@ -178,6 +180,7 @@ export function WorkRow({ h, second = false }: { h: WorkHit; /** Its second titl
   const roles = (h.role ?? "").split(",").filter((r) => r && r !== "author" && ROLE[r]);
   return (
     <li>
+    <CoverMenu book={bookFromHit(h)} layout="row">
       <Link href={workHref(h)} className="-mx-2 flex gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
         <CatalogCover id={h.work_id} title={title(h)} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
         <div className="min-w-0 flex-1">
@@ -198,6 +201,7 @@ export function WorkRow({ h, second = false }: { h: WorkHit; /** Its second titl
           </p>
         </div>
       </Link>
+      </CoverMenu>
     </li>
   );
 }
@@ -212,13 +216,15 @@ export function NoBanglaBadge({ h }: { h: Pick<WorkHit, "no_bangla"> }) {
 export function WorkTile({ h }: { h: WorkHit }) {
   const { title } = useNames();
   return (
-    <Link href={workHref(h)} className="group block w-28 shrink-0 rounded-lg">
+    <CoverMenu book={bookFromHit(h)} className="w-28 shrink-0">
+    <Link href={workHref(h)} className="group block rounded-lg">
       <span className="block transition-transform duration-200 group-hover:-translate-y-0.5">
         <CatalogCover id={h.work_id} title={title(h)} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} fill />
       </span>
       <span className="mt-2 block line-clamp-2 font-serif text-sm leading-snug underline-offset-4 group-hover:underline"><Title b={h} /></span>
       <span className="block line-clamp-1 text-xs text-ink-soft">{h.authors || h.maker ? <By b={h} /> : (h.publisher_bn ?? h.publisher_en)}</span>
     </Link>
+    </CoverMenu>
   );
 }
 

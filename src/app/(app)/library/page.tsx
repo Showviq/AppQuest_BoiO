@@ -4,6 +4,7 @@
 // Highlights; then Reading now (quick progress) and tabs Read · Reading list · Not finished ·
 // Owned. Goals and Stats belong to the Profile.
 
+import { CoverMenu } from "@/components/covers/cover-menu";
 import { By, Title } from "@/components/names";
 import { BookOpen, BookX, Bookmark, PackageOpen, Play } from "lucide-react";
 import Link from "next/link";
@@ -223,9 +224,11 @@ function Library() {
             <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5">
               {list.map(({ id, b }) => (
                 <li key={id} className="flex min-w-0 flex-col">
-                  <Link href={bookHref(id)} className="block rounded-md">
-                    <MyCover book={b} size="sm" fill />
-                  </Link>
+                  <CoverMenu book={b}>
+                    <Link href={bookHref(id)} className="block rounded-md">
+                      <MyCover book={b} size="sm" fill />
+                    </Link>
+                  </CoverMenu>
                   <p className="mt-1.5 truncate text-sm font-medium"><Title b={b} /></p>
                   <button
                     type="button"
@@ -246,9 +249,11 @@ function Library() {
             <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5">
               {dnf.map(({ id, e, b }) => (
                 <li key={id} className="flex min-w-0 flex-col">
-                  <Link href={bookHref(id)} className="block rounded-md opacity-80 transition-opacity hover:opacity-100">
-                    <MyCover book={b} size="sm" fill />
-                  </Link>
+                  <CoverMenu book={b}>
+                    <Link href={bookHref(id)} className="block rounded-md opacity-80 transition-opacity hover:opacity-100">
+                      <MyCover book={b} size="sm" fill />
+                    </Link>
+                  </CoverMenu>
                   <p className="mt-1.5 truncate text-sm font-medium"><Title b={b} /></p>
                   {e.page > 0 && (
                     <p className="text-xs tabular-nums text-ink-soft">

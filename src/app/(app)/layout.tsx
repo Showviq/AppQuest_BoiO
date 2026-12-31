@@ -4,6 +4,7 @@ import { HighlightsProvider } from "@/components/highlights/highlights-store";
 import { NotFinishedNotice } from "@/components/library/not-finished-notice";
 import { LibraryProvider } from "@/components/library-store";
 import { SocialProvider } from "@/components/social/social-store";
+import { CoverMenuHost } from "@/components/covers/cover-menu";
 import { DemoPageLabel } from "@/components/demo-page-label";
 import { SignInToSave } from "@/components/guest-gate";
 import { BottomNav, OfflineBanner, RightRail, SideNav } from "@/components/nav";
@@ -34,6 +35,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <NotFinishedNotice />
         <MiniPlayer />
         <BottomNav />
+        <CoverMenuHost />
         <SignInToSave />
       </HighlightsProvider>
       </AudioProvider>

@@ -3,6 +3,7 @@
 // A real-looking bookshelf: covers standing on a wooden plank with a kantha
 // running stitch. Used for Owned (profile, /u/[handle], library) and Read (library).
 
+import { CoverMenu } from "@/components/covers/cover-menu";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { BookCover } from "@/components/book-cover";
@@ -74,9 +75,11 @@ export function ShelfGrid({
         if (!b) return null;
         return (
           <li key={id} className="flex min-w-0 flex-col">
-            <Link href={bookHref(id)} className="mx-1.5 block rounded-md pt-2 sm:mx-2">
-              <Cover book={b} size="sm" fill />
-            </Link>
+            <CoverMenu book={b} className="mx-1.5 mt-2 sm:mx-2">
+              <Link href={bookHref(id)} className="block rounded-md">
+                <Cover book={b} size="sm" fill />
+              </Link>
+            </CoverMenu>
             <Plank />
             {caption && (
               <span className="mt-2 flex h-4 items-center justify-center truncate px-1 text-2xs text-ink-soft">

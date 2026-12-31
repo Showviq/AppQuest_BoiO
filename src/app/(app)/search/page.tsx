@@ -1,5 +1,7 @@
 "use client";
 
+import { CoverMenu } from "@/components/covers/cover-menu";
+import { bookFromHit } from "@/lib/catalog-book";
 import { useNames, Title } from "@/components/names";
 import {
   BookOpen, ChevronRight, Clock, Drama, Library, PenTool, Search as SearchIcon, SearchX, Store, TrendingUp, UserRound, X,
@@ -480,6 +482,7 @@ function SearchInner() {
                           <Row
                             key={b.work_id}
                             href={workHref(b)}
+                            book={bookFromHit(b)}
                             lead={<CatalogCover id={b.work_id} title={names.title(b)} author={b.authors ?? ""} authorEn={b.authors_en} url={b.cover_url} size="sm" />}
                           >
                             <p className="font-serif text-lg leading-snug"><Title b={b} /></p>
@@ -586,13 +589,23 @@ function useOthers(words: string) {
   return useMemo(() => ({ readers: data?.readers ?? [], shelves: shelvesOf(items) }), [data, items]);
 }
 
-function Row({ href, lead, children }: { href: string; lead: React.ReactNode; children: React.ReactNode }) {
+/** `book`: a book's row, with the quick actions of its cover. */
+function Row({ href, lead, book, children }: { href: string; lead: React.ReactNode; book?: Book; children: React.ReactNode }) {
+  const link = (
+    <Link href={href} className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
+      {lead}
+      <div className="min-w-0">{children}</div>
+    </Link>
+  );
   return (
     <li>
-      <Link href={href} className="-mx-2 flex items-center gap-4 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
-        {lead}
-        <div className="min-w-0">{children}</div>
-      </Link>
+      {book ? (
+        <CoverMenu book={book} layout="row">
+          {link}
+        </CoverMenu>
+      ) : (
+        link
+      )}
     </li>
   );
 }

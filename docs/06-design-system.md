@@ -43,6 +43,7 @@ One kit for every screen. Tokens live in `src/app/globals.css`; components in `s
 | `Sheet` | Bottom sheet (mobile) / dialog (desktop), focus trap, exit animation |
 | `useToast()` | `toast(text, "success" \| "error")`; errors stay 5s, announced assertively |
 | `Skeleton*` · `EmptyState` · `ErrorState` | Loading, empty and error states |
+| `CoverMenu` (`layout` tile · row) | Around the link of any book cover in a list: quick actions on hover and hold (D-123) |
 | `BackButton` | Back arrow + breadcrumbs from `src/components/routes.ts` |
 
 ## Layout

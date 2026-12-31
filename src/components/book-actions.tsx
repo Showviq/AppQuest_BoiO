@@ -216,7 +216,7 @@ export function BookActions({
 }
 
 /** The status that is on was tapped again, and there is something to lose: say what the reader can do. */
-function StatusSheet({ book, caps, open, onClose, total }: { book: Book; caps: BookCaps; open: boolean; onClose: () => void; total: number }) {
+export function StatusSheet({ book, caps, open, onClose, total }: { book: Book; caps: BookCaps; open: boolean; onClose: () => void; total: number }) {
   const t = useT();
   const num = useNum();
   const { library, logs } = useLibrary();

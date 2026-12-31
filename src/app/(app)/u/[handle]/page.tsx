@@ -1,5 +1,6 @@
 "use client";
 
+import { CoverMenu } from "@/components/covers/cover-menu";
 import { BookOpen, Highlighter, Library, Lock, MapPin, Star } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
@@ -171,9 +172,11 @@ export default function PublicProfile() {
                   const b = getBook(id);
                   return b ? (
                     <li key={id}>
-                      <Link href={bookHref(id)} className="block rounded-md transition-transform duration-200 hover:-translate-y-0.5">
-                        <BookCover book={b} size="sm" fill />
-                      </Link>
+                      <CoverMenu book={b}>
+                        <Link href={bookHref(id)} className="block rounded-md">
+                          <BookCover book={b} size="sm" fill />
+                        </Link>
+                      </CoverMenu>
                     </li>
                   ) : null;
                 })}

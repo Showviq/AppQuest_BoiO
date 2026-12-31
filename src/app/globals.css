@@ -581,3 +581,8 @@ html[data-motion="off"] *::after {
   background: radial-gradient(circle at 4px -1px, transparent 3px, color-mix(in srgb, var(--marigold) 6%, var(--surface)) 3.5px) 0 0 / 8px 6px repeat-x;
   opacity: 0.9;
 }
+
+/* A held cover opens our quick actions (components/covers), not the phone's link preview or text selection. */
+@media (pointer: coarse) {
+  .cover-hold, .cover-hold * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+}

@@ -4,6 +4,7 @@
 // list with the owner's notes. In the first two a tap opens the book in a popup (book-peek.tsx). The owner
 // picks the default; a visitor's switch lasts for the visit.
 
+import { CoverMenu } from "@/components/covers/cover-menu";
 import { By, useNames, Title } from "@/components/names";
 import { Check, LayoutGrid, LibraryBig, List } from "lucide-react";
 import Link from "next/link";
@@ -80,7 +81,8 @@ function CoverView({ books, numbered, read, onOpen }: Omit<ViewProps, "notes"> &
     <ol className="grid grid-cols-3 gap-4 sm:grid-cols-4">
       {books.map((b, i) => (
         <li key={b.id} className="min-w-0">
-          <button type="button" aria-haspopup="dialog" aria-label={`${names.title(b)}, ${names.by(b)}`} onClick={() => onOpen(b.id)} className="relative block w-full rounded-lg transition-transform duration-200 hover:-translate-y-1 active:scale-[.97]">
+          <CoverMenu book={b}>
+          <button type="button" aria-haspopup="dialog" aria-label={`${names.title(b)}, ${names.by(b)}`} onClick={() => onOpen(b.id)} className="relative block w-full rounded-lg active:scale-[.97]">
             <BookCover book={b} fill />
             {numbered && <span className="absolute -left-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-lime px-1 text-2xs font-bold text-on-lime shadow-sm">{n(i + 1)}</span>}
             {read?.(b.id) && (
@@ -89,6 +91,7 @@ function CoverView({ books, numbered, read, onOpen }: Omit<ViewProps, "notes"> &
               </span>
             )}
           </button>
+          </CoverMenu>
         </li>
       ))}
     </ol>

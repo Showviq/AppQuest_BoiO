@@ -2,6 +2,7 @@
 
 // Small building blocks shared by Home, Discover, Search and entity pages.
 
+import { CoverMenu } from "@/components/covers/cover-menu";
 import { Title } from "@/components/names";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -53,12 +54,14 @@ export function ShelfTile({ shelf, href }: { shelf: ShelfTileData; href: string 
 /** Cover + title + caption, for rails. */
 export function CoverLink({ book, caption, width = "w-28" }: { book: Book; caption?: React.ReactNode; width?: string }) {
   return (
-    <Link href={bookHref(book.id)} className={`group block shrink-0 rounded-lg ${width}`}>
+    <CoverMenu book={book} className={`shrink-0 ${width}`}>
+    <Link href={bookHref(book.id)} className="group block rounded-lg">
       <span className="block transition-transform duration-200 group-hover:-translate-y-0.5">
         <BookCover book={book} fill />
       </span>
       <span className="mt-2 block line-clamp-1 font-serif text-sm underline-offset-4 group-hover:underline"><Title b={book} /></span>
       {caption && <span className="block line-clamp-1 text-xs text-ink-soft">{caption}</span>}
     </Link>
+    </CoverMenu>
   );
 }

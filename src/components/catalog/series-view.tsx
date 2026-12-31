@@ -1,5 +1,7 @@
 "use client";
 
+import { CoverMenu } from "@/components/covers/cover-menu";
+import { bookFromHit } from "@/lib/catalog-book";
 import { By } from "@/components/names";
 import { ChevronDown, Flag, Library, Plus, Search as SearchIcon, X } from "lucide-react";
 import Link from "next/link";
@@ -233,10 +235,12 @@ function Issues({ items, magazine }: { items: SeriesItem[]; magazine: string }) 
           <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-6">
             {shown.filter((h) => issueYear(h.sort_key) === y).map((h) => (
               <li key={h.work_id}>
+                <CoverMenu book={bookFromHit(h)}>
                 <Link href={workHref(h)} className="group flex flex-col items-center gap-2 text-center">
                   <CatalogCover id={h.work_id} title={h.title} author={magazine} url={h.cover_url} fill />
                   <span className="line-clamp-2 text-sm leading-tight group-hover:text-forest">{h.position ?? h.title}</span>
                 </Link>
+                </CoverMenu>
               </li>
             ))}
           </ul>
@@ -380,6 +384,7 @@ function BookRow({ h, series, label }: { h: SeriesItem; series: string; label?: 
   return (
     <li>
       {label && <p className="pt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{label}</p>}
+      <CoverMenu book={bookFromHit(h)} layout="row">
       <Link href={workHref(h)} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-surface-2">
         <NumberBadge position={h.position} />
         <CatalogCover id={h.work_id} title={h.title} author={h.authors ?? ""} authorEn={h.authors_en} url={h.cover_url} size="sm" />
@@ -393,6 +398,7 @@ function BookRow({ h, series, label }: { h: SeriesItem; series: string; label?: 
           </p>
         </div>
       </Link>
+      </CoverMenu>
     </li>
   );
 }

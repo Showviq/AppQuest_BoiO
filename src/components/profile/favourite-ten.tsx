@@ -4,6 +4,7 @@
 // Stored as `favourite: true` on library entries; until I pick any, the demo
 // profile's featured books stand in.
 
+import { CoverMenu } from "@/components/covers/cover-menu";
 import { By } from "@/components/names";
 import { Check, Pencil, Plus, Search, SearchX } from "lucide-react";
 import Link from "next/link";
@@ -67,9 +68,11 @@ export function FavouriteTen() {
       <ul className="grid grid-cols-5 gap-2">
         {favs.map((b) => (
           <li key={b.id}>
-            <Link href={bookHref(b.id)} className="block rounded-md">
-              <BookCover book={b} size="sm" fill />
-            </Link>
+            <CoverMenu book={b}>
+              <Link href={bookHref(b.id)} className="block rounded-md">
+                <BookCover book={b} size="sm" fill />
+              </Link>
+            </CoverMenu>
           </li>
         ))}
         {!full && (
