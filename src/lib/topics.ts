@@ -208,10 +208,18 @@ export const topicTheme = (slug: string) => `topic:${slug}`;
 
 export const topicsOfSubjects = (subjects: string[]) => TOPICS.filter((x) => subjects.includes(TOPIC_MARK + x.slug));
 
+const named = (x: { en: string; bn: string }, n: string) =>
+  [x.en, x.bn].some((name) => name.toLowerCase().startsWith(n) || name.toLowerCase().split(" ").some((w) => w.startsWith(n)));
+
 /** Topics whose name begins a word of the search (English or Bangla), for the suggest box. */
 export function matchTopics(q: string, max = 2): Topic[] {
   const n = q.trim().toLowerCase();
   if (n.length < 2) return [];
-  const starts = (name: string) => name.toLowerCase().startsWith(n) || name.toLowerCase().split(" ").some((w) => w.startsWith(n));
-  return TOPICS.filter((x) => starts(x.en) || starts(x.bn) || x.also?.test(n)).slice(0, max);
+  return TOPICS.filter((x) => named(x, n) || x.also?.test(n)).slice(0, max);
+}
+
+/** The same for 1971, which is not in TOPICS. */
+export function matchesLiberationWar(q: string) {
+  const n = q.trim().toLowerCase();
+  return n.length > 1 && (named(LIBERATION_WAR, n) || /^(1971|১৯৭১|71$|৭১$|একাত্তর|স্বাধীনতা|independence)/.test(n));
 }

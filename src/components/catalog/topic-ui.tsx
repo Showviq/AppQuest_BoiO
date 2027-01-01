@@ -17,7 +17,7 @@ import { ShelfRail } from "@/components/shelf/shelf-rail";
 import { BackButton, EmptyState, PageTitle, Rail, buttonClass } from "@/components/ui";
 import { type CatalogFilters, filterQuery, pageHref } from "@/lib/catalog-params";
 import { groupNum } from "@/lib/dates";
-import { FEATURED_TOPICS, LIBERATION_WAR, TOPICS, TOPIC_GROUPS, TOPIC_MIN, type Topic, findTopics, getTopic, topicHref } from "@/lib/topics";
+import { FEATURED_TOPICS, LIBERATION_WAR, TOPICS, TOPIC_GROUPS, TOPIC_MIN, type Topic, findTopics, getTopic, matchesLiberationWar, topicHref } from "@/lib/topics";
 import type { WorkPage } from "@/server/catalog/db";
 import type { EntityHit } from "@/server/catalog/entities";
 
@@ -91,14 +91,18 @@ export function TopicIndex({ counts, genreCounts }: { counts: Counts; genreCount
     ));
   const wanted = q.trim().length > 1 ? new Set(findTopics(q).map((x) => x.slug)) : null;
   const hits = wanted && list.filter((x) => wanted.has(x.slug));
+  const warHit = matchesLiberationWar(q);
   return (
     <>
       <BackButton href="/discover" />
       <PageTitle>{t("Topics", "বিষয়")}</PageTitle>
       <LiveSearch q="" onSearch={setQ} placeholder={label} label={label} />
       {hits ? (
-        hits.length ? (
-          <ul className={`mt-5 ${GRID}`}>{cards(hits)}</ul>
+        hits.length || warHit ? (
+          <ul className={`mt-5 ${GRID}`}>
+            {warHit && war}
+            {cards(hits)}
+          </ul>
         ) : (
           <EmptyState
             icon={SearchX}
