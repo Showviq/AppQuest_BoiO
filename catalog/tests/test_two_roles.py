@@ -2,7 +2,7 @@
 import unittest
 from collections import Counter
 
-from boio_catalog.build import Cand, one_person_two_roles
+from boio_catalog.records import Cand, one_person_two_roles
 
 
 def after(authors, translators, source="nanl"):

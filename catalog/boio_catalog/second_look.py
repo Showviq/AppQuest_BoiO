@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .desk import LEFT_OUT, TYPES
 from .progress import LEVELS, cards_of, connect_
-from .series import parse_title
+from .series_titles import parse_title
 from .text import is_bangla, is_publishers_choice
 from .verify import fold
 

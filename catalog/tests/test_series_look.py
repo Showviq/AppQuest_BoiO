@@ -10,24 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from boio_catalog import curate as C  # noqa: E402
 from boio_catalog import series_look as L  # noqa: E402
-from boio_catalog.series import held_books  # noqa: E402
 
 W = [f"00000000-0000-0000-0000-0000000000{i:02d}" for i in range(12)]
-
-
-class Rows(list):
-    def fetchall(self):
-        return self
-
-
-class Conn:
-    """Answers held_books' two queries: the redirects, then the decisions."""
-
-    def __init__(self, redirects, holds):
-        self.redirects, self.holds = redirects, holds
-
-    def execute(self, sql, *_):
-        return Rows(self.redirects if "redirect" in sql else self.holds)
 
 
 class Holds(unittest.TestCase):
@@ -37,17 +21,6 @@ class Holds(unittest.TestCase):
         for items in ([ok["items"][0]], [{"title": "", "work": W[1]}] * 2, [{"title": "ক", "work": "x"}] * 2, "ক"):
             with self.assertRaises(C.CurateError):
                 C.parse_line({**ok, "items": items})
-
-    def test_merges_are_followed(self):
-        works = {W[0], W[2], W[3]}
-        d = lambda *ids: {"items": [{"title": f"t{i}", "work": w} for i, w in enumerate(ids)]}
-        got = held_books(Conn([(W[1], W[2]), (W[4], W[0])],
-                              [(W[0], d(W[3], W[3])), (W[4], d(W[1], W[3], W[9], W[4], None))]), works)
-        # the newest list wins, said of a record since merged; a book that is gone or became the collection keeps its line, no link
-        self.assertEqual(got, {W[0]: [("t0", W[2]), ("t1", W[3]), ("t2", None), ("t3", None), ("t4", None)]})
-
-    def test_merge_circle_ends(self):
-        self.assertEqual(held_books(Conn([(W[1], W[2]), (W[2], W[1])], [(W[1], {"items": [{"title": "a", "work": None}]})]), {W[0]}), {})
 
 
 class Look(unittest.TestCase):

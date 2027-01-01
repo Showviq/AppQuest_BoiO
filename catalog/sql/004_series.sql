@@ -1,6 +1,5 @@
 -- Collections, volumes and series (docs/catalog/series.md).
--- Filled by build (boio_catalog/series.py) from titles, Bangla Wikipedia series lists and Wikidata;
--- `python -m boio_catalog series` recomputes them on the live catalog. All rebuilt each build;
+-- Written with the pages from what the core holds: people name series, the importer makes none.
 -- series ids are stable through catalog.key_map (entity_type 'series'), slugs in catalog.slug
 -- (entity_type 'series').
 
@@ -19,7 +18,7 @@ CREATE TABLE IF NOT EXISTS catalog.series (
   title_rom text,
   source    text NOT NULL DEFAULT 'title'        -- wikipedia | title | wikidata | manual
 );
--- Search keys (series.py; docs/catalog/series.md "Series search"). names: every spelling of the name (title,
+-- Search keys (docs/catalog/series.md "Series search"). names: every spelling of the name (title,
 -- title_rom, configured aliases, Latin spellings from member titles, the name without "সিরিজ"),
 -- folded by catalog.series_fold; phon: their phonetic keys (text.title_phon_keys, 4+ letters).
 ALTER TABLE catalog.series ADD COLUMN IF NOT EXISTS names text[];
@@ -37,7 +36,7 @@ CREATE OR REPLACE FUNCTION catalog.series_fold(t text) RETURNS text
 $$;
 
 -- Name search (src/server/catalog/db.ts searchSeries): trigram on the stored names, and on the
--- name and its romanization (builds before series.search).
+-- name and its romanization.
 CREATE INDEX IF NOT EXISTS series_search_trgm ON catalog.series USING gin (search public.gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS series_title_trgm ON catalog.series
   USING gin (catalog.norm(title) public.gin_trgm_ops, catalog.norm(title_rom) public.gin_trgm_ops);

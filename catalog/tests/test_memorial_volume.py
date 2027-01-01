@@ -1,7 +1,7 @@
 import unittest
 from collections import Counter
 
-from boio_catalog.build import Cand, memorial_volume
+from boio_catalog.records import Cand, memorial_volume
 
 
 def run(title, authors, editors=()):

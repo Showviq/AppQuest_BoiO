@@ -2,7 +2,8 @@ import unittest
 
 from collections import Counter
 
-from boio_catalog.build import Cand, clean_record, same_original
+from boio_catalog.formulas import same_original
+from boio_catalog.records import Cand, clean_record
 from boio_catalog.text import fix_typing
 
 

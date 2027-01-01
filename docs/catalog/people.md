@@ -56,8 +56,8 @@ Beside a person author it goes. A publishing house, magazine or editorial team i
 A house named after a person (সব্যসাচী) does not make the person a house. An author who is also the book's publisher is not thereby a house: many people publish
 their own books. Without a publishing word in the name it takes two readers.
 
-**By hand:** `not_person` takes the name off **all** its books, also where it is the only author, and fills no publisher. Only for placeholders and editorial groups, or a house
-after its books have their publisher; two readers. For an organisation use `drop_credit`, and only on books that also have a person as author.
+**By hand:** `not_person` takes the name off its books and fills no publisher; two readers. Where it is a book's only author, the line needs a `label`: `organisation` keeps it on those
+books; `publisher`, `group` and `junk` (a placeholder) take it off them too, so give a house's books their publisher first.
 
 ## Wikidata
 

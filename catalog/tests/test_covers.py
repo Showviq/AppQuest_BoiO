@@ -154,6 +154,39 @@ class TakenDownTest(unittest.TestCase):
             conn.close()
 
 
+class ComeBack(unittest.TestCase):
+    """A picture that failed once and passed later: its book was remade in between and has to get the cover back. Rolled back."""
+
+    def test_come_back(self):
+        from boio_catalog.db import connect, has_core
+        from boio_catalog.pages import remake
+        try:
+            conn = connect()
+        except Exception:
+            self.skipTest("no catalog database")
+        try:
+            row = has_core(conn) and conn.execute("""SELECT e.id, e.work_id::text, c.url FROM catalog.cover c JOIN catalog.edition e ON e.id = c.edition_id
+                JOIN core.record_link l ON l.edition_id = e.id AND l.source = 'purok' JOIN clean.record r ON (r.source, r.source_id) = (l.source, l.source_id)
+                JOIN clean.cover_file f ON f.url = c.url AND f.status = 'ok' WHERE c.source = 'publisher' AND r.data->>'cover' = c.url LIMIT 1""").fetchone()
+            if not row:
+                self.skipTest("no publisher's cover")
+            eid, wid, url = row
+            shown = lambda: conn.execute("SELECT count(*) FROM catalog.cover WHERE edition_id = %s AND url = %s", (eid, url)).fetchone()[0]
+            self.assertNotIn(wid, covers.come_back(conn))
+            conn.execute("UPDATE clean.cover_file SET status = 'broken' WHERE url = %s", (url,))
+            remake(conn, {wid})
+            self.assertEqual(shown(), 0)
+            self.assertNotIn(wid, covers.come_back(conn))        # still broken
+            conn.execute("UPDATE clean.cover_file SET status = 'ok' WHERE url = %s", (url,))
+            self.assertIn(wid, covers.come_back(conn))
+            remake(conn, {wid})
+            self.assertEqual(shown(), 1)
+            self.assertNotIn(wid, covers.come_back(conn))
+        finally:
+            conn.rollback()
+            conn.close()
+
+
 class RokomariUrlTest(unittest.TestCase):
     def test_filter(self):
         ok = "https://rokbucket.rokomari.io/ProductNew20190903/260X372/Noukadubi-Rabindranath_Tagore-72a39-3.JPG"

@@ -108,9 +108,9 @@ Lists of our own, and the checks before and after loading: [sources](sources.md)
 
 ## Magazines
 
-A magazine has one page (a series of kind `magazine`) with its issues inside (`catalog/boio_catalog/magazines.py`).
+A magazine has one page (a series of kind `magazine`) with its issues inside. People name the page and its issues with `series_new` and `series_add` ([series](series.md)).
 
-- **Which:** the list in `magazines.json`, kept by people, each with its sources. Popular magazines only; no exam digests, trade papers or catalogues.
+- **Which:** popular magazines only; no exam digests, trade papers or catalogues. Sources of those we have: `catalog/boio_catalog/magazines.json`, for people; no code reads it.
 - **Six issues or more** from shops and libraries. An issue from `purok`, or `popular` in the list, lifts the minimum.
 - **An issue** is a periodical whose title starts with the magazine's name, followed by a date, a number or punctuation (দেশ বিদেশ is no issue of দেশ). Its place: date (Bangla months too), then volume and number, then year. A second listing of one issue is left out.
 - The page shows only what a source states: publisher, frequency, first and last year.

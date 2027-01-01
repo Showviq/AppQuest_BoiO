@@ -30,13 +30,6 @@ WORD = re.compile(r"[a-z0-9]+")
 LEXICON_MIN = 3
 
 
-def load_titles(conn) -> dict[str, str]:
-    if not conn.execute("SELECT to_regclass('clean.work_title_en')").fetchone()[0]:
-        return {}
-    return {str(w): t for w, t in conn.execute(
-        "SELECT work_id, title_en FROM clean.work_title_en WHERE revoked_at IS NULL")}
-
-
 def norm(s: str | None) -> str:
     """Compare titles: case, apostrophes, punctuation and spacing ignored (Gulliver's = gulliver s)."""
     s = re.sub(r"['’`]", "", (s or "").lower())

@@ -5,7 +5,7 @@ and with everything undone, in any order, today's pages must be back.
 
 --imports: so many placed records are taken out first and come in again between the other changes, as core_import places them.
 
-Nothing is kept: it runs in one transaction that is rolled back. Expects the catalog of the copy to be the core's own (core_check first).
+Nothing is kept: it runs in one transaction that is rolled back. Expects the catalog of the copy to be the core's own (`python -m boio_catalog.pages all` first).
 """
 from __future__ import annotations
 

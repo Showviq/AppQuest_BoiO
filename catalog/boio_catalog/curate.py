@@ -45,7 +45,7 @@ when no record can be traced (docs/catalog/overview.md).
   {"action": "series_add" | "series_drop", "series": S, "work": W [, "pos": 5]}   same_series {series, into}
   {"action": "holds", "work": W, "items": [{"title": "…", "work": W2 or null}, …]}   all a collection holds, in order
   {"action": "series_name", "series": S, "title": "…"}     series_kind {series, kind: story|set|parts|list}
-      applied when the series are computed (`series`, `build`; series.series_fixes)
+      recorded as a decision; desk changes the series
   {"action": "set", "entity_type": "work", "id": ID, "field": "visibility", "value": "hidden"}
   {"action": "audited_ok", "entity_type": "work", "id": ID}
   {"action": "rule_change" | "note", "reason": "...", "pattern": "..."}
@@ -1229,7 +1229,7 @@ def _decide_review(conn, rid, o, by) -> dict:
     k = r["kind"]
     common = dict(source=ref, by=by, note=note)
     if k in ("person_link", "publisher_link", "person_dup", "publisher_dup"):
-        # *_dup (dups.py) are not in the admin panel yet: treated like *_link (same dedupe "kind:a|b")
+        # *_dup are not in the admin panel yet: treated like *_link (same dedupe "kind:a|b")
         t = "person" if k.startswith("person") else "publisher"
         ak, bk = pair_keys(r["dedupe_key"])
         km = key_ids(conn, t, [ak, bk])
@@ -1313,7 +1313,7 @@ def _decide_review(conn, rid, o, by) -> dict:
             res["entities"] = [("person", pid)]
         else:
             res["effects"].append("reject")
-    else:   # kinds the build does not act on: the decision is recorded only (as in the UI)
+    else:   # kinds nothing acts on: the decision is recorded only (as in the UI)
         res["effects"].append("accept" if v == "approve" else "reject")
     set_status("accepted" if v == "approve" else "rejected")
     return res
@@ -1355,7 +1355,7 @@ def _decide_suggestion(conn, sid, o, by) -> dict:
         res["effects"].append("reject")
         return res
     t = r["entity_type"]
-    if t == "series":   # review.ts: a staff note on a series is only resolved (the fix is in the build)
+    if t == "series":   # review.ts: a staff note on a series is only resolved (the fix is made with desk)
         res["effects"].append("note_resolved")
         res["entities"] = [("series", str(r["entity_id"]))]
         set_status("accepted")
@@ -1575,7 +1575,7 @@ def _direct(conn, o, by, aid) -> dict:
         return res
     if a in ("not_same_person", "not_same_publisher") and o.get("a_key"):
         # cannot-link between one name node and every other node of the cluster b:
-        # that spelling stays out of b (decisions.parse: data.a_key + data.b_keys)
+        # that spelling stays out of b (data.a_key + data.b_keys)
         t = a.rsplit("_", 1)[1]
         key, y = o["a_key"], fw(conn, o["b"])
         if not exists(conn, t, y):
@@ -1914,8 +1914,8 @@ def cmd_apply(conn, path: str, run_id: int | None, dry: bool, by: str = ACTOR) -
                     r = apply_line(conn, obj, run_id, by)
                 break
             except psycopg.errors.LockNotAvailable:
-                time.sleep(15)   # a build is swapping tables: wait for its commit
-                r = {"ok": False, "error": "lock timeout (build running?)"}
+                time.sleep(15)   # the pages are being remade: wait for that commit
+                r = {"ok": False, "error": "lock timeout (pages being remade?)"}
             except (CurateError, psycopg.Error) as e:
                 r = {"ok": False, "error": str(e).strip().splitlines()[0]}
                 break

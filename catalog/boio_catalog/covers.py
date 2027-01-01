@@ -35,7 +35,7 @@ from pathlib import Path
 import httpx
 
 from . import ol_covers
-from .db import DATA_DIR, SQL_DIR, connect, writing
+from .db import DATA_DIR, SQL_DIR, connect, has_core, writing
 from .sources.wikipedia import CONTACT_ENV, DEFAULT_CONTACT
 
 COVER_DIR = Path(os.environ.get("COVER_DIR") or DATA_DIR.parent / "covers")
@@ -82,7 +82,8 @@ RETRY_AFTER_DAYS = 7           # an error is tried again after this long (3 trie
 
 
 def ensure(conn) -> None:
-    conn.execute((SQL_DIR / "019_covers.sql").read_text(encoding="utf-8"))
+    for f in ("019_covers.sql", "026_publisher_media.sql"):
+        conn.execute((SQL_DIR / f).read_text(encoding="utf-8"))
     conn.commit()
 
 
@@ -631,7 +632,7 @@ def mirror(conn, limit: int | None = None, everything: bool = False, workers: in
             n = sum(stats.values())
             print(f"  {n:,}/{len(items):,}  {dict(stats)}  {n / (time.monotonic() - t0):.1f}/s")
 
-    conn.commit()                              # no read left open: a build's swap would wait for it
+    conn.commit()                              # no read left open: a remake would wait for it
     asyncio.run(_fetch_all(items, workers, done))   # every site in one queue: a slow one never holds up the rest
     if batch:
         _save(conn, batch)
@@ -662,11 +663,6 @@ def mirror_ol(conn, minutes: float, limit: int | None = None) -> Counter:
 
 # ───────────── apply ─────────────
 
-_PM_DDL = """CREATE TABLE IF NOT EXISTS clean.publisher_media (site text NOT NULL, kind text NOT NULL, source_id text NOT NULL,
-  entity_type text NOT NULL, entity_id uuid NOT NULL, url text NOT NULL, page text, note text,
-  PRIMARY KEY (site, kind, source_id, entity_id))"""   # same as sources/publisher_sites.DDL
-
-
 # Covers taken down (cover_block decisions, D-078). A rights holder's removal names the stored copy and the
 # edition too: the same picture under another URL, or a new source's cover of that edition, stays out.
 _BLOCKED = """d.kind = 'cover_block' AND d.revoked_at IS NULL"""
@@ -691,7 +687,7 @@ def apply_photos(conn) -> tuple[int, int]:
       UPDATE catalog.person p SET profile = p.profile || jsonb_build_object('photo',
                jsonb_build_object('url', m.url, 'page', m.page, 'license', NULL, 'artist', NULL, 'source', 'publisher'))
       FROM (SELECT DISTINCT ON (entity_id) entity_id, url, page FROM clean.publisher_media
-            WHERE kind = 'photo' ORDER BY entity_id, site) m
+            WHERE kind = 'photo' ORDER BY entity_id, site, source_id) m
       WHERE p.id = m.entity_id AND (NOT p.profile ? 'photo' OR p.profile->'photo'->>'source' = 'publisher')
         AND p.profile->'photo'->>'url' IS DISTINCT FROM m.url""").rowcount
     # author photos: profile.photo.copy = our copy (the app shows the outside URL until it exists;
@@ -704,12 +700,27 @@ def apply_photos(conn) -> tuple[int, int]:
     return pph_n, photo_n
 
 
+def come_back(conn) -> set[str]:
+    """Books whose page misses a cover it should show: the page was made while the picture counted as broken or as a placeholder, and it
+    was fetched again since and passed. Only a remake puts it back. A page of scripture shows none, and a cover with a patch is left to whoever wrote the patch."""
+    from .formulas import COVER_SOURCE
+    from .pages import covers_off
+    conn.execute("SET LOCAL max_parallel_workers_per_gather = 0")     # the container's small /dev/shm
+    off, no_cover = covers_off(conn)
+    out = set()
+    for source, (shown, _) in COVER_SOURCE.items():
+        out |= {w for w, e, u in conn.execute("""SELECT e.work_id::text, e.id::text, r.data->>'cover' FROM core.record_link l JOIN catalog.edition e ON e.id = l.edition_id
+            JOIN catalog.work w ON w.id = e.work_id AND w.kind_hint IS DISTINCT FROM 'scripture' JOIN clean.record r USING (source, source_id) JOIN clean.cover_file f ON f.url = r.data->>'cover' AND f.status = 'ok'
+            WHERE l.source = %s AND NOT EXISTS (SELECT FROM catalog.cover c WHERE c.edition_id = e.id AND c.source = %s)
+              AND NOT EXISTS (SELECT FROM clean.patch p WHERE p.source = l.source AND p.source_id = l.source_id AND p.field = 'cover' AND p.revoked_at IS NULL)""",
+            (source, shown)) if u not in off and e not in no_cover and (source != "purok" or not ol_covers.cover_id(u))}
+    return out
+
+
 def apply(conn) -> dict:
     """catalog.cover.file from clean.cover_file; a cover found to be a placeholder or broken is dropped
     (it is not a cover). Run after each mirror run."""
     ensure(conn)
-    conn.execute(_PM_DDL)
-    conn.commit()
     with conn.transaction():
         # publishers' own covers (sources/publisher_sites.py): source 'publisher', one per edition
         # (a cover that came with a purok record is build's)
@@ -719,7 +730,7 @@ def apply(conn) -> dict:
           INSERT INTO catalog.cover (edition_id, source, rights, url)
           SELECT DISTINCT ON (m.entity_id) m.entity_id, 'publisher', 'publisher_site', m.url
           FROM clean.publisher_media m JOIN catalog.edition e ON e.id = m.entity_id
-          WHERE m.kind = 'cover' ORDER BY m.entity_id, m.site ON CONFLICT DO NOTHING""").rowcount
+          WHERE m.kind = 'cover' ORDER BY m.entity_id, m.site, m.source_id ON CONFLICT DO NOTHING""").rowcount
         gone_n = enforce_takedowns(conn)
         set_n = conn.execute("""
           UPDATE catalog.cover c SET file = f.key FROM clean.cover_file f
@@ -733,20 +744,20 @@ def apply(conn) -> dict:
           WHERE f.url = c.url AND f.status IN ('placeholder', 'broken', 'rejected')""").rowcount
         block_n = drop_blocked(conn)
         pph_n, photo_n = apply_photos(conn)
+        back = come_back(conn) if has_core(conn) else set()
+        if back:
+            from .pages import remake
+            remake(conn, back)
     conn.commit()
     delete_unused_files(conn)
     st = {"publisher covers": pub_n, "taken down": gone_n + block_n, "publisher photos": pph_n, "file set": set_n, "file cleared": clear_n,
-          "dropped (placeholder/broken/rejected)": drop_n, "photos set": photo_n}
-    print(f"covers apply: {st}" + (" · search shows them after `session close`" if set_n or clear_n or drop_n or pub_n or gone_n or block_n else ""))
+          "dropped (placeholder/broken/rejected)": drop_n, "photos set": photo_n, "books with a cover again": len(back)}
+    print(f"covers apply: {st}" + (" · search shows them after `session close`" if set_n or clear_n or drop_n or pub_n or gone_n or block_n or back else ""))
     return st
 
 
 # ───────────── takedown ─────────────
-# A publisher (or anyone with the rights) asks: its covers go, from every source, and never come back at a build.
-
-_TAKEDOWN_DDL = """CREATE TABLE IF NOT EXISTS clean.cover_takedown (
-  id serial PRIMARY KEY, scope text NOT NULL CHECK (scope IN ('url', 'work', 'publisher', 'site')), value text NOT NULL,
-  reason text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz)"""
+# A publisher (or anyone with the rights) asks: its covers go, from every source, and never come back at a remake.
 
 
 def _taken(conn, tid: int | None = None) -> int:
@@ -769,7 +780,6 @@ def _taken(conn, tid: int | None = None) -> int:
 
 def enforce_takedowns(conn) -> int:
     """Covers under a live takedown leave the catalog; their files are marked rejected (no commit)."""
-    conn.execute(_TAKEDOWN_DDL)
     if not _taken(conn):
         return 0
     conn.execute("""INSERT INTO clean.cover_file (url, source, status, note)
@@ -799,7 +809,6 @@ def delete_unused_files(conn) -> int:
 
 
 def takedown(conn, scope: str, value: str, reason: str) -> int:
-    conn.execute(_TAKEDOWN_DDL)
     tid = conn.execute("INSERT INTO clean.cover_takedown (scope, value, reason) VALUES (%s, %s, %s) RETURNING id",
                        (scope, value, reason)).fetchone()[0]
     print(f"takedown {tid}: {_taken(conn, tid)} covers of {scope} {value}")

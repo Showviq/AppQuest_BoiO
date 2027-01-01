@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.build import _from_nanl, _reg_date, believable_year  # noqa: E402
+from boio_catalog.records import _from_nanl, _reg_date, believable_year  # noqa: E402
 
 READ = dt.datetime(2026, 12, 12, 9, 30, tzinfo=dt.timezone.utc)
 

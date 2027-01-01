@@ -3,7 +3,6 @@ licences and thumbnails, living-person rule, the facts box. Pure (no DB, no netw
 
     .venv/Scripts/python tests/test_enrich.py      (or: python -m unittest discover -s tests)
 """
-from __future__ import annotations
 
 import os
 import sys
@@ -115,18 +114,6 @@ class Living(unittest.TestCase):
         E.cross_check(box, {"bn": "আবু ইসহাক (জন্ম: ১ নভেম্বর, ১৯২৬ ইংরেজি; ১৫ কার্তিক) গ্রামে, মৃত্যু: ১৬ ফেব্রুয়ারি, ২০০৩); তিনি লেখক।",
                             "en": "Abu Ishaque (1 November 1926 – 16 February 2003) was a Bangladeshi novelist."})
         assert box["living"] is False and box["died"] == {"year": 2003}
-
-
-class RowShown(unittest.TestCase):
-    def test_a_lost_wikidata_link_hides_what_rested_on_it(self):
-        self.assertTrue(E.row_shown("a", "facts", {"a"}, set()))
-        for field in ("facts", "photo", "bio"):
-            self.assertFalse(E.row_shown("a", field, set(), set()))
-
-    def test_a_bio_from_the_publishers_page_needs_no_link(self):
-        self.assertTrue(E.row_shown("a", "bio", set(), {"a"}))
-        for field in ("facts", "photo"):
-            self.assertFalse(E.row_shown("a", field, set(), {"a"}))
 
 
 if __name__ == "__main__":

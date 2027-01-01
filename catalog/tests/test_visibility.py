@@ -4,7 +4,6 @@
 
 The SQL title_key cases run only when the catalog database is reachable.
 """
-from __future__ import annotations
 
 import os
 import sys
@@ -13,8 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.text import (is_academic, strip_subtitle_tag, title_phon_keys, title_rom,  # noqa: E402
-                               title_rom_close, title_script, title_words, visibility, work_is_academic)
+from boio_catalog.text import is_academic, strip_subtitle_tag, title_rom, title_rom_close, title_script, visibility, work_is_academic  # noqa: E402
 
 TAGGED = [   # (title, without its novel tag)
     ("The Vegetarian - A Novel", "The Vegetarian"),
@@ -58,10 +56,6 @@ class SubtitleTagTest(unittest.TestCase):
             assert strip_subtitle_tag(t) == base, (t, strip_subtitle_tag(t))
         for t in KEPT:
             assert strip_subtitle_tag(t) == t, (t, strip_subtitle_tag(t))
-
-    def test_keys_ignore_tag(self):
-        assert title_words("The Vegetarian - A Novel") == title_words("The Vegetarian")
-        assert title_phon_keys("The Old Man and the Sea: A Novel") == title_phon_keys("The Old Man and the Sea")
 
     def test_romanized(self):
         assert title_rom("ময়ূরাক্ষী") == title_rom("Mayurakshi.") == title_rom("Moyurakkhi")

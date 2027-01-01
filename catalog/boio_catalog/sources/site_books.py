@@ -890,7 +890,7 @@ def plan(conn, site: str, matches: dict[str, dict], fixes: dict[str, dict] | Non
             st["(isbn left out: we have it on another title)"] += 1
             look.append(("isbn", b["title"], num, eds[by_isbn[num]][0][3], b["url"]))
             num = None
-        if fix.get("new") and num in by_isbn:   # settled as another book: the build would join them by the number
+        if fix.get("new") and num in by_isbn:   # settled as another book: they would be joined by the number
             num = None
         w = fix.get("work") or (by_isbn.get(num) if num and not fix.get("new") else None)
         if not w and not fix.get("new"):
@@ -930,7 +930,7 @@ def plan(conn, site: str, matches: dict[str, dict], fixes: dict[str, dict] | Non
                 st["(cover left out: small, and we have one)"] += 1
                 b = {**b, "cover": None}
             if not joins and not (k in {tkey(x[3]) for x in eds[w]} and agree(w)):
-                # another printing: named as we name the book, so that the build puts both under one work
+                # another printing: named as we name the book, so that both go under one work
                 t = next((x[3] for x in eds[w] if bangla(x[3]) == bangla(b["title"])), None)
                 if not fix.get("work") and (not t or not agree(w)):
                     review(b, "a printing of a book we hold, under another name", w)

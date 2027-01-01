@@ -2,7 +2,7 @@
 --   raw      : source records exactly as fetched (never edited)
 --   catalog  : cleaned, linked entities (rebuilt from raw + overrides)
 --   serving  : flattened, indexed views for the app (rebuilt from catalog)
--- Canonical IDs survive rebuilds through catalog.key_map; merged IDs go to catalog.redirect.
+-- Canonical IDs stay the same through catalog.key_map; merged IDs go to catalog.redirect.
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE EXTENSION IF NOT EXISTS unaccent;
@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS raw.crawl_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- ───────────────────────── catalog (rebuildable) ─────────────────────────
+-- ───────────────────────── catalog (worked out from the core) ─────────────────────────
 
 -- Persistent: natural key → stable id. Never truncated.
 CREATE TABLE IF NOT EXISTS catalog.key_map (
@@ -330,14 +330,14 @@ CREATE TABLE IF NOT EXISTS catalog.field_source (
 
 
 -- ───────────────────────── additions 2026-12-09 ─────────────────────────
--- The displayed description (chosen from catalog.description by build.py). Always shown
+-- The displayed description (chosen from catalog.description by formulas.py). Always shown
 -- with "Source: <description_source>" linked to description_url.
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS description        text;
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS description_source text;   -- openlibrary | wikipedia | publisher | community
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS description_url    text;   -- attribution link
 
--- Every description candidate, one per work and source (rebuilt each build). Which ones the
--- app shows is decided in build.py (DISPLAY_DESCRIPTION_SOURCES) and copied to catalog.work.
+-- Every description candidate, one per work and source (remade with the page). Which ones the
+-- app shows is decided in formulas.py (DISPLAY_DESCRIPTION_SOURCES) and copied to catalog.work.
 CREATE TABLE IF NOT EXISTS catalog.description (
   work_id uuid NOT NULL,
   source  text NOT NULL,                        -- wikipedia | openlibrary | rokomari
@@ -359,7 +359,7 @@ CREATE TABLE IF NOT EXISTS catalog.offer (
 );
 
 -- ───────────────────────── additions 2026-12-10 ─────────────────────────
--- Links between works that stay separate (rebuilt each build). kind 'adaptation_of': work_id is
+-- Links between works that stay separate (remade with the page). kind 'adaptation_of': work_id is
 -- an adaptation (detail: graphic_novel | comic | abridged | young_readers | dramatization) of
 -- related_work_id. Translations are NOT here: they are editions of the same work
 -- (serving.work_translation groups them).
@@ -371,7 +371,7 @@ CREATE TABLE IF NOT EXISTS catalog.work_relation (
   PRIMARY KEY (work_id, related_work_id, kind)
 );
 CREATE INDEX IF NOT EXISTS work_relation_related ON catalog.work_relation (related_work_id);
--- catalog.work.orig_title / orig_lang (columns above) are worked out with the page (build._original).
+-- catalog.work.orig_title / orig_lang (columns above) are worked out with the page.
 
 -- ───────────────────────── additions 2026-12-11 ─────────────────────────
 -- Where the app may show a work (docs/catalog/types.md "Visibility"; worked out with the page; a person's value wins):

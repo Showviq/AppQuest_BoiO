@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .name_score import blockers, features, groups, outside_evidence
 from .name_score_run import OUT, Cards, cards, load, reader
-from .small_people import kind_of_name
+from .text import kind_of_name
 
 DIR = OUT / "queue"
 WHO = ("reader-a", "reader-b")

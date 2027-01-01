@@ -1,7 +1,7 @@
 # Series, sets and volumes
 
 For anybody who touches volumes, series, collections or what a book contains. Lines go through `desk apply` ([overview](overview.md)).
-The code that reads titles: `catalog/boio_catalog/volumes.py`, `sets.py` and the patterns in `series.py`. The importer makes no series: people name them.
+The code that reads titles: `catalog/boio_catalog/volumes.py`, `sets.py` and the patterns in `series_titles.py`. The importer makes no series: people name them.
 
 ## Collections, volumes and series
 
@@ -69,7 +69,7 @@ Two writers' "The Trilogy" get distinct names. A collection of a trilogy's own b
 
 ### Contents lists
 
-From library records (`contents.py`) and Bangla Wikisource or Wikipedia (`piece-lists fetch`), for the one book of that title by that author.
+From library records (what the core holds already) and Bangla Wikisource or Wikipedia (`piece-lists fetch`), for the one book of that title by that author.
 
 - Whole or not at all. Dropped: under 3 lines or over 120, volume names, skipped numbers, verse lines, notes among the titles, one title that does not convert, a table over several pages, one volume's index, a novel, play or song book, chapter numbers.
 - A poetry book's or memoir's titles get no links: a poem named like another book is not that book.

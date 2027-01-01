@@ -64,11 +64,6 @@ def fix_typing(s: str | None) -> str | None:
     return s.replace("চট্র", "চট্ট").replace("ভট্রা", "ভট্টা")
 
 
-_HONORIFICS = re.compile(
-    r"^(?:(?:dr|prof|professor|md|mohammad|muhammad|mr|mrs|ms|engr|sheikh|shaikh)\.?\s+)+", re.I
-)
-
-
 _NAME_SEP = re.compile(r"\s*(?:,|;|&|\band\b|\s+ও\s+|\s+এবং\s+|/)\s*")
 
 
@@ -128,7 +123,7 @@ class Normalizer:
         return [t for t in todo if t not in self.cache]
 
     def _store(self, texts: list, version) -> None:
-        """On a connection of its own: a build's transaction is long, and nobody should wait for its keys."""
+        """On a connection of its own: a remake's transaction is long, and nobody should wait for its keys."""
         with psycopg.connect(self.conn.info.dsn, password=self.conn.info.password) as c:
             for i in range(0, len(texts), 20000):
                 chunk = texts[i : i + 20000]
@@ -494,21 +489,6 @@ def publisher_core(name: str | None) -> str:
     return " ".join(keep)
 
 
-def publisher_names_ok(a: str | None, b: str | None) -> bool:
-    """Could these two publisher spellings be one house? Their names without business words
-    (`publisher_core`) are compatible spellings (`names_compatible`: same sound in either
-    script, one edit apart, one the start of the other; or `title_rom_close`: the same letters
-    in either script, for short names like Mela = মেলা), or the full names are. Vets a
-    single-ISBN link with a romanized side: one shared ISBN had put "DHAKA PRAKASHANI" inside
-    আগামী প্রকাশনী and "imusti" inside আনন্দ পাবলিশার্স."""
-    if not a or not b:
-        return False
-    ca, cb = publisher_core(a), publisher_core(b)
-    if ca and cb and (ca == cb or names_compatible(ca, cb) or title_rom_close(ca, cb)):
-        return True
-    return names_compatible(a, b)
-
-
 def keys_close(a: str, b: str) -> bool:
     """Phonetic keys at most one edit apart (insert, delete or substitute), both reasonably long:
     catches what the folding misses (Tarashankar/Tarasankar typos, a dropped letter)."""
@@ -596,14 +576,6 @@ def strip_title_tags(title: str | None) -> str | None:
     return clean(re.sub(r"\s+", " ", _PHON_DROP.sub(" ", strip_subtitle_tag(title)))) if title else None
 
 
-def title_words(title: str | None) -> str:
-    """A Latin title's spelling with only articles/of/and and uninformative parentheses removed
-    (vowels kept): "The Hound of Baskervilles" = "Hound of the Baskervilles", but
-    Microeconomics ≠ Macroeconomics. Tells apart English titles that share a phonetic key."""
-    s = _PHON_DROP.sub(" ", unicodedata.normalize("NFC", strip_subtitle_tag(title) or ""))
-    return "".join(w for w in re.findall(r"[a-z0-9]+", _ascii_lower(s)) if w not in _TITLE_STOP)
-
-
 def title_rom(title: str | None) -> str:
     """A title as plain Latin letters with common romanization variants folded (vowels kept):
     ময়ূরাক্ষী, Mayurakshi and Moyurakkhi come out alike. Only for checking short titles whose
@@ -624,12 +596,6 @@ def title_rom_close(a: str | None, b: str | None) -> bool:
     """Do two titles (either script) spell the same words? title_rom forms ≥ 85% alike."""
     x, y = title_rom(a), title_rom(b)
     return len(x) >= 4 and len(y) >= 4 and SequenceMatcher(None, x, y).ratio() >= 0.85
-
-
-def digits_lost(title: str | None, title_rom: str | None) -> bool:
-    """The title states a number in digits (a volume), its romanized form states none."""
-    has = re.compile(r"\d").search
-    return bool(title and title_rom and has(title) and not has(title_rom))
 
 
 def title_phon_keys(title: str | None, min_len: int = TITLE_PHON_MIN) -> list[str]:
@@ -665,102 +631,6 @@ def title_phon_keys(title: str | None, min_len: int = TITLE_PHON_MIN) -> list[st
         if len(key) >= min_len and key not in out:
             out.append(key)
     return out
-
-
-# A title that repeats itself after a separator: "1984 : Nineteen Eighty Four", "দেয়াল : Deyal",
-# "এক পুলিশের ডায়েরি - পেপারব্যাক". Build step 5 keys such an edition also by its main part
-# (docs/catalog/matching.md "Merging works": self-subtitle), so it joins the same author's work of that title. Only
-# when the part after the separator says nothing new: the main part spelled out in words, the same
-# title in another script or spelling, or a binding/format word. A real subtitle ("Diary of a Wimpy
-# Kid: Rodrick Rules", "মাসুদ রানা : কালো কুয়াশা", "ভাষা আন্দোলন : ইতিহাস ও তাৎপর্য") never counts.
-_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen " \
-        "sixteen seventeen eighteen nineteen".split()
-_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
-_FORMAT_TAG = re.compile(r"^\(?\s*(?:পেপারব্যাক|পেপারব্যাক সংস্করণ|হার্ডকভার|হার্ডকাভার|হার্ডব্যাক|paperback|paper ?back"
-                         r"|hard ?cover|hard ?back|hardbound|text|টেক্সট)\s*\)?$", re.I)
-
-
-def _words_lt100(n: int) -> str:
-    return _ONES[n] if n < 20 else _TENS[n // 10] + ("" if n % 10 == 0 else " " + _ONES[n % 10])
-
-
-def number_words(n: int) -> set[str]:
-    """English spellings of a number, letters only: 1984 → {"nineteeneightyfour",
-    "onethousandninehundred(and)eightyfour"}; 7 → {"seven"}."""
-    if n < 0 or n > 9999:
-        return set()
-    out = set()
-    if n < 100:
-        out.add(_words_lt100(n))
-    else:
-        th, h, r = n // 1000, n // 100 % 10, n % 100
-        for conj in ("", "and "):
-            w = (f"{_ONES[th]} thousand " if th else "") + (f"{_ONES[h]} hundred " if h else "") \
-                + (conj + _words_lt100(r) if r else "")
-            out.add(w)
-        if 1100 <= n and h:   # years: nineteen eighty four, nineteen hundred
-            out.add(_words_lt100(n // 100) + " " + (_words_lt100(r) if r else "hundred"))
-    return {re.sub(r"[^a-z]", "", w) for w in out}
-
-
-_WN: dict = {}
-
-
-def _WORDS_NUM() -> dict:
-    """letters-only English spelling → number (1..9999), built once."""
-    if not _WN:
-        for n in range(1, 10000):
-            for w in number_words(n):
-                _WN.setdefault(w, n)
-    return _WN
-
-
-def self_subtitle_main(title: str | None) -> str | None:
-    """The main part of "MAIN : SUB" / "MAIN - SUB" when SUB only repeats it (see above), else None:
-    "1984 : Nineteen Eighty Four" → "1984"; "1984 Nineteen Eighty Four - (Text)" → "1984";
-    "Diary of a Wimpy Kid: Old School" → None."""
-    if not title or adaptation(title):
-        return None
-    t = clean(unicodedata.normalize("NFC", title)) or ""
-    # "Nineteen Eighty-Four (Dystopian Novel)": a title that only spells a number (3+ digits)
-    m = re.match(r"^([A-Za-z][A-Za-z\s-]+?)\s*(?:\((?:[A-Za-z]+ )?novel\))?$", t, re.I)
-    if m:
-        n = _WORDS_NUM().get(re.sub(r"[^a-z]", "", m.group(1).lower()))
-        if n is not None and n >= 100:
-            return str(n)
-    found = False
-    for _ in range(3):
-        m = re.match(r"^(.+?)(?:\s*[:：|]\s*|\s+[-–—]+\s*|\s*[-–—]+\s+)([^:：|]+)$", t)
-        if not m:
-            break
-        main, sub = m.group(1).strip(), m.group(2).strip()
-        if _FORMAT_TAG.match(sub):
-            t, found = main, True
-            continue
-        if _same_title(main, sub):
-            return main
-        break
-    # "1984 Nineteen Eighty Four": a number followed by its own spelling
-    m = re.match(r"^([0-9০-৯]{1,4})\s+([A-Za-z][A-Za-z\s-]+)$", t)
-    if m and re.sub(r"[^a-z]", "", m.group(2).lower()) in number_words(int(m.group(1).translate(BN_DIGITS))):
-        return m.group(1)
-    return t if found else None
-
-
-def _same_title(a: str, b: str) -> bool:
-    """Is b the same title as a, in words, in another script or spelled differently?"""
-    da = a.translate(BN_DIGITS)
-    if re.fullmatch(r"\d{1,4}", da):
-        return re.sub(r"[^a-z]", "", b.lower()) in number_words(int(da))
-    if re.search(r"\d", da + b.translate(BN_DIGITS)):
-        return False   # volume / issue numbers: never by sound
-    if is_bangla(a) == is_bangla(b):
-        return False   # same script: a second title, not a transliteration
-    ka, kb = set(title_phon_keys(a)), set(title_phon_keys(b))
-    if ka & kb:
-        return True
-    ra, rb = title_rom(a), title_rom(b)
-    return len(ra) >= 4 and ra == rb
 
 
 # Adaptations (graphic novel, abridged, young readers', stage/screen version) are separate works
@@ -949,19 +819,6 @@ def bundle_marker(title: str | None, has_isbn: bool) -> bool:
     return bool(_BUNDLE_STRONG.search(t) or (not has_isbn and _BUNDLE_WEAK.search(t)))
 
 
-def strip_bundle_marker(title: str) -> str:
-    """The title without the store's bundle words, so its volumes can be read: 'মিসির আলি অমনিবাস
-    (১ম-৩য় খণ্ড)(রকমারি কালেকশন)' → 'মিসির আলি অমনিবাস (১ম-৩য় খণ্ড)'; 'তফসীরে নূরুল কোরআন
-    (১-৩০ খণ্ডের সেট)' → 'তফসীরে নূরুল কোরআন (১-৩০ খণ্ড)'."""
-    t = _BUNDLE_STRONG.sub(" ", unicodedata.normalize("NFC", title))
-    t = _BUNDLE_SET.sub(r"\1", t)
-    t = re.sub(r"\(\s*[-–—,:]*\s*\)", " ", re.sub(r"[\s\-–—,:]+\)", ")", t))
-    return clean(t) or title
-
-
-_BUNDLE_SET = _nfc_re(r"(খ[ণন]্ড)ের\s*(?:সেট|কালেকশন)")
-
-
 # Sellers Rokomari credits as Publisher / Author on products that are not books: Sports World
 # (football jerseys, balls, boots), Games World (Xbox / PlayStation / Nintendo games and consoles),
 # Matador Group (pens). None of them has a single record with an ISBN, page count or edition.
@@ -1006,7 +863,7 @@ def is_non_book_product(spec: dict, has_isbn: bool, category: str | None = None,
 
 
 def rokomari_flags(spec: dict, has_isbn: bool, category: str | None = None, title: str | None = None) -> int:
-    """What a Rokomari product record says about itself (bits, see build.Cand.flags):
+    """What a Rokomari product record says about itself (bits, see records.Cand.flags):
       1 = a retail bundle: a per-item price list ("No.": "Current Price", "01", "02" … prices of the
           books it bundles) or the publisher "রকমারি কালেকশন";
       2 = not a book (`is_non_book_product`): Rokomari sells keyboards, body spray, jerseys, pens,
@@ -1366,6 +1223,12 @@ def credit_kind(name: str | None) -> str | None:
     if _CREDIT_ORG.search(bare) or _CREDIT_ORG_NOTE.search(n):
         return "organisation"
     return None
+
+
+def kind_of_name(name: str) -> str | None:
+    """What credit_kind says, in two words: 'junk', 'not_person' (an organisation) or None."""
+    k = credit_kind(name)
+    return "not_person" if k == "organisation" else k
 
 
 

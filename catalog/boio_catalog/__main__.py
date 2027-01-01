@@ -2,31 +2,10 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import sys
 import time
 
-from .db import connect, has_core, migrate, migrate_core, no_core, writing
-
-
-class Clock:
-    """Starts every printed line with the minutes since the command began: which step takes the time."""
-
-    def __init__(self, out):
-        self.out, self.t0, self.fresh = out, time.monotonic(), True
-
-    def write(self, text: str) -> int:
-        for line in text.splitlines(keepends=True):
-            if self.fresh:
-                m, sec = divmod(int(time.monotonic() - self.t0), 60)
-                self.out.write(f"{m:02d}:{sec:02d} ")
-            self.out.write(line)
-            self.fresh = line.endswith("\n")
-        self.out.flush()
-        return len(text)
-
-    def flush(self) -> None:
-        self.out.flush()
+from .db import connect, has_core, init_core, migrate, migrate_core, writing
 
 
 def main(argv=None) -> None:
@@ -34,8 +13,8 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="boio_catalog")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="create/upgrade schema (search only where there is none: `serving rebuild`)")
-    s = sub.add_parser("core", help="changes to the core's own tables and functions (sql/core/0*.sql), safe to run again")
-    s.add_argument("what", choices=["migrate"])
+    s = sub.add_parser("core", help="migrate: changes to the core's own tables and functions (sql/core/0*.sql), safe to run again; init: an empty core in a new database")
+    s.add_argument("what", choices=["migrate", "init"])
     s.add_argument("--dry-run", action="store_true")
     sub.add_parser("session", add_help=False, help="close | status | books: what is worked out from all pages at once (session --help)")
     sub.add_parser("serving", add_help=False, help="rebuild: search made anew after a change to sql/002_serving.sql")
@@ -69,14 +48,6 @@ def main(argv=None) -> None:
     s.add_argument("--apply", action="store_true", help="match: write clean.author_match (default: dry run)")
     s.add_argument("--out", help="match: folder for 30-row sample files")
     sub.add_parser("wiki-lists", help="Bangla Wikipedia list pages of the big series (a few requests)")
-    s = sub.add_parser("build", help="rebuild catalog + serving from raw")
-    s.add_argument("--accept-moves", metavar="HASH", help="let the moves the gate listed under this hash through (gate.py)")
-    g = s.add_mutually_exclusive_group()
-    g.add_argument("--rehearse", action="store_true", help="everything up to the gate, nothing live; then --resume")
-    g.add_argument("--people", action="store_true", help="only as far as the people: which of them the gate would name; nothing is staged")
-    g.add_argument("--resume", action="store_true", help="put the build that waits at the gate live, without building again")
-    s = sub.add_parser("series", help="the old series step; refused where a core exists (docs/catalog/series.md)")
-    s.add_argument("--dry", action="store_true", help="print counts only, write nothing")
     sub.add_parser("slugs", help="assign URL slugs to works/people/publishers that lack one (close_session.sh runs it)")
     s = sub.add_parser("publishers-export", help="outreach list: top Bangladeshi publishers by share of popular works (CSV, git-ignored)")
     s.add_argument("--top", type=int, default=150)
@@ -184,10 +155,6 @@ def main(argv=None) -> None:
         from .trivia import main as trivia_main
         trivia_main(argv[1:])
         return
-    if argv[:1] == ["small"]:   # dry-run measurement of small publishers / people / ALA-LC (small.py)
-        from .small import main as small_main
-        small_main(argv[1:])
-        return
     if argv[:1] == ["links"]:   # external link checks (links.py, docs/catalog/pieces.md "External links")
         from .links import main as links_main
         links_main(argv[1:])
@@ -225,10 +192,14 @@ def main(argv=None) -> None:
         migrate(conn)
         print("schema ok")
     elif a.cmd == "core":
-        writing(conn, "core migrate")
-        if not has_core(conn):
+        writing(conn, f"core {a.what}")
+        if a.what == "init":
+            init_core(conn)
+            print("an empty core")
+        elif not has_core(conn):
             raise SystemExit("no core in this database")
-        print("ran", ", ".join(migrate_core(conn)))
+        else:
+            print("ran", ", ".join(migrate_core(conn)))
         conn.rollback() if a.dry_run else conn.commit()
     elif a.cmd == "nanl-list":
         from .sources import nanl
@@ -275,14 +246,6 @@ def main(argv=None) -> None:
     elif a.cmd == "wiki-lists":
         from .sources import wikilists
         wikilists.fetch(conn)
-    elif a.cmd == "series":
-        no_core(conn, "series are kept in it: desk apply with series_new, series_add, series_drop")
-        from .series import run
-        run(conn, dry=a.dry)
-    elif a.cmd == "build":
-        from .build import build, resume
-        with contextlib.redirect_stdout(Clock(sys.stdout)):
-            resume(conn, accept_moves=a.accept_moves) if a.resume else build(conn, accept_moves=a.accept_moves, rehearse=a.rehearse, people_only=a.people)
     elif a.cmd == "publishers-export":
         from .publishers import export_outreach
         print(export_outreach(conn, top=a.top, popular=a.popular))

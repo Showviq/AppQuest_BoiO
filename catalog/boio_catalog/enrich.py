@@ -32,7 +32,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .db import connect, get_state, set_state, writing
-from .text import Normalizer, is_bangla, is_generic_title, is_selection_title, name_keys, names_compatible
+from .text import Normalizer, is_bangla, is_generic_title, is_selection_title, names_compatible
 
 STATE = "enrich"
 ACTOR = "ai-enricher"
@@ -84,7 +84,7 @@ WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL AND w.kind_hint IS DI
   AND (w.description IS NULL OR w.description_source = ANY(%(replaceable)s))
   AND (%(only)s::text IS NULL OR w.description_source = %(only)s)
   AND (NOT %(new)s OR (w.description_source IS DISTINCT FROM 'boio'
-       -- a build clears description_source until `enrich apply`: the live rows are the record
+       -- a page not remade yet has no description_source: the live rows are the record
        AND NOT EXISTS (SELECT 1 FROM catalog.enrichment e WHERE e.entity_id = w.id
                        AND e.field = 'description' AND e.revoked_at IS NULL)))
   AND (NOT %(sourced)s OR EXISTS (SELECT 1 FROM catalog.description d WHERE d.work_id = w.id)
@@ -120,7 +120,7 @@ def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000, works_only: 
         return {"works": len(works)}
     flagged = split_flagged(conn)
     rows = conn.execute(AUTHORS_SQL, {"top": top}).fetchall()
-    # a build clears bio_source until `enrich apply`, so live enrichment rows count too
+    # a page not remade yet has no bio_source, so live enrichment rows count too
     done = {r[0] for r in conn.execute(
         """SELECT id::text FROM catalog.person WHERE bio_source IS NOT NULL
            UNION SELECT entity_id::text FROM catalog.enrichment WHERE field = 'bio' AND revoked_at IS NULL""")} if new else set()
@@ -507,7 +507,7 @@ def fetch_work_facts(conn, client, qids: list[str]) -> tuple[list, set]:
 
 def fetch_missing_facts(conn) -> dict:
     """Facts of every work with a Wikidata item (held or chosen by a decision) that has none yet: its first publication reaches
-    work.first_year when the page is remade (build.first_year)."""
+    work.first_year when the page is remade (formulas.first_year)."""
     from .sources.wikipedia import Client
     qids = [q for (q,) in conn.execute(
         """SELECT q FROM (SELECT value FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
@@ -1009,7 +1009,7 @@ def cmd_facts(conn, out: str, people: str | None = None) -> dict:
             for k in ("bn", "en"):
                 if it.get(k):
                     texts[f"wikipedia_{k}"] = it[k]["extract"]
-        # the Wikipedia text the build matched (fact source only, never copied: docs/catalog/abouts.md "Writing")
+        # the Wikipedia text matched to it (fact source only, never copied: docs/catalog/abouts.md "Writing")
         if not any(k.startswith("wikipedia_") for k in texts):
             wd = conn.execute("SELECT lang, text FROM catalog.description WHERE work_id = %s AND source = 'wikipedia'", (wid,)).fetchone()
             if wd:
@@ -1286,96 +1286,6 @@ def apply_changed(conn, every: bool = False) -> dict:
     return dict(n)
 
 
-def row_shown(pid: str, field: str, linked: set, own_page: set) -> bool:
-    """A facts box, a photo or a bio written from a Wikidata item goes when the link to that item goes.
-    A bio written from the author's page at their publisher never rested on the link."""
-    return pid in linked or (field == "bio" and pid in own_page)
-
-
-def apply(conn, schema: str = "catalog", verbose: bool = True) -> dict:
-    """Live tier-1/2 enrichment → `schema`.person (bio_bn, bio_en, bio_source, profile) and
-    `schema`.work (description, description_en, description_source 'boio' where the pipeline shows
-    nothing). People's overrides are applied by the caller afterwards (build) or here (live)."""
-    n = Counter()
-    conn.execute(f"UPDATE {schema}.person SET bio_bn = NULL, bio_en = NULL, bio_source = NULL, profile = '{{}}'::jsonb "
-                 "WHERE bio_source = 'boio' OR profile <> '{}'::jsonb")
-    conn.execute(f"UPDATE {schema}.work SET description = NULL, description_en = NULL, description_source = NULL, "
-                 "description_url = NULL WHERE description_source = 'boio'")
-    # the Wikipedia text a summary had replaced comes back when that summary is gone (revoked)
-    conn.execute(f"""UPDATE {schema}.work w SET description = d.text, description_source = 'wikipedia', description_url = d.url
-                     FROM {schema}.description d WHERE d.work_id = w.id AND d.source = 'wikipedia' AND w.description IS NULL""")
-    # a profile belongs to one Wikidata item: show it only while the person still carries that QID
-    # (newest override, else the column), so reverting a wrong link hides the profile at once
-    cur = dict(conn.execute(f"SELECT id::text, wikidata_qid FROM {schema}.person WHERE wikidata_qid IS NOT NULL").fetchall())
-    for pid, v in conn.execute("""SELECT DISTINCT ON (entity_id) entity_id::text, value #>> '{}' FROM catalog.override
-                                  WHERE entity_type = 'person' AND field = 'wikidata_qid'
-                                  ORDER BY entity_id, created_at DESC""").fetchall():
-        cur[pid] = v
-    rows = conn.execute(LIVE, ("person",)).fetchall()
-    box_qid = {str(pid): value.get("qid") for pid, field, _l, value in rows if field == "facts"}
-    keep = {str(pid) for pid, *_ in rows if cur.get(str(pid)) and box_qid.get(str(pid), cur.get(str(pid))) == cur.get(str(pid))}
-    own_page = {i for i, in conn.execute(OWN_PAGE_BIOS, (list(AUTHOR_PAGES),))}
-    n["person rows without their QID (skipped)"] = len({str(pid) for pid, field, *_ in rows if not row_shown(str(pid), field, keep, own_page)})
-    bios: dict = defaultdict(dict)
-    # row by row, but without waiting for each answer (conn.pipeline)
-    with conn.pipeline():
-        _apply_people(conn, schema, rows, keep, own_page, bios, n)
-    descs: dict = defaultdict(dict)
-    for wid, field, lang, value in conn.execute(LIVE, ("work",)).fetchall():
-        if field == "description" and lang in ("bn", "en"):
-            descs[wid][lang] = value.get("text")
-    with conn.cursor() as c:
-        c.executemany(f"UPDATE {schema}.work SET description = %s, description_en = %s, description_source = 'boio', "
-                      "description_url = NULL WHERE id = %s AND (description IS NULL OR description_source = ANY(%s))",
-                      [(d.get("bn") or d.get("en"), d.get("en"), wid, list(SUMMARY_REPLACES)) for wid, d in descs.items()])
-        n["description"] += max(c.rowcount, 0)
-    if schema == "catalog":
-        from .build import apply_overrides
-        from .covers import apply_photos, ensure as ensure_covers
-        n["overrides re-applied"] = apply_overrides(conn, schema)
-        ensure_covers(conn)
-        n["publisher photos"], n["photo copies"] = apply_photos(conn)   # profiles were written anew above
-    conn.commit()
-    if verbose:
-        print(f"enrich apply ({schema}):", dict(n))
-    return dict(n)
-
-
-def _apply_people(conn, schema, rows, keep, own_page, bios, n) -> None:
-    for pid, field, lang, value in rows:
-        if not row_shown(str(pid), field, keep, own_page):
-            continue
-        if field == "bio" and lang in ("bn", "en"):
-            bios[pid][lang] = value.get("text")
-        elif field in ("facts", "photo"):
-            key = "photo" if field == "photo" else None
-            if key:
-                if value.get("original"):
-                    value = {**value, "url": thumb(value["original"])}   # the width in force today
-                conn.execute(f"UPDATE {schema}.person SET profile = profile || jsonb_build_object('photo', %s::jsonb) WHERE id = %s",
-                             (json.dumps(value), pid))
-            else:
-                conn.execute(f"UPDATE {schema}.person SET profile = %s::jsonb || profile WHERE id = %s",
-                             (json.dumps(value, ensure_ascii=False), pid))
-            n[field] += 1
-    shown = {str(pid) for pid, field, *_ in rows if field == "photo"}
-    living = {str(pid): value.get("living") for pid, field, _l, value in rows if field == "facts"}
-    for pid, value in conn.execute(CREDITED).fetchall():
-        pid = str(pid)
-        if (pid in keep and pid not in shown and living.get(pid) is False
-                and CREDIT_LICENSE.match((value.get("license") or "").strip()) and value.get("page")):
-            if value.get("original"):
-                value = {**value, "url": thumb(value["original"])}
-            conn.execute(f"UPDATE {schema}.person SET profile = profile || jsonb_build_object('photo', %s::jsonb) WHERE id = %s",
-                         (json.dumps({**value, "credit": True}, ensure_ascii=False), pid))
-            n["photo (credited)"] += 1
-    for pid, b in bios.items():
-        if b.get("bn") or b.get("en"):
-            conn.execute(f"UPDATE {schema}.person SET bio_bn = %s, bio_en = %s, bio_source = 'boio' WHERE id = %s",
-                         (b.get("bn"), b.get("en"), pid))
-            n["bio"] += 1
-
-
 def cmd_revoke(conn, tag: str) -> dict:
     from .curate import undo_effects
     r = conn.execute("UPDATE catalog.enrichment SET revoked_at = now(), revoked_by = %s WHERE source = %s AND revoked_at IS NULL",
@@ -1457,12 +1367,8 @@ def main(argv=None) -> None:
     elif a.cmd == "load":
         cmd_load(conn, a.file, a.tag)
     elif a.cmd == "apply":
-        from .db import has_core
         writing(conn, "enrich apply")
-        if has_core(conn):      # the pages take bios, summaries and photos from catalog.enrichment themselves
-            apply_changed(conn, a.all)
-            return
-        apply(conn)
+        apply_changed(conn, a.all)
     elif a.cmd == "revoke":
         cmd_revoke(conn, a.tag)
     elif a.cmd == "stats":

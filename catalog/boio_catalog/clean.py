@@ -25,7 +25,7 @@ import re
 import sys
 from collections import Counter
 
-from .db import connect, has_core, writing
+from .db import connect, get_state, has_core, set_state, writing
 
 OL = "ol_edition"
 # source → the raw sources its cleaner reads (a change to any of them re-cleans it)
@@ -34,7 +34,7 @@ ALIASES = {"ol": OL, "openlibrary": OL}
 
 
 def _cand_fields() -> set[str]:
-    from .build import Cand
+    from .records import Cand
     return {f.name for f in dataclasses.fields(Cand)}
 
 
@@ -51,14 +51,12 @@ def says(src: str) -> str:
 
 @functools.cache
 def cleaner_hash(source: str | None = None) -> str:
-    """Hash of the cleaning code: build.py from `class Cand` to `def extract` (parsers, credit fixes,
-    volume sets) and the modules they use. A change re-cleans every source at the next `clean run`."""
-    from . import alalc, build, publishers, purok, text
+    """Hash of the cleaning code: records.py (parsers, credit fixes, volume sets) and the modules it uses.
+    A change re-cleans every source at the next `clean run`."""
+    from . import alalc, publishers, purok, records, text
     from .sources import rokomari
-    src = inspect.getsource(build)
-    part = src[src.rindex("\n@dataclass", 0, src.index("class Cand")) + 1:src.index("def extract(")]
-    h = hashlib.sha1(says(part).encode())
-    for m in (text, publishers, alalc, rokomari, *([purok] if source == "purok" else [])):
+    h = hashlib.sha1()
+    for m in (records, text, publishers, alalc, rokomari, *([purok] if source == "purok" else [])):
         h.update(says(inspect.getsource(m)).encode())
     return h.hexdigest()[:12]
 
@@ -72,7 +70,8 @@ def _raw_state(conn, sources: tuple[str, ...]) -> str:
 def ol_lookups(conn) -> tuple[dict, dict]:
     """Open Library works and authors as the cleaner reads them (title, subjects, authors, first year, description;
     name, other names, years, Wikidata id)."""
-    from .build import _year, clean as clean_text, ol_description
+    from .records import _year, ol_description
+    from .text import clean as clean_text
     works, authors = {}, {}
     for key, d in conn.execute("SELECT source_id, data FROM raw.record WHERE source = 'ol_work'"):
         works[key] = {
@@ -96,8 +95,8 @@ def ol_lookups(conn) -> tuple[dict, dict]:
 
 def cleaned(conn, source: str, lookups: tuple[dict, dict] | None = None) -> tuple[list, Counter]:
     """Raw records of one source → cleaned candidates (in memory): the source's parser, for Open Library
-    the volume-set step, then build.clean_record (credits, distributor, bundle flag). No title: dropped."""
-    from . import build, purok
+    the volume-set step, then records.clean_record (credits, distributor, bundle flag). No title: dropped."""
+    from . import purok, records
     stats: Counter = Counter()
     parsed = []
     works, authors = lookups or (ol_lookups(conn) if source == OL else ({}, {}))
@@ -106,23 +105,26 @@ def cleaned(conn, source: str, lookups: tuple[dict, dict] | None = None) -> tupl
         cur.execute("SELECT source_id, data, fetched_at FROM raw.record WHERE source = %s", (source,))
         for sid, d, fetched in cur:
             if source == OL:
-                parsed.append(build._from_ol(sid, d, fetched, works, authors))
+                parsed.append(records._from_ol(sid, d, fetched, works, authors))
             elif source == "rokomari":
-                parsed.append(build._from_rokomari(sid, d, fetched))
+                parsed.append(records._from_rokomari(sid, d, fetched))
             elif source == "purok":
                 if c := purok.cand(sid, d):
                     parsed.append(c)
             else:
-                parsed.append(build._from_nanl(sid, d, fetched))
+                parsed.append(records._from_nanl(sid, d, fetched))
     if source == OL:
-        build._ol_volumes(parsed, stats)
-    out = [c for c in parsed if build.clean_record(c, stats)]
+        records._ol_volumes(parsed, stats)
+    out = [c for c in parsed if records.clean_record(c, stats)]
     return out, stats
 
 
-def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, dict] | None = None, changed: set | None = None) -> dict:
+UNSHOWN = "clean: not shown yet"      # raw.crawl_state: records whose books still have to be made again
+
+
+def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, dict] | None = None) -> dict:
     """clean.record of one source: every raw record is read, only what came out differently is written. Records that were there
-    and now read otherwise (the cleaner or the source changed) are counted by field and added to `changed`: (source, source id)."""
+    and now read otherwise (the cleaner or the source changed) are counted by field, and named in the mark that `reshow` works off."""
     source = ALIASES.get(source, source)
     cands, stats = cleaned(conn, source, lookups)
     with conn.transaction():
@@ -142,6 +144,9 @@ def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, d
         new = conn.execute("""INSERT INTO clean.record (source, source_id, data) SELECT %s, source_id, data FROM clean_new n
                               WHERE NOT EXISTS (SELECT 1 FROM clean.record r WHERE r.source = %s AND r.source_id = n.source_id)""", (source, source)).rowcount
         conn.execute("DROP TABLE clean_new")
+        if other | gone and has_core(conn):
+            conn.execute("""INSERT INTO raw.crawl_state AS s (source, state) VALUES (%s, %s) ON CONFLICT (source) DO UPDATE SET updated_at = now(),
+                state = jsonb_build_object('records', coalesce(s.state->'records', '[]') || (EXCLUDED.state->'records'))""", (UNSHOWN, json.dumps({"records": [[source, i] for i in sorted(other | gone)]})))
         conn.execute(
             """INSERT INTO clean.source_state (source, cleaner, raw_state, records, stats, cleaned_at)
                VALUES (%s, %s, %s, %s, %s, now())
@@ -149,16 +154,18 @@ def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, d
                  records = EXCLUDED.records, stats = EXCLUDED.stats, cleaned_at = now()""",
             (source, cleaner_hash(source), _raw_state(conn, SOURCES[source]), len(cands), json.dumps(dict(stats))))
     conn.commit()
-    if changed is not None:
-        changed |= {(source, i) for i in other | gone}
     out = {"source": source, "records": len(cands), "new": new, "gone": len(gone), "read otherwise": len(other), "in": dict(fields.most_common()), **dict(stats)}
     if verbose:
         print(json.dumps(out, ensure_ascii=False), flush=True)
     return out
 
 
-def reshow(conn, records: set) -> None:
-    """Records placed long ago that read otherwise now: their books are shown anew here, not by chance at some later correction."""
+def reshow(conn) -> None:
+    """Records placed long ago that read otherwise now: their books are shown anew here, not by chance at some later correction.
+    They are named since the moment they were written, so a run that stopped before this leaves them to the next."""
+    records = {tuple(r) for r in get_state(conn, UNSHOWN).get("records", ())}
+    if not records:
+        return
     from .desk import finish
     from .pages import remake
     src, sid = zip(*records)
@@ -166,7 +173,7 @@ def reshow(conn, records: set) -> None:
         WHERE (l.source, l.source_id) IN (SELECT * FROM unnest(%s::text[], %s::text[]))""", (list(src), list(sid)))}
     finish(conn, [])
     print(f"{len(records)} records read otherwise than before, on {len(works)} books; pages:", dict(remake(conn, works)) if works else {})
-    conn.commit()
+    set_state(conn, UNSHOWN, {})        # commits
 
 
 def stale(conn, source: str) -> str | None:
@@ -179,11 +186,6 @@ def stale(conn, source: str) -> str | None:
     if r[1] != _raw_state(conn, SOURCES[source]):
         return "raw records changed"
     return None
-
-
-def state_stats(conn, source: str) -> dict:
-    r = conn.execute("SELECT stats FROM clean.source_state WHERE source = %s", (source,)).fetchone()
-    return dict(r[0] or {}) if r else {}
 
 
 # ───────────────────────── patches ─────────────────────────
@@ -205,7 +207,7 @@ LIST_FIELDS = (*TAG_FIELDS, "isbns", "subjects", "aliases", "ol_authors", "claim
 def apply_patches(data: dict, patches: list[tuple], stats: Counter, tags: dict | None = None,
                   key: tuple | None = None) -> dict:
     """One clean record's data with its patches applied, in order. A `tag` patch leaves the data as it
-    is and records (source, source_id, name) → tag in `tags` (build.PERSON_TAGS) when the name is
+    is and records (source, source_id, name) → tag in `tags` when the name is
     still credited in that field."""
     for _pid, op, field, value in patches:
         if field not in data:
@@ -234,7 +236,7 @@ def apply_patches(data: dict, patches: list[tuple], stats: Counter, tags: dict |
 def read(conn, source: str, stats: Counter, tags: dict | None = None) -> list:
     """One source's candidates for build: clean.record with live patches applied (person tags go to
     `tags`, keyed (source, source_id, name))."""
-    from .build import Cand
+    from .records import Cand
     patches = live_patches(conn, source)
     seen = set()
     out = []
@@ -291,7 +293,6 @@ def revoke_patches(conn, tag: str, by: str = "librarian", commit: bool = True) -
 # The admin panel (src/server/catalog/review.ts) runs the same two queries: keep them in step.
 
 CREDIT_FIELD = {"author": "authors", "translator": "translators", "editor": "editors"}
-SCHEME_SOURCE = {"nanl": "nanl", "rokomari_id": "rokomari", "ol_edition": "ol_edition", "purok": "purok"}   # catalog.identifier
 
 
 def credit_targets(conn, work_id: str, person_id: str, role: str) -> list[tuple]:
@@ -373,16 +374,16 @@ def main(argv=None) -> None:
     conn = connect()
     if a.cmd == "run":
         writing(conn, "clean run")
-        lookups, changed = None, set()
+        lookups = None
         for src in [ALIASES.get(x, x) for x in a.sources] or list(SOURCES):
             if src not in SOURCES:
                 raise SystemExit(f"unknown source {src}")
             if a.force or a.sources or stale(conn, src):
                 if src == OL and lookups is None:
                     lookups = ol_lookups(conn)
-                clean_source(conn, src, lookups=lookups, changed=changed)
-        if changed and has_core(conn):
-            reshow(conn, changed)
+                clean_source(conn, src, lookups=lookups)
+        if has_core(conn):
+            reshow(conn)
     elif a.cmd == "status":
         for src, cleaner, recs, at, st in conn.execute(
                 "SELECT source, cleaner, records, cleaned_at::text, stats FROM clean.source_state ORDER BY source"):

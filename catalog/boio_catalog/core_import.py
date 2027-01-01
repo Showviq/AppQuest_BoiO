@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 
 from . import pages
 from .alalc import is_alalc, to_bangla
-from .core_pages import record_order
+from .formulas import record_order
 from .db import copy_of, opened, writing
 from .text import Normalizer, adaptation, bundle_marker, is_bangla, is_generic_title, is_publishers_choice, isbn13, names_compatible, strip_title_tags, title_phon_keys
 from .volumes import plain, volume_of
@@ -327,7 +327,7 @@ def put(conn, h: Held, c, by: str, told: str | None = None) -> tuple[int, str]:
     return s, v
 
 
-ONE_SHOP = "one shop only, nothing else vouches for it"       # as core_fill wrote it: desk give_page looks for these words
+ONE_SHOP = "one shop only, nothing else vouches for it"       # desk give_page looks for these words
 NO_PAGE = "only on books without a page"
 
 
@@ -337,15 +337,18 @@ def one_shop(conn, sets: list[int]) -> list[str]:
     made = [w for (w,) in conn.execute("""SELECT t.id::text FROM core.thing t WHERE t.kind = 'work' AND t.status = 'live' AND t.id IN
             (SELECT (after->>'id')::uuid FROM desk.change WHERE set_id = ANY(%s) AND tbl = 'thing' AND before IS NULL AND after->>'kind' = 'work')
         AND (SELECT bool_and(l.source = 'rokomari') FROM core.edition e JOIN core.record_link l ON l.edition_id = e.id WHERE e.work_id = t.id)""", (sets,))]
-    if not made:
-        return []
+    return sorted(set(made) - backed(conn)) if made else []
+
+
+def backed(conn) -> set[str]:
+    """The books something vouches for, read from the pages as they are now."""
     conn.execute("ANALYZE catalog.work")        # many new rows: the planner would go through them one by one
     for k, v in (("enable_nestloop", "off"), ("work_mem", "64MB"), ("jit", "off"), ("max_parallel_workers_per_gather", "0")):
         conn.execute(f"SET LOCAL {k} = '{v}'")
-    backed = {w for (w,) in conn.execute("SELECT work_id::text FROM serving.work_backed")}
+    out = {w for (w,) in conn.execute("SELECT work_id::text FROM serving.work_backed")}
     for k in ("enable_nestloop", "work_mem"):
         conn.execute(f"SET LOCAL {k} TO DEFAULT")
-    return sorted(set(made) - backed)
+    return out
 
 
 def hold_back(conn, works: list[str], by: str) -> list[int]:
@@ -364,6 +367,29 @@ def hold_back(conn, works: list[str], by: str) -> list[int]:
             AND NOT EXISTS (SELECT 1 FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id JOIN core.thing t ON t.id = e.work_id AND t.status = 'live' WHERE l.publisher_id = p.id)
             AND NOT EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_id = p.id)""", (NO_PAGE, w, w))
     return sets
+
+
+def come_back(conn, sets: list[int], by: str) -> list[int]:
+    """Books held back as one shop's word, on which these change sets put another record: with one of another kind they get their page, and
+    with another of the shop's when that is enough for serving.work_backed (a second edition, a translator we know). → change sets, one a book."""
+    on = conn.execute("""SELECT e.work_id::text, bool_and(l.source = 'rokomari') FROM core.thing t JOIN core.edition e ON e.work_id = t.id JOIN core.record_link l ON l.edition_id = e.id
+        WHERE t.status = 'withheld' AND t.reason LIKE 'one shop only%%' AND t.id IN (SELECT e.work_id FROM desk.change c JOIN core.record_link l ON l.source = c.after->>'source' AND l.source_id = c.after->>'source_id'
+            JOIN core.edition e ON e.id = l.edition_id WHERE c.set_id = ANY(%s) AND c.tbl = 'record_link') GROUP BY 1 ORDER BY 1""", (sets,)).fetchall()
+    why = {w: "a record of another kind vouches for it" for w, shop in on if not shop}
+    if shop_only := [w for w, shop in on if shop]:
+        from . import desk
+        with conn.transaction(force_rollback=True):     # what vouches is read from pages: made for the question, then gone
+            made, _ = desk.apply(conn, [{"action": "give_page", "id": w, "reason": "a question"} for w in shop_only], by)
+            pages.remake(conn, **pages.touched(conn, made))
+            enough = backed(conn)
+        why |= {w: "the shop has more of it now, and that is enough" for w in shop_only if w in enough}
+    if not why:
+        return []
+    from . import desk
+    done, bad = desk.apply(conn, [{"action": "give_page", "id": w, "reason": r} for w, r in sorted(why.items())], by)
+    for x in bad:
+        print("no page:", *x)
+    return done
 
 
 def trial(conn, show: int, sample: int) -> None:
@@ -490,8 +516,9 @@ def main() -> None:
             sets.append(s)
             n[v] += 1
         print(dict(n))
-        if a.dry_run and not any(h.recs[k].source == "rokomari" for k in ids):
-            return c.rollback()
+        if back := come_back(c, sets, "importer"):
+            print(f"{len(back)} books held back as one shop's word have a page now: something else vouches for them")
+            sets += back
         print("pages:", dict(desk.finish(c, sets)))
         if alone := one_shop(c, sets):
             print(f"{len(alone)} of the new books are known from one shop alone: held back (docs/catalog/taking-in.md \"Backed\")")

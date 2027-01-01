@@ -34,7 +34,7 @@ $PY -m boio_catalog curate report            # what is open
 - Check nothing heavy is running first (`docker stats --no-stream`, running python processes): an import or a
   remake of all pages holds locks: do read-only evidence work meanwhile, or stop.
 - **Never run `migrate`, `wikidata-fetch` or any import yourself** unless the user asked in this
-  session. Never edit `catalog/boio_catalog/pages.py`, `core_import.py`, `text.py`, `series.py`, `decisions.py` or `src/`
+  session. Never edit `catalog/boio_catalog/pages.py`, `core_import.py`, `text.py`, `formulas.py`, `series_titles.py` or `src/`
   during a session: rule changes go to `internal/catalog-curation/backlog.md` as proposals.
 - Read `internal/catalog-curation/patterns.md` and the newest file in `internal/catalog-curation/journal/`.
 

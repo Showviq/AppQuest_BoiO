@@ -4,7 +4,6 @@ In-memory fixtures, plain asserts, no database:
 
     .venv/Scripts/python tests/test_publishers.py      (or: python -m unittest discover -s tests)
 """
-from __future__ import annotations
 
 import os
 import sys
@@ -15,7 +14,7 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from boio_catalog import publishers as P  # noqa: E402
-from boio_catalog.build import RegistrantBlocks  # noqa: E402
+from boio_catalog.formulas import RegistrantBlocks  # noqa: E402
 
 
 class ParseName(unittest.TestCase):
@@ -65,44 +64,6 @@ class NamesAlike(unittest.TestCase):
                      ("Bantam Books (India)", "Bantam press (India)"), ("Penguin U.K. (India)", "Penguin Books (India)"),
                      ("W B Saunders Co.", "Saunders Ltd"), ("দীপ প্রকাশন (ভারত)", "Deep Prokashon (Saudi Arabia)")):
             assert not P.names_alike(a, b), (a, b)
-
-
-def cl(names, books=(), authors=(), isbns=(), country=None):
-    return P.Cluster(names=Counter({n: 3 for n in names}), books=set(books), authors=set(authors), isbns=set(isbns), country=country)
-
-
-class PlanMerges(unittest.TestCase):
-    def test_cross_script_needs_a_shared_book_or_two_authors(self):
-        cs = {"bn": cl(["কাকলী প্রকাশনী"], books=[("b1", "a1")], authors=["a1"]),
-              "en": cl(["Kakoli"], books=[("b1", "a1")], authors=["a1"]),
-              "en2": cl(["Kakoli Prokashoni"], books=[("b9", "a9")], authors=["a9"])}
-        u, r, st = P.plan_merges(cs, lambda x: None)
-        assert {(a, b) for a, b, _ in u} == {("en", "bn")}, u
-
-    def test_two_bangla_names_go_to_review(self):
-        cs = {"a": cl(["সময় প্রকাশন"], books=[("b1", "a1")], authors=["a1"]),
-              "b": cl(["সময় প্রকাশনী"], books=[("b1", "a1")], authors=["a1"])}
-        u, r, st = P.plan_merges(cs, lambda x: None)
-        assert not u and len(r) == 1
-
-    def test_countries_differ(self):
-        cs = {"a": cl(["অক্ষর প্রকাশনী"], books=[("b1", "a1")], authors=["a1"], country="BD"),
-              "b": cl(["Akshara Prakāśanī"], books=[("b1", "a1")], authors=["a1"], country="IN")}
-        u, r, st = P.plan_merges(cs, lambda x: None)
-        assert not u and st["refused: countries differ"] == 1
-
-    def test_block(self):
-        cs = {"big": cl(["দাঁড়িকমা প্রকাশনী"], isbns=["9789849000001"]),
-              "small": cl(["Darikoma Prokashoni"], isbns=["9789849000002"])}
-        u, r, st = P.plan_merges(cs, lambda x: "big")
-        assert u == [("small", "big", "block")]
-
-    def test_several_bangla_candidates(self):
-        cs = {"en": cl(["Samay Prakashan"], books=[("b1", "a1")], authors=["a1"]),
-              "a": cl(["সময় প্রকাশন"], books=[("b1", "a1")], authors=["a1"]),
-              "b": cl(["সময় প্রকাশন (ভারত)"], books=[("b1", "a1")], authors=["a1"])}
-        u, r, st = P.plan_merges(cs, lambda x: None)
-        assert not [x for x in u if x[0] == "en"]
 
 
 def rec(source, pub, isbn=None):

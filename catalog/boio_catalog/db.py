@@ -58,7 +58,7 @@ def migrate(conn: psycopg.Connection) -> None:
     after a change to it: `serving rebuild`."""
     _small_shm(conn)
     have = conn.execute("SELECT to_regclass('serving.book_search')").fetchone()[0]
-    for f in sorted(SQL_DIR.glob("*.sql")):
+    for f in sorted(SQL_DIR.glob("*.sql"), key=lambda f: ("serving" in f.name, f.name)):      # search reads columns that later files add
         if not (have and "serving" in f.name):
             conn.execute(f.read_text(encoding="utf-8"))
     conn.commit()
@@ -81,6 +81,20 @@ def migrate_core(conn: psycopg.Connection) -> list[str]:
     for f in core_files():
         conn.execute(f.read_text(encoding="utf-8"))
     return [f.name for f in core_files()]
+
+
+def init_core(conn: psycopg.Connection) -> None:
+    """A core with nothing in it, in a database that has the schema and no books. Where books stand, a remake from an empty core would
+    take every page away."""
+    if has_core(conn):
+        raise SystemExit("this database has a core already: nothing was touched")
+    if not conn.execute("SELECT to_regclass('catalog.work')").fetchone()[0]:
+        raise SystemExit("no catalog schema yet: run `migrate` first")
+    if conn.execute("SELECT EXISTS (SELECT FROM catalog.work) OR EXISTS (SELECT FROM catalog.edition)").fetchone()[0]:
+        raise SystemExit("this database holds books but no core: load a dump that has one (docs/catalog/overview.md)")
+    conn.execute((SQL_DIR / "core" / "core.sql").read_text(encoding="utf-8"))
+    migrate_core(conn)
+    conn.execute((SQL_DIR / "core" / "shown.sql").read_text(encoding="utf-8"))
 
 
 def _hash(data: dict) -> str:
@@ -133,9 +147,3 @@ def set_state(conn: psycopg.Connection, source: str, state: dict) -> None:
 def has_core(conn) -> bool:
     """Does the core (D-120) hold the truth here? Then catalog.* is made from it (pages.py) and corrections go through desk.py."""
     return conn.execute("SELECT to_regclass('core.thing')").fetchone()[0] is not None
-
-
-def no_core(conn, instead: str) -> None:
-    """The old build's ways of writing the catalog stop where the core is: they would undo what was corrected there."""
-    if has_core(conn):
-        raise SystemExit(f"this catalog has a core (docs/catalog/overview.md): {instead}")

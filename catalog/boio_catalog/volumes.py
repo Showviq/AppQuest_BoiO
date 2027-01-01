@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import NamedTuple
 
-from .series import _ORDW, _ROMAN, _SUF, COLLECTION_RE, ORD_WORDS, parse_title, sanskrit_ordinal, work_text
+from .series_titles import _ORDW, _ROMAN, _SUF, COLLECTION_RE, ORD_WORDS, parse_title, sanskrit_ordinal, work_text
 from .sets import span
 
 PLANT_EVERY = 20

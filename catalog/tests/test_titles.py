@@ -5,7 +5,6 @@ checks behind person links. Plain asserts:
 
 The SQL title_key cases run only when the catalog database is reachable.
 """
-from __future__ import annotations
 
 import os
 import sys
@@ -13,9 +12,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.build import _original  # noqa: E402
-from boio_catalog.text import (adaptation, name_keys, names_compatible, number_words,  # noqa: E402
-                               digits_lost, self_subtitle_main, strip_title_tags, title_phon_keys, title_words)
+from boio_catalog.formulas import _original  # noqa: E402
+from boio_catalog.text import adaptation, name_keys, names_compatible, title_phon_keys  # noqa: E402
 
 # Same title in two spellings/scripts: phonetic keys must share one.
 SAME_TITLE = [
@@ -58,20 +56,9 @@ class TitleTest(unittest.TestCase):
         for a, b in DIFFERENT_TITLE:
             assert not set(title_phon_keys(a)) & set(title_phon_keys(b)), (a, b)
 
-    def test_volume_numbers(self):
-        assert not set(title_phon_keys("স্বরবিতান ২২")) & set(title_phon_keys("স্বরবিতান ২"))
-        assert digits_lost("কিরীটী অমনিবাস ৪", "Kiriti Omnibus")
-        assert not digits_lost("কিরীটী অমনিবাস ৪", "Kiriti Omnibus 4") and not digits_lost("কিরীটী", "Kiriti")
-
     def test_phonetic_short(self):
         assert title_phon_keys("Mother") == [] and title_phon_keys("নাইট") == []  # too short to trust
         assert title_phon_keys(None) == []
-
-    def test_title_words(self):
-        # English titles on one phonetic key are told apart by spelling (build: ambiguity check)
-        assert title_words("The Hound of Baskervilles") == title_words("Hound of the Baskervilles (Bengali Edition)")
-        assert title_words("Readings in Microeconomics") != title_words("Readings in Macroeconomics")
-        assert strip_title_tags("The Alchemist (About 65 Million Copies Sold)") == "The Alchemist"
 
     def test_adaptation(self):
         assert adaptation("দি আলকেমিস্ট (গ্রাফিক নভেল)") == ("graphic_novel", "দি আলকেমিস্ট")
@@ -148,39 +135,10 @@ class OriginalTest(unittest.TestCase):
         assert _original([m], "ঘরে বাইরে", set()) == ("ঘরে বাইরে", "bn")
 
     def test_translated_into_bangla(self):
-        from boio_catalog.build import translated_into_bangla as t
+        from boio_catalog.formulas import translated_into_bangla as t
         assert t("Translated Novel") and t("Translations into Bengali") and t("Mystery: Translated & English")
         assert not t("Translations into Arabic") and not t("Translations from Bengali") and not t("Translators")
         assert not t("Translate & Tafseer") and not t("Poem- Bangla")
-
-
-class SelfSubtitleTest(unittest.TestCase):
-    # "MAIN : SUB" where SUB only repeats MAIN → MAIN (build joins it to MAIN's work, same author)
-    SAME = [
-        ("1984 : Nineteen Eighty Four", "1984"), ("1984 Nineteen Eighty Four - (Text)", "1984"),
-        ("Nineteen Eighty-Four (Dystopian Novel)", "1984"), ("Nineteen Eighty-Four", "1984"),
-        ("এক পুলিশের ডায়েরি - পেপারব্যাক", "এক পুলিশের ডায়েরি"), ("দেয়াল : Deyal", "দেয়াল"),
-        ("ময়ূরাক্ষী - Mayurakshi", "ময়ূরাক্ষী"),
-    ]
-    # real subtitles, series, volumes, collections, adaptations, short numbers: never
-    NOT = ["1984 and Animal Farm", "Diary of a Wimpy Kid: Old School", "মাসুদ রানা : কালো কুয়াশা",
-           "Goosebumps : 08 Girl Who Cried Monster", "ভাষা আন্দোলন : ইতিহাস ও তাৎপর্য", "Seven",
-           "Eleven Minutes", "A Thousand Splendid Suns", "দ্য গ্র্যান্ড ডিজাইন : মহান রূপরেখা",
-           "The Alchemist (Graphic Novel)", "তিরমিযী শরীফ - ৬ষ্ঠ খণ্ড", "Songs of Ourselves: Volume 2",
-           "ত্রিত্ববাদ - Trinity", "1984 Deluxe Hardbound Edition"]
-
-    def test_same(self):
-        for t, m in self.SAME:
-            assert self_subtitle_main(t) == m, (t, self_subtitle_main(t))
-
-    def test_not(self):
-        for t in self.NOT:
-            assert self_subtitle_main(t) is None, (t, self_subtitle_main(t))
-
-    def test_number_words(self):
-        assert "nineteeneightyfour" in number_words(1984)
-        assert "onethousandninehundredandeightyfour" in number_words(1984)
-        assert number_words(7) == {"seven"} and "twothousandtwelve" in number_words(2012)
 
 
 class SqlTitleKeyTest(unittest.TestCase):
@@ -232,7 +190,7 @@ class SqlTitleKeyTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    for cls in (TitleTest, OriginalTest, SelfSubtitleTest, SqlTitleKeyTest):
+    for cls in (TitleTest, OriginalTest, SqlTitleKeyTest):
         t = cls()
         for name in dir(t):
             if name.startswith("test_"):

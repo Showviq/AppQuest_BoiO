@@ -6,7 +6,7 @@ price), the product description and the cover image URL (D-061: shown only as a 
 Boi-O's own storage, never hotlinked; catalog/boio_catalog/covers.py). Ratings are NOT stored.
 
 Descriptions are kept in catalog.description (source 'rokomari') but not displayed: they are
-not cleared for public use (see DISPLAY_DESCRIPTION_SOURCES in build.py).
+not cleared for public use (see DISPLAY_DESCRIPTION_SOURCES in formulas.py).
 Note: in this dataset nearly all descriptions are store SEO boilerplate, which clean_description()
 drops, so very few survive.
 The top-level `authors`/`publishers` columns are scraped sidebar text; the real values

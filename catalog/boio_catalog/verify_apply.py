@@ -122,7 +122,7 @@ def no_year(x: dict) -> bool:
 
 def decide(out: Path) -> None:
     from .db import connect
-    from .series import parse_title
+    from .series_titles import parse_title
     conn = connect()
     conn.execute("SET default_transaction_read_only = on")
     conn.execute("SET max_parallel_workers_per_gather = 0")

@@ -80,22 +80,7 @@ def fetch(conn, site: str) -> dict:
 
 # ───────────── matching ─────────────
 
-DDL = """
-CREATE TABLE IF NOT EXISTS clean.publisher_media (
-  site        text NOT NULL,                  -- SITES key
-  kind        text NOT NULL CHECK (kind IN ('photo', 'cover')),
-  source_id   text NOT NULL,                  -- the site's author or book id
-  entity_type text NOT NULL,                  -- person | edition
-  entity_id   uuid NOT NULL,
-  url         text NOT NULL,                  -- the site's image
-  page        text,                           -- where it is shown on the site
-  note        text,                           -- how it matched
-  PRIMARY KEY (site, kind, source_id, entity_id)
-)"""
-
-
 def match(conn, site: str) -> dict:
-    conn.execute(DDL)
     names = SITES[site][1]
     pubs = [r[0] for r in conn.execute(
         "SELECT id FROM catalog.publisher WHERE name_bn = ANY(%s) OR name_en = ANY(%s)", (names, names))]

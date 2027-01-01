@@ -1,4 +1,4 @@
--- Which source record credited each person on an edition, under which spelling (build.py writes it,
+-- Which source record credited each person on an edition, under which spelling (written with the page,
 -- every record of the edition that names a credited person, not only the one whose names were used).
 -- Lets the admin panel and the curate tool turn "wrong author" into clean.patch rows (drop that name
 -- on those records) without the Python name keys (docs/catalog/overview.md "Source records").

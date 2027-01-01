@@ -6,8 +6,8 @@
     python -m boio_catalog purok retire --tag T | --id ID --reason "…"
     python -m boio_catalog purok status
 
-A temporary layer beside nanl, ol_edition and rokomari (docs/catalog/overview.md, docs/catalog/taking-in.md "purok"): raw.record → clean → build
-like the others, with the lowest priority. When a real record of the same book arrives, the build puts both in one
+A temporary layer beside nanl, ol_edition and rokomari (docs/catalog/overview.md, docs/catalog/taking-in.md "purok"): raw.record → clean → core
+like the others, with the lowest priority. When a real record of the same book arrives, both go in one
 edition: the real record's fields win and the page keeps its id, readers' data and slug.
 Every record names its evidence (basis): 'list' (a stored list names the book), 'gap' (volumes on both sides of it
 are known, so it exists; nothing but its number is), 'source' (a page read by a person or a tool, with its URL).
@@ -23,7 +23,7 @@ from collections import Counter, defaultdict
 
 from .db import connect, upsert_raw, writing
 from .ol_covers import URL as OL_COVER
-from .text import Normalizer, clean, is_bangla, isbn13, names_compatible, same_name
+from .text import Normalizer, clean, is_bangla, isbn13
 
 SOURCE = "purok"
 BASES = ("list", "gap", "source")
@@ -33,7 +33,6 @@ LISTED = {"masud_rana": "মাসুদ রানা", "tin_goyenda": "তি�
 MAX_GAP = 10          # more numbers missing than this: the last number is more likely a misread title
 TEXTBOOKS = re.compile(r"excel publishing|এক্সেল পাবলি|বাংলামেড|একাডেমিক প্রেস", re.I)   # as serving.work_backed
 ROLES = {"author": "authors", "translator": "translators", "editor": "editors"}
-_SERIES_NAME = re.compile("(?:" + "|".join(LISTED.values()) + r")\s*(?:সিরিজ)?\s*[:ঃ\-–—]?\s*(?=\S)(.+)$")
 _TO_BN = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
 
 
@@ -66,8 +65,8 @@ def problems(d: dict) -> list[str]:
 
 
 def cand(sid: str, d: dict):
-    """A raw record → build.Cand (clean.cleaned calls it); None for a retired one."""
-    from .build import Cand
+    """A raw record → records.Cand (clean.cleaned calls it); None for a retired one."""
+    from .records import Cand
     if d.get("retired"):
         return None
     title = clean(d.get("title"))
@@ -95,7 +94,7 @@ def place_formats(cands: list) -> int:
 
 def gap_title(base: str, position: str | None, n: int, parts: bool) -> str:
     """The title of an unnamed volume, in the words of its siblings: 'X - ৭ম খণ্ড', 'X ভলিউম ৭', 'X ৭'."""
-    from .series import bn_ordinal
+    from .series_titles import bn_ordinal
     bn = is_bangla(base)
     num = str(n).translate(_TO_BN) if bn else str(n)
     word = re.search(r"খণ্ড|খন্ড|ভাগ|পর্ব|ভলিউম", position or "")
@@ -137,7 +136,7 @@ def _credits(conn, wids: list[str]) -> dict:
 
 def _gaps(conn, tkey, stats: Counter) -> list[tuple[str, dict]]:
     """Volumes missing between numbers we hold, in series found from titles."""
-    from .series import _display_name, parse_title
+    from .series_titles import _display_name, parse_title
     series = {i: s for i, s in _series(conn).items() if s["source"] == "title" and len(s["vols"]) >= 2}
     cred = _credits(conn, [w for s in series.values() for v in s["vols"].values() for w, _, _ in v])
     parsed = {t: parse_title(t) for s in series.values() for v in s["vols"].values() for _, _, t in v}
@@ -197,7 +196,7 @@ def _gaps(conn, tkey, stats: Counter) -> list[tuple[str, dict]]:
 
 def _listed(conn, tkey, stats: Counter) -> list[tuple[str, dict]]:
     """Books and omnibus volumes a stored series list names and the catalog does not have."""
-    from .series import WIKI_SERIES, name_fold, parse_title, parse_wiki_list
+    from .series_titles import WIKI_SERIES, name_fold, parse_title, parse_wiki_list
     out = []
     for key, d in conn.execute("SELECT data->>'series', data FROM raw.record WHERE source = 'wikipedia_list'").fetchall():
         if key not in LISTED:
@@ -266,162 +265,6 @@ def retire(conn, reason: str, tag: str | None = None, ident: str | None = None) 
                         (SOURCE, tag, tag, ident, ident)).fetchall()
     upsert_raw(conn, SOURCE, [(i, {**d, "retired": reason}) for i, d in rows])
     return len(rows)
-
-
-def same_printing(mine: list, theirs: list) -> bool:
-    """A record with an ISBN or a year of its own fills the blanks of an edition only when they can be one edition:
-    a reprint's ISBN on the 1966 edition would be wrong. Both stay editions of one work then."""
-    a, b = {x for c in mine for x in c.isbns}, {x for c in theirs for x in c.isbns}
-    if a and b:
-        return bool(a & b)
-    # a registry year is the year of the ISBN, not of the book
-    ya, yb = {c.year for c in mine if c.year}, {c.year for c in theirs if c.year and c.source != "nanl"}
-    return not (ya and yb) or min(abs(x - y) for x in ya for y in yb) <= 1
-
-
-def other_edition(mine: list, theirs: list) -> bool:
-    """A line of ours about another translator's book, or about a printing long before the edition's registration:
-    another edition of the work (Dinesh Gangopadhyay's অলিভার টুইস্ট is not Asif Mahtab's of 2014; a 1942 রুবাইয়াত
-    is not the one registered in 2026). A publisher's own page is not asked: it speaks of its own edition."""
-    from .build import person_key_text
-    if any(map(is_site, mine)):
-        return False
-    tr = [n for c in mine for n in c.translators if n]
-    held = [n for c in theirs for n in c.translators if n]
-    # the edition's authors and editors too: a shop often puts the translator there
-    known = held + [n for c in theirs for n in (*c.authors, *c.editors) if n]
-    if tr and held and not any(same_name(a, b) or names_compatible(person_key_text(a), person_key_text(b), loose=True)
-                               for a in tr for b in known):
-        return True
-    ours, reg = [c.year for c in mine if c.year], [c.year for c in theirs if c.year and c.source == "nanl"]
-    return bool(ours and reg) and min(reg) - max(ours) > 5
-
-
-def is_site(c) -> bool:
-    """A record read from the publisher's own page (sources/site_books.py)."""
-    return c.source == SOURCE and c.source_id.startswith("site:")
-
-
-def set_credits_right(group: list) -> int:
-    """The publisher's page names author and translator apart; a shop often gives the translator as the author
-    (রুমির প্রেমের কবিতা "by" আনোয়ার হোসেইন মঞ্জু). That name then leaves the other records' authors, and the author
-    the publisher names stands. Only with both named, and only that one person."""
-    n = 0
-    for s in [c for c in group if is_site(c) and c.credits]:     # a person checked: the publisher's credits replace ours
-        for c in group:
-            if c is not s and (c.authors, c.translators, c.editors) != (s.authors, s.translators, s.editors):
-                c.authors, c.translators, c.editors = list(s.authors), list(s.translators), list(s.editors)
-                n += 1
-    for s in [c for c in group if is_site(c) and c.authors and c.translators]:
-        real = [t for t in s.translators if not any(same_name(t, a) for a in s.authors)]
-        for c in group:
-            if c is s or not c.authors:
-                continue
-            wrong = [a for a in c.authors if any(same_name(a, t) for t in real)]
-            if wrong:
-                c.authors = [a for a in c.authors if a not in wrong]
-                c.translators = c.translators or wrong
-                n += 1
-    for s in [c for c in group if is_site(c) and not c.credits]:
-        _fill_blanks_only(s, [c for c in group if not is_site(c)])
-    return n
-
-
-def _fill_blanks_only(s, ours: list) -> None:
-    """A shop's page adds the people a joined edition lacks and never changes who did what: the "author" we know as the
-    translator or editor is not an author, and other people than ours are left out (পেদ্রো পারামো "by" its translator
-    once pushed out Juan Rulfo, whom our record names in Latin letters)."""
-    from .build import person_key_text
-    known = {r: [n for c in ours for n in getattr(c, r)] for r in ("authors", "translators", "editors")}
-    # by sound too: "Manish Roy" of a library is মণীশ রায় of the shop, and that is how the two spellings become one person
-    alike = lambda n, ns: any(same_name(n, x) or names_compatible(person_key_text(n), person_key_text(x), loose=True) for x in ns)
-    if not (s.authors and s.translators):   # both named: the page tells them apart, and is right more often than ours
-        helped = known["translators"] + known["editors"]
-        s.authors = [n for n in s.authors if alike(n, known["authors"]) or not alike(n, helped)]
-    for r, ns in known.items():
-        if ns and getattr(s, r) and not any(alike(n, ns) for n in getattr(s, r)):
-            setattr(s, r, [])
-
-
-def attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
-    """`_attach`, then the credits of every edition a publisher's page shares with another source: most of them were
-    one edition already, by ISBN, before this step."""
-    told = _attach(ed_groups, cands, tkey, norm)
-    for g in ed_groups:
-        cs = [cands[i] for i in g]
-        if any(map(is_site, cs)) and not all(map(is_site, cs)):
-            set_credits_right(cs)
-    return told
-
-
-def _attach(ed_groups: list[list[int]], cands: list, tkey, norm) -> int:
-    """Edition groups (indexes into cands), in place: a purok record joins the edition of the same book from another
-    source: the one it was matched with (`joins`), else same title, or same work and volume, with a shared person or
-    publisher. Returns how many joined."""
-    from .series import parse_title, series_tag_base
-    at = {f"{cands[i].source}:{cands[i].source_id}": g for g in ed_groups for i in g if cands[i].source != SOURCE}
-    told = 0
-    for g in [g for g in ed_groups if all(cands[i].source == SOURCE for i in g)]:
-        to = next((at[j] for i in g if (j := cands[i].joins) in at), None)
-        if to is not None:
-            set_credits_right([cands[i] for i in (*to, *g)])
-        if to is not None and same_printing([cands[i] for i in g], [cands[i] for i in to]):
-            to.extend(g)
-            g.clear()
-            told += 1
-    ed_groups[:] = [g for g in ed_groups if g]
-    mine = [g for g in ed_groups if all(cands[i].source == SOURCE and not cands[i].edition_of for i in g)]
-    if not mine:
-        return told
-
-    def titles(c) -> list[tuple]:
-        i = parse_title(c.title)
-        out = [(c.title, None), (series_tag_base(c.title), None)]
-        if i.marker == "vol" or i.marker == "part":
-            out = [(i.base, i.vol_key)]          # never the bare title: volume 2 is not volume 3
-        elif i.marker and i.base:
-            out.append((i.base, None) if i.marker in ("series", "lead") and i.series else (i.base, i.vol_key))
-        elif m := _SERIES_NAME.match(c.title or ""):     # "মাসুদ রানা : গুপ্তসংঘ": the series named, no number
-            out.append((m.group(1), None))
-        return [(t, v) for t, v in out if t]
-
-    def other_house(site, c) -> bool:   # a publisher's own page speaks of its own edition
-        return is_site(site) and bool(c.publisher) and norm(site.publisher) != norm(c.publisher)
-
-    def persons(c) -> list:
-        return [n for n in (*c.authors, *c.translators, *c.editors) if n]
-
-    def other_people(site, c) -> bool:   # two poets' "নির্বাচিত কবিতা" at one house are two books
-        a, b = persons(site), persons(c)
-        return is_site(site) and bool(a and b) and not any(same_name(x, y) for x in a for y in b)
-
-    def who(c) -> set:
-        return {k for n in (*c.authors, *c.translators, *c.editors, c.publisher) if n and (k := norm(n))}
-
-    tkey.prime([t for g in mine for i in g for t, _ in titles(cands[i])])
-    want: dict[tuple, list] = defaultdict(list)
-    for g in mine:
-        for i in g:
-            for t, v in titles(cands[i]):
-                want[(tkey(t), v)].append(g)
-    people = {k for g in mine for i in g for k in who(cands[i])}
-    near = [(g, c) for g in ed_groups if cands[g[0]].source != SOURCE for c in [cands[g[0]]] if who(c) & people]
-    keyed = [(g, c, titles(c)) for g, c in near]
-    tkey.prime([t for _, _, ts in keyed for t, _ in ts])
-    joined = 0
-    gone = set()
-    for g, c, ts in keyed:
-        for t, v in ts:
-            for m in want.get((tkey(t), v), ()):
-                if id(m) not in gone and who(cands[m[0]]) & who(c) and not other_house(cands[m[0]], c) \
-                        and not other_people(cands[m[0]], c) \
-                        and not other_edition([cands[i] for i in m], [cands[i] for i in g]) \
-                        and same_printing([cands[i] for i in m], [cands[i] for i in g]):
-                    g.extend(m)
-                    gone.add(id(m))
-                    joined += 1
-    ed_groups[:] = [g for g in ed_groups if id(g) not in gone]
-    return told + joined
 
 
 def main(argv=None) -> None:

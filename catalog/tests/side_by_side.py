@@ -51,6 +51,7 @@ def main() -> int:
     p.add_argument("names", nargs="*", help="test_desk or desk; none: all")
     p.add_argument("--workers", type=int, default=0, help="0: as many as the cores and the free memory allow")
     p.add_argument("--slowest", type=int, default=5)
+    p.add_argument("--no-database", action="store_true", help="only the files that open none")
     a = p.parse_args()
     want = {n if n.startswith("test_") else f"test_{n}" for n in a.names}
     files = {f.stem: f.read_text(encoding="utf-8") for f in sorted(HERE.glob("test_*.py")) if not want or f.stem in want}
@@ -58,6 +59,8 @@ def main() -> int:
         p.error(f"no such file: {', '.join(sorted(want - files.keys()))}")
     shared = [n for n, src in files.items() if OPENS.search(src) and n != "test_core"]
     alone = sorted((n for n in files if n not in shared), key=lambda n: (n != "test_core", -len(files[n])))
+    if a.no_database:
+        shared, alone = [], [n for n in alone if n != "test_core"]
     jobs = ([shared] if shared else []) + [[n] for n in alone]
     workers = min(a.workers or max(1, min(os.cpu_count() or 1, int((free_gb() - 0.5) / EACH_GB))), len(jobs))
     t, rows = time.monotonic(), []

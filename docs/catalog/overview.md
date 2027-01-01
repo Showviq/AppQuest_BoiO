@@ -34,6 +34,9 @@ From `catalog/`, `.venv/Scripts/python -m boio_catalog.…` with `PYTHONIOENCODI
 | Where the catalog stands | `progress` (`priority`, `sources`, `covers`, `all`) |
 | End of a session | `bash close_session.sh`: addresses, categories, shown titles, search; only what is out of date. `session status` says what that is |
 | Our own books (`ref.book`) up to date | `session books`, before a round of checking or `progress` |
+| An empty database | `core init` |
+| After pulling code with new files in `sql/core/` | `core migrate` (safe to repeat). Undo and its tests stop until it is done |
+| After a change to `002_serving.sql` | `serving rebuild`, then the end of a session |
 | Every page again, after a change to a formula | `pages all`; `pages facts` when many books came in |
 | Is it sound? | `tests/test_core.py`; on a copy `core_trial`, `core_import trial`, `core_check` |
 
@@ -50,7 +53,7 @@ One line is one correction, one change set and one undo:
 | `not_same_work`, `not_same_person`, `not_same_publisher` | keep apart. Only on proof that they differ: unproven stays open, or it blocks a later join |
 | `split_person`, `split_edition`, `move_record` | part; the record's credits go along. Volumes that share an ISBN: move each record |
 | `set`, `unset`, `patch` | one value: title, year, publisher, a field of one record |
-| `drop_credit`, `translator_credit`, `not_person` | who made it. `not_person` empties every book of that name: read [people](people.md) "Corporate authors" first |
+| `drop_credit`, `translator_credit`, `not_person` | who made it. `not_person` of a book's only author needs a `label`: [people](people.md) "Corporate authors" |
 | `type`, `leave_out`, `sacred`, `not_sacred`, `give_page` | what it is and where it shows ([taking in](taking-in.md), [types](types.md)) |
 | `series_new`, `series_add`, `series_drop`, `series_name`, `series_kind`, `holds`, `one_book`, `own_volumes`, `set_out` | [series](series.md) |
 | `work_wikidata`, `person_wikidata`, `not_work_wikidata`, `work_relation` | outside items, adaptations |
@@ -127,7 +130,7 @@ After a change to a matching, type or visibility rule:
 
 ## Working safely
 
-- Dump the database before a round. One heavy job at a time: memory is tight. One session writes at a time; the others read and write files of their own.
+- Dump the database before a round. One heavy job at a time: memory is tight. One session writes at a time, a second one is refused and told who the first is; the others read and write files of their own.
 - Two readers are two only when neither can see the other's answers: separate folders and scratch files.
 - Dry run, read it, apply. Every load has a tag, every correction a change set number; write the way back in the journal.
 - A random 40 of any load are read by somebody who did not make it. The sample shows title, people, year and publisher, of both sides of a join. Two or more wrong: find the cause, mend the whole file, draw 40 others.

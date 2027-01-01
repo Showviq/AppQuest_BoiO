@@ -3,7 +3,6 @@ scripts, Commons licence check, ambiguity handling. Plain asserts, no network:
 
     .venv/Scripts/python tests/test_wikidata.py      (or: python -m unittest discover -s tests)
 """
-from __future__ import annotations
 
 import os
 import sys
@@ -11,12 +10,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from boio_catalog.build import WdNames, first_year, wd_names, wd_original  # noqa: E402
+from boio_catalog.formulas import first_year, wd_original  # noqa: E402
 from boio_catalog.sources.wikidata import WorkMatcher, claim_ids, is_free, year_of  # noqa: E402
-
-
-def tkey(s):  # stand-in for catalog.title_key: enough for these cases (spaces, ী/ি folded)
-    return s.replace(" ", "").replace("ী", "ি").replace(".", "") if s else None
 
 
 ALCHEMIST = {"labels": {"bn": "দি আলকেমিস্ট", "en": "The Alchemist", "pt": "O Alquimista"},
@@ -42,32 +37,6 @@ class OriginalTest(unittest.TestCase):
     def test_unknown_or_several(self):
         assert wd_original({"labels": {"en": "X"}}, "এক্স") is None
         assert wd_original({"langs": ["en", "fr"]}, "এক্স") is None
-
-
-class NamesTest(unittest.TestCase):
-    HEMINGWAY = {"labels": {"en": "Ernest Hemingway", "bn": "আর্নেস্ট হেমিংওয়ে"},
-                 "aliases": {"en": ["Ernest Miller Hemingway"]}}
-    DOSTOEVSKY = {"labels": {"en": "Fyodor Dostoevsky", "bn": "ফিওদোর দস্তয়েভস্কি", "ru": "Фёдор Достоевский"},
-                  "native": ["Фёдор Миха́йлович Достое́вский"]}
-    COELHO = {"labels": {"en": "Paulo Coelho", "bn": "পাওলো কোয়েলহো"}}
-
-    def test_spellings(self):
-        h = WdNames(wd_names(self.HEMINGWAY), tkey)
-        for n in ("Ernest Hemingway", "ERNEST HEMINGWAY", "আর্নেস্ট হেমিংওয়ে", "অর্নেস্ট হেমিংওয়ে", "Earnest Hemingway"):
-            assert h.match(n, tkey), n
-        for n in ("Collins Hemingway", "আর্নেস্ট রাদারফোর্ড", "হুমায়ূন আহমেদ"):
-            assert not h.match(n, tkey), n
-        d = WdNames(wd_names(self.DOSTOEVSKY), tkey)
-        for n in ("Fyodor Dostoyevsky", "ফিওদর দস্তয়েভস্কি", "ফিওদোর দস্তয়েভস্কি"):
-            assert d.match(n, tkey), n
-        c = WdNames(wd_names(self.COELHO), tkey)
-        assert c.match("পাওলো কোয়েলহো", tkey) and c.match("Paulo Coelho", tkey)
-        assert not c.match("পাওলো কোয়েলো", tkey)   # phonetic key too short to trust alone
-        assert not c.match("পাওলো ফ্রেইরি", tkey)
-
-    def test_wd_names(self):
-        assert "Фёдор Миха́йлович Достое́вский" in wd_names(self.DOSTOEVSKY)
-        assert "Ernest Miller Hemingway" in wd_names(self.HEMINGWAY)
 
 
 class SourceTest(unittest.TestCase):
@@ -120,7 +89,7 @@ class FirstYearTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    for cls in (OriginalTest, NamesTest, SourceTest, FirstYearTest):
+    for cls in (OriginalTest, SourceTest, FirstYearTest):
         t = cls()
         for name in dir(t):
             if name.startswith("test_"):

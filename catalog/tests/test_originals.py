@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from boio_catalog.build import with_said
+from boio_catalog.formulas import with_said
 from boio_catalog.originals import LOAN, SAYS, collect, collect_authors
 
 

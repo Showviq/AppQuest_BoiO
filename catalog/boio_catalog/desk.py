@@ -23,7 +23,7 @@ import psycopg
 
 from . import pages, sacred
 from .db import opened
-from .series import COLLECTION_RE, SERIES_PHON_MIN, work_text
+from .series_titles import COLLECTION_RE, SERIES_PHON_MIN, work_text
 from .text import Normalizer, is_bangla, title_phon_keys
 from .volumes import VOLUME, ends, plain, volume_of
 

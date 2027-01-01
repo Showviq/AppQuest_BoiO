@@ -26,7 +26,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .db import connect
-from .build import translated_into_bangla
+from .formulas import translated_into_bangla
 from .ref import title_key
 from .text import is_generic_title, is_selection_title, title_phon_keys, title_rom_close
 

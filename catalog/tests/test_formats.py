@@ -2,7 +2,7 @@
 import unittest
 
 from boio_catalog import purok
-from boio_catalog.build import Cand, own_tags
+from boio_catalog.records import Cand
 
 ISBN = "9780061120084"
 
@@ -32,33 +32,6 @@ class PlaceTest(unittest.TestCase):
         self.assertEqual(purok.place_formats(cands), 1)
         self.assertEqual(cands, [book, audio])
         self.assertEqual((audio.title, audio.lang, audio.work_hint), ("To Kill a Mockingbird", "en", "ol:OL1W"))
-
-
-class Rows(list):
-    fetchall = lambda self: list(self)  # noqa: E731
-
-
-class Conn:
-    def __init__(self, narrated):
-        self.narrated = narrated
-
-    def execute(self, q, *_):
-        return Rows(self.narrated if "narrators" in q else [])
-
-
-class NarratorTest(unittest.TestCase):
-    def tags(self, *row):
-        tags = {}
-        own_tags(Conn([row]), tags, norm=lambda s: s)
-        return tags
-
-    def test_a_narrator_is_not_the_writer_of_that_name(self):
-        self.assertEqual(self.tags("ol:OL1M", ["John Lee"], ["Ken Follett"], None), {("purok", "ol:OL1M", "John Lee"): "narrator"})
-
-    def test_an_author_reading_their_own_book_stays_one_person(self):
-        self.assertEqual(self.tags("ol:OL1M", ["Neil Gaiman"], ["Neil Gaiman"], None), {})
-        tag = {"name": "John Lewis", "tag": "ol-OL5A"}
-        self.assertEqual(self.tags("ol:OL1M", ["John Lewis"], ["John Lewis"], tag), {("purok", "ol:OL1M", "John Lewis"): "ol-OL5A"})
 
 
 if __name__ == "__main__":

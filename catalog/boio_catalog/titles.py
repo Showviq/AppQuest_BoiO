@@ -89,7 +89,7 @@ def spelt(bangla: str, latin: str) -> bool:
 
 
 def load(conn) -> list[dict]:
-    """Every work with the title the build gave it, and what the sources call it."""
+    """Every work with the title the sources gave it, and what the sources call it."""
     conn.execute("SET max_parallel_workers_per_gather = 0")
     eds, own = defaultdict(Counter), defaultdict(Counter)
     for w, t, lang in conn.execute("""SELECT e.work_id::text, e.title, e.lang FROM catalog.edition e JOIN catalog.work w ON w.id = e.work_id
@@ -166,7 +166,7 @@ def non_bangla(conn) -> set[str]:
 
 
 def english_words(books: list[dict]) -> set[str]:
-    """Words that stand in three or more titles of books first written in English, as the build shows them in Latin letters."""
+    """Words that stand in three or more titles of books first written in English, as they are shown in Latin letters."""
     n = Counter(w for b in books if b["lang"] == "en" and not is_bangla(b["title"]) for w in set(WORD.findall(b["title"].lower().replace("’", "'"))))
     return {w for w, k in n.items() if k >= 3}
 

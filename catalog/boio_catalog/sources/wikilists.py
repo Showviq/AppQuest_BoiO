@@ -2,7 +2,7 @@
 
 A handful of pages only (PAGES), fetched in one or two MediaWiki API requests (≤ 1 request/second,
 User-Agent with WIKIMEDIA_CONTACT, see sources/wikipedia.py). Each page is stored as fetched
-(wikitext + revision id), keyed by the page title; build parses it (series.py) into
+(wikitext + revision id), keyed by the page title; series_titles.py reads it into
 "volume → contained titles" and "series → ordered titles". Nothing personal is ever sent.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from .wikipedia import Client
 
 SOURCE = "wikipedia_list"
 API = "https://bn.wikipedia.org/w/api.php"
-# page title → series key (series.WIKI_SERIES). Redirects are followed.
+# page title → series key (series_titles.WIKI_SERIES). Redirects are followed.
 PAGES = {
     "তিন গোয়েন্দা সিরিজের বইয়ের তালিকা": "tin_goyenda",
     "মাসুদ রানা সিরিজ": "masud_rana",

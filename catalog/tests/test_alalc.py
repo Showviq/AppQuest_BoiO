@@ -1,8 +1,6 @@
 import unittest
 
 from boio_catalog.alalc import to_bangla, to_bangla_name
-from boio_catalog.small_people import kind_of_name, middle_missing
-from boio_catalog.small_pub import not_publisher
 
 
 class ToBangla(unittest.TestCase):
@@ -51,24 +49,6 @@ class Display(unittest.TestCase):
         assert not displayable(to_bangla("Nādīra"), lex)          # the cataloguer's slip stays romanized
         assert not displayable(to_bangla("Shātera daśakera"), lex)  # ষাতের: not a word
         assert not displayable(None, lex) and not displayable("Kabita", lex)
-
-
-class SmallEntries(unittest.TestCase):
-    def test_not_publisher(self):
-        self.assertEqual(not_publisher("Adarsha Printers"), "printer")
-        self.assertEqual(not_publisher("Bryāka Prinṭārsa"), "printer")
-        self.assertIsNone(not_publisher("Hīrā Prinṭārsa eṇḍa Pābaliśārsa"))   # prints and publishes
-        self.assertIsNone(not_publisher("Kumudranjan Ray"))
-        self.assertIsNone(not_publisher("দে বুক স্টোর"))
-        self.assertEqual(not_publisher("2011."), "number")
-        self.assertEqual(not_publisher("Kalakata"), "place")
-
-    def test_people(self):
-        self.assertEqual(kind_of_name("Not Applicable"), "junk")
-        self.assertEqual(kind_of_name("Bangladesh Bureau of Statistics"), "not_person")
-        self.assertIsNone(kind_of_name("সুকুমার রায়"))
-        self.assertTrue(middle_missing("Abul Ahsan Chowdhury", "Abul Chowdhury"))
-        self.assertFalse(middle_missing("Abul Ahsan", "Abul Kalam"))
 
 
 if __name__ == "__main__":

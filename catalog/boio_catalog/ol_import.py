@@ -405,7 +405,7 @@ def answers(out: Path, parts: list[Path]) -> tuple[dict, dict]:
 
 def assemble(out: Path, both: bool) -> None:
     """One reading (r1…), or two that must agree the book is known (`--both`: r1… and s1…, for books without evidence)."""
-    from . import build, purok
+    from . import purok, records
     from .text import entry_kind, is_academic, is_report
     cards, writers, keys = (json.loads((out / f).read_text(encoding="utf-8")) for f in ("cand.json", "authors.json", "hkey.json"))
     fix = json.loads(f.read_text(encoding="utf-8")) if (f := out / "fix.json").exists() else {}      # {number: {code: [..] or null}} by hand
@@ -490,8 +490,8 @@ def assemble(out: Path, both: bool) -> None:
                 d["cover_ol"] = c["cover"]
             x = purok.cand(d["id"], d)
             before, bad = list(x.authors), purok.problems(d)
-            if not build.clean_record(x, Counter()) or x.authors != before or x.flags:
-                bad.append("the build would misread it")
+            if not records.clean_record(x, Counter()) or x.authors != before or x.flags:
+                bad.append("the cleaner would misread it")
             if is_academic(title, []) or is_report(title, False, []) or entry_kind(has_isbn=False, rokomari_only=True, subjects=[], title=x.title):
                 bad.append("the title reads as a report, an issue or a course book")
             if bad:

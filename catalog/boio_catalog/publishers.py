@@ -1,8 +1,7 @@
 """Publishers: duplicate merges, clean names, kind / country, self-published status, listing.
 
 docs/catalog/publishers.md "Publishers" is the rule book.
-Pure functions (no database): build.py calls them at step 4 (merges), in the edition loop (each
-edition's publisher status) and when it writes the publisher rows (profile fields).
+Pure functions, no database.
 
   * Merges are provable or not made: the registry's registrant block plus the same name, or the
     same name across scripts plus a shared book (or two shared authors). Anything weaker goes to
@@ -19,7 +18,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from .text import (_PUB_BUSINESS_BN, _PUB_BUSINESS_LATIN, _ascii_lower, is_bangla, name_keys, names_compatible,
@@ -161,11 +160,6 @@ def parse_name(raw: str | None) -> Parsed:
     return out
 
 
-def display_name(raw: str | None) -> str | None:
-    p = parse_name(raw)
-    return p.name
-
-
 # Business-word families: two names whose business words are both present must share a family
 # (প্রকাশনী ~ Publications, but "Book House" ≠ প্রকাশনী, "Press" ≠ "Books": Bantam Press ≠ Bantam Books,
 # সালমান প্রকাশনী ≠ Solemania Book House).
@@ -246,221 +240,13 @@ def names_alike(a: str | None, b: str | None) -> bool:
     return not ka and not kb and ra == rb
 
 
-# ───────────────────────── merges (build step 4) ─────────────────────────
-
-
-@dataclass
-class Cluster:
-    """One publisher cluster after the ISBN links (DSU root), as the merge rules see it."""
-    names: Counter = field(default_factory=Counter)   # source spelling → records
-    books: set = field(default_factory=set)            # (title_key, first author cluster)
-    authors: set = field(default_factory=set)          # first author clusters
-    isbns: set = field(default_factory=set)            # its records' own ISBNs
-    country: str | None = None                         # BD / IN / other from its records (country_of)
-    editions: int = 0                                  # editions (edition groups) it publishes
-    people: set = field(default_factory=set)           # credited people: authors, translators, editors
-
-    @property
-    def bangla(self) -> bool:
-        return any(_BN.search(n) for n in self.names)
-
-    @property
-    def printer(self) -> bool:
-        return bool(self.names) and is_printer_name(self.top(1)[0]) and not any(_PUBLISHING_WORD.search(n) for n in self.top())
-
-    def top(self, k: int = 4) -> list[str]:
-        return [n for n, _ in self.names.most_common(k)]
-
-
-def _alike(a: Cluster, b: Cluster) -> bool:
-    return any(names_alike(x, y) for x in a.top() for y in b.top())
-
-
-def _converted(name: str) -> str | None:
-    """A library-romanized (ALA-LC) publisher name in Bangla script (Ānanda Pābaliśārsa →
-    আনন্দ পাবলিশার্স), for matching only; None when it is not confidently ALA-LC."""
-    from .alalc import to_bangla
-    n = parse_name(name).name
-    return to_bangla(n) if n and not _BN.search(n) and _ALA.search(n.lower()) else None
-
-
-def _alalc_alike(a: Cluster, b: Cluster) -> bool:
-    """A's ALA-LC spelling, converted, equals one of B's Bangla spellings without business words
-    (business-word families, when both have them, still of one family)."""
-    for x in a.top():
-        c = _converted(x)
-        if not c or not _core(c):
-            continue
-        for y in b.top():
-            if _BN.search(y) and _core(c) == _core(y):
-                fa, fb = families(c), families(y)
-                if not (fa and fb and not fa & fb):
-                    return True
-    return False
-
-
-SMALL_EDITIONS = 2   # the small rule: a publisher with 1–2 editions …
-BIG_EDITIONS = 3     # … and one with 3+
-
-
-def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
-    """clusters: root → Cluster; block_root(isbn) → root of the cluster owning the ISBN's
-    registrant block (or None). Returns (unions [(a, b, rule)], reviews [(a, b, payload)], stats).
-
-    Rules (docs/catalog/publishers.md "Publishers"), each needing two kinds of evidence:
-      block        every ISBN of A that lies in an owned registrant block lies in B's, and the
-                   names are alike (Darikoma Prokashoni = দাঁড়িকমা প্রকাশনী, ইসলামিক ফাউন্ডেশন = Islamic Foundation)
-      cross-script A has only Latin spellings, B a Bangla one; names alike; a shared book (same
-                   title by the same author) or 2+ shared authors; B the only such Bangla-named cluster
-      latin        A and B have only Latin spellings (library romanization typos: Isalāmika Phāuṇḍeśana
-                   Bāṃlādeśa / Bāṃldeśa); names alike; a shared book (shared authors only: review)
-      small        A has 1–2 editions, B 3+; names alike, or A's ALA-LC spelling converted to Bangla
-                   is B's Bangla name without business words; a shared credited person (author,
-                   translator, editor) or a shared book; B the only such candidate (several →
-                   review); never two Bangla-named clusters (→ review), never a personal name on A
-    Never: countries known and different (a Kolkata house and a Dhaka one of one name); two
-    Bangla-named clusters by name (they go to review, as সময় প্রকাশন / সময় প্রকাশনী can be two firms);
-    a printer (is_printer_name), except by the block rule."""
-    unions, reviews, st = [], [], Counter()
-    # candidate pairs share a name key (sound key of the core, letters of the core, whole name)
-    idx: dict = {}
-    for r, c in clusters.items():
-        keys = set()
-        for n in c.top():
-            k = name_key(n)
-            if k:
-                keys.add("k:" + k)
-            rr = title_rom(_core(n))
-            if len(rr) >= 4:
-                keys.add("r:" + rr)
-            x = _compact(n)
-            if len(x) >= 6:
-                keys.add("c:" + x)
-            b = n if _BN.search(n) else _converted(n)   # the small rule's ALA-LC → Bangla match
-            if b and len(_core(b)) >= 2:
-                keys.add("b:" + _core(b))
-        for k in keys:
-            idx.setdefault(k, set()).add(r)
-    pairs = set()
-    for k, rs in idx.items():
-        if 1 < len(rs) <= 25:
-            rs = sorted(rs)
-            pairs.update((rs[i], rs[j]) for i in range(len(rs)) for j in range(i + 1, len(rs)))
-    # registrant-block evidence: A's ISBNs in owned blocks, all owned by B
-    block_home: dict = {}
-    for r, c in clusters.items():
-        owners = Counter(o for o in (block_root(x) for x in c.isbns) if o is not None)
-        if owners and len(owners) == 1:
-            block_home[r] = next(iter(owners))
-    small_to, small_reviews = _plan_small(clusters, pairs, block_home, st)
-    by_a: dict = {}
-    for a, b in pairs:
-        A, B = clusters[a], clusters[b]
-        if a in small_to or b in small_to:   # the small rule decided (a merge)
-            continue
-        if not _alike(A, B):
-            continue
-        if A.country and B.country and A.country != B.country:
-            st["refused: countries differ"] += 1
-            continue
-        shared_books = A.books & B.books
-        shared_authors = A.authors & B.authors
-        if block_home.get(a) == b or block_home.get(b) == a:
-            small, big = (a, b) if block_home.get(a) == b else (b, a)
-            unions.append((small, big, "block"))
-            st["block"] += 1
-            continue
-        if A.printer or B.printer:
-            st["refused: a printer"] += 1
-            continue
-        strong = bool(shared_books) or len(shared_authors) >= 2
-        if not strong:
-            if shared_authors:
-                st["review: one shared author"] += 1
-                reviews.append((a, b, _payload(A, B, shared_books, shared_authors, "alike names, one shared author")))
-            continue
-        if A.bangla and B.bangla:
-            st["review: two Bangla names"] += 1
-            reviews.append((a, b, _payload(A, B, shared_books, shared_authors, "alike Bangla names, shared books")))
-            continue
-        if A.bangla:   # a: the Latin-only one
-            a, b, A, B = b, a, B, A
-        by_a.setdefault(a, []).append((b, shared_books, shared_authors))
-    for a, cands in by_a.items():
-        bn = [x for x in cands if clusters[x[0]].bangla]
-        lat = [x for x in cands if not clusters[x[0]].bangla]
-        if len(bn) > 1:
-            st["review: several Bangla candidates"] += 1
-            for b, sb, sa in bn:
-                reviews.append((a, b, _payload(clusters[a], clusters[b], sb, sa, "alike names, several candidates")))
-            continue
-        if bn:
-            unions.append((a, bn[0][0], "cross-script"))
-            st["cross-script"] += 1
-        for b, sb, sa in lat:
-            if not sb:   # two Latin spellings: shared authors alone are not enough (Hachette India ≠ Hachette Book)
-                st["review: Latin names, shared authors only"] += 1
-                reviews.append((a, b, _payload(clusters[a], clusters[b], sb, sa, "alike names, shared authors only")))
-                continue
-            unions.append((a, b, "latin"))
-            st["latin"] += 1
-    for a, b in small_to.items():
-        unions.append((a, b, "small"))
-    seen = {frozenset((a, b)) for a, b, _ in reviews}
-    reviews += [r for r in small_reviews if frozenset(r[:2]) not in seen]
-    return unions, reviews, st
-
-
-def _plan_small(clusters: dict, pairs: set, block_home: dict, st: Counter) -> tuple[dict, list]:
-    """The small rule (plan_merges): {small root: big root} to merge, and reviews. Measured
-    2026-12-11 on the built catalog: 360 merges, 30 of 30 sampled right."""
-    cands: dict = {}
-    for a, b in pairs:
-        if block_home.get(a) == b or block_home.get(b) == a:
-            continue   # the block rule's
-        for s, g in ((a, b), (b, a)):
-            S, G = clusters[s], clusters[g]
-            if not (1 <= S.editions <= SMALL_EDITIONS and G.editions >= BIG_EDITIONS):
-                continue
-            if s in block_home or S.printer or G.printer or (S.country and G.country and S.country != G.country):
-                continue
-            if any(looks_personal(parse_name(n).name or n) for n in S.top()):
-                continue   # an author's own name as publisher: self-published, not a duplicate
-            if not (_alike(S, G) or _alalc_alike(S, G)):
-                continue
-            if S.people & G.people or S.books & G.books:
-                cands.setdefault(s, []).append(g)
-    merge, reviews = {}, []
-    for s, gs in cands.items():
-        S = clusters[s]
-        if len(gs) > 1:
-            st["review: small, several candidates"] += 1
-            reviews += [(s, g, _payload(S, clusters[g], S.books & clusters[g].books, S.people & clusters[g].people,
-                                        "small publisher, alike names, several candidates")) for g in gs]
-        elif S.bangla and clusters[gs[0]].bangla:
-            st["review: small, two Bangla names"] += 1
-            G = clusters[gs[0]]
-            reviews.append((s, gs[0], _payload(S, G, S.books & G.books, S.people & G.people,
-                                                "small publisher, alike Bangla names, shared person or book")))
-        else:
-            merge[s] = gs[0]
-            st["small"] += 1
-    return merge, reviews
-
-
-def _payload(A: Cluster, B: Cluster, books: set, authors: set, rule: str) -> dict:
-    return {"a": A.top(1)[0] if A.names else None, "b": B.top(1)[0] if B.names else None,
-            "evidence": len(books) or len(authors), "a_books": len(A.books), "b_books": len(B.books),
-            "rule": rule}
-
-
 # ───────────────────────── per edition: self-published, filled from the ISBN block ─────────────────────────
 
 STATUS_SHOWN_SELF = ("confirmed_self", "likely_self")
 KINDS = {"trade", "academic", "institution", "self_published", "foreign", "printer", "unknown"}
 COUNTRIES = {"BD", "IN", "other"}
 # edition.extra.publisher_status values; "manual" = a person set the publisher, "not_self" = a person
-# said the author-named publisher is not self-publishing (both from overrides, build.apply_overrides)
+# said the author-named publisher is not self-publishing (both from overrides)
 STATUSES = {"confirmed_self", "likely_self", "unknown_self", "suspect_source_error", "inferred_from_isbn_block",
             "distributor_only", "manual", "not_self"}
 

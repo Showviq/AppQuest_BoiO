@@ -5,7 +5,7 @@
     remake(conn)                                                         # all of them
 
 Reads core.*, clean.record with its patches, and outside facts (raw.record, catalog.enrichment). Writes only rows that differ, in the
-caller's transaction. The formulas are core_pages.py and core_pages2.py. Search (serving.book_search) is refreshed once per session.
+caller's transaction. The formulas are formulas.py. Search (serving.book_search) is refreshed once per session.
 """
 from __future__ import annotations
 
@@ -18,10 +18,11 @@ from . import clean as cleaning
 from . import enrich, ol_covers, publishers as pubs, purok, sacred
 from .alalc import is_alalc, title_lexicon, to_bangla
 from .bn_names import load_names
-from .build import (COVER_SOURCE, DESCRIPTION_LICENSE, DISPLAY_DESCRIPTION_SOURCES, PROFILE_FIELDS, Cand, RegistrantBlocks, _publisher_rows, _year,
-                    author_languages, clean as clean_text, contents_lines, description_value, ol_description, same_original)
-from .core_pages import ROLES, edition_credits, edition_row, record_order, work_row
-from .core_pages2 import edition_publisher, listing, person_name
+from .formulas import COVER_SOURCE, DESCRIPTION_LICENSE, DISPLAY_DESCRIPTION_SOURCES, PROFILE_FIELDS, RegistrantBlocks, _publisher_rows, author_languages, contents_lines, description_value, same_original
+from .records import Cand, _year, ol_description
+from .text import clean as clean_text
+from .formulas import edition_credits, edition_row, record_order, work_row
+from .formulas import edition_publisher, listing, person_name
 from .en_names import load_names as load_en_names
 from .sets import fill_sets
 from .text import is_academic, is_bangla, strip_subtitle_tag, strip_title_tags
@@ -251,7 +252,7 @@ def books(conn, works: set | None) -> Counter:
     off, no_cover = covers_off(conn)
     copy = once(conn, "copies", lambda: dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok'").fetchall()))
     media = {}
-    for e, u in q("SELECT entity_id::text, url FROM clean.publisher_media WHERE kind = 'cover' ORDER BY entity_id, site"):
+    for e, u in q("SELECT entity_id::text, url FROM clean.publisher_media WHERE kind = 'cover' ORDER BY entity_id, site, source_id"):
         media.setdefault(e, u)
     seen_at = q("SELECT max(seen_at) FROM catalog.offer").fetchone()[0]
 
@@ -437,7 +438,7 @@ def people(conn, ids: set | None) -> Counter:
     credited = {p: v for p, v in q(f"SELECT id::text, value FROM ({enrich.CREDITED}) x{lim2}", a2)}
     own_page = {p for (p,) in q(enrich.OWN_PAGE_BIOS, (list(enrich.AUTHOR_PAGES),))}
     photo = {}
-    for p, u, page in q("SELECT entity_id::text, url, page FROM clean.publisher_media WHERE kind = 'photo' ORDER BY entity_id, site"):
+    for p, u, page in q("SELECT entity_id::text, url, page FROM clean.publisher_media WHERE kind = 'photo' ORDER BY entity_id, site, source_id"):
         photo.setdefault(p, {"url": u, "page": page, "license": None, "artist": None, "source": "publisher"})
     copy = once(conn, "photo copies", lambda: dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok' AND source IN ('commons', 'publisher_photo')").fetchall()))
     rows, alias = [], []
@@ -647,69 +648,6 @@ def refresh_facts(conn) -> dict:
         "SELECT publisher_id::text, publisher_said FROM core.record_link WHERE source = 'nanl' AND publisher_id IS NOT NULL AND publisher_said IS NOT NULL")}
     out["isbn blocks"] = set_facts(conn, "isbn block", {f"{of[b[1]]} {b[0]}" for c in regs for x in c.isbns if (b := blocks.block(x)) and b[1] in of})
     return out
-
-
-def keep_ties(conn) -> int:
-    """Once, right after the fill, while catalog.* is still the old build's: where two values are equally good, today's is written down
-    (`tie title`, `tie title_rom`; `first record`: which of two records of one source speaks). The switch renames nothing;
-    a title that becomes the most used still wins."""
-    from .build import _PAPER
-    from .core_pages import COLUMN
-    from .core_pages import EDITION as PARTS
-    s, rows, note = Slice(conn, None), [], "shown when the core was filled"
-    fields = [COLUMN.get(a, a) for a, _ in PARTS]
-    cover = defaultdict(set)
-    for e, u in conn.execute("SELECT edition_id::text, url FROM catalog.cover"):
-        cover[e].add(u)
-    old = {r[0]: r[1:] for r in conn.execute(f"SELECT id::text, {', '.join(fields)} FROM catalog.edition")}
-    for e, cs in s.recs.items():
-        if e not in old or len({c.source for c in cs}) == len(cs):
-            continue
-        best = None
-        for c in cs:
-            order = sorted(cs, key=lambda x: (x.prio, x.source, x is not c, record_order(x)))
-            row, seen = edition_row(order), {}
-            for x in order:
-                if x.cover:
-                    seen[x.source] = x.cover
-            score = sum(row[f] == v for f, v in zip(fields, old[e])) + len(set(seen.values()) & cover[e])
-            if best is None or score > best[0]:
-                best = (score, c, row, order)
-        if best[3] != cs:
-            rows.append((e, "first record", J(best[1].source_id), note))
-            s.rows[e] = best[2]
-    for w, title, rom in conn.execute("SELECT id::text, title, title_rom FROM catalog.work").fetchall():
-        for f, now, vals in (("title", title, [_PAPER.sub("", s.rows[e]["title"]) or s.rows[e]["title"] for e in s.eds[w] if s.rows[e]["title"]]),
-                             ("title_rom", rom, [s.rows[e]["title_rom"] for e in s.eds[w] if s.rows[e]["title_rom"]])):
-            if f == "title":
-                vals = [x for x in vals if is_bangla(x)] or vals
-            n = Counter(vals)
-            top = max(n.values(), default=0)
-            if n.get(now) == top and now != next(v for v in n if n[v] == top) and f not in s.fixed[w]:
-                rows.append((w, "tie " + f, J(now), note))
-    return note_down(conn, rows)
-
-
-def note_down(conn, rows: list) -> int:
-    conn.execute("SELECT desk.begin('import', 'core_check', 'what is shown today stays where nothing says otherwise')")
-    with conn.cursor() as cur:
-        cur.executemany("INSERT INTO core.fixed_value (thing_id, field, value, basis) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", rows)
-    return len(rows)
-
-
-def keep_names(conn, before: str) -> int:
-    """Once, after the first remake: people and houses whose spelling would change for no better reason keep today's (`kept name_bn` …)
-    until a person changes it."""
-    rows = []
-    for t, cols in (("person", ("name_bn", "name_rom")), ("publisher", ("name_bn", "name_en", "name_source", "distributor"))):
-        for c in cols:
-            rows += [(i, "kept " + c, J(v), "shown when the core was filled") for i, v in conn.execute(
-                f"""SELECT a.id::text, a.{c} FROM {before}.{t} a JOIN catalog.{t} b USING (id) WHERE a.{c} IS DISTINCT FROM b.{c}
-                    AND NOT EXISTS (SELECT 1 FROM core.fixed_value f WHERE f.thing_id = a.id AND f.field = %s)""", (c,))]
-    n = note_down(conn, rows)
-    people(conn, {i for i, f, *_ in rows if f in ("kept name_bn", "kept name_rom")})
-    publishers(conn, {i for i, *_ in rows})
-    return n
 
 
 # ───────────── the spread of a change ─────────────

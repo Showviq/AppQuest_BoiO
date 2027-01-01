@@ -321,7 +321,7 @@ def held_now(conn) -> dict[str, str]:
 
 
 def apart_now(conn, people) -> set[tuple[str, str]]:
-    """Pairs of today's people a past decision keeps apart, found as the build finds them (key first, then id)."""
+    """Pairs of today's people a past decision keeps apart, found by their names (key first, then id)."""
     held = held_now(conn)
     red = dict(conn.execute("SELECT old_id::text, new_id::text FROM catalog.redirect WHERE entity_type = 'person'").fetchall())
     out = set()

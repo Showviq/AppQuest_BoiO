@@ -70,7 +70,7 @@ The wrong number stays as claimed, so a scan still finds the book.
 
 ## Cleaning a record
 
-Done once per record by `clean run`, for every source (`catalog/boio_catalog/text.py`, `build.clean_record`). Credits that are no person: [people](people.md) "Who is no person".
+Done once per record by `clean run`, for every source (`catalog/boio_catalog/text.py`, `records.clean_record`). Credits that are no person: [people](people.md) "Who is no person".
 
 - **Names are split** at commas, `;`, `&`, and, ও, এবং, not inside brackets. A pen-name note goes: "সমরেশ বসু (ছদ্মনাম- কালকূট)" is সমরেশ বসু.
 - **Role words in a credit** split it: Author, Editor, Translator, লেখক, অনুবাদ, সম্পাদনা … Illustrators and cover artists are not credited. Only whole words count: a Bangla colon also shortens ("মো:", "ডা:").
