@@ -112,6 +112,12 @@ export interface CommunityGroupMember {
   user_id: string;
 }
 
+export interface CommunityGroupMute {
+  group_id: string;
+  until: Timestamp;
+  user_id: string;
+}
+
 export interface CommunityGroupPartDone {
   done_at: Generated<Timestamp>;
   part_id: string;
@@ -680,6 +686,7 @@ export interface DB {
   "community.author_post_reaction": CommunityAuthorPostReaction;
   "community.comment": CommunityComment;
   "community.group_member": CommunityGroupMember;
+  "community.group_mute": CommunityGroupMute;
   "community.group_part_done": CommunityGroupPartDone;
   "community.group_read": CommunityGroupRead;
   "community.group_read_part": CommunityGroupReadPart;

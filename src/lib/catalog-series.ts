@@ -38,7 +38,7 @@ export function majorAuthors(entries: Entry[]): string | null {
 
 /** Series.kind (catalog/boio_catalog/sets.py series_kind). */
 export type SeriesKind = "story" | "set" | "parts" | "list" | "magazine";
-/** The kinds people may choose; a magazine comes from the catalog's own list (catalog/boio_catalog/magazines.py). */
+/** The kinds people may choose; a magazine is named in the catalog (docs/catalog/taking-in.md "Magazines"). */
 export const SERIES_KINDS: SeriesKind[] = ["story", "set", "parts", "list"];
 
 /** What laying out a series needs of each entry. */
@@ -67,7 +67,7 @@ export type SetGroup<T> = { key: string; name: string | null; tag: string | null
 
 const latin = (s: string) => s.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
 
-/** series.py orders variants of a set (অমনিবাস, সমগ্র) by adding 1000 each: 2003 is volume 3 of the second. */
+/** The catalog orders variants of a set (অমনিবাস, সমগ্র) by adding 1000 each: 2003 is volume 3 of the second. */
 const VARIANT = 1000;
 
 /** The whole number an entry has in its list, or null. */

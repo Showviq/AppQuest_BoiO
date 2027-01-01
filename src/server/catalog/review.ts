@@ -710,7 +710,7 @@ async function currentValue(c: PoolClient, et: string, id: string, field: string
 async function writeValue(c: PoolClient, et: string, id: string, field: string, v: unknown, source?: string | null) {
   catalogEdited(); // cached page data (db.ts pageCached) re-reads the edit stamp: at once after commit, else within a minute
   if (et === "person" && (field === "bio_bn" || field === "bio_en")) {
-    // Same as build.apply_overrides: an owner's text is "author", anyone else's "librarian"; a Boi-O
+    // Same as the pages (catalog/boio_catalog): an owner's text is "author", anyone else's "librarian"; a Boi-O
     // summary left in the other language is dropped. Undo to empty brings the summary back with `desk intake`.
     const other = field === "bio_bn" ? "bio_en" : "bio_bn";
     if (v && typeof v === "object") {

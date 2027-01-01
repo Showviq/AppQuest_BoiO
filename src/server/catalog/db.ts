@@ -387,7 +387,7 @@ export type ListParams = {
 };
 
 // The app shows only catalog.work.description, which the pipeline fills from the sources in
-// DISPLAY_DESCRIPTION_SOURCES (catalog/boio_catalog/build.py; Wikipedia only today, shown as
+// DISPLAY_DESCRIPTION_SOURCES (catalog/boio_catalog/formulas.py; Wikipedia only today, shown as
 // "Source: Wikipedia" linked to the article). Other candidates sit in catalog.description, unread here.
 // Extra guard: Rokomari text (not cleared for public use) stays hidden in production even if
 // a build were to display it, unless CATALOG_SHOW_ROKOMARI_TEXT=1. The only place this is decided.
