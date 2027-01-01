@@ -2,10 +2,10 @@
 
 // Topics (D-125): cards on Discover and /topic, and the page of one topic. The list and its rules: lib/topics.ts.
 
-import { SearchX } from "lucide-react";
+import { ChevronDown, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { AuthorRail } from "@/components/catalog/authors-by-genre";
 import { GenreIcon, GenreTile } from "@/components/catalog/genre-ui";
 import { ListFilters } from "@/components/catalog/list-filters";
@@ -17,7 +17,7 @@ import { ShelfRail } from "@/components/shelf/shelf-rail";
 import { BackButton, EmptyState, PageTitle, Rail, buttonClass } from "@/components/ui";
 import { type CatalogFilters, filterQuery, pageHref } from "@/lib/catalog-params";
 import { groupNum } from "@/lib/dates";
-import { LIBERATION_WAR, TOPICS, TOPIC_GROUPS, TOPIC_MIN, type Topic, getTopic, topicHref } from "@/lib/topics";
+import { FEATURED_TOPICS, LIBERATION_WAR, TOPICS, TOPIC_GROUPS, TOPIC_MIN, type Topic, findTopics, getTopic, topicHref } from "@/lib/topics";
 import type { WorkPage } from "@/server/catalog/db";
 import type { EntityHit } from "@/server/catalog/entities";
 
@@ -42,14 +42,16 @@ function TopicCard({ x, count }: { x: Topic; count?: number }) {
   );
 }
 
-/** Discover's row: 1971 (a genre) first, then the topics. */
+/** Discover's row: 1971 (a genre) first, then a few topics of each kind. */
 export function TopicRail({ counts, genreCounts }: { counts: Counts; genreCounts: Counts }) {
   const t = useT();
-  const list = offered(counts);
+  const list = offered(counts)
+    .filter((x) => FEATURED_TOPICS.includes(x.slug))
+    .sort((a, b) => FEATURED_TOPICS.indexOf(a.slug) - FEATURED_TOPICS.indexOf(b.slug));
   if (!list.length) return null;
   return (
     <section aria-labelledby="h-d-topics" className="mt-8">
-      <RailHead id="h-d-topics" title={t("Set in or about", "যে সময়, যে জায়গা")} href="/topic" more={t("See all", "সব দেখুন")} />
+      <RailHead id="h-d-topics" title={t("Topics", "বিষয়")} href="/topic" more={t("See all", "সব দেখুন")} />
       <Rail className="gap-2 pb-2">
         <li className="w-48 shrink-0">
           <GenreTile g={LIBERATION_WAR} count={genreCounts[LIBERATION_WAR.slug]} row />
@@ -64,35 +66,74 @@ export function TopicRail({ counts, genreCounts }: { counts: Counts; genreCounts
   );
 }
 
-/** Every topic, in its groups. */
+/** A group shows this many until it is opened (two rows from sm). */
+const GROUP_SHOWN = 6;
+const GRID = "grid grid-cols-2 gap-2 sm:grid-cols-3";
+
+/** Every topic, in its groups, the largest first; typing narrows them to one list. */
 export function TopicIndex({ counts, genreCounts }: { counts: Counts; genreCounts: Counts }) {
   const t = useT();
-  const list = offered(counts);
+  const num = useNum();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<string[]>([]);
+  const list = useMemo(() => offered(counts).sort((a, b) => (counts[b.slug] ?? 0) - (counts[a.slug] ?? 0)), [counts]);
+  const label = t("Find a topic", "বিষয় খুঁজুন");
+  const war = (
+    <li>
+      <GenreTile g={LIBERATION_WAR} count={genreCounts[LIBERATION_WAR.slug]} row />
+    </li>
+  );
+  const cards = (xs: Topic[]) =>
+    xs.map((x) => (
+      <li key={x.slug}>
+        <TopicCard x={x} count={counts[x.slug]} />
+      </li>
+    ));
+  const wanted = q.trim().length > 1 ? new Set(findTopics(q).map((x) => x.slug)) : null;
+  const hits = wanted && list.filter((x) => wanted.has(x.slug));
   return (
     <>
       <BackButton href="/discover" />
       <PageTitle>{t("Topics", "বিষয়")}</PageTitle>
-      {TOPIC_GROUPS.map((g) => (
-        <section key={g.id} aria-labelledby={`h-t-${g.id}`} className="mt-6">
-          <h2 id={`h-t-${g.id}`} className="mb-3 font-display text-xl font-extrabold tracking-tight">
-            {t(g.en, g.bn)}
-          </h2>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {g.id === "event" && (
-              <li>
-                <GenreTile g={LIBERATION_WAR} count={genreCounts[LIBERATION_WAR.slug]} row />
-              </li>
-            )}
-            {list
-              .filter((x) => x.group === g.id)
-              .map((x) => (
-                <li key={x.slug}>
-                  <TopicCard x={x} count={counts[x.slug]} />
-                </li>
-              ))}
-          </ul>
-        </section>
-      ))}
+      <LiveSearch q="" onSearch={setQ} placeholder={label} label={label} />
+      {hits ? (
+        hits.length ? (
+          <ul className={`mt-5 ${GRID}`}>{cards(hits)}</ul>
+        ) : (
+          <EmptyState
+            icon={SearchX}
+            title={t("No such topic yet", "এই বিষয়টি এখনো নেই")}
+            action={
+              <Link href={`/browse?q=${encodeURIComponent(q.trim())}`} className={buttonClass("secondary", "sm")}>
+                {t("Search all books", "সব বইয়ে খুঁজুন")}
+              </Link>
+            }
+          />
+        )
+      ) : (
+        TOPIC_GROUPS.map((g) => {
+          const all = list.filter((x) => x.group === g.id);
+          if (!all.length) return null;
+          const first = g.id === "event" ? GROUP_SHOWN - 1 : GROUP_SHOWN;
+          const whole = open.includes(g.id) || all.length <= first + 1;
+          return (
+            <section key={g.id} aria-labelledby={`h-t-${g.id}`} className="mt-7">
+              <h2 id={`h-t-${g.id}`} className="mb-3 font-display text-xl font-extrabold tracking-tight">
+                {t(g.en, g.bn)}
+              </h2>
+              <ul className={GRID}>
+                {g.id === "event" && war}
+                {cards(whole ? all : all.slice(0, first))}
+              </ul>
+              {!whole && (
+                <button type="button" onClick={() => setOpen([...open, g.id])} className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-forest underline-offset-4 hover:underline">
+                  {t(`${num(all.length - first)} more`, `আরও ${num(all.length - first)}টি`)} <ChevronDown size={16} aria-hidden />
+                </button>
+              )}
+            </section>
+          );
+        })
+      )}
     </>
   );
 }
@@ -100,12 +141,12 @@ export function TopicIndex({ counts, genreCounts }: { counts: Counts; genreCount
 const chip = "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-dashed border-line-strong/60 bg-surface pl-1.5 pr-3 text-xs font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-2";
 
 /** On a book's page, under its genres. */
-export function TopicChips({ topics, className = "" }: { topics: Topic[]; className?: string }) {
+export function TopicChips({ topics, max = 4, className = "" }: { topics: Topic[]; max?: number; className?: string }) {
   const t = useT();
   if (!topics.length) return null;
   return (
-    <ul className={`flex flex-wrap gap-1.5 ${className}`} aria-label={t("Set in or about", "যে সময়, যে জায়গা")}>
-      {topics.map((x) => (
+    <ul className={`flex flex-wrap gap-1.5 ${className}`} aria-label={t("Topics", "বিষয়")}>
+      {topics.slice(0, max).map((x) => (
         <li key={x.slug}>
           <Link href={topicHref(x.slug)} className={chip}>
             <GenreIcon g={x} size={12} className="size-5" />
@@ -138,8 +179,8 @@ export function TopicView({ slug, count, filters, list, authors }: { slug: strin
         <div className="min-w-0 flex-1">
           <h1 className="font-serif text-3xl leading-tight tracking-tight">{t(x.en, x.bn)}</h1>
           <p className="mt-1 text-sm text-ink-soft">
-            {t(...x.about)}
-            {count ? ` · ${t(`${num(groupNum(count))} books`, `${num(groupNum(count))}টি বই`)}` : ""}
+            {x.about && `${t(...x.about)} `}
+            {count ? `${x.about ? "· " : ""}${t(`${num(groupNum(count))} books`, `${num(groupNum(count))}টি বই`)}` : ""}
           </p>
         </div>
       </header>

@@ -1,8 +1,10 @@
 """Topics a reader looks for that are finer than a genre: a period, an event, a place (RULES.md "Topics", D-125).
 
     python -m boio_catalog topics plan --out DIR         the books the rules find, one file a topic, to be read
-    python -m boio_catalog topics apply FILE --tag T     what was read, JSONL: {"topic": slug, "drop": [work, …], "add": [work, …], "why": "…"};
-                                                         every other book the rules find is taken
+    python -m boio_catalog topics apply FILE --read DIR --tag T
+                                                         FILE: what the reading said, JSONL {"topic": slug, "drop": [work, …], "add": [work, …], "why": "…"};
+                                                         DIR: the lists that were read. Every other book on them is taken; one imported
+                                                         since was read by nobody and waits
     python -m boio_catalog topics revoke --tag T         take a run back
     python -m boio_catalog topics stats
 
@@ -72,6 +74,11 @@ def plan(conn, out: Path) -> None:
         print(f"{slug:20} {len(rows):5}  title {sum(r[1] == 'title' for r in rows)}  subject only {sum(r[1] == 'subject' for r in rows)}")
 
 
+def lists(folder: Path) -> dict[str, list[tuple]]:
+    """The lists `plan` wrote."""
+    return {f.stem: [tuple(line.rstrip("\n").split("\t")) for line in open(f, encoding="utf-8")] for f in folder.glob("*.tsv")}
+
+
 def rows_of(found_books: dict[str, list[tuple]], read: list[dict], tag: str) -> list[tuple]:
     """Rows to write: what the rules found in the topics that were read, less what the reading took out, plus what it added."""
     rows = []
@@ -88,12 +95,14 @@ def rows_of(found_books: dict[str, list[tuple]], read: list[dict], tag: str) -> 
     return rows
 
 
-def apply(conn, path: str, tag: str) -> None:
+def apply(conn, path: str, folder: Path, tag: str) -> None:
     """The run replaces an earlier one of the same tag."""
     if tag.startswith("rule:"):
         raise SystemExit("rule: tags belong to `genres apply`, which revokes them")
     read = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
-    rows = rows_of(candidates(conn), read, tag)
+    rows = rows_of(lists(folder), read, tag)
+    alive = {r[0] for r in conn.execute("SELECT id::text FROM catalog.work WHERE id = ANY(%s::uuid[])", (list({r[0] for r in rows}),))}
+    rows = [r for r in rows if r[0] in alive]
     conn.execute("UPDATE catalog.work_genre SET revoked_at = now() WHERE tag = %s AND revoked_at IS NULL", (tag,))
     with conn.cursor() as cur:
         cur.executemany("""INSERT INTO catalog.work_genre (work_id, action, subject, basis, tag, note) VALUES (%s, %s, %s, %s, %s, %s)
@@ -106,7 +115,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="topics", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("plan"); s.add_argument("--out", required=True)
-    s = sub.add_parser("apply"); s.add_argument("file"); s.add_argument("--tag", required=True)
+    s = sub.add_parser("apply"); s.add_argument("file"); s.add_argument("--read", required=True); s.add_argument("--tag", required=True)
     s = sub.add_parser("revoke"); s.add_argument("--tag", required=True)
     sub.add_parser("stats")
     a = ap.parse_args(argv)
@@ -114,7 +123,7 @@ def main(argv=None) -> None:
         if a.cmd == "plan":
             plan(conn, Path(a.out))
         elif a.cmd == "apply":
-            apply(conn, a.file, a.tag)
+            apply(conn, a.file, Path(a.read), a.tag)
         elif a.cmd == "revoke":
             print("revoked", conn.execute("UPDATE catalog.work_genre SET revoked_at = now() WHERE tag = %s AND subject LIKE %s AND revoked_at IS NULL", (a.tag, MARK + "%")).rowcount)
             conn.commit()

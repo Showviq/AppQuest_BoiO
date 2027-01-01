@@ -7,7 +7,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-128 | 2027-01-01 | Volumes that several publishers number each for themselves are separate sets everywhere, also the collected volumes of a story series (কাকাবাবু সমগ্র: আনন্দ, অর্ঘ্য): a tab per publisher, and "next volume" stays with the same publisher. | Accepted |
 | D-127 | 2027-01-01 | One volume that binds separate works of different writers (সী উলফ, কালো তীর, প্রাইড অ্যান্ড প্রেজুডিস) is nobody's own book: it stands under "Appears in" on their pages, also when they are only two or three. A reader marks it (`together`); the number of authors alone does not tell it from a book written together. A translator or editor keeps it in their own list | Accepted |
 | D-126 | 2027-01-01 | Books from abroad get two more signs beside readers: the writer has a Bangla Wikipedia page, or the book has a Wikipedia article of its own; a book about South Asia or Islam needs 15 readers or three publishers. A sign puts the book before a reader, it does not bring it in (adds to D-116) | Accepted |
-| D-125 | 2026-12-31 | Topics: what a book is set in or about, finer than a genre. A short list of our own (periods, events, places), each book marked in the catalog after its list was read; no free tags. Trial of ten: Language Movement, Partition, the 1943 famine, the Naxalite years, World War II, ancient Bengal, the Mughal period, British rule, Dhaka, the Sundarbans | Accepted (trial) |
+| D-125 | 2026-12-31 | Topics: what a book is set in or about, finer than a genre. A short list of our own (periods, events, places), each book marked in the catalog after its list was read; no free tags. 136 topics in ten groups, each with at least 15 books | Accepted |
 | D-124 | 2026-12-31 | Discover is easier to search: a search box inside every genre, authors shown by what they write (everyone on a page of their own), and a page to find readers' shelves by name, genre, most saved or newest. Boi-O starts it with 20 shelves of its own | Accepted |
 | D-123 | 2026-12-31 | Quick actions on covers, as on Letterboxd: under a mouse a bar on the cover (Read, Reading, Reading list, ⋯), on a phone a sheet when the cover is held. A tap still opens the book | Accepted |
 | D-122 | 2026-12-30 | One book printed in volumes has one page (প্রথম আলো); its volumes are shown on it as editions, so shelves, ratings and reviews do not scatter. Books of their own (Dune) and sets of separate pieces (রচনাবলী) keep a page each. A box set has no page beside its volumes. Two blind readers decide, never the title (changes part of D-065) | Accepted |
@@ -172,14 +172,15 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
   checked: 105 were held, 81 proven missing, 19 not proven. An English book by a writer of ours is a missing book (`briefs/author-round.md`).
 - **Limits:** Wikipedia has its own taste; a writer with neither page nor article (and no reader) still needs somebody to name them.
 
-### D-125 · Topics (2026-12-31, Accepted as a trial)
+### D-125 · Topics (2026-12-31, extended 2027-01-01, Accepted)
 - **Why:** readers look for "books about Partition" or "novels of the Mughal court". A genre is too wide for that, and a word search finds only titles that say it.
 - **Not free tags:** the same thing would get ten spellings, and nobody could trust a list. A topic is ours, with a name in both languages.
 - **Not the text of the books:** 8% of the catalog has one.
-- **How a book gets a topic:** rules propose from titles and library subjects, a reader goes through the whole list, takes out the wrong ones and adds known books whose title says nothing (catalog/RULES.md "Topics"). Of about 2,300 proposed, 1,856 stayed, and 55 were added by hand.
+- **How a book gets a topic:** rules propose from titles and library subjects, a reader goes through the whole list, takes out the wrong ones and adds known books whose title says nothing (catalog/RULES.md "Topics"). Of about 37,800 proposed, about 30,000 stayed on 27,787 books, and some 230 known books were added.
 - **Where:** `/topic`, `/topic/<slug>` (search, genres, language, years; authors; shelves), a row on Discover, the search box, a chip on the book's page. 1971 is already a genre and is shown among them.
 - **"Set in" is not "published in":** the years filter of a list is about publication.
-- **Next, if readers use it:** about sixty topics in the same three groups; readers' suggestions; author rounds marking topics as they read.
+- **How many:** as many as hold at least 15 real books and are something a reader would look for: 136, in ten groups (events, periods, places, people, communities, belief, culture, society, nature, stories). Themes half of all novels share (love, mothers, ghosts) and ones that repeat a genre were left out.
+- **Next:** readers' suggestions; author rounds marking topics as they read.
 
 ### D-124 · Finding books, authors and shelves (2026-12-31, Accepted)
 - **Why:** a genre of 15,000 books could only be scrolled, Authors was one flat list of names, and a shelf was found by luck.

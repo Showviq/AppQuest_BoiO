@@ -679,16 +679,19 @@ rules run) and refresh serving. `genres revoke --tag` takes a run back.
 
 ## Topics (D-125)
 
-A period, an event or a place a book is set in or about, finer than a genre: `topics.py`, the app's list is `src/lib/topics.ts` (same slugs).
+What a book is set in or about, finer than a genre: an event, a period, a place, a person, a belief, a theme. The rules are in `topic_rules.py`, the command is
+`topics.py`, names and groups are the app's: `src/lib/topics.ts` (same slugs, a test compares them).
 A row of `catalog.work_genre`, action `add`, subject "Boi-O topic: <slug>"; `genres apply` leaves these rows alone.
 
 - **The rules only propose**, from words in the title and library subjects. Only 8% of the books have a text, so the text is not asked.
-- **Every list is read before it is written.** `topics plan --out DIR`, read, then a file of what to take out and what to add (`catalog/briefs/topics-1.jsonl`), then `topics apply FILE --tag ai:topics-<n>`.
+- **Every list is read before it is written.** `topics plan --out DIR`, read by `catalog/briefs/topic-reader.md`, then a file of what to take out and what to add (`catalog/briefs/topics-2.jsonl`), then `topics apply FILE --read DIR --tag ai:topics-<n>`. Only books on the lists in DIR are taken: one imported since was read by nobody.
+- **A person's topic** holds books about them, not by them; Lalon is the exception, since his songs are only found in collections.
 - **Take out:** the word means something else (মেঘে ঢাকা, Indigo the novel, বনপলাশির পদাবলী), the topic is only a boundary of the title ("from Plassey to 1971" stays under British rule, "up to Plassey" does not), a book on literature that merely calls itself old.
 - **Add** a well-known book whose title says nothing (কালবেলা, The Book Thief), only when it is certain.
 - Partition is 1947; বঙ্গভঙ্গ of 1905 belongs to British rule. Histories of Dhaka University are not "Dhaka".
 - A topic is offered from 15 books (`TOPIC_MIN`).
-- A new topic: a rule in `topics.py`, an entry in `topics.ts`, the reading. `topics revoke --tag` takes a run back; both show after a serving refresh.
+- No topic for what every second novel has (love, mothers, ghosts, detectives) and none that repeats a genre.
+- A new topic: a rule in `topic_rules.py`, an entry in `topics.ts`, the reading. `topics revoke --tag` takes a run back; both show after a serving refresh.
 
 ## Book types
 
