@@ -33,6 +33,9 @@ One word a listed book; the latest reading decides.
 Where a book stands is another matter: **listed** (everywhere), **unlisted** (page and exact search only), **hidden**, **held back** (one shop only, no page
 until a second source names it), **joined** (a double). A **question** is something the tools would not decide; **parked** is what a reader could not.
 
+A **volume** is a book of its own with its own page (Dune 1 to 6). A **segment** is a cut of one work that a publisher printed in volumes (প্রথম আলো ১, ২);
+the edition that holds it is a **segment edition**, shown on the work's one page (D-122). Internal words: readers of the app still see "Volume" / "খণ্ড".
+
 The goal is **everything read, nothing wrong left, the most-read books verified**. Not 100% verified: most books rest on one source, and no amount of reading
 makes a second one. "Read" is an internal mark: no page may show it as verified.
 

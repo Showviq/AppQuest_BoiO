@@ -130,6 +130,8 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 ---
 
 ### D-122 · One book in volumes has one page (2026-12-30, Accepted)
+- **Our word for it** (user 2027-01-01): a cut of one work is a **segment**, its edition a **segment edition**; "volume" is for books with a page of their own (Dune).
+  Internal only: the app keeps saying "Volume" / "খণ্ড". Older text and code names (`volumes.py`, `extra.volume`) still say volume.
 - **Why:** প্রথম আলো had three pages (the whole, ১ and ২), so its readers, ratings and reviews were in three places and search showed one novel three times.
 - **One page** when the numbers are cuts of one work. **A page each** when every number is a book of its own (Dune 1 to 6, Henry IV) or a selection of separate pieces (collected works, গল্পগুচ্ছ, আবোল তাবোল).
 - **On the page:** a Volumes block with the complete book and each volume. Each edition says which volume it is, in the picker, "Your copy" and the labels. The complete edition is shown first; pages are those of the whole.
