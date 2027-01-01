@@ -1,4 +1,4 @@
-# Checking a random 40 before a load (CATALOGING.md 4d)
+# Checking a random 40 before a load (docs/catalog/imports.md)
 
 The file you are given holds 40 lines drawn at random from foreign books about to be added to a Bangla book catalog (tab separated:
 number, title, writer(s), first year, language first written in, original title, Open Library page).

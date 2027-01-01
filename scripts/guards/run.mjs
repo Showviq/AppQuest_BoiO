@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Project rules that a script can check (D-036: checks over comments).
-// Run: npm run guard   (part of npm run check and CI). Each guard prints its findings; any finding fails.
+// Run: npm run guard   (part of npm run check, and run before each commit). Each guard prints its findings; any finding fails.
 // To add a rule: add a function to GUARDS that returns a list of "file:line message" strings.
 
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { fileURLToPath } from "node:url";
+
+import { DOC_GUARDS } from "./docs.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const rel = (f) => path.relative(ROOT, f).split(path.sep).join("/");
 
@@ -54,25 +57,44 @@ function noComingSoonWording() {
 }
 
 /**
+ * The write handlers of a route file, each with its own code and that of the file's helpers it uses: in a file with
+ * two handlers, one checked handler must not vouch for the other.
+ */
+function writeHandlers(text) {
+  const starts = [...text.matchAll(/^(?:export\s+)?(?:async\s+)?(?:function|const|let)\s+(\w+)/gm)];
+  const code = new Map(starts.map((m, i) => [m[1], text.slice(m.index, starts[i + 1]?.index ?? text.length).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "")]));
+  const withHelpers = (name, seen = new Set()) => {
+    if (seen.has(name)) return "";
+    seen.add(name);
+    const own = code.get(name);
+    return own + [...code.keys()].filter((h) => new RegExp(`\\b${h}\\b`).test(own)).map((h) => withHelpers(h, seen)).join("");
+  };
+  return ["POST", "PUT", "PATCH", "DELETE"].filter((h) => code.has(h)).map((h) => ({ method: h, code: withHelpers(h) }));
+}
+const ROUTES = SRC.filter((f) => /[\\/]app[\\/]api[\\/].*route\.ts$/.test(f));
+
+/**
  * API routes that change data go through src/server/http.ts: jsonBody/readJson (same-origin check + size limit)
  * or crossSiteResponse (no body), or readerWrite (src/server/reader/route.ts, which calls them). Never req.json() directly.
  */
 function apiWritesAreChecked() {
   const found = [];
-  for (const f of SRC.filter((f) => /[\\/]app[\\/]api[\\/].*route\.ts$/.test(f))) {
+  for (const f of ROUTES) {
     const text = read(f);
     lines(f).forEach((l, i) => {
       if (/\breq(uest)?\.json\(\)/.test(l)) found.push(`${rel(f)}:${i + 1} use jsonBody() from @/server/http`);
     });
-    if (/export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b/.test(text) && !/\b(jsonBody|readJson|crossSiteResponse|readerWrite)\(/.test(text))
-      found.push(`${rel(f)} write handler without a same-origin check (jsonBody / crossSiteResponse / readerWrite)`);
+    // A handler in another form would pass unseen.
+    if (/export\s*\{[^}]*\b(POST|PUT|PATCH|DELETE)\b|export\s+const\s*\{/.test(text)) found.push(`${rel(f)} export each handler by its own name (export async function POST)`);
+    for (const h of writeHandlers(text))
+      if (!/\b(jsonBody|readJson|crossSiteResponse|readerWrite)\(/.test(h.code)) found.push(`${rel(f)} ${h.method} without a same-origin check (jsonBody / crossSiteResponse / readerWrite)`);
   }
   return found;
 }
 
 /**
  * Every API write knows who is calling: a session check (readerWrite, getSession, getSessionUserId,
- * getStaff) or an entry here saying why it is open. An entry that no longer matches a public route fails too,
+ * getStaff) that refuses someone signed out, or an entry here saying why it is open. An entry that no longer matches a public route fails too,
  * so this list can't go stale.
  */
 const PUBLIC_WRITES = {
@@ -83,22 +105,55 @@ const PUBLIC_WRITES = {
   "auth/password/forgot": "starts a password reset; rate limited in otp-flow",
   "applink/subscription/notify": "Applink's server callback; only a hint, the status is read back from Applink",
   "applink/caas/charging-notification": "Applink's charging callback; matches a tip only by its server-only externalTrxId",
+  "catalog/cover-removal": "a rights holder may have no account; rate limited, staff decide",
   "catalog/link-issue": "anonymous wrong-link report; rate limited",
   "dev/applink/[...path]": "local Applink mock; 404 in production",
 };
 function apiWritesKnowTheCaller() {
   const found = [];
   const open = new Set();
-  for (const f of SRC.filter((f) => /[\\/]app[\\/]api[\\/].*route\.ts$/.test(f))) {
-    const text = read(f);
-    if (!/export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b/.test(text)) continue;
+  for (const f of ROUTES) {
     const route = rel(f).replace(/^src\/app\/api\//, "").replace(/\/route\.ts$/, "");
-    const checked = /\b(readerWrite|getSession|getSessionUserId|getStaff)\(/.test(text);
-    if (checked) continue;
-    if (PUBLIC_WRITES[route]) open.add(route);
-    else found.push(`${rel(f)} write handler with no session check (add one, or list it in PUBLIC_WRITES with the reason)`);
+    for (const h of writeHandlers(read(f))) {
+      // getSessionUserId() alone may only note who it was: without a 401, 403 or 404 the write is open to all.
+      if (/\breaderWrite\(/.test(h.code) || (/\b(getSession|getSessionUserId|getStaff)\(/.test(h.code) && /\b40[134]\b/.test(h.code))) continue;
+      if (PUBLIC_WRITES[route]) open.add(route);
+      else found.push(`${rel(f)} ${h.method} does not refuse someone signed out (add a session check, or list it in PUBLIC_WRITES with the reason)`);
+    }
   }
   for (const r of Object.keys(PUBLIC_WRITES)) if (!open.has(r)) found.push(`scripts/guards/run.mjs PUBLIC_WRITES lists ${r}, which is gone or now checks the session: remove it`);
+  return found;
+}
+
+/** Every staff page checks for itself: a layout is not run again on each move between its pages. */
+function staffPagesCheckStaff() {
+  return SRC.filter((f) => /[\\/]\(staff\)[\\/].*page\.tsx$/.test(f) && !/\bawait getStaff\(\)/.test(read(f))).map((f) => `${rel(f)} staff page without getStaff()`);
+}
+
+/**
+ * Passwords: a fixed text given to hashPassword() is a password anyone can read here, and the sync hash stops the
+ * whole server while it works.
+ */
+function passwordsStaySafe() {
+  const found = [];
+  for (const f of SRC)
+    lines(f).forEach((l, i) => {
+      if (/\bhashPassword\(\s*["'`]/.test(l)) found.push(`${rel(f)}:${i + 1} a fixed password: use random bytes`);
+      if (/\bscryptSync\b/.test(l)) found.push(`${rel(f)}:${i + 1} scryptSync blocks the server: use auth/password-hash.ts`);
+    });
+  return found;
+}
+
+/** What people upload is stored only after cleanPicture() (server/picture.ts), and opened only with a limit on its pixels. */
+function uploadsAreCleaned() {
+  const found = [];
+  for (const f of SRC.filter((f) => /^src\/(server|app\/api)\//.test(rel(f)))) {
+    const text = read(f);
+    if (/\b(writeFile|writeFileSync|createWriteStream)\(/.test(text) && !/\bcleanPicture\(/.test(text)) found.push(`${rel(f)} stores a file without cleanPicture()`);
+    lines(f).forEach((l, i) => {
+      if (/\bsharp\((?:\w+\.)?(bytes|sent|photo|upload\w*)\b/.test(l) && !/limitInputPixels/.test(l)) found.push(`${rel(f)}:${i + 1} sharp() on someone's file without limitInputPixels`);
+    });
+  }
   return found;
 }
 
@@ -166,26 +221,7 @@ function namesDecidedOnce() {
   return found;
 }
 
-/** Relative links in the docs point to files that exist. */
-function docLinksResolve() {
-  const docs = [
-    ...walk(path.join(ROOT, "docs"), [".md"]),
-    ...["README.md", "PROJECT_STATUS.md", "CLAUDE.md", "catalog/README.md", "catalog/RULES.md"].map((f) => path.join(ROOT, f)),
-  ].filter(existsSync);
-  const found = [];
-  for (const f of docs) {
-    lines(f).forEach((l, i) => {
-      for (const m of l.matchAll(/\]\(([^)\s]+)\)/g)) {
-        const target = m[1].split("#")[0];
-        if (!target || /^[a-z]+:/i.test(target)) continue;
-        if (!existsSync(path.resolve(path.dirname(f), decodeURI(target)))) found.push(`${rel(f)}:${i + 1} broken link ${m[1]}`);
-      }
-    });
-  }
-  return found;
-}
-
-const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, commentsStayTrue, listsPageByCursor, namesDecidedOnce, docLinksResolve };
+const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, staffPagesCheckStaff, passwordsStaySafe, uploadsAreCleaned, commentsStayTrue, listsPageByCursor, namesDecidedOnce, ...DOC_GUARDS };
 
 let failed = 0;
 for (const [name, guard] of Object.entries(GUARDS)) {

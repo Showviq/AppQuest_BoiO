@@ -1,4 +1,4 @@
-# Reading books from abroad before they are added (CATALOGING.md 4d)
+# Reading books from abroad before they are added (docs/catalog/imports.md)
 
 Books by known writers that a Bangla book catalog does not hold yet. Every line is read once, so read it well.
 

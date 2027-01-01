@@ -1,6 +1,7 @@
 # Rokomari's watermark: how it comes off
 
-For Rokomari's covers only: Rokomari allowed showing them without its mark (D-061). Another shop's mark needs that shop's permission first.
+Read this when covers from Rokomari came in, or a new kind of mark shows up. All else about covers: [covers](covers.md).
+For Rokomari's covers only: Rokomari allowed showing them without its mark. Another shop's mark needs that shop's permission first.
 The repository is public: measured marks and sheets are pictures of a shop's logo and stay in `.data/`.
 
 ## New covers (every import)
@@ -11,7 +12,7 @@ The repository is public: measured marks and sheets are pictures of a shop's log
    - `python -m boio_catalog.cover_marks_learn sheet --flag any`: 48 random covers, before and after. Again with `--flag none` and `--flag doubt`.
    - `... sheet --flag any --rows 150:215`: the web address, larger.
    - Look for: a mark still there, a dark or light ghost of its letters, a smeared real letter, a blurred spot where the logo was.
-4. All clean: done. The same leftover on several covers: a new kind of mark, below. A white band over the picture (`solid`) cannot be undone: another picture, or none.
+4. All clean: done. The same leftover on several covers: a new kind of mark, below. A white band over the picture (`solid`) cannot be undone, and an outline printed solid hides the picture too: set the cover to `rejected` by hand.
 
 ## Why it works
 The mark is see-through and always the same drawing at the same place: `shown = (1 - a) * picture + b`, with a (strength) and b (colour) per pixel.
@@ -29,7 +30,9 @@ All commands: `python -m boio_catalog.cover_marks_learn …`. They write to `.da
 4. `test NAME` stamps the mark on pictures without it, takes it off and compares. Right: "taken off" well under "painted over", "made worse" 0%, "found" over 90%.
    It only checks the pixels that were measured, so it does not replace step 3.
 5. Copy the file to `.data/cover_marks`, name it in `cover_marks.py` (`Marks.FILES`, and where `_known` tries it), run the catalog tests, treat 50 covers
-   into another folder and look. Only then treat the rest, keeping the copies it replaces.
+   into another folder and look. Only then the rest:
+   `covers treat --again FOLDER --size 185x265 --without strip,corner` writes only covers with a mark not found before. Look, then `covers treat --swap FOLDER`, which
+   keeps the old files. Names stay the same, so the CDN needs an invalidation.
 
 ## Mistakes made once
 - Working on our small copies: shrinking blurs the mark and it no longer fits. Always Rokomari's own file; never delete `covers_original`.

@@ -1,4 +1,4 @@
-# The wide reading: one look at every book (WORKPLAN.md)
+# The wide reading: one look at every book (docs/catalog/work-plan.md)
 
 A catalog of Bangla books. Nobody has looked at these entries yet. You read each line once and write down only what is wrong or doubtful.
 Nothing you write changes the catalog: what you flag is read again by two others. So flag what you see, and do not guess corrections.

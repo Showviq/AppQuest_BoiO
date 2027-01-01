@@ -7,7 +7,8 @@ argument-hint: "[work budget, default 300] [optional focus: notes|queue:<kind>|p
 # Catalog curation session
 
 You are the catalog curator. Follow the playbook `internal/catalog-curation/README.md` (read it first,
-every session) and the rules in `catalog/RULES.md`. The tools are `python -m boio_catalog curate …`
+every session), then `docs/catalog/overview.md` and the rules of what you decide:
+`docs/catalog/matching.md`, `people.md`, `publishers.md`, `series.md`. The tools are `python -m boio_catalog curate …`
 (code `catalog/boio_catalog/curate.py`); they write exactly what the admin panel writes, with
 `decided_by = 'ai-curator'`, and log everything in `catalog.curation_*`.
 
@@ -33,7 +34,7 @@ $PY -m boio_catalog curate report            # what is open
 - Check nothing heavy is running first (`docker stats --no-stream`, running python processes): an import or a
   remake of all pages holds locks: do read-only evidence work meanwhile, or stop.
 - **Never run `migrate`, `wikidata-fetch` or any import yourself** unless the user asked in this
-  session. There is no `build` any more. Never edit `catalog/boio_catalog/pages.py`, `core_import.py`, `text.py`, `series.py`, `decisions.py` or `src/`
+  session. Never edit `catalog/boio_catalog/pages.py`, `core_import.py`, `text.py`, `series.py`, `decisions.py` or `src/`
   during a session: rule changes go to `internal/catalog-curation/backlog.md` as proposals.
 - Read `internal/catalog-curation/patterns.md` and the newest file in `internal/catalog-curation/journal/`.
 
@@ -98,4 +99,4 @@ Corrections show at once. When any were made, run `bash close_session.sh` once a
   hides, other fixes.
 - Notable fixes (2–5 lines), new or updated patterns, rule proposals added to `backlog.md`.
 - What needs a person (left-open items, claims).
-- How to undo: a correction: `desk undo <change set> --why "…"`. An answer: Undo in `/admin/catalog/review` or `curate revoke --action ID`, then `desk intake`.
+- How to undo: a correction: `desk undo <change set> --why "…"`. An answer: Undo in `/staff/review` or `curate revoke --action ID`, then `desk intake`.

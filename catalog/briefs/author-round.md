@@ -1,6 +1,6 @@
 # Running a round of author verifying, step by step
 
-For the session that runs the round (the readers get `author-verifier.md`). Why it works this way: CATALOGING.md 4a and 4b.
+For the session that runs the round (the readers get `author-verifier.md`). Why it works this way: docs/catalog/authors.md.
 Everything runs from `catalog/`. State of the work: `internal/active-work.md`; earlier rounds: the journals in `internal/catalog-curation/journal/`.
 
 ```bash
@@ -11,7 +11,8 @@ PY="L:/LEARNING/Learning CS/blink-app-quest/catalog/.venv/Scripts/python"; V=../
 **Cost.** About 100,000 tokens an author, nearly all of it the readers: 100 authors are about 10 million tokens, and about an hour of reading. Ask the owner before a round; half a round (50 authors, 7 parts) is the default while their weekly limit is tight.
 
 ## 1. Choose and deal
-1. **The list of 1,000 is used up (core-8, 2027-01-01).** Since core-9 the next are the unchecked writers, mostly in Bangla, with the most listed books: 500 of them (50+ books: all; then down to 22) are dealt as core-9 to core-12, `core-9/all-500.txt`. About 150 with 20 or more books are left after those. `$V/ranked.txt` has the 1,000 most-read authors: `id|rank|books|books so far|name`. Take the next ranks, about 350 books a part:
+1. Who is next: the unchecked writers with the most listed books, mostly those who write in Bangla (`progress next`; leave out who is in `ref.author_round`).
+   Where the last round stopped: `internal/active-work.md`. A ranked list is a file of `id|rank|books|books so far|name`. Take about 350 books a part:
    `awk -F'|' 'NR>417 && NR<=467{print $1}' $V/ranked.txt > $D/authors.txt`. Leave out who is in `ref.author_round`; an id that was merged is in `catalog.redirect`.
 2. `$PY -m boio_catalog.verify export --out $D --authors $D/authors.txt --parts 7`. A worktree has a `.data` of its own: copy
    `.data/catalog/verify/` and `gate/` over first. The list of scans is `$V/scans/items.jsonl`; `$PY -m boio_catalog.scans fetch` gets it anew.
@@ -34,7 +35,7 @@ A session that stops loses nothing: answers are in the folders, and only the par
 3. Two third readers (`c1`, `c2`): "You are the third reader … read briefs/author-verifier.md (sections 0, 2, 3, 6), then DIR/ROUND.md, and settle
    every *.open.jsonl in your folder. What matters: whose book, the role, the title, mixed entries. No pages for first years alone."
 4. Missing books: one or two fresh agents, not the B readers (their long history costs more). Join the `aN/*.gaps.jsonl` into `gN/todo.jsonl` with
-   `part`, `author`, `name` on each line; leave out what is `held`, the foreign originals of foreign writers (D-095; an English book by a writer of ours stays: 81 were lost this way until 2027-01-01), and lines with neither year nor publisher unless a scan shows the
+   `part`, `author`, `name` on each line; leave out what is `held`, the foreign originals of foreign writers (an English book by a writer of ours stays), and lines with neither year nor publisher unless a scan shows the
    book. They follow brief section 5 and write `gN/gapcheck.jsonl`; put its lines back as `bN/<author>.gapcheck.jsonl` (N = part).
 5. `collect` and `decide` again.
 
@@ -54,7 +55,7 @@ A session that stops loses nothing: answers are in the folders, and only the par
 6. Look at a dozen of the corrected books in the database. One wrong: `desk undo N`. Tests in parts at once.
 
 ## 6. Close
-Journal (counts, gate, slips, "Needs a look"), `internal/active-work.md` (next rank), new lessons into CATALOGING.md 4a,
+Journal (counts, gate, slips, "Needs a look"), `internal/active-work.md` (next rank), new lessons into docs/catalog/authors.md,
 the round's folder into the main checkout's `.data/catalog/verify/`. One short note to the owner. The live site, merging and pushing: only when they say so.
 
 ## Ideas not done yet
@@ -62,6 +63,6 @@ the round's folder into the main checkout's `.data/catalog/verify/`. One short n
 - `$V/batch-7/left-open.jsonl`: 196 books disputed mostly on a first year; scans on no card (about 20 of নীহাররঞ্জন গুপ্ত) as a source of missing books.
 - Publishers' own feeds (Kathaprokash `products.json`) read once for all their books, instead of page by page by readers.
 - National libraries that answer machines (BnF, DNB, LIBRIS) for translations of Bangla books.
-- Authors with 2 to 4 books: compared by code with publishers and libraries, only what disagrees is read (CATALOGING.md 4b).
+- Authors with 2 to 4 books: compared by code with publishers and libraries, only what disagrees is read (docs/catalog/authors.md).
 - The same for publishers: a verified status with imprint, spelling and place; groupings kept in `catalog.key_map` treated as binding (D-113).
 - Cheaper readers (a smaller model) tried on a part already read, compared with its settled answers, before using them for a round.

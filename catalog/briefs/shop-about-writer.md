@@ -1,6 +1,6 @@
 # Abouts from shop descriptions: brief for a writer
 
-Read RULES.md first: "Author profiles and AI summaries" (Writing) and "Shop descriptions". Precision over recall: no text is
+Read docs/catalog/abouts.md first. Precision over recall: no text is
 better than a wrong one. Work only in your own folder, scripts and temporary files too. No web, database, git or subagents; never open
 `key/` or another writer's folder.
 

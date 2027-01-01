@@ -1,6 +1,6 @@
 # Reading a topic's list
 
-A topic is what a book is set in or about, finer than a genre (RULES.md "Topics", D-125). Words in a title or a library subject proposed
+A topic is what a book is set in or about, finer than a genre (docs/catalog/types.md "Topics", D-125). Words in a title or a library subject proposed
 these books; you say which ones do not belong. Your folder has `topics.txt` and one list a topic, `<slug>.txt`:
 
     number|title|authors            |S at the end: found by a library subject, not by the title

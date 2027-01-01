@@ -1,8 +1,8 @@
 # The reading model
 
-How Boi-O keeps what a reader reads, and what every tap does (D-092). The rules are one file,
-[src/lib/reading.ts](../src/lib/reading.ts); every scenario below is a test of the same number in
-[scripts/reading-rules.ts](../scripts/reading-rules.ts) (`npm run rules`, part of `npm run check`).
+For anybody who touches status, diary, stars or reviews. How Boi-O keeps what a reader reads, and what every tap does. The rules are one file,
+[src/lib/reading.ts](../../src/lib/reading.ts); every scenario below is a test of the same number in
+[scripts/reading-rules.ts](../../scripts/reading-rules.ts) (`npm run rules`, part of `npm run check`).
 Change one, change the other.
 
 ## The model in one minute
@@ -137,7 +137,7 @@ Two devices: each save carries only what changed, so a note from the phone is no
 computer. Status, page and stars are the last ones saved. A second review written on another device is refused, and
 the screen reloads with the first.
 
-Signed out: the same rules, saved on this device (D-060), and moved into the account on joining.
+Signed out: the same rules, saved on this device, and moved into the account on joining.
 
 ## Where it is kept
 
@@ -149,7 +149,7 @@ Signed out: the same rules, saved on this device (D-060), and moved into the acc
 | `library.note` | Private notes |
 
 The browser runs the rule and sends the difference to `PUT /api/me/library/<book>`; the server checks it
-(`saveBook` in [src/server/reader/library.ts](../src/server/reader/library.ts)). `npm run smoke:reading` runs the
+(`saveBook` in [src/server/reader/library.ts](../../src/server/reader/library.ts)). `npm run smoke:reading` runs the
 rules against a running app and compares what comes back.
 
 A Read book with no row in `library.log` was read on an unknown day. That is normal, and no row is invented for it. On a profile, "Books read" ends with these books under "Date not known",

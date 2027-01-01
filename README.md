@@ -1,33 +1,37 @@
 # Boi-O
 
-A social reading app for Bangladesh: track, rate and discover Bangla and English books. Built for AppQuest 2.0 with Applink: phone sign-up by OTP and subscription today; one-time carrier billing and opt-in SMS offers next.
+The home of Bangla books: find any book, rate and review it, and talk about it with other readers.
+Next.js and PostgreSQL; a Python pipeline keeps the book catalog. Sign-up by phone code and subscription run on Applink.
 
-## Run locally
-Requires Node 20+.
+## Run it
+
+Node 20 or later, and Docker.
 
 ```bash
 npm install
-cp .env.example .env.local   # then set SESSION_SECRET (command is in the file)
-npm run dev                  # http://localhost:3000
+cp .env.example .env.local                               # then set SESSION_SECRET and PHONE_HASH_KEY (the command is in the file)
+docker compose -f catalog/docker-compose.yml up -d       # PostgreSQL on 127.0.0.1:5433
+npm run db:migrate                                       # the app's tables
+npm run dev                                              # http://localhost:3000
 ```
 
-By default OTP runs against the built-in Applink mock: any 014/019 number, code **123456**.
-To use real Applink, see [docs/04-applink-integration.md](docs/04-applink-integration.md#local-mock).
+Codes come from a mock: any number starting with 014 or 019, code **123456**. The catalog starts empty: [catalog/README.md](catalog/README.md).
 
-## Docs
-**[docs/README.md](docs/README.md)** lists everything by question. The short way in: [product brief](docs/00-product-brief.md) · [decisions](docs/01-decisions.md) · [status](PROJECT_STATUS.md) · [how it stays fast](docs/15-scaling.md).
+`npm run check` runs every check. `npm run db:seed-demo` adds demo readers.
 
-## Structure
-```
-src/app/(app)/      Home, Discover, Library, Community, Profile, Book …
-src/app/(auth)/     Join (OTP) and Sign in
-src/app/api/auth/   OTP request/verify, profile, login, logout, me
-src/app/api/dev/    Local Applink mock (dev only)
-src/server/         Applink client, OTP flow, session, catalog and reader queries
-db/                 App database migrations
-catalog/            Pipeline that builds the book catalog
-src/components/     Sheet, accordion, covers, stars, nav, toast
-```
+## Where things are
+
+| | |
+|---|---|
+| `src/app/` | pages and API routes |
+| `src/components/` | the interface |
+| `src/server/` | server only: accounts, Applink, catalog and reader queries |
+| `src/lib/` | shared rules and limits |
+| `db/` | the app's migrations |
+| `catalog/` | the book catalog |
+| `docs/` | **[start here](docs/README.md)**: what to read for which task |
 
 ## Disclosure
-Built during AppQuest 2.0 with help from AI tools (Claude Code). Open-source libraries: Next.js, React, Tailwind CSS, lucide-react. Book metadata in demo data is public bibliographic information; covers are generated, not copied.
+
+Built during AppQuest 2.0 with help from AI tools (Claude Code). Open source: Next.js, React, Tailwind CSS, lucide-react and others in `package.json`.
+Book data comes from public sources ([docs/catalog/sources.md](docs/catalog/sources.md)); covers are small copies shown to find a book, and a rights holder can have one removed.

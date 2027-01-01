@@ -1,4 +1,4 @@
-# The second look: does the flag hold? (WORKPLAN.md)
+# The second look: does the flag hold? (docs/catalog/work-plan.md)
 
 Another reader went through a catalog of Bangla books and flagged these entries. You decide. What you confirm **is changed in the catalog**, so
 be sure: a wrong correction is worse than a fault left standing. Some flags are made up, to see whether you look: a flag proves nothing.

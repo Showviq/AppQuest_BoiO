@@ -1,22 +1,12 @@
 # How Boi-O stays fast
 
-The key ideas behind the reader lists (D-112), in plain words, for anyone new to databases. No background needed.
-The table of every query and its index is in [Data architecture §5](08-data-architecture.md); when to add bigger tools is in §12 there.
+Read this before you add or change a list of readers, reviews or shelves. In plain words, for anyone new to databases.
+Every query and its index, and when to add bigger tools: [database](database.md).
 
 ## The problem
 
-Until D-112 every visitor's browser downloaded one answer with *everyone's* reviews, and Popular sorted all reviews on every visit.
-That is fine with 50 readers. We filled a test database with 50,000 made-up readers, 500,000 logs and 400,000 follows, and measured:
-
-| | Before | After |
-|---|---|---|
-| Data about other readers | everyone at once: 3.5 MB, about 4 s | only what the screen shows |
-| Popular reviews | 2.3 s | about 0.05 s |
-| Recent reviews | 2.3 s | about 0.03 s |
-| "Which book" filter | 2.4 s | 0.2–0.9 s |
-| Activity, following 500 people | 0.14 s | about 0.1 s |
-
-Measured on one PC, one request at a time. Not tested: a million readers, or many visitors in the same second.
+With a few readers anything is fast. With 50,000 readers, one answer that holds *everyone's* reviews takes seconds, and so does sorting all reviews
+on each visit. So each screen gets only its own rows, already in order. Not tested yet: many visitors in the same second.
 
 ## The ideas
 
@@ -83,7 +73,7 @@ Two lessons from building it:
 1. Which index has it in the right order? If none, add one in a new migration.
 2. Does it stop after one page, and continue with a cursor?
 3. Is privacy checked in the query (`social.can_view`)?
-4. Add it to `scripts/db/scale.mts` with a limit, and run `npm run scale` (about 5 minutes).
+4. Add it to `scripts/db/scale.mts` with a limit, and run `npm run scale` (a few minutes, a throwaway database).
 
 ## Words to look up
 

@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { freemem } from "node:os";
 
-const LIGHT = ["guard", "rules:reading", "rules:characters"];
+const LIGHT = ["guard", "rules:reading", "rules:characters", "rules:security"];
 const HEAVY = ["typecheck", "lint"];
 const verbose = process.argv.includes("-v");
 const began = Date.now();

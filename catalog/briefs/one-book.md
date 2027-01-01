@@ -1,4 +1,4 @@
-# One book or two? (WORKPLAN.md, doubles)
+# One book or two? (docs/catalog/work-plan.md, doubles)
 
 Each card shows two pages, A and B, of a catalog of Bangla books. Do they stand for **one book** (one work, in any edition, printing, spelling or script)?
 What you call ONE **is joined in the catalog**, with its readers' reviews: a wrong joining is worse than a double left standing. Some cards are planted, to
