@@ -25,7 +25,7 @@ const ASIMOV = "Isaac Asimov";
 const VERNE = "Jules Verne";
 const TWAIN = "Mark Twain";
 const STEVENSON = "Robert Louis Stevenson";
-const DOYLE = "Sir Arthur Conan Doyle";
+const DOYLE = "Arthur Conan Doyle";
 const SHAKESPEARE = "William Shakespeare";
 const RUSSELL = "Bertrand Russell";
 
@@ -36,7 +36,7 @@ const shelves: Shelf[] = [
   { name: "শরৎচন্দ্র, ছোট ছোট", about: "এক বসায় পড়া যায়।", color: "#8a5a2b", cover: "fan", books: [[SARAT, "পরিণীতা"], [SARAT, "রামের সুমতি"], [SARAT, "বিন্দুর ছেলে"], [SARAT, "মেজদিদি"], [SARAT, "বড়দিদি"], [SARAT, "দত্তা"]] },
   { name: "প্রেমের উপন্যাস", about: "পুরোনো দিনের ভালোবাসা।", color: "#9c3353", cover: "collage", books: [[TAGORE, "শেষের কবিতা"], [SARAT, "দেবদাস"], [MUJTABA, "শবনম"], ["বুদ্ধদেব বসু", "তিথিডোর"], ["ফাল্গুনী মুখোপাধ্যায়", "শাপমোচন"], ["যাযাবর", "দৃষ্টিপাত"], [SUNIL, "সোনালী দুঃখ"], ["নিমাই ভট্টাচার্য", "মেমসাহেব"]] },
   { name: "ছোটদের বাংলা ক্লাসিক", about: "রাতে পড়ে শোনানোর জন্য।", color: "#b06a10", cover: "collage", books: [["দক্ষিণারঞ্জন মিত্র মজুমদার", "ঠাকুরমার ঝুলি"], [UPENDRA, "টুনটুনির বই"], [UPENDRA, "গুপি গাইন বাঘা বাইন"], [SUKUMAR, "আবোল তাবোল"], [SUKUMAR, "হ য ব র ল"], [SUKUMAR, "পাগলা দাশু"], [ABANI, "ক্ষীরের পুতুল"], [ABANI, "বুড়ো আংলা"], [BIBHUTI, "আম আঁটির ভেঁপু"]] },
-  { name: "অভিযান", about: "পাহাড়, জঙ্গল, সাগর।", color: "#23513f", cover: "collage", books: [[BIBHUTI, "চাঁদের পাহাড়"], [BIBHUTI, "হীরামানিক জ্বলে"], [BIBHUTI, "সুন্দরবনে সাত বৎসর"], [STEVENSON, "Treasure Island"], ["Daniel Defoe", "Robinson Crusoe"], [VERNE, "Around The World in 80 Days"], ["Henry Rider Haggard", "King Solomon's Mines"], ["Jack London", "The Call of the Wild"]] },
+  { name: "অভিযান", about: "পাহাড়, জঙ্গল, সাগর।", color: "#23513f", cover: "collage", books: [[BIBHUTI, "চাঁদের পাহাড়"], [BIBHUTI, "হীরামানিক জ্বলে"], [BIBHUTI, "সুন্দরবনে সাত বৎসর"], [STEVENSON, "Treasure Island"], ["Daniel Defoe", "Robinson Crusoe"], [VERNE, "Around the World in Eighty Days"], ["H. Rider Haggard", "King Solomon's Mines"], ["Jack London", "The Call of the Wild"]] },
   { name: "হাসির বই", about: "মন খারাপের ওষুধ।", color: "#a07a00", cover: "fan", books: [["পরশুরাম", "গড্ডলিকা"], ["ত্রৈলোক্যনাথ মুখোপাধ্যায়", "ডমরু চরিত"], [MUJTABA, "চাচা কাহিনী"], [SUKUMAR, "পাগলা দাশু"], [SUKUMAR, "হ য ব র ল"], ["নারায়ণ গঙ্গোপাধ্যায়", "সুনন্দর জার্নাল"], ["আনিসুল হক", "গদ্য কার্টুন"], ["কালীপ্রসন্ন সিংহ", "হুতোম প্যাঁচার নকশা"]] },
   { name: "ভ্রমণের বই", about: "ঘরে বসে দেশ-বিদেশ।", color: "#1f6673", cover: "collage", books: [["সঞ্জীবচন্দ্র চট্টোপাধ্যায়", "পালামৌ"], [MUJTABA, "দেশে বিদেশে"], [TAGORE, "রাশিয়ার চিঠি"], [TAGORE, "জাপানযাত্রী"], ["অন্নদাশঙ্কর রায়", "পথে প্রবাসে"], ["হরিপ্রভা তাকেদা", "বঙ্গমহিলার জাপান যাত্রা"], ["রামনাথ বিশ্বাস", "আফগানিস্তান ভ্রমণ"], [SUNIL, "ছবির দেশে কবিতার দেশে"], ["Rahul Sankrityayan", "তিব্বতে সওয়া বছর"]] },
   { name: "মঞ্চের বাংলা", about: "নাটক, পড়ার জন্যও।", color: "#6b2a5b", cover: "fan", books: [["দীনবন্ধু মিত্র", "নীল দর্পণ"], ["মীর মশাররফ হোসেন", "জমীদার দর্পণ"], ["মাইকেল মধুসূদন দত্ত", "কৃষ্ণকুমারী"], ["দ্বিজেন্দ্রলাল রায়", "সাজাহান"], [TAGORE, "রক্তকরবী"], [TAGORE, "ডাকঘর"], ["বিজন ভট্টাচার্য", "নবান্ন"], ["উৎপল দত্ত", "টিনের তলোয়ার"]] },

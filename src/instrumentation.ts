@@ -1,11 +1,12 @@
 import { GENRES, genreHref } from "@/lib/genres";
+import { FEATURED_TOPICS, topicHref } from "@/lib/topics";
 
 /**
  * Keeps the lists every visitor shares (Discover rails, genres, author and publisher rankings) ready:
  * the server asks itself for those pages when it starts and now and then, so a restart or a new catalog
  * snapshot is computed for by nobody's visit. One page at a time: the server is small.
  */
-const PAGES = ["/", "/discover", "/browse", "/browse?sort=newest", "/genre", "/authors", "/publishers", "/topic", ...GENRES.map((g) => genreHref(g.slug))];
+const PAGES = ["/", "/discover", "/browse", "/browse?sort=newest", "/genre", "/authors", "/publishers", "/topic", ...GENRES.map((g) => genreHref(g.slug)), ...[...FEATURED_TOPICS, "bangabandhu", "folk-culture"].map(topicHref)];
 const EVERY = 10 * 60_000;
 
 export function register() {
