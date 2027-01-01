@@ -20,47 +20,35 @@ from pathlib import Path
 
 from .db import connect
 from .genres import nukta
+from .topic_rules import RULES
 
 MARK = "Boi-O topic: "
 
-# A shop's shelf named after two things ("Poems on Political, Liberation war, Language Movement") says nothing about either: whole
-# subjects only where a shelf like that exists.
-# slug: (words in a title, words in a library subject, words that mean something else in a title)
-RULES: dict[str, tuple[str, str, str]] = {
-    "partition": (
-        r"দেশ ?-?ভাগ|দেশ ?বিভাগ|ভারত ?ভাগ|ভারত বিভাগ|বাংলা ?ভাগ|বঙ্গভঙ্গ|সাতচল্লিশ|partition of (india|bengal)|bengal partition|partitioned",
-        r"partition, 1947|partition of (india|bengal)|দেশভাগ|দেশবিভাগ", r""),
-    "language-movement": (
-        r"ভাষা ?-?আন্দোলন|ভাষা ?সৈনিক|ভাষা ?শহ[ীি]দ|রাষ্ট্রভাষা|একুশে ফেব্রু|একুশের|অমর একুশ|বায়ান্ন|ভাষা ?-?সংগ্রাম|language movement",
-        r"^bengali language movement|^history: language movement$", r""),
-    "mughal": (
-        r"মুঘল|মোগল|মোঘল|সম্রাট আকবর|আওরঙ্গজেব|আওরঙ্গজীব|শাহজাহান|জাহাঙ্গীর ?নামা|বাবু?র ?নামা|হুমায়ূন ?নামা|হুমায়ুন ?নামা|আকবর ?নামা|বাদশাহ নামদার|mughal|moghul|mogul|aurangzeb",
-        r"mogul empire|mughal|মুঘল", r""),
-    "ancient-bengal": (
-        r"প্রাচীন (বাংলা|বঙ্গ|বাঙলা|বাঙ্গালা)|পাল ?-?(যুগ|রাজ|আমল|সাম্রাজ্য|বংশ)|সেন ?-?(যুগ|রাজত্ব|আমল|বংশ)|গঙ্গারিডি|গঙ্গাঋদ্ধি|পুণ্ড্র|পুন্ড্র|মহাস্থান|ময়নামতি|উয়ারী|(বাঙ্গালী|বাঙালী|বাঙালি)র ইতিহাস|শশাঙ্ক|সমতট|পাহাড়পুর|ancient bengal",
-        r"ancient bengal|প্রাচীন বাংলা", r""),
-    "british-rule": (
-        r"নীল ?বিদ্রোহ|নীলকর|নীল ?দর্পণ|সিপাহী|সিপাহি|মহাবিদ্রোহ|তিতুমীর|সন্ন্যাসী ও ফকির|সন্ন্যাসী বিদ্রোহ|ফকির বিদ্রোহ|ফরায়ে[জয]ী|(ব্রিটিশ|বৃটিশ|ইংরেজ) ?-?(ভারত|শাসন|আমল|বাংলা|রাজ)|কোম্পানী? আমল|কোম্পানির আমল|ইস্ট ইন্ডিয়া|পলাশী|পলাশির|অগ্নিযুগ|চট্টগ্রাম (যুব )?বিদ্রোহ|মাস্টারদা|সূর্য ?সেন|ক্ষুদিরাম|স্বদেশী আন্দোলন|ঔপনিবেশিক (বাংলা|আমল|শাসন|ভারত)|british (raj|rule|india|bengal)|east india company|indigo|sepoy|plassey|colonial bengal",
-        r"british occupation, 1765|sepoy rebellion|indigo revolt|নীল বিদ্রোহ", r""),
-    "famine-1943": (r"দুর্ভিক্ষ|মন্বন্তর|অশনি ?-?স(ং|ঙ্)কেত|bengal famine|famine", r"famine|দুর্ভিক্ষ", r""),
-    "naxalite": (r"নকশাল|নকসাল|নক্সাল|চারু মজুমদার|হাজার চুরাশির|naxal", r"naxal|নকশাল", r""),
-    "sundarbans": (r"সুন্দরবন|সোঁদরবন|বাদাবন|বনবিবি|দক্ষিণরায়|মরিচ ?ঝাঁ?পি|sundarban|sunderban|hungry tide", r"sundarban|সুন্দরবন", r""),
-    "dhaka": (r"ঢাকা|বুড়িগঙ্গা|\bdhaka|\bdacca", r"^(dhaka|dacca) \(|ঢাকার ইতিহাস", r"ঢাকা (বোর্ড|বিশ্ববিদ্যালয় (ভর্তি|প্রশ্ন))|মেঘে ঢাকা|মেঘে-ঢাকা"),
-    "world-war-2": (
-        r"দ্বিতীয় (বিশ্ব ?যুদ্ধ|মহাযুদ্ধ)|২য় বিশ্ব ?যুদ্ধ|হিটলার|নাৎসি|হলোকস্ট|হিরোশিমা|নাগাসাকি|স্তালিনগ্রাদ|স্টালিনগ্রাদ|আন[াে] ফ্রাঙ্ক|আজাদ হিন্দ|world war (ii\b|2|two)|second world war|hitler|holocaust|auschwitz|hiroshima|anne frank|stalingrad",
-        r"world war, 1939|world war ii\b|holocaust|দ্বিতীয় বিশ্বযুদ্ধ", r""),
-}
+NOT_BANGLA = r"(?![\u0980-\u09ff])"
 
 
-def found(titles: list[str | None], subjects: list[str], rule: tuple[str, str, str]) -> str | None:
+def pattern(words: str, inside: bool = False) -> re.Pattern | None:
+    r"""The rule's words, one spelling for the nukta letters. \b after a Bangla letter means "no Bangla letter follows": a vowel sign
+    is no word character to `re`, so a plain \b would find হাতি in হাতিয়ার. A Bangla word is found at its start only (চীন is in শচীন), unless `inside`."""
+    if not words:
+        return None
+    words = re.sub(r"(?<=[\u0980-\u09ff)])\\b", lambda _: NOT_BANGLA, nukta(words))
+    words = words.replace(r"|\b)", f"|{NOT_BANGLA})")
+    return re.compile(words if inside else f"(?<![\u0980-\u09ff])(?:{words})")
+
+
+PATTERNS = {slug: tuple(pattern(x, inside=i > 1) for i, x in enumerate(rule)) for slug, rule in RULES.items()}
+
+
+def found(titles: list[str | None], subjects: list[str], slug: str, authors: str | None = None) -> str | None:
     """How a rule finds a book: 'title', 'subject', or not at all."""
-    title, subject, other = rule
-    said = [nukta(t).lower() for t in titles if t]
-    if any(re.search(nukta(title), t) for t in said) and not (other and any(re.search(nukta(other), t) for t in said)):
-        return "title"
-    if any(re.search(nukta(subject), nukta(s).lower()) for s in subjects if not s.startswith("Boi-O")):
-        return "subject"
-    return None
+    title, subject, other, by = PATTERNS[slug]
+    said = [nukta(t).lower() for t in dict.fromkeys(titles) if t]
+    hit = "title" if any(title.search(t) for t in said) else \
+        "subject" if subject and any(subject.search(nukta(s).lower()) for s in subjects if not s.startswith("Boi-O")) else None
+    if hit and ((other and any(other.search(t) for t in said)) or (by and authors and by.search(nukta(authors).lower()))):
+        return None
+    return hit
 
 
 def candidates(conn) -> dict[str, list[tuple]]:
@@ -69,8 +57,8 @@ def candidates(conn) -> dict[str, list[tuple]]:
         cur.execute("""SELECT work_id::text, title, title_rom, built_title, authors, subjects, kind_hint FROM serving.book_search
                        WHERE visibility = 'listed' AND kind_hint IS DISTINCT FROM 'scripture' ORDER BY popularity DESC NULLS LAST, work_id""")
         for work, title, rom, built, authors, subjects, kind in cur:
-            for slug, rule in RULES.items():
-                how = found([title, rom, built], subjects or [], rule)
+            for slug in RULES:
+                how = found([title, rom, built], subjects or [], slug, authors)
                 if how:
                     out[slug].append((work, how, title, rom, authors, kind))
     return out
