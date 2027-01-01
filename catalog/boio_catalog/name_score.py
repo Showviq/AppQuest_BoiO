@@ -2,7 +2,7 @@
 
 One score per pair, a logistic regression over a few readable signals, so every score can be taken apart into reasons.
 A name only makes a pair a candidate. Before the score counts at all, `blockers` looks for clear contradictions, and
-`route` holds the promises of CATALOGING.md: past "not the same" decisions win, a name alone never joins, a name held by
+`route` holds the promises of docs/catalog/people.md: past "not the same" decisions win, a name alone never joins, a name held by
 three or more people never joins by itself. `groups` looks at whole chains: A=B and B=C, but A≠C, goes to a reader.
 
 name_score_run.py reads the catalog, trains, tests and writes the report. Nothing here or there changes the catalog.

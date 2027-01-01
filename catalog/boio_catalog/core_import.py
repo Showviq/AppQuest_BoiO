@@ -1,4 +1,4 @@
-"""New records find their place in the core. docs/16-catalog-core.md, "New records".
+"""New records find their place in the core. docs/catalog/overview.md "New records".
 
     python -m boio_catalog.core_import --db boio_core_trial trial      # hide records readers confirmed, place them again, count
     python -m boio_catalog.core_import place [--source purok] [--answers FILE] [--dry-run]
@@ -6,7 +6,7 @@
 
 A record is put on a book only on evidence that names it (a shared ISBN or outside number the title or a name agrees with, or the same title
 with the same person); two possible books, or evidence that disagrees with itself, become a question (desk.task) and the record waits.
-Everything else is a new book. Placing never moves what is placed already.
+Everything else is a new book; one that a single shop alone knows gets no page until something else vouches for it. Placing never moves what is placed already.
 """
 from __future__ import annotations
 
@@ -19,10 +19,9 @@ from collections import Counter, defaultdict
 
 from . import pages
 from .alalc import is_alalc, to_bangla
-from .core_fill import copy_of
 from .core_pages import record_order
-from .db import opened
-from .text import Normalizer, bundle_marker, is_bangla, is_generic_title, is_publishers_choice, isbn13, names_compatible, strip_title_tags, title_phon_keys
+from .db import copy_of, opened, writing
+from .text import Normalizer, adaptation, bundle_marker, is_bangla, is_generic_title, is_publishers_choice, isbn13, names_compatible, strip_title_tags, title_phon_keys
 from .volumes import plain, volume_of
 
 ROLES = (("authors", "author"), ("translators", "translator"), ("editors", "editor"), ("narrators", "narrator"))
@@ -147,6 +146,12 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
         on = [(p, n) for k in seen(h.on[w]) for p, n, _ in h.people[k]]
         return bool(writers and on and not any(p in wrote for p, _ in on) and not same_person(writers, [n for _, n in on]))
 
+    form = lambda t: (adaptation(t) or (None,))[0]
+
+    def same_form(w) -> bool:
+        """A graphic novel or an abridged retelling is a book of its own, whatever Open Library says; two printings of it are one."""
+        return any(form(h.recs[k].title) == form(c.title) for k in seen(h.on[w]))
+
     def title_agrees(k) -> bool:
         o = h.recs[k]
         return bool(tk & ({h.key(t) for t in h.titles(o)} - {None, ""}) or sound & set(title_phon_keys(o.title)))
@@ -172,7 +177,7 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
         return "here", w, e, "same isbn"
     if len(found) > 1:
         return "ask", None, None, "its ISBN is on two books"
-    ol = {h.work[k] for k in seen(h.by_ol[c.ol_work])} if c.ol_work else set()
+    ol = {w for w in {h.work[k] for k in seen(h.by_ol[c.ol_work])} if same_form(w)} if c.ol_work else set()
     if len(ol) == 1:
         w = next(iter(ol))
         if not mine or not names_of(w) or theirs(w) or any(title_agrees(k) for k in seen(h.on[w])):
@@ -192,7 +197,7 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
             if bundle_marker(c.title, bool(c.isbns)):
                 break
             ws = {h.work[k] for t in keys for k in seen(index[t])}
-            ws = {w for w in ws if theirs(w)}
+            ws = {w for w in ws if theirs(w) and same_form(w)}
             own = {w for w in ws if c.publisher and any(h.recs[k].publisher and h.norm(h.recs[k].publisher) == h.norm(c.publisher) for k in seen(h.on[w]))}
             if ws and is_publishers_choice(c.title):      # শ্রেষ্ঠ গল্প: every publisher chooses its own
                 if not own:
@@ -212,8 +217,11 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
             if ws:
                 return "ask", None, None, f"{len(ws)} books of that title and person"
     elif tk and not is_generic_title(c.title):
-        ws = {h.work[k] for t in tk for k in seen(h.by_title[t]) if c.publisher and h.recs[k].publisher and h.norm(c.publisher) == h.norm(h.recs[k].publisher)}
-        if len(ws) == 1:
+        alike = [k for t in tk for k in seen(h.by_title[t]) if c.publisher and h.recs[k].publisher and h.norm(c.publisher) == h.norm(h.recs[k].publisher) and same_form(h.work[k])]
+        ws = {h.work[k] for k in alike}
+        if ws and not (same := {h.work[k] for k in alike if c.year and h.recs[k].year == c.year}):
+            return "ask", next(iter(ws)) if len(ws) == 1 else None, None, "the same title and publisher, no name printed, and not the same year"
+        if ws and len(ws := same) == 1:
             return "here", next(iter(ws)), edition(h, c, next(iter(ws)), seen), "same title and publisher, no name printed"
         if ws:
             return "ask", None, None, f"{len(ws)} books of that title and publisher"
@@ -317,6 +325,45 @@ def put(conn, h: Held, c, by: str, told: str | None = None) -> tuple[int, str]:
     h.edition[k], h.house[k], h.work[k], h.recs[k] = e, house, w, c
     h.add(k, c)
     return s, v
+
+
+ONE_SHOP = "one shop only, nothing else vouches for it"       # as core_fill wrote it: desk give_page looks for these words
+NO_PAGE = "only on books without a page"
+
+
+def one_shop(conn, sets: list[int]) -> list[str]:
+    """New books of these change sets that one shop alone knows (docs/catalog/taking-in.md "Backed"). What backs a book is serving.work_backed,
+    read from the pages, so they are made first. A book with a record of another kind (registry, library, our own line) is never one."""
+    made = [w for (w,) in conn.execute("""SELECT t.id::text FROM core.thing t WHERE t.kind = 'work' AND t.status = 'live' AND t.id IN
+            (SELECT (after->>'id')::uuid FROM desk.change WHERE set_id = ANY(%s) AND tbl = 'thing' AND before IS NULL AND after->>'kind' = 'work')
+        AND (SELECT bool_and(l.source = 'rokomari') FROM core.edition e JOIN core.record_link l ON l.edition_id = e.id WHERE e.work_id = t.id)""", (sets,))]
+    if not made:
+        return []
+    conn.execute("ANALYZE catalog.work")        # many new rows: the planner would go through them one by one
+    for k, v in (("enable_nestloop", "off"), ("work_mem", "64MB"), ("jit", "off"), ("max_parallel_workers_per_gather", "0")):
+        conn.execute(f"SET LOCAL {k} = '{v}'")
+    backed = {w for (w,) in conn.execute("SELECT work_id::text FROM serving.work_backed")}
+    for k in ("enable_nestloop", "work_mem"):
+        conn.execute(f"SET LOCAL {k} TO DEFAULT")
+    return sorted(set(made) - backed)
+
+
+def hold_back(conn, works: list[str], by: str) -> list[int]:
+    """These books wait without a page, each in a change set of its own. `give_page` brings one back. Its people and publisher wait with it
+    when no other book of theirs has a page."""
+    sets = []
+    for w in works:
+        sets.append(conn.execute("SELECT desk.begin('import', %s, %s)", (by, ONE_SHOP)).fetchone()[0])
+        conn.execute("UPDATE core.thing SET status = 'withheld', reason = %s WHERE status = 'live' AND (id = %s OR id IN (SELECT id FROM core.edition WHERE work_id = %s))", (ONE_SHOP, w, w))
+        conn.execute("""UPDATE core.thing p SET status = 'withheld', reason = %s WHERE p.status = 'live' AND p.kind IN ('person', 'publisher')
+            AND p.id IN (SELECT c.person_id FROM core.edition e JOIN core.record_link l ON l.edition_id = e.id JOIN core.credit c USING (source, source_id) WHERE e.work_id = %s
+                         UNION SELECT l.publisher_id FROM core.edition e JOIN core.record_link l ON l.edition_id = e.id WHERE e.work_id = %s)
+            AND NOT EXISTS (SELECT 1 FROM core.credit c LEFT JOIN core.record_link l USING (source, source_id) JOIN core.edition e ON e.id = coalesce(l.edition_id, c.on_id)
+                            JOIN core.thing t ON t.id = e.work_id AND t.status = 'live' WHERE c.person_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM core.credit c JOIN core.thing t ON t.id = c.on_id AND t.kind = 'work' AND t.status = 'live' WHERE c.person_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id JOIN core.thing t ON t.id = e.work_id AND t.status = 'live' WHERE l.publisher_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_id = p.id)""", (NO_PAGE, w, w))
+    return sets
 
 
 def trial(conn, show: int, sample: int) -> None:
@@ -428,6 +475,7 @@ def main() -> None:
     with (copy_of(a.db) if a.db else connect()) as c:
         if a.step == "trial":
             return trial(c, a.show, a.sample)
+        writing(c, f"core_import {a.step}")
         if a.step == "doubles":
             i, n = map(int, a.part.split("/"))
             return doubles(c, i - 1, n)
@@ -442,9 +490,14 @@ def main() -> None:
             sets.append(s)
             n[v] += 1
         print(dict(n))
-        if a.dry_run:
+        if a.dry_run and not any(h.recs[k].source == "rokomari" for k in ids):
             return c.rollback()
         print("pages:", dict(desk.finish(c, sets)))
+        if alone := one_shop(c, sets):
+            print(f"{len(alone)} of the new books are known from one shop alone: held back (docs/catalog/taking-in.md \"Backed\")")
+            print("pages:", dict(desk.finish(c, hold_back(c, alone, "importer"))))
+        if a.dry_run:
+            return c.rollback()
         if k := len(sacred.unfiled(c)):
             print(f"{k} listed books may be sacred texts: python -m boio_catalog.sacred unfiled")
         c.commit()

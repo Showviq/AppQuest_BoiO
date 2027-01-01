@@ -1,4 +1,4 @@
--- Author profiles and Boi-O summaries (catalog/RULES.md "Author profiles and AI summaries";
+-- Author profiles and Boi-O summaries (docs/catalog/abouts.md "Author profiles and AI summaries";
 -- code: boio_catalog/enrich.py). Idempotent and additive: apply directly with psql
 --   docker exec -i boio-catalog-db psql -U boio -d boio_catalog < catalog/sql/008_profiles.sql
 --
@@ -13,7 +13,7 @@
 --   facts                  tier 1: the facts each sentence rests on (ids, text, source)
 --   check_result           tier 1: the independent check ({"ok", "dropped", "notes"})
 --   source                 run tag: ai:enrich-<n> (texts) | open:enrich-<n> (boxes, photos)
--- `enrich apply` (and every build, on its staging tables) copies live tier 1-2 rows into the
+-- `enrich apply` copies live tier 1-2 rows into the
 -- columns below; field overrides (people, verified owners) are applied after it and win.
 CREATE TABLE IF NOT EXISTS catalog.enrichment (
   id           bigserial PRIMARY KEY,
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS catalog.enrichment (
 CREATE INDEX IF NOT EXISTS enrichment_entity ON catalog.enrichment (entity_type, entity_id) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS enrichment_source ON catalog.enrichment (source);
 
--- Shown on pages (rebuilt by build / `enrich apply`; NULL / '{}' in builds that predate this file).
+-- Shown on pages (written by `enrich apply`).
 --   bio_source: boio (Boi-O summary) | author | librarian (an override: person.bio_bn / bio_en)
 --   profile: {"born": {"year", "date", "place": {"bn", "en"}}, "died": {…}, "awards": [{"bn", "en",
 --            "year"}], "genres": [{"bn", "en"}], "notable": [{"bn", "en", "work_id"}],

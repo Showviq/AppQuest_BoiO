@@ -1,4 +1,4 @@
-"""Rokomari book pages: the shop's description, kept as a private source of facts (D-101, RULES.md "Shop descriptions").
+"""Rokomari book pages: the shop's description, kept as a private source of facts (D-101, docs/catalog/abouts.md "Shop descriptions").
 
     python -m boio_catalog shop-abouts fetch --limit 1000     (boio_catalog/shop_abouts.py picks the books)
 

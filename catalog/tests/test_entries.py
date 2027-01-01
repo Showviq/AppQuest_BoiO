@@ -1,5 +1,5 @@
 """What is a catalog entry (bundles, non-book products, periodicals), near-duplicate and over-merged
-people, and the translator rule's title / credit filters (catalog/RULES.md). Plain asserts:
+people, and the translator rule's title / credit filters (docs/catalog/taking-in.md). Plain asserts:
 
     .venv/Scripts/python tests/test_entries.py      (or: python -m unittest discover -s tests)
 """

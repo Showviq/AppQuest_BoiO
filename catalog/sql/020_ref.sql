@@ -1,4 +1,4 @@
--- Boi-O reference registry (docs/13-reference-registry.md): what outside sources and checked readers say
+-- Boi-O reference registry (docs/catalog/reference.md): what outside sources and checked readers say
 -- about people, works and awards, one claim per row with its source and a verbatim quote. Internal only: never
 -- shipped in a snapshot, never read by the app. Independent of builds: keyed by its own ids and outside ids, so a
 -- rebuild of catalog.* never breaks it. `verify` compares the catalog with it.
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS ref.entity (
 );
 
 -- Outside ids. Stable schemes (wikidata, ol, viaf, isni) are unique; catalog_* ids are this build's ids and are
--- re-linked by `ref link` after a build (through a stable scheme), so they are not unique.
+-- re-linked by `ref link` in close_session.sh (through a stable scheme), so they are not unique.
 CREATE TABLE IF NOT EXISTS ref.external (
     entity_id   uuid NOT NULL REFERENCES ref.entity(id),
     scheme      text NOT NULL,
@@ -119,7 +119,7 @@ SELECT x.entity_id, x.prop, x.value, x.origins, x.groups, x.origin_list,
             ELSE 'single' END AS status
 FROM counted x JOIN ref.prop p ON p.prop = x.prop;
 
--- Our own books (docs/13 "Books"): one row per catalog work that two or more independent source groups know, the
+-- Our own books (docs/catalog/reference.md "Books"): one row per catalog work that two or more independent source groups know, the
 -- value we stand by for each fact, and who says so. Rebuilt whole by `ref books` from the clean layer; the AI and
 -- staff checks (ref.book_check) are kept across rebuilds. Catalog work ids are stable (redirects are followed).
 CREATE TABLE IF NOT EXISTS ref.book (

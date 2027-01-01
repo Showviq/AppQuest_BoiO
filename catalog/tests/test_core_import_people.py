@@ -49,6 +49,26 @@ class Writer(unittest.TestCase):
         self.assertEqual(ask("Carolyn Keene", "keene"), "here")
         self.assertEqual(ask("C. Keene (house name)", "keene"), "here")
 
+    def test_an_adaptation_and_another_year_stay_apart(self):
+        def put(title, authors=(), year=None, ol="OL1W", held_title="The Alchemist", held_year=1990):
+            h = held()
+            h.key = lambda t: t.lower().split(" (")[0]
+            h.by_isbn, h.by_ol, h.by_title, h.by_sound, h.by_book, h.one = *(defaultdict(list) for _ in range(5)), set()
+            b = line("b", *authors, title=held_title, isbns=[], ol_work=ol, publisher="House", year=held_year, format=None)
+            k = ("purok", "b")
+            h.recs, h.work, h.edition, h.on["w"] = {k: b}, {k: "w"}, {k: "e"}, [k]
+            h.by_title["the alchemist"], h.by_ol["OL1W"] = [k], [k]
+            h.people[k] = [("coelho", a, "author") for a in authors]
+            return place(h, line("a", *authors, title=title, isbns=[], ol_work=ol, publisher="House", year=year, format=None))[0]
+        by = ("Paulo Coelho",)
+        self.assertEqual(put("The Alchemist", by), "here")
+        self.assertEqual(put("The Alchemist (Graphic Novel)", by), "new")
+        self.assertEqual(put("The Alchemist", by, held_title="The Alchemist (Graphic Novel)"), "new")
+        self.assertEqual(put("The Alchemist (Graphic Novel)", by, held_title="The Alchemist (Graphic Novel)"), "here")
+        self.assertEqual(put("The Alchemist", year=1990, ol=None), "here")      # nobody printed: title, publisher and year
+        self.assertEqual(put("The Alchemist", year=1995, ol=None), "ask")
+        self.assertEqual(put("The Alchemist", ol=None), "ask")
+
     def test_an_ebook_goes_to_the_book_it_names(self):
         h = held()
         h.key = lambda t: t.lower()

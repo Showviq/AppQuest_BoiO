@@ -1,4 +1,4 @@
-"""Books from abroad out of the local Open Library index (D-114, CATALOGING.md 4d): choose, deal to readers, put together.
+"""Books from abroad out of the local Open Library index (D-114, docs/catalog/imports.md): choose, deal to readers, put together.
 
     select   DUMP OUT --min 50 --max 99    works nobody has decided on yet, by the rules; what a rule settles goes to the decision list
     deal     OUT --parts N                 cards for the readers (brief: briefs/ol-reader.md)

@@ -1,4 +1,4 @@
-"""Pages from the core: catalog.* rows of any set of books, people, publishers and series. docs/16-catalog-core.md.
+"""Pages from the core: catalog.* rows of any set of books, people, publishers and series. docs/catalog/overview.md.
 
     from boio_catalog.pages import remake
     remake(conn, works={…}, people={…}, publishers={…}, series={…})     # those pages and what hangs on them
@@ -731,9 +731,10 @@ def remake(conn, works: set | None = None, people_: set = frozenset(), publisher
         return +n
     works, who, house = {str(w) for w in works or ()}, {str(p) for p in people_}, {str(p) for p in publishers_}
     texts = lambda sql, ids: {x for (x,) in q(sql, (list(ids),))} if ids else set()
-    works |= texts("""SELECT e.work_id::text FROM core.credit c LEFT JOIN core.record_link l USING (source, source_id) JOIN core.edition e ON e.id = coalesce(l.edition_id, c.on_id)
-                      WHERE c.person_id = ANY(%s::uuid[])""", who)
-    works |= texts("SELECT e.work_id::text FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id WHERE l.publisher_id = ANY(%s::uuid[])", house)
+    # A book reads of its people and houses only ids, life years and language. A merge or a split changes the credits and record links
+    # themselves (`touched` names their books); years and language are seen below (`turned`). So their other books stay as they are.
+    # What a book says it holds, and what it is made from, goes with the page at the other end.
+    works |= texts("SELECT c.work_id::text FROM core.contents c WHERE c.holds_work = ANY(%s::uuid[])", works)
     before = "SELECT DISTINCT c.person_id::text FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id WHERE e.work_id = ANY(%s::uuid[])"
     houses = "SELECT DISTINCT publisher_id::text FROM catalog.edition WHERE publisher_id IS NOT NULL AND work_id = ANY(%s::uuid[])"
     who |= texts(before, works)
@@ -793,12 +794,13 @@ if __name__ == "__main__":
     import argparse
     import sys
 
-    from .db import connect
+    from .db import connect, writing
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Every page from the core (about 6 minutes). `facts` first works out the whole-catalog facts again: after an import, or now and then.")
     p.add_argument("what", choices=("all", "facts"))
     a = p.parse_args()
     with connect() as c:
+        writing(c, "pages")
         from .desk import finish
         print("first:", dict(finish(c, [])))
         if a.what == "facts":

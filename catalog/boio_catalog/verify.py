@@ -1,4 +1,4 @@
-"""Verifying one author at a time (CATALOGING.md 4a): the author, their books and the gaps, read by two blind readers.
+"""Verifying one author at a time (docs/catalog/authors.md): the author, their books and the gaps, read by two blind readers.
 
     python -m boio_catalog.verify export --out DIR --authors FILE --parts N   cards for the readers, and the lookup list
     python -m boio_catalog.verify find DIR "title" ["title" …] [--by "name"]   do we hold it? (excluded records too)
@@ -117,6 +117,8 @@ def export(out: Path, authors: Path, parts: int) -> None:
     conn = connect()
     conn.execute("SET default_transaction_read_only = on")
     conn.execute("SET max_parallel_workers_per_gather = 0")
+    from .ref_books import age
+    print(age(conn))
     shelf = Scans()
     want = [x.split()[0] for x in authors.read_text(encoding="utf-8").splitlines() if x.strip()]
     ids = {}

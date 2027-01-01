@@ -1,4 +1,4 @@
-"""Registry edition match (build step 2, `registry_isbn_fix`; RULES.md "Registry ISBN correction"):
+"""Registry edition match (build step 2, `registry_isbn_fix`; docs/catalog/matching.md "Registry ISBN correction"):
 records split off an ISBN, or without one, join the registry (NANL) edition of their book.
 In-memory fixtures, plain asserts, no database:
 

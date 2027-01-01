@@ -1,4 +1,4 @@
-"""From two readers' answers to decisions (CATALOGING.md 4a, last steps).
+"""From two readers' answers to decisions (docs/catalog/authors.md, last steps).
 
     python -m boio_catalog.verify_apply decide DIR     DIR/result/decisions.jsonl (for `desk apply`) and parked.jsonl
     python -m boio_catalog.verify_apply show DIR       every decision on one line, to be read before it is applied
@@ -291,7 +291,7 @@ def decide(out: Path) -> None:
 
 
 def gaps(out: Path) -> None:
-    """Books reader A found missing and reader B confirmed on a page, as records of our own (CATALOGING.md 2.7)."""
+    """Books reader A found missing and reader B confirmed on a page, as records of our own (docs/catalog/authors.md)."""
     from .db import connect
     from .text import is_bangla
     conn, res, n = connect(), [], Counter()

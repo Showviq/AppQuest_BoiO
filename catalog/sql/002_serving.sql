@@ -51,14 +51,14 @@ FROM m;
 --                    no translator in another language = translator unknown (is_original false)
 --   position         display order: original first, then Bangla, then most editions
 -- Filter by work_id (the view is computed per work; edition_work index).
--- Backed works (catalog/RULES.md "Backed"): a second source vouches for the work. The one
--- definition: book_search.backed reads it, and build.py excludes every work not in it (a work's
--- visibility override wins). Any language counts the same.
+-- Backed works (docs/catalog/taking-in.md "Backed"): a second source vouches for the work. The one
+-- definition: book_search.backed reads it, and a work not in it gets no page (a person's
+-- visibility wins). Any language counts the same.
 --   an edition in the ISBN registry (NANL) or Open Library; 2+ editions; a Wikidata item for the
 --   work or a main author; an edition from a claimed publisher (catalog.publisher.verified).
 -- TODO(verified-works registry): a registry record backs a work too.
 -- A known translator or publisher vouches too (user, 2026-12-22), for a book whose credits read right and that is
--- no exam guide, textbook or magazine: RULES.md "Backed by a known translator or publisher".
+-- no exam guide, textbook or magazine: docs/catalog/taking-in.md "Backed by a known translator or publisher".
 CREATE VIEW serving.work_backed AS
 WITH base AS MATERIALIZED (
 SELECT DISTINCT e.work_id
@@ -192,7 +192,7 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   WHERE e.lang = 'bn'
   GROUP BY x.person_id
   HAVING count(DISTINCT e.id) FILTER (WHERE t.tr) >= 2 AND count(DISTINCT e.id) FILTER (WHERE t.tr) * 10 >= count(DISTINCT e.id) * 3
-), tr AS (    -- D-058 "Translated": a Bangla edition of a book first written in another language (catalog/RULES.md)
+), tr AS (    -- D-058 "Translated": a Bangla edition of a book first written in another language (docs/catalog/types.md)
   SELECT w.id AS work_id
   FROM catalog.work w
   WHERE EXISTS (SELECT 1 FROM catalog.edition e WHERE e.work_id = w.id AND e.lang = 'bn')
@@ -217,7 +217,7 @@ isb AS (   -- every ISBN that should find this work when scanned: own, alternate
   FROM wa JOIN catalog.work w ON w.id = wa.work_id
   WHERE wa.main AND w.title ~ '[ঀ-৿]' AND w.orig_lang IS DISTINCT FROM 'bn'
     AND (w.orig_title IS NULL OR w.orig_title ~ '[ঀ-৿]')
-), nb AS (    -- D-095 "No Bangla edition found": a foreign book we hold in no Bangla edition (catalog/RULES.md)
+), nb AS (    -- D-095 "No Bangla edition found": a foreign book we hold in no Bangla edition (docs/catalog/taking-in.md)
   SELECT w.id AS work_id
   FROM catalog.work w
   WHERE w.visibility = 'listed' AND w.orig_lang NOT IN ('bn', 'und', 'mul') AND w.title !~ '[ঀ-৿]'
@@ -313,7 +313,7 @@ SELECT w.id                                  AS work_id,
        ed.registered,
        sub.subjects,
        (w.description IS NOT NULL)            AS has_description,
-       -- Catalog-only stand-in until reading data exists (catalog/RULES.md "Popularity"): publishers
+       -- Catalog-only stand-in until reading data exists (docs/catalog/types.md "Popularity"): publishers
        -- that print the work, +3 if it has a Wikidata item, +1 if a main author has one. Being in
        -- the ISBN registry adds nothing: the registry is 2020 onwards, so it favoured new books.
        (ed.publisher_count + CASE WHEN wd.work_id IS NOT NULL THEN 3 ELSE 0 END
@@ -346,10 +346,10 @@ SELECT w.id                                  AS work_id,
        catalog.title_key(concat_ws(' ', w.title, w.title_rom, ts.title, ts.title_rom, ed.edition_titles, ed.edition_titles_rom)) AS title_compact,
        w.orig_title,                          -- original-language title, when known (build._original)
        w.orig_lang,
-       w.visibility,                          -- listed | unlisted | hidden (catalog/RULES.md "Visibility")
+       w.visibility,                          -- listed | unlisted | hidden (docs/catalog/types.md "Visibility")
        w.kind_hint,                           -- the book's type (001_schema.sql); NULL = book
        w.quiet,                               -- not in Discover
-       -- separate works of several writers: on their pages under "Appears in" (RULES.md "Anthologies")
+       -- separate works of several writers: on their pages under "Appears in" (docs/catalog/types.md "Anthologies")
        (w.together OR coalesce(cardinality(au.author_ids), 0) >= 4) AS anthology
 FROM catalog.work w
 JOIN ed       ON ed.work_id = w.id
@@ -367,7 +367,7 @@ LEFT JOIN wal ON wal.work_id = w.id
 LEFT JOIN cv  ON cv.work_id = w.id
 LEFT JOIN catalog.publisher pb ON pb.id = ed.publisher_id;
 
--- book_search_pk (unique) is required by build's REFRESH MATERIALIZED VIEW CONCURRENTLY.
+-- book_search_pk (unique) is required by REFRESH MATERIALIZED VIEW CONCURRENTLY.
 CREATE UNIQUE INDEX book_search_pk     ON serving.book_search (work_id);
 CREATE INDEX book_search_text_trgm     ON serving.book_search USING gin (search_text gin_trgm_ops);
 CREATE INDEX book_search_title_trgm    ON serving.book_search USING gin (title_norm gin_trgm_ops);
@@ -402,9 +402,9 @@ DROP TABLE IF EXISTS serving.search_phon;
 CREATE TABLE serving.search_phon (w text PRIMARY KEY, key text NOT NULL);
 CREATE INDEX search_phon_key ON serving.search_phon (key);
 
--- The app's search query lives in catalog/boio_catalog/search.py (SEARCH_SQL).
+-- The app's search query lives in src/server/catalog/db.ts (queryWorks); catalog/boio_catalog/search.py is the tools' own.
 
--- The edition rule's daily rotation (D-034, catalog/RULES.md "Editions"): 1-based index into n
+-- The edition rule's daily rotation (D-034, docs/catalog/editions.md "Which edition comes first"): 1-based index into n
 -- tied items, from a key and today's date in Dhaka. The same for everyone on a given day, so the
 -- book page (src/server/catalog/db.ts todaysEdition) and Discover covers agree.
 CREATE OR REPLACE FUNCTION serving.daily_pick(key text, n int) RETURNS int

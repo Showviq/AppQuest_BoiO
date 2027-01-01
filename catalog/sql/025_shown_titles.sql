@@ -1,4 +1,4 @@
--- The title and the names a page shows (titles.py, RULES.md "Shown titles", D-118). Written after each build.
+-- The title and the names a page shows (titles.py, docs/catalog/names.md "Shown titles", D-118). Written by close_session.sh.
 -- catalog.work.title stays what the build wrote: books are matched by it.
 CREATE TABLE IF NOT EXISTS catalog.title_shown (
   work_id   uuid PRIMARY KEY,

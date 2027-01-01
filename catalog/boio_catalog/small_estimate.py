@@ -2,8 +2,8 @@
 
   python -m boio_catalog small estimate [--out DIR]
 
-Runs the build's own pure functions on the built catalog's rows (people and publishers as they are
-now, so it shows what the next build would add on top):
+Runs the matching functions on the catalog's rows, people and publishers as they are now, and shows what
+they would join. It writes nothing; the corrections go through `desk apply`:
   * dups.person_variants          people: converted ALA-LC names, small variants (title / publisher)
   * publishers.plan_merges        publishers: the `small` rule (block rule off: blocks are applied)
   * text.credit_kind              credits that are not a person

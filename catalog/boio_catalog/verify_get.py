@@ -1,4 +1,4 @@
-"""Opens web pages for the readers of a verification round (CATALOGING.md 4a), and keeps the promises to the sites.
+"""Opens web pages for the readers of a verification round (docs/catalog/authors.md), and keeps the promises to the sites.
 
     python -m boio_catalog.verify_get DIR/a3 URL [URL …] [--find "words"] [--chars 3000]
 

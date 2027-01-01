@@ -1,4 +1,4 @@
-""""Did you know?" / "জানেন কি?" facts for famous works (RULES.md "Trivia").
+""""Did you know?" / "জানেন কি?" facts for famous works (docs/catalog/pieces.md "Trivia").
 
     python -m boio_catalog trivia fetch                     Wikidata → raw 'wikidata_trivia_cand' / 'wikidata_trivia'
     python -m boio_catalog trivia plan --out plan.json      dry run: matches, facts, counts, a random sample
@@ -13,7 +13,7 @@ main author is a catalog person with a Wikidata QID (one person per QID), plus t
 listed books (--top) for catalog counts.
 
 Matching a work to its Wikidata item (precision over recall):
-  * a work already matched by build (catalog.identifier scheme 'wikidata'), or
+  * a work already matched (catalog.identifier scheme 'wikidata'), or
   * an item whose author (P50) is the work's main author's QID, that is not an edition (P629), is a
     book-like written work (novel, play, poetry or story collection …; never a poem, a short story or
     a song: a book named after its title poem is not that poem), and whose Bangla or English label
@@ -36,7 +36,7 @@ import sys
 import uuid
 from collections import Counter, defaultdict
 
-from .db import connect, upsert_raw
+from .db import connect, upsert_raw, writing
 
 SRC_CAND = "wikidata_trivia_cand"   # per author QID: their non-edition items with labels, classes
 SRC = "wikidata_trivia"             # per matched work item: claims, derivatives, labels it needs
@@ -645,6 +645,8 @@ def main(argv=None) -> None:
     s.add_argument("--tag", required=True)
     a = ap.parse_args(argv)
     conn = connect()
+    if a.cmd in ("apply", "revoke"):
+        writing(conn, f"trivia {a.cmd}")
     if a.cmd == "fetch":
         fetch(conn, a.top, candidates=not a.details_only)
     elif a.cmd == "plan":

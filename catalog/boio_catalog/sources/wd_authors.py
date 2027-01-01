@@ -1,7 +1,7 @@
 """Author pass: every author spelling in clean.record ↔ a Wikidata person, with evidence (D-046).
 
 Candidates come from layer 2 (clean.record), never from the published catalog: an author whose
-books are not published (RULES.md "Backed") must still be looked up, or a Wikidata link could
+books are not published (docs/catalog/taking-in.md "Backed") must still be looked up, or a Wikidata link could
 never bring the books back. Steps, each resumable (raw.record keeps what was fetched):
 
   lookup    exact label / alias of a human item, per spelling (bn; en + mul for Latin; a library
@@ -19,7 +19,7 @@ never bring the books back. Steps, each resumable (raw.record keeps what was fet
             → raw 'wikipedia_author'
   match     evidence per spelling → clean.author_match (dry run unless --apply)
 
-Evidence (RULES.md "Linking people": never by label alone): one of the item's works has the
+Evidence (docs/catalog/people.md "Linking people": never by label alone): one of the item's works has the
 title_key of a title credited to that spelling (4+ letters, not generic), or its Wikipedia article
 names such a title (6+ letters, 2+ words or 8+ letters, not generic). Exactly one candidate with
 evidence → match; several → review; none → no match. A common name (2+ candidates, 10+ credited

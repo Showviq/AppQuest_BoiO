@@ -1,13 +1,15 @@
-"""Snapshot tooling (boio_catalog/snapshot.py, docs/deploy-catalog.md): the 3-way merge rules and the
-DDL rewriting. No database needed; the end-to-end run is described in docs/deploy-catalog.md.
+"""Snapshot tooling (boio_catalog/snapshot.py, docs/operations/release-catalog.md): the 3-way merge rules and the
+DDL rewriting. No database needed; the end-to-end run is described in docs/operations/release-catalog.md.
 
     .venv/Scripts/python -m unittest tests.test_snapshot
 """
 from __future__ import annotations
 
 import os
+import re
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -20,6 +22,16 @@ A = {"id": 1, "status": "open", "note": None}
 B = {"id": 1, "status": "accepted", "note": "ok"}
 C = {"id": 1, "status": "rejected", "note": "no"}
 h = lambda r: row_hash(r, COLS)  # noqa: E731
+
+
+class Extra(unittest.TestCase):
+    """What the app reads from work.extra and edition.extra has to be in the file: the live site had no volumes until 2027-01."""
+
+    def test_every_key_the_app_reads_is_shipped(self):
+        src = Path(__file__).resolve().parents[2] / "src"
+        read = {k for f in src.rglob("*.ts") for k in re.findall(r"""\bextra\s*(?:->>?|\?)\s*'(\w+)'""", f.read_text(encoding="utf-8"))}
+        self.assertIn("one_book", read)
+        self.assertEqual(read, {k for keys in snapshot.EXTRA.values() for k in keys})
 
 
 class Hash(unittest.TestCase):

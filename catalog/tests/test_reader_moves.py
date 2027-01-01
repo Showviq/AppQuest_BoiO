@@ -8,8 +8,7 @@ from pathlib import Path
 import psycopg
 
 from boio_catalog import desk
-from boio_catalog.core_fill import copy_of
-from boio_catalog.db import connect
+from boio_catalog.db import connect, copy_of
 
 NAME = os.environ.get("CORE_TRIAL_DB")
 open_db = lambda: copy_of(NAME) if NAME else connect()

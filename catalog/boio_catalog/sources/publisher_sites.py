@@ -9,7 +9,7 @@ A publisher shows its authors and books to sell them, so its own pictures are th
 own books (and a future partner will upload them anyway). Bios are stored, not shown (like store
 descriptions: ask the publisher first). Every site is an adapter in SITES: add a publisher there.
 
-Matching (precision first, RULES.md "Covers"):
+Matching (precision first, docs/catalog/covers.md "Covers"):
 - author → person: a person credited as author on one of this publisher's editions whose Bangla or
   Latin name equals the site's (catalog.norm); exactly one such person.
 - book → edition: an edition of this publisher whose title equals the site's (catalog.norm) and whose

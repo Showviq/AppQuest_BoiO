@@ -1,7 +1,7 @@
--- Store bundles (catalog/RULES.md "What is a catalog entry"). A retail bundle of separate books
+-- Store bundles (docs/catalog/taking-in.md "What is a catalog entry"). A retail bundle of separate books
 -- ("মিসির আলি অমনিবাস (১ম-৩য় খণ্ড)(রকমারি কালেকশন)", "৫টি বইয়ের কালেকশন", a per-item price list)
--- is not a catalog entry: build drops its records (raw keeps them). One that carries an ISBN is
--- kept here, so an ISBN scan of it can offer the books inside. Rebuilt every build.
+-- is not a catalog entry: it gets no page (raw keeps its records). One that carries an ISBN is
+-- kept here, so an ISBN scan of it can offer the books inside.
 --   contains_work_ids: the works its title names (series.bundle_links: volumes of a range, or the
 --   one work of that title, by a shared author); empty when they cannot be identified.
 CREATE TABLE IF NOT EXISTS catalog.bundle (

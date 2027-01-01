@@ -1,4 +1,4 @@
-"""Two pages that may be one book: the open questions of `core_import doubles`, read by two blind readers (WORKPLAN.md).
+"""Two pages that may be one book: the open questions of `core_import doubles`, read by two blind readers (docs/catalog/work-plan.md).
 
     python -m boio_catalog.pairs deal OUT [--parts N] [--n 400]    open questions, most read first → OUT/a1/cards.txt … and the same cards in OUT/b1 …
     python -m boio_catalog.pairs decide OUT                        → OUT/apply.jsonl for `desk apply`: joined or not where both agree; the rest stays open

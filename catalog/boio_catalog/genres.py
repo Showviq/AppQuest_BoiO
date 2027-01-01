@@ -1,4 +1,4 @@
-"""Genres a book gets beyond its store and library categories, and wrong categories taken off it (RULES.md "Genres").
+"""Genres a book gets beyond its store and library categories, and wrong categories taken off it (docs/catalog/types.md "Genres").
 
     python -m boio_catalog genres plan --out DIR            dry run: counts, agreement with known genres, samples to read
     python -m boio_catalog genres apply --tag rule:genres-1 write the rules' rows (replaces the last rules run)
@@ -30,7 +30,7 @@ import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .db import connect
+from .db import connect, writing
 
 MARK = "Boi-O genre: "
 ROOT = Path(__file__).resolve().parents[2]
@@ -202,6 +202,21 @@ def strays(known: set[str], votes: Counter, n: int, parents: dict) -> set[str]:
 
 # ───────────── plan ─────────────
 
+# Title, writers and "backed" as search shows them (002_serving.sql), read from the pages themselves: search is refreshed after
+# the genres, and a new book would otherwise get its genre one session late.
+BOOKS = """
+WITH au AS MATERIALIZED (SELECT wa.work_id, array_agg(p.id::text ORDER BY wa.rank) AS ids,
+         string_agg(CASE WHEN ps.person_id IS NULL THEN coalesce(p.name_bn, p.name_rom) ELSE coalesce(p.name_rom, p.name_bn) END, ', ' ORDER BY wa.rank) AS names
+       FROM serving.work_author wa JOIN catalog.person p ON p.id = wa.person_id LEFT JOIN catalog.person_script ps ON ps.person_id = p.id WHERE wa.main GROUP BY 1),
+     bk AS MATERIALIZED (SELECT work_id FROM serving.work_backed),
+     su AS MATERIALIZED (SELECT work_id, array_agg(DISTINCT subject) AS subjects FROM catalog.subject GROUP BY 1)
+SELECT w.id::text, coalesce(ts.title, w.title), CASE WHEN ts.work_id IS NULL THEN w.title_rom ELSE ts.title_rom END, au.names, au.ids, w.kind_hint,
+       bk.work_id IS NOT NULL, su.subjects
+FROM catalog.work w LEFT JOIN catalog.title_shown ts ON ts.work_id = w.id AND ts.built = w.title
+LEFT JOIN au ON au.work_id = w.id LEFT JOIN bk ON bk.work_id = w.id LEFT JOIN su ON su.work_id = w.id
+WHERE w.visibility = 'listed' AND EXISTS (SELECT 1 FROM catalog.edition e WHERE e.work_id = w.id)"""
+
+
 def genre_map(subjects: list[str]) -> dict:
     r = subprocess.run(["node", str(ROOT / "scripts" / "catalog" / "genre-map.mjs")], input=json.dumps(subjects), capture_output=True,
                        encoding="utf-8", check=True)
@@ -211,11 +226,9 @@ def genre_map(subjects: list[str]) -> dict:
 def load(conn) -> tuple[list[dict], dict]:
     """Listed works with their categories (hand-checked rows applied, rule rows not), class numbers and known genres."""
     works = {}
-    for r in conn.execute("""SELECT b.work_id::text, b.title, b.title_rom, b.authors, b.author_ids::text[], b.popularity, b.kind_hint, b.backed,
-                                    (SELECT array_agg(DISTINCT s.subject) FROM catalog.subject s WHERE s.work_id = b.work_id)
-                             FROM serving.book_search b WHERE b.visibility = 'listed'"""):
-        works[r[0]] = {"id": r[0], "title": r[1], "rom": r[2], "authors": r[3], "aids": r[4] or [], "pop": r[5] or 0, "kind": r[6], "backed": r[7],
-                       "subjects": set(r[8] or []), "lc": set(), "no": set(), "checked": set(), "records": []}
+    for r in conn.execute(BOOKS):
+        works[r[0]] = {"id": r[0], "title": r[1], "rom": r[2], "authors": r[3], "aids": r[4] or [], "kind": r[5], "backed": r[6],
+                       "subjects": set(r[7] or []), "lc": set(), "no": set(), "checked": set(), "records": []}
     for wid, c in conn.execute("""
         SELECT DISTINCT e.work_id::text, x.c FROM catalog.identifier i JOIN catalog.edition e ON e.id = i.entity_id
         JOIN raw.record r ON r.source = 'ol_edition' AND r.source_id = i.value
@@ -338,6 +351,24 @@ def plan(conn, out: Path | None = None) -> tuple[list[dict], list[tuple[dict, st
 
 # ───────────── write ─────────────
 
+def rewrite_rules(conn, rows: list[tuple]) -> dict:
+    """The rules' rows become `rows`; one that stands already is not touched."""
+    conn.execute("CREATE TEMP TABLE rule_row (i int, work_id uuid, action text, subject text, basis text, tag text, note text) ON COMMIT DROP")
+    with conn.cursor().copy("COPY rule_row FROM STDIN") as cp:
+        for i, r in enumerate(rows):
+            cp.write_row((i, *r))
+    conn.execute("CREATE INDEX ON rule_row (work_id, subject)")
+    conn.execute("ANALYZE rule_row")
+    key = "n.work_id = g.work_id AND n.action = g.action AND n.subject = g.subject AND n.tag = g.tag"
+    off = conn.execute(f"""UPDATE catalog.work_genre g SET revoked_at = now() WHERE g.revoked_at IS NULL AND g.tag LIKE 'rule:%'
+                           AND NOT EXISTS (SELECT 1 FROM rule_row n WHERE {key})""").rowcount
+    on = conn.execute("""INSERT INTO catalog.work_genre AS g (work_id, action, subject, basis, tag, note)
+                         SELECT DISTINCT ON (work_id, action, subject, tag) work_id, action, subject, basis, tag, note FROM rule_row ORDER BY work_id, action, subject, tag, i DESC
+                         ON CONFLICT (work_id, action, subject, tag) DO UPDATE SET revoked_at = NULL, basis = EXCLUDED.basis, note = EXCLUDED.note
+                         WHERE g.revoked_at IS NOT NULL OR (g.basis, g.note) IS DISTINCT FROM (EXCLUDED.basis, EXCLUDED.note)""").rowcount
+    return {"rows": len(rows), "new or changed": on, "taken off": off}
+
+
 def _insert(conn, rows) -> int:
     with conn.cursor() as cur:
         cur.executemany("""INSERT INTO catalog.work_genre (work_id, action, subject, basis, tag, note) VALUES (%s, %s, %s, %s, %s, %s)
@@ -349,8 +380,7 @@ def apply(conn, tag: str) -> None:
     if not tag.startswith(RULES):
         raise SystemExit(f"a rules run is tagged {RULES}<name>")
     works, rows = plan(conn)
-    conn.execute("UPDATE catalog.work_genre SET revoked_at = now() WHERE revoked_at IS NULL AND tag LIKE 'rule:%'")
-    print("written", _insert(conn, [(w["id"], "add", MARK + g, b, tag, None) for w, g, b in rows]
+    print("written", rewrite_rules(conn, [(w["id"], "add", MARK + g, b, tag, None) for w, g, b in rows]
                              + [(w["id"], "drop", s, "votes", tag, None) for w in works for s in w["gone"]]
                              + [(w["id"], "add", MARK + g, "votes", tag, None) for w in works for g in w["again"]]))
     conn.commit()
@@ -404,10 +434,13 @@ def main(argv=None) -> None:
         if a.cmd == "plan":
             plan(conn, Path(a.out) if a.out else None)
         elif a.cmd == "apply":
+            writing(conn, "genres")
             apply(conn, a.tag)
         elif a.cmd == "fix":
+            writing(conn, "genres")
             fix(conn, a.file, a.tag)
         elif a.cmd == "revoke":
+            writing(conn, "genres")
             print("revoked", conn.execute("UPDATE catalog.work_genre SET revoked_at = now() WHERE tag = %s AND revoked_at IS NULL", (a.tag,)).rowcount)
             conn.commit()
         else:
@@ -415,4 +448,4 @@ def main(argv=None) -> None:
                                      WHERE revoked_at IS NULL GROUP BY 1, 2, 3 ORDER BY 1, 2, 3"""):
                 print(*r)
     if a.cmd in ("apply", "fix", "revoke"):
-        print("shown after a serving refresh (python -m boio_catalog build, or build.refresh_serving)")
+        print("shown after `session close`")

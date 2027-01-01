@@ -1,4 +1,4 @@
-"""Our own books (`ref.book*`, docs/13 "Books"): the works two or more independent source groups hold, each fact with
+"""Our own books (`ref.book*`, docs/catalog/reference.md "Books"): the works two or more independent source groups hold, each fact with
 who says it, and the readers' checks that make a book verified.
 
     python -m boio_catalog ref books [--apply]                       rebuild from the clean layer (about a minute)
@@ -19,12 +19,13 @@ from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from .db import SQL_DIR
+from .db import SQL_DIR, get_state, has_core
 from .text import title_phon_keys, title_rom_close
 
 GROUP = {"nanl": "library", "ol_edition": "library", "rokomari": "trade"}
 PUROK_GROUP = {"site": "publisher", "wd": "wikimedia", "ol": "library", "dli": "library", "wl": "wikimedia", "ws": "wikimedia"}
 SCHEME = {"rokomari_id": "rokomari"}
+STATE = "ref books"      # raw.crawl_state: after which change ref.book was made
 READ = ("title_bn", "title_latin", "author", "translator", "editor", "orig_title", "orig_language")   # what a reader is shown
 WANTED = ("title_bn", "title_latin", "author", "publisher", "year", "isbn", "pages", "genre", "about", "cover", "first_year")
 WANTED_TRANSLATION = WANTED + ("translator", "orig_title")
@@ -169,6 +170,15 @@ def _bn(s):
     return bool(s) and any("ঀ" <= c <= "৿" for c in s)
 
 
+def age(conn) -> str:
+    """How old ref.book is, for whoever reads it: it is made by `session books`, not at every close."""
+    s = get_state(conn, STATE)
+    if not s:
+        return "ref.book: when it was made is not known; make it new with `python -m boio_catalog session books`"
+    n = conn.execute("SELECT count(*) FROM desk.change_set WHERE id > %s", (s["change_set"],)).fetchone()[0]
+    return f"ref.book is of {s['at'][:16].replace('T', ' ')}" + (f", {n:,} changes ago: `python -m boio_catalog session books` makes it new" if n else ", up to date")
+
+
 def cmd_books(conn, a):
     conn.execute((SQL_DIR / "020_ref.sql").read_text(encoding="utf-8"))
     recs: dict[str, list] = defaultdict(list)
@@ -257,6 +267,8 @@ def cmd_books(conn, a):
         for f in {(f[0], f[1], f[2]): f for f in facts}.values():
             cp.write_row(f)
     n["books"], n["facts"] = len(books), len(facts)
+    conn.execute("""INSERT INTO raw.crawl_state (source, state) SELECT %s, jsonb_build_object('change_set', coalesce(max(id), 0), 'at', now()::timestamp(0)) FROM desk.change_set
+                    ON CONFLICT (source) DO UPDATE SET state = EXCLUDED.state, updated_at = now()""" if has_core(conn) else "SELECT %s", (STATE,))
     from .ref import _finish
     _finish(conn, a.apply, n)
 

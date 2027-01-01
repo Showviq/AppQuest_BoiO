@@ -1,5 +1,5 @@
--- External links that failed for a reader or the checker (docs/11 §9, RULES.md "External links").
--- Persistent: build never touches it. Written by the app (/api/catalog/link-issue, only for URLs
+-- External links that failed for a reader or the checker (docs/catalog/pieces.md "External links").
+-- Permanent. Written by the app (/api/catalog/link-issue, only for URLs
 -- the catalog stores) and by `python -m boio_catalog links check|sweep`.
 --   status  reported   a reader's browser failed to load it (not yet re-tested)
 --           confirmed  the checker failed too (HTTP 4xx/5xx or no answer, twice) → staff / curation fix it

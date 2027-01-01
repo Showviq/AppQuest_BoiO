@@ -1,4 +1,4 @@
-"""A printing is not a first publication (RULES.md "First published"; build.drop_reprint_years)."""
+"""A printing is not a first publication (docs/catalog/editions.md "First published"; build.drop_reprint_years)."""
 import sys
 import unittest
 import uuid

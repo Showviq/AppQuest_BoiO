@@ -8,7 +8,7 @@ def norm(s):
 
 
 class MdOneWordNameTest(unittest.TestCase):
-    """Md. before a one-word name stays in the name-node key (RULES.md "Linking people")."""
+    """Md. before a one-word name stays in the name-node key (docs/catalog/people.md "Linking people")."""
 
     def test_md_one_word_kept(self):
         self.assertEqual(node_name_key(norm, "Md. Zainuddin"), "md zainuddin")

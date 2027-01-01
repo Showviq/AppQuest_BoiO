@@ -1,5 +1,5 @@
 """The Digital Library of India's scans, as the Internet Archive lists them (title, writer, year, publisher typed from the title page):
-one more independent source for the verifying (CATALOGING.md 4a). Facts only: no scan is copied.
+one more independent source for the verifying (docs/catalog/authors.md). Facts only: no scan is copied.
 
     python -m boio_catalog.scans fetch       the list of Bangla texts → ../.data/catalog/verify/scans/items.jsonl (six requests)
     python -m boio_catalog.scans title DIR/a3 ID [ID …]     the first pages of a scanned book on one picture, to be read

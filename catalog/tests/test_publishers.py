@@ -1,4 +1,4 @@
-"""Publishers (boio_catalog/publishers.py; RULES.md "Publishers"): name cleanup, strict name
+"""Publishers (boio_catalog/publishers.py; docs/catalog/publishers.md "Publishers"): name cleanup, strict name
 match, merge planning, per-edition self-published status, kind and country.
 In-memory fixtures, plain asserts, no database:
 

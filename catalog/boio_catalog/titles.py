@@ -1,4 +1,4 @@
-"""The title and the names a page shows (D-118, RULES.md "Shown titles"): after a build's other steps, before the serving refresh.
+"""The title and the names a page shows (D-118, docs/catalog/names.md "Shown titles"): a step of close_session.sh, before the serving refresh.
 
     python -m boio_catalog.titles plan OUT.tsv     what would change, nothing written
     python -m boio_catalog.titles apply            catalog.title_shown, catalog.person_script
@@ -181,19 +181,11 @@ def apply(conn) -> dict:
     rows = [(b["id"], b["title"], *shown(b, words)) for b in books]
     rows = [r for r, b in zip(rows, books) if (r[2], r[3]) != (b["title"], b["rom"]) or r[5] == "translation"]
     people = sorted(non_bangla(conn))
-    with conn.cursor() as cur:      # DELETE, not TRUNCATE: the app reads on
-        cur.execute("DELETE FROM catalog.title_shown")
-        with cur.copy("COPY catalog.title_shown (work_id, built, title, title_rom, why, kind) FROM STDIN") as c:
-            for r in rows:
-                c.write_row(r)
-        cur.execute("DELETE FROM catalog.person_script")
-        with cur.copy("COPY catalog.person_script (person_id) FROM STDIN") as c:
-            for p in people:
-                c.write_row((p,))
-        cur.execute("ANALYZE catalog.title_shown")
-        cur.execute("ANALYZE catalog.person_script")
+    from .pages import sync
+    n = sync(conn, "title_shown", ("work_id", "built", "title", "title_rom", "why", "kind"), rows, "true", (), ("work_id",))
+    n += sync(conn, "person_script", ("person_id",), [(p,) for p in people], "true", (), ("person_id",))
     conn.commit()
-    return {"titles": sum(r[1] != r[2] for r in rows), "second lines": len(rows), "writers in English letters": len(people)}
+    return {"titles": sum(r[1] != r[2] for r in rows), "second lines": len(rows), "writers in English letters": len(people), "rows changed": n}
 
 
 def said(conn, path, tag: str) -> int:
@@ -233,8 +225,9 @@ def main() -> None:
     if a.cmd == "plan":
         plan(a.out or ap.error("plan needs a file"))
     else:
-        from .db import connect
+        from .db import connect, writing
         conn = connect()
+        writing(conn, f"titles {a.cmd}")
         ensure(conn)
         print(apply(conn) if a.cmd == "apply" else said(conn, a.out or ap.error("said needs a file"), a.tag or ap.error("said needs --tag")))
 

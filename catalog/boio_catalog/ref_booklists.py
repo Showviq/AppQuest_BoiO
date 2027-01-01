@@ -1,4 +1,4 @@
-"""First publication years from the book lists in writers' Wikipedia articles (`ref booklists`; docs/13).
+"""First publication years from the book lists in writers' Wikipedia articles (`ref booklists`; docs/catalog/reference.md).
 
     python -m boio_catalog ref booklists [--tag booklists:1] [--apply] [--out FILE]
 

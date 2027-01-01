@@ -10,8 +10,7 @@ from pathlib import Path
 import psycopg
 
 from boio_catalog import desk, volumes
-from boio_catalog.core_fill import copy_of
-from boio_catalog.db import connect
+from boio_catalog.db import connect, copy_of
 from boio_catalog.volumes import layout, plain, volume_of
 
 NAME = os.environ.get("CORE_TRIAL_DB")
@@ -135,8 +134,12 @@ class OnePage(unittest.TestCase):
         return self.c.execute(q, a).fetchone()
 
     def core(self):
-        return {t: sorted(r for (r,) in self.c.execute(f"SELECT to_jsonb(t)::text FROM core.{t} t WHERE to_jsonb(t)::text ~ %s", ("|".join(self.ids),)))
-                for t in ("thing", "edition", "fixed_value", "series_book", "contents", "work_link", "external_id")}
+        """Every row of the core that names one of the books in a column of ids."""
+        out = {}
+        for t in ("thing", "edition", "fixed_value", "series_book", "contents", "work_link", "external_id"):
+            at = [c for (c,) in self.c.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = 'core' AND table_name = %s AND data_type = 'uuid'", (t,))]
+            out[t] = sorted(r for (r,) in self.c.execute(f"SELECT to_jsonb(t)::text FROM core.{t} t WHERE " + " OR ".join(f"{c} = ANY(%(ids)s::uuid[])" for c in at), {"ids": self.ids}))
+        return out
 
     def shown(self):
         return sorted(r for (r,) in self.c.execute("SELECT (to_jsonb(w) || jsonb_build_object('e', (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM catalog.edition e WHERE e.work_id = w.id)))::text"

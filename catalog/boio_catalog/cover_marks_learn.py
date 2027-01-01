@@ -1,4 +1,4 @@
-"""Measures a new kind of Rokomari mark and proves that a removal is right. The method, step by step: catalog/COVER-MARKS.md.
+"""Measures a new kind of Rokomari mark and proves that a removal is right. The method, step by step: docs/catalog/cover-marks.md.
 
     python -m boio_catalog.cover_marks_learn sheet --flag none|doubt|ok|any [--rows 150:215]    before and after, to look at
     python -m boio_catalog.cover_marks_learn find --size 185x265 --rows 118:265 --pool all --without strip,corner
@@ -305,7 +305,7 @@ def _span(s: str) -> slice:
 
 
 def main(argv=None) -> None:
-    ap = argparse.ArgumentParser(prog="python -m boio_catalog.cover_marks_learn", description="Rokomari's marks: look, measure, prove (COVER-MARKS.md)")
+    ap = argparse.ArgumentParser(prog="python -m boio_catalog.cover_marks_learn", description="Rokomari's marks: look, measure, prove (docs/catalog/cover-marks.md)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sheet", help="random covers before and after")
     s.add_argument("--flag", default="any", choices=("any", "ok", "none", "doubt"))

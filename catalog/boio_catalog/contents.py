@@ -1,4 +1,4 @@
-"""What a book holds, from lists a cataloguer typed (RULES.md "Contents lists").
+"""What a book holds, from lists a cataloguer typed (docs/catalog/series.md "Contents lists").
 
 Open Library copies the contents notes of library records ("Aśru-bhejā patha calate -- Asvasti --
 Jarimānā"): the titles of a book's stories, poems or plays, in library (ALA-LC) romanization, which

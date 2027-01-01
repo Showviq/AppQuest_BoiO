@@ -1,9 +1,9 @@
-"""Magazines (RULES.md "Magazines", D-076): one page per magazine, its issues inside.
+"""Magazines (docs/catalog/taking-in.md "Magazines", D-076): one page per magazine, its issues inside.
 
 A magazine is a catalog.series row of kind 'magazine'; its issues are the works of kind 'periodical'. Which
 magazines have a page is a list people keep (magazines.json, each with the sources it was read from), never
 guessed from titles: a shop files calendars, exam digests and trade papers beside them. An issue of any other
-magazine stays out of the catalog (RULES.md "Backed").
+magazine stays out of the catalog (docs/catalog/taking-in.md "Backed").
 """
 from __future__ import annotations
 

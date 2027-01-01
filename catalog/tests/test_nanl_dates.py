@@ -1,4 +1,4 @@
-"""NANL registration dates (catalog/RULES.md "NANL dates"): a slip never becomes a price date. Plain asserts:
+"""NANL registration dates (docs/catalog/editions.md "NANL dates"): a slip never becomes a price date. Plain asserts:
 
     .venv/Scripts/python tests/test_nanl_dates.py      (or: python -m unittest discover -s tests)
 """

@@ -1,4 +1,4 @@
-"""Book types (catalog/RULES.md "Book types"): reports and reference works. Plain asserts:
+"""Book types (docs/catalog/types.md "Book types"): reports and reference works. Plain asserts:
 
     .venv/Scripts/python tests/test_book_types.py      (or: python -m unittest discover -s tests)
 """

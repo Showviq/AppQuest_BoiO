@@ -97,7 +97,7 @@ _PEN_NAME_NOTE = re.compile(r"\s*[(\[]\s*(?:ছদ্মনাম|ছদ্ম �
 
 class Normalizer:
     """Batch-normalizes via a SQL function (catalog.norm by default) with a local cache. Big batches of
-    title keys are kept in clean.text_key (sql/021), so the next build only computes new titles."""
+    title keys are kept in clean.text_key (sql/021), so only new titles are computed."""
 
     STORE_FROM = 1000   # smaller batches are computed: cheaper than a second connection
 
@@ -669,7 +669,7 @@ def title_phon_keys(title: str | None, min_len: int = TITLE_PHON_MIN) -> list[st
 
 # A title that repeats itself after a separator: "1984 : Nineteen Eighty Four", "দেয়াল : Deyal",
 # "এক পুলিশের ডায়েরি - পেপারব্যাক". Build step 5 keys such an edition also by its main part
-# (RULES.md "Merging works": self-subtitle), so it joins the same author's work of that title. Only
+# (docs/catalog/matching.md "Merging works": self-subtitle), so it joins the same author's work of that title. Only
 # when the part after the separator says nothing new: the main part spelled out in words, the same
 # title in another script or spelling, or a binding/format word. A real subtitle ("Diary of a Wimpy
 # Kid: Rodrick Rules", "মাসুদ রানা : কালো কুয়াশা", "ভাষা আন্দোলন : ইতিহাস ও তাৎপর্য") never counts.
@@ -809,7 +809,7 @@ def adaptation(title: str | None) -> tuple[str, str] | None:
     return None
 
 
-# ───────────── visibility: which works the app lists (RULES.md "Visibility") ─────────────
+# ───────────── visibility: which works the app lists (docs/catalog/types.md "Visibility") ─────────────
 
 def title_script(title: str | None) -> str:
     """Main script of a title's letters: 'bn', 'latin', 'arabic' (Arabic and Urdu) or 'other'
@@ -873,7 +873,7 @@ def is_academic(title: str | None, subjects=()) -> bool:
 
 
 def work_is_academic(title: str | None, editions) -> bool:
-    """Is the WORK an exam guide / textbook / test-prep book? (RULES.md "Visibility")
+    """Is the WORK an exam guide / textbook / test-prep book? (docs/catalog/types.md "Visibility")
 
     `editions` = [(edition title, [its subjects])]. A guide or a syllabus listing of one edition
     never makes a literary work academic: পদ্মানদীর মাঝি (67 editions) had one Rokomari listing
@@ -892,7 +892,7 @@ def work_is_academic(title: str | None, editions) -> bool:
 
 def visibility(title: str | None, *, verified: bool, popular: bool, ol_only: bool, has_984: bool,
                has_bangla: bool, academic: bool) -> str:
-    """'listed' | 'unlisted' | 'hidden' (RULES.md "Visibility"); overrides are applied later."""
+    """'listed' | 'unlisted' | 'hidden' (docs/catalog/types.md "Visibility"); overrides are applied later."""
     script = title_script(title)
     if script == "other" and not (verified and popular):
         return "hidden"
@@ -901,7 +901,7 @@ def visibility(title: str | None, *, verified: bool, popular: bool, ol_only: boo
     return "listed"
 
 
-# ───────────── what is a catalog entry (RULES.md "What is a catalog entry") ─────────────
+# ───────────── what is a catalog entry (docs/catalog/taking-in.md "What is a catalog entry") ─────────────
 # A catalog entry is a work: a creative or intellectual work in one or more editions or
 # translations. A store's bundle of separate books and a non-book product are not catalog entries
 # at all (build drops their records at extract; a bundle with an ISBN is kept in catalog.bundle).
@@ -912,7 +912,7 @@ def _nfc_re(p: str, flags: int = re.I) -> re.Pattern:
 
 
 _W, _E = r"(?<![ঀ-৿])", r"(?![ঀ-৿])"
-# Separate books sold in one box (RULES.md "Box sets"). One long work in volumes is not: "(১-৩ খণ্ড সেট)",
+# Separate books sold in one box (docs/catalog/taking-in.md "Box sets"). One long work in volumes is not: "(১-৩ খণ্ড সেট)",
 # "(2 volume set)", "Volumes 1-4 (Box Set)".
 _BOX_SET = _nfc_re(
     r"\bbox(?:ed)?[\s-]*sets?\b|\bslip ?case\b|\bbox of books\b|\bgift (?:set|box)\b|\bcombo set\b"
@@ -985,7 +985,7 @@ _WITH_STICKERS = _nfc_re(r"\bwith\b[^()]*\bstickers?\b")
 
 def is_non_book_product(spec: dict, has_isbn: bool, category: str | None = None,
                         title: str | None = None) -> bool:
-    """A Rokomari product that is not a book (RULES.md "What is a catalog entry"): no publisher,
+    """A Rokomari product that is not a book (docs/catalog/taking-in.md "What is a catalog entry"): no publisher,
     author, translator, editor or ISBN (keyboards, attar, routers …); or, without an ISBN, a
     non-book seller (Sports World, Games World, Matador Group), a CD / DVD sold on its own, a sticker
     sheet, or a stationery item filed under "Stationary" (a খাতা, flashcards, a puzzle, a chart)."""
@@ -1068,7 +1068,7 @@ def entry_kind(*, has_isbn: bool, rokomari_only: bool, subjects=(), title: str |
     return None
 
 
-# ───────────── book types (RULES.md "Book types") ─────────────
+# ───────────── book types (docs/catalog/types.md "Book types") ─────────────
 # A work's type (work.kind_hint) decides where the app lists it and what readers can do with it
 # (src/lib/book-types.ts): book (NULL) · academic · reference · report · periodical.
 # Whole words in both scripts; Bangla case endings allowed (প্রতিবেদনের, জরিপে).
@@ -1127,7 +1127,7 @@ def book_type(*, entry: str | None, academic: bool, report: bool, reference: boo
 
 
 # ───────────── translator credited as author: titles and credits that prove nothing ─────────────
-# (RULES.md "Merging works", translator credited as author)
+# (docs/catalog/matching.md "Merging works", translator credited as author)
 
 # A title made only of these words names a genre or a subject, not one book: Bangladesh, Spoken
 # English, Nursery Rhymes, রূপকথা, কবিতা, গল্প … (many unrelated books share it).
@@ -1323,7 +1323,7 @@ def is_house_credit(name: str | None) -> bool:
     return bool(_HOUSE_CREDIT.search(n) and not _EDITORIAL_BOARD.search(n))
 
 
-# A credit that is not a person (RULES.md "Linking people": not a person). Organisation words are
+# A credit that is not a person (docs/catalog/people.md "Linking people": not a person). Organisation words are
 # whole words in either script: সংঘমিত্রা চক্রবর্তী and Saṅghamitrā are names, সংঘ / Saṅgha are not;
 # a person's disambiguator in brackets ("মামুন রশীদ (ব্যাংকার)") is not read, "(Organization)" is.
 # Never সরকার (a surname as often as "government") and never an all-caps name on its own.
@@ -1349,7 +1349,7 @@ _BN_SIGNS = re.compile(r"[ঁ-ঃ়-্ৗ]")
 def credit_kind(name: str | None) -> str | None:
     """'junk': a placeholder, no letters, initials only (M.H., A. A., T. I. M. E.), one Latin word
     of 1–2 letters or a one-word non-name (বাংলা, ঢাকা, বই); 'organisation': an organisation word
-    (committee, সংঘ, কেন্দ্র, Bibhāga, Mantraṇālaẏa …: corporate credit, RULES.md "Corporate
+    (committee, সংঘ, কেন্দ্র, Bibhāga, Mantraṇālaẏa …: corporate credit, docs/catalog/people.md "Corporate
     author"); else None. A single Bangla word of 2+ letters is a nickname or pen name (অপু, ভাস) and
     two short Latin words an East Asian name (Mo Yan), both kept."""
     if not name:

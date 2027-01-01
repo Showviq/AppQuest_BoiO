@@ -1,4 +1,4 @@
--- English-letter titles for Bangla books (en_titles.py, RULES.md "English titles for Bangla books", D-052).
+-- English-letter titles for Bangla books (en_titles.py, docs/catalog/names.md "English titles for Bangla books", D-052).
 -- Keyed by work id (ids are stable across builds; a work merged into another keeps the surviving id's title).
 -- Build shows it as work.title_rom and keeps the source's Latin title as a search alias. Persistent.
 CREATE TABLE IF NOT EXISTS clean.work_title_en (

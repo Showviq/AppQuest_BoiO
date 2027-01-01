@@ -1,4 +1,4 @@
-"""Internal knowledge notes for works with no outside source (`notes`; RULES.md "Knowledge notes").
+"""Internal knowledge notes for works with no outside source (`notes`; docs/catalog/abouts.md "Knowledge notes").
 
     python -m boio_catalog notes export --works 600 --out DIR [--offset 0] [--batch 100] [--ids FILE]
     python -m boio_catalog notes load --out DIR --tag ai:notes-1 [--apply]

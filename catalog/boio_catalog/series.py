@@ -1,4 +1,4 @@
-"""Collections, volumes and series (docs/07-catalog-plan.md, part B; rules in catalog/RULES.md).
+"""Collections, volumes and series (docs/catalog/series.md).
 
 Computed from what a build has already staged (catalog-shaped tables in `schema`: work, edition,
 contribution, person, publisher, alias, field_source) plus raw 'wikipedia_list' / 'wikidata_work'
@@ -36,7 +36,7 @@ from .text import title_rom as rom_fold
 from .text import title_rom_close
 
 # single | collection | part are works; periodical (a magazine issue) is an entry that is not a work
-# (RULES.md "What is a catalog entry"): build sets it in work.kind_hint, this step copies it.
+# (docs/catalog/taking-in.md "What is a catalog entry"): build sets it in work.kind_hint, this step copies it.
 KINDS = ("single", "collection", "part", *ENTRY_KINDS)
 NUKTA = "়"
 _BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
@@ -108,7 +108,7 @@ _N1R = rf"(?:{_NUM}{_SUF}|({_ORDW}|[ivx]{{1,4}})(?![ঀ-৿a-z]))"  # + roman, a
 _SEP = r"[\s\-–—:,.(\[]*"
 _VOLW = r"(?:ভলিউম|ভলিযম|ভল্যুম|ভলি|volume|vol)\.?"
 _PARTW = r"(?P<pw>খণ্ড|খন্ড|পর্ব|ভাগ|পার্ট|part|pt\.)"
-# A collection: several works in one book (RULES.md). সমগ্র only after another word (সমগ্র বাংলা… is "whole").
+# A collection: several works in one book (docs/catalog/series.md). সমগ্র only after another word (সমগ্র বাংলা… is "whole").
 COLLECTION_RE = re.compile(
     r"(?<=\S)\s*(?:সমগ্র)|রচনাবলী|রচনাবলি|রচনাসমগ্র|রচনা ?সম্ভার|সংকলন|অমনিবাস|omnibus|box(?:ed)? ?set|বক্স ?সেট"
     r"|complete works|collected (?:works|stories|short stories|poems|novels)|selected (?:works|stories|poems)"
@@ -295,7 +295,7 @@ def series_tag_base(title: str | None) -> str | None:
     """The book's own title when its title only adds a series tag: 'গ্যাংটকে গন্ডগোল ( ফেলুদা সিরিজ ৫ )'
     → 'গ্যাংটকে গন্ডগোল'; 'মাসুদ রানা ৪৫২ : কালো কুয়াশা' → 'কালো কুয়াশা' (a configured series
     only). None for anything else: an unnamed "(Series 2)", several books, a collection or a volume.
-    Build keys such an edition also by this title (RULES.md "Merging works": series tag)."""
+    Build keys such an edition also by this title (docs/catalog/matching.md "Merging works": series tag)."""
     i = parse_title(title)
     if i.kind != "single" or i.multi or not i.base or not i.series:
         return None
@@ -1189,7 +1189,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             for w in comp:
                 i = info[w]
                 if distinct and kind[w] == "part":
-                    kind[w] = "single"   # a volume of a set of distinct books (RULES.md: part vs volume)
+                    kind[w] = "single"   # a volume of a set of distinct books (docs/catalog/series.md: part vs volume)
                     stats["volumes of distinct-volume series: single"] += 1
                 if w in pos_override:
                     # "<series> অমনিবাস-১": numbered among the series' collections, even where the
@@ -1245,7 +1245,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
                 if x == w:
                     entries[(nk, x)] = (e[0], e[1], True, *e[3:])
 
-    # ── 2d. volumes sold together (RULES.md "Sets of volumes"): never a volume of the series. The
+    # ── 2d. volumes sold together (docs/catalog/series.md "Sets of volumes"): never a volume of the series. The
     # complete set stays, as the whole work, unless half its volumes are listed; a part of a set never does. ──
     of_work: dict[str, list] = defaultdict(list)
     for (nk, w) in entries:
@@ -1428,7 +1428,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
         stats["magazines"] += 1
         stats["magazine issues"] += len(issues)
 
-    # ── 2c. series author inference (RULES.md): a member with no credited author, whose title
+    # ── 2c. series author inference (docs/catalog/series.md): a member with no credited author, whose title
     # contains the series name, gets the author that 3+ other members all credit alone ──
     inferred = []   # (work, person, series natural key)
     dropped = {(str(a), str(b)) for a, b in conn.execute(
@@ -1468,7 +1468,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             review.append(("part_of", f"part_of:{w}", {"work": w, "title": works[w][0], "candidates": targets[:5],
                                                          "rule": "part title matches several whole works"}))
 
-    # ── 3b. a store's bundle → the books it bundles (RULES.md "What is a catalog entry") ──
+    # ── 3b. a store's bundle → the books it bundles (docs/catalog/taking-in.md "What is a catalog entry") ──
     p_by_name: dict[str, set] = defaultdict(set)
     for p, ks in pkeys.items():
         for k in ks:
@@ -1604,7 +1604,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
     for w in manual:
         kind.pop(w, None)
 
-    # ── romanized names and search keys (RULES.md "Series search") ──
+    # ── romanized names and search keys (docs/catalog/series.md "Series search") ──
     used = sorted({nk for nk, _ in entries})
     members_of: dict[str, list[str]] = defaultdict(list)
     for (nk, w) in entries:
@@ -1670,7 +1670,7 @@ def compute(conn, schema: str = "catalog", series_ids=None, tkey: Normalizer | N
             "sets": set_works, "unsure_sets": unsure_sets, "resolver": resolver, "info": info}
 
 
-# Series search (RULES.md "Series search"): a phonetic key shorter than this is never compared
+# Series search (docs/catalog/series.md "Series search"): a phonetic key shorter than this is never compared
 # (হিমু = "hm" would equal many names); the folded name (catalog.series_fold) still matches.
 SERIES_PHON_MIN = 4
 _SERIES_WORD = re.compile(r"^(.+?)[\s\-–—:]*(?:সিরিজ|series)$", re.I)
@@ -1850,7 +1850,7 @@ def run(conn, dry: bool = False, verbose: bool = True) -> dict:
             conn.execute("INSERT INTO catalog.review_queue (kind, dedupe_key, payload) VALUES (%s, %s, %s) "
                          "ON CONFLICT (dedupe_key) DO NOTHING", (kind, key, json.dumps(payload, ensure_ascii=False)))
     if gone["works"]:
-        from .build import refresh_serving
+        from .search import refresh_serving
         refresh_serving(conn)
     if verbose:
         print(f"series: written; sets of volumes excluded {gone}")

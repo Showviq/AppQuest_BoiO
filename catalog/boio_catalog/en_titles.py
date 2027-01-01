@@ -1,4 +1,4 @@
-"""English-letter titles for Bangla books (`en-titles`; RULES.md "English titles for Bangla books", D-052).
+"""English-letter titles for Bangla books (`en-titles`; docs/catalog/names.md "English titles for Bangla books", D-052).
 
 A listed work with a Bangla title shows a Latin-letter title next to it (`work.title_rom`, searched too). The sources
 give a mix: store slugs in lower case ("pother pachali", "boro k"), library romanization with diacritics ("Pathera

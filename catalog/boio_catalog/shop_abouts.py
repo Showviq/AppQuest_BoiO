@@ -1,4 +1,4 @@
-"""Abouts for works from the shop's own descriptions (D-101, RULES.md "Shop descriptions", CATALOGING.md 6b).
+"""Abouts for works from the shop's own descriptions (D-101, docs/catalog/abouts.md "Shop descriptions", docs/catalog/abouts.md).
 
     python -m boio_catalog shop-abouts stats
     python -m boio_catalog shop-abouts fetch --limit 1000        slow (5 s a page): most popular first, never a page twice
@@ -270,7 +270,7 @@ def finish(conn, d: Path, tag: str) -> dict:
     _write(d / "final.json", texts)
     n = cmd_load(conn, str(d / "final.json"), tag)
     upsert_raw(conn, VERDICT, rows)
-    print("verdicts kept:", len(rows), "— now `enrich apply`, then refresh serving")
+    print("verdicts kept:", len(rows), "— now `enrich apply`, then `session close`")
     return n
 
 

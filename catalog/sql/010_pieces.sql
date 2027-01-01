@@ -1,4 +1,4 @@
--- Pieces (poems, short stories, novellas, essays) and anthologies (catalog/RULES.md "Pieces" and
+-- Pieces (poems, short stories, novellas, essays) and anthologies (docs/catalog/pieces.md "Pieces" and
 -- "Anthologies"; code: boio_catalog/pieces.py). Idempotent and additive: apply directly with psql
 --   docker exec -i boio-catalog-db psql -U boio -d boio_catalog < catalog/sql/010_pieces.sql
 --
@@ -8,10 +8,10 @@
 -- book: দেবদাস) gets no row: the book page is its page. If such a book appears later, `pieces
 -- apply` sets work_id and /piece/<slug> redirects (308) to /book/<slug> for good.
 --
--- Persistent (never truncated or swapped by build): rows are written by `pieces apply` and revoked
+-- Permanent: rows are written by `pieces apply` and revoked
 -- by `pieces revoke --tag <tag>` (revoked_at set, never deleted). Work and person ids are stored
 -- as they were at apply time; readers follow catalog.redirect (a merge keeps the link), and a work
--- that disappeared or is hidden is simply not shown. `pieces apply` re-run after a build re-links
+-- that disappeared or is hidden is simply not shown. `pieces apply` in close_session.sh re-links
 -- (it is idempotent and keeps ids and slugs).
 
 CREATE TABLE IF NOT EXISTS catalog.piece (
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS catalog.piece (
   wikidata_qid   text UNIQUE,
   -- Bangla Wikisource page of the text; shown as "Read free" only when public_domain
   wikisource_url text,
-  public_domain  boolean NOT NULL DEFAULT false,  -- author died before 1955 (Bangladesh: life + 60), RULES.md
+  public_domain  boolean NOT NULL DEFAULT false,  -- author died before 1955 (Bangladesh: life + 60), docs/catalog/pieces.md
   sitelinks      int,                             -- Wikimedia sitelinks at fetch time (fame signal, ordering)
   -- set when the piece turned out to be a catalog work of its own: the page redirects to that book
   work_id        uuid,
@@ -61,14 +61,14 @@ CREATE TABLE IF NOT EXISTS catalog.piece_in (
 );
 CREATE INDEX IF NOT EXISTS piece_in_work ON catalog.piece_in (work_id) WHERE revoked_at IS NULL;
 
--- Live pieces with their current author id (merges followed). The app reads this view.
+-- Live pieces with their current author id (merges followed). The app reads this view. Each merge is looked up by key:
+-- joined, one author's list read every redirect there is.
 CREATE OR REPLACE VIEW catalog.piece_live AS
-SELECT p.id, p.slug, p.title_bn, p.title_en, p.kind, coalesce(r.new_id, p.person_id) AS person_id, p.year,
+SELECT p.id, p.slug, p.title_bn, p.title_en, p.kind,
+       coalesce((SELECT r.new_id FROM catalog.redirect r WHERE r.old_id = p.person_id), p.person_id) AS person_id, p.year,
        p.wikidata_qid, p.wikisource_url, p.public_domain, p.sitelinks,
-       coalesce(rw.new_id, p.work_id) AS work_id, p.phon
+       coalesce((SELECT r.new_id FROM catalog.redirect r WHERE r.old_id = p.work_id), p.work_id) AS work_id, p.phon
 FROM catalog.piece p
-LEFT JOIN catalog.redirect r ON r.old_id = p.person_id
-LEFT JOIN catalog.redirect rw ON rw.old_id = p.work_id
 WHERE p.revoked_at IS NULL;
 
 -- Live piece → book links with the current work id (merges followed). Hidden or vanished works
@@ -80,7 +80,7 @@ JOIN catalog.piece p ON p.id = i.piece_id AND p.revoked_at IS NULL
 LEFT JOIN catalog.redirect r ON r.old_id = i.work_id
 WHERE i.revoked_at IS NULL;
 
--- Anthologies (RULES.md "Anthologies") are computed, not stored: cardinality(serving.book_search.
+-- Anthologies (docs/catalog/types.md "Anthologies") are computed, not stored: cardinality(serving.book_search.
 -- author_ids) >= 4 (main authors) in the app's lists, plus the Contents rule on the book page
 -- (src/server/catalog/db.ts ANTHOLOGY, getWork). Nothing to build or migrate for them.
 
@@ -88,7 +88,7 @@ WHERE i.revoked_at IS NULL;
 ALTER TABLE catalog.piece_in DROP CONSTRAINT IF EXISTS piece_in_evidence_check;
 ALTER TABLE catalog.piece_in ADD CONSTRAINT piece_in_evidence_check CHECK (evidence IN ('published_in', 'contents', 'edition'));
 
--- 2026-12-11: Read inside the site and audio (RULES.md "Pieces": "Read here", "Listen").
+-- 2026-12-11: Read inside the site and audio (docs/catalog/pieces.md "Pieces": "Read here", "Listen").
 -- Written by `pieces texts` / `pieces audio` (boio_catalog/piece_text.py) from Bangla Wikisource,
 -- fetched once (raw.record 'wikisource_piece_page'), never at page-view time. Only for pieces whose
 -- text is public domain; the app shows them only while catalog.piece.public_domain is true.

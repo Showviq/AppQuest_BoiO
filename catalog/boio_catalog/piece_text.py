@@ -1,5 +1,5 @@
 """Read inside the site, and listen: public-domain piece texts and free recordings from Bangla
-Wikisource (RULES.md "Pieces": "Read here", "Listen"). Called from `pieces` (pieces.py):
+Wikisource (docs/catalog/pieces.md "Pieces": "Read here", "Listen"). Called from `pieces` (pieces.py):
 
     python -m boio_catalog pieces pages                      fetch each text page once → raw 'wikisource_piece_page'
     python -m boio_catalog pieces texts --tag ws:texts-1     sanitize → catalog.piece_text (--sample 30 prints a sample)

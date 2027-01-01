@@ -1,7 +1,7 @@
--- Continuous curation (docs/07-catalog-plan.md, "Curation workflow").
+-- Continuous curation (docs/catalog/overview.md "Who may correct what").
 -- An AI curator (and staff) work in runs: each run reviews queue items, staff notes and
 -- probed titles, and records every action here. Actions that change the catalog also
--- write a catalog.decision (revocable, applied by the next build); this table is the
+-- write a catalog.decision (revocable, applied by `desk intake`); this table is the
 -- journal the admin panel shows. Re-runnable.
 
 CREATE TABLE IF NOT EXISTS catalog.curation_run (

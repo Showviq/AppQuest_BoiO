@@ -24,13 +24,63 @@ def opened(conn: psycopg.Connection) -> None:
     conn.execute("SELECT 1")
 
 
-def migrate(conn: psycopg.Connection, serving: bool = True) -> None:
+WRITE_LOCK = 4_620_232      # one session at a time writes the catalog (snapshot.py has its own, for a load)
+
+
+def writing(conn: psycopg.Connection, what: str) -> None:
+    """Taken by every command that writes the core, the pages or search, and kept until the connection closes. Two at once would each
+    write whole tables (series, redirects) from what they read before the other's change."""
+    conn.execute("SELECT set_config('application_name', %s, false)", (f"boio {what}"[:60],))
+    if conn.execute("SELECT pg_try_advisory_lock(%s)", (WRITE_LOCK,)).fetchone()[0]:
+        return
+    who = conn.execute("""SELECT a.application_name, a.pid, a.backend_start::timestamp(0) FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+        WHERE l.locktype = 'advisory' AND l.granted AND l.classid = 0 AND l.objid = %s AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())""",
+                       (WRITE_LOCK,)).fetchone()
+    raise SystemExit(f"another session is writing the catalog: {who[0]} (process {who[1]}, since {who[2]}). Try again when it is done." if who
+                     else "another session was writing the catalog: try again")
+
+
+def copy_of(name: str) -> psycopg.Connection:
+    """A connection to a copy of the catalog on the same server; never to the catalog itself."""
+    with connect() as c:
+        i = c.info
+        if name in (i.dbname, "boio_catalog"):
+            raise SystemExit("name a copy of the catalog, not the catalog itself")
+        return psycopg.connect(host=i.host, port=i.port, user=i.user, password=i.password, dbname=name)
+
+
+def _small_shm(conn: psycopg.Connection) -> None:
     conn.execute("SET max_parallel_workers_per_gather = 0")   # the search view's parallel hashes outgrow a container's 64 MB of shared memory
+
+
+def migrate(conn: psycopg.Connection) -> None:
+    """The schema files. 002_serving.sql drops search and makes it anew, so it runs here only where there is no search yet;
+    after a change to it: `serving rebuild`."""
+    _small_shm(conn)
+    have = conn.execute("SELECT to_regclass('serving.book_search')").fetchone()[0]
     for f in sorted(SQL_DIR.glob("*.sql")):
-        if not serving and "serving" in f.name:
-            continue
-        conn.execute(f.read_text(encoding="utf-8"))
+        if not (have and "serving" in f.name):
+            conn.execute(f.read_text(encoding="utf-8"))
     conn.commit()
+
+
+def rebuild_serving(conn: psycopg.Connection) -> None:
+    """002_serving.sql again, after a change to it. Until it commits, readers of search wait."""
+    from .search import refresh_phon
+    _small_shm(conn)
+    conn.execute((SQL_DIR / "002_serving.sql").read_text(encoding="utf-8"))
+    refresh_phon(conn)      # commits: the new search and the sounds of its words together
+
+
+def core_files() -> list[Path]:
+    """Changes to the core after core.sql, in order; each is safe to run again."""
+    return sorted((SQL_DIR / "core").glob("[0-9]*.sql"))
+
+
+def migrate_core(conn: psycopg.Connection) -> list[str]:
+    for f in core_files():
+        conn.execute(f.read_text(encoding="utf-8"))
+    return [f.name for f in core_files()]
 
 
 def _hash(data: dict) -> str:
@@ -88,4 +138,4 @@ def has_core(conn) -> bool:
 def no_core(conn, instead: str) -> None:
     """The old build's ways of writing the catalog stop where the core is: they would undo what was corrected there."""
     if has_core(conn):
-        raise SystemExit(f"this catalog has a core (docs/16-catalog-core.md): {instead}")
+        raise SystemExit(f"this catalog has a core (docs/catalog/overview.md): {instead}")

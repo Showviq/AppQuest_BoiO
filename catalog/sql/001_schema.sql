@@ -207,7 +207,7 @@ CREATE TABLE IF NOT EXISTS catalog.review_queue (
   decided_at timestamptz
 );
 
--- Rebuilt on every build ↓
+-- Worked out from core and the sources (docs/catalog/overview.md): never written by hand ↓
 
 CREATE TABLE IF NOT EXISTS catalog.person (
   id           uuid PRIMARY KEY,
@@ -294,8 +294,8 @@ CREATE TABLE IF NOT EXISTS catalog.subject (
   PRIMARY KEY (work_id, subject, source)
 );
 
--- Genres a book gets beyond its categories, and categories that are wrong for it (genres.py, RULES.md "Genres").
--- Persistent (never truncated or swapped by build); serving.book_search applies the live rows, following merges.
+-- Genres a book gets beyond its categories, and categories that are wrong for it (genres.py, docs/catalog/types.md "Genres").
+-- Permanent; serving.book_search applies the live rows, following merges.
 CREATE TABLE IF NOT EXISTS catalog.work_genre (
   work_id    uuid NOT NULL,                      -- catalog.work at write time (follow catalog.redirect)
   action     text NOT NULL CHECK (action IN ('add', 'drop')),
@@ -371,17 +371,17 @@ CREATE TABLE IF NOT EXISTS catalog.work_relation (
   PRIMARY KEY (work_id, related_work_id, kind)
 );
 CREATE INDEX IF NOT EXISTS work_relation_related ON catalog.work_relation (related_work_id);
--- catalog.work.orig_title / orig_lang (columns above) are now filled by build (see _original).
+-- catalog.work.orig_title / orig_lang (columns above) are worked out with the page (build._original).
 
 -- ───────────────────────── additions 2026-12-11 ─────────────────────────
--- Where the app may show a work (catalog/RULES.md "Visibility"; computed by build, overridable):
+-- Where the app may show a work (docs/catalog/types.md "Visibility"; worked out with the page; a person's value wins):
 --   listed   everywhere (Discover, rails, browse, author/publisher lists, search)
 --   unlisted search (ranked low) and ISBN scan only: Arabic/Urdu titles, exam guides and textbooks,
 --            Open Library-only books with no Bangladeshi ISBN and no Bangla edition
 --   hidden   nowhere (book page 404): titles in other scripts (Korean, Chinese …) unless verified + popular
--- kind_hint: the book's type (RULES.md "What we list"): NULL = book · scripture · academic (Study) · reference · report · periodical.
+-- kind_hint: the book's type (docs/catalog/taking-in.md "What we list"): NULL = book · scripture · academic (Study) · reference · report · periodical.
 -- quiet: kept out of Discover one by one (a promised cure, erotica, a dispute); search and the author's page still show it.
--- together: one volume of separate works by different writers (RULES.md "Anthologies"): nobody's own book.
+-- together: one volume of separate works by different writers (docs/catalog/types.md "Anthologies"): nobody's own book.
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'listed';
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS kind_hint  text;
 ALTER TABLE catalog.work ADD COLUMN IF NOT EXISTS quiet      boolean NOT NULL DEFAULT false;

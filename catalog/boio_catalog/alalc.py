@@ -13,7 +13,7 @@ inherent vowel ("a") and marks each letter, so it is close to reversible:
 
 to_bangla(text) returns None when the text is not confidently ALA-LC: no diacritic at all, an
 English word, a letter the scheme never uses (f q w x z), or a word it cannot read.
-Used for matching and search; shown as a work's title only under RULES.md "Library titles shown
+Used for matching and search; shown as a work's title only under docs/catalog/names.md "Library titles shown
 in Bangla" (displayable, below).
 """
 from __future__ import annotations
@@ -162,7 +162,7 @@ def to_bangla_name(name: str | None) -> str | None:
     return to_bangla(uninvert_name(n))
 
 
-# ───────────── display (RULES.md "Library titles shown in Bangla") ─────────────
+# ───────────── display (docs/catalog/names.md "Library titles shown in Bangla") ─────────────
 # A converted title is shown only when every Bangla word in it is a word real Bangla titles use:
 # the conversion is faithful to the cataloguer's romanization, so their slips come through as
 # misspellings (Shātera = ষাতের for ষাটের, Nādīra = নাদীর for নদীর); a word no Bangla title uses

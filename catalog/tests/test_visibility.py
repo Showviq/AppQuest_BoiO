@@ -1,4 +1,4 @@
-"""Subtitle tags (": A Novel", "(উপন্যাস)") and work visibility (catalog/RULES.md). Plain asserts:
+"""Subtitle tags (": A Novel", "(উপন্যাস)") and work visibility (docs/catalog/types.md). Plain asserts:
 
     .venv/Scripts/python tests/test_visibility.py      (or: python -m unittest discover -s tests)
 

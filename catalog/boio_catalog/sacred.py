@@ -1,4 +1,4 @@
-"""Sacred texts: one page for each, from our own list. RULES.md "Scripture".
+"""Sacred texts: one page for each, from our own list. docs/catalog/types.md "Scripture".
 
     python -m boio_catalog.sacred make                    # a page for every text of the list that has none
     python -m boio_catalog.sacred unfiled [--all]         # listed books whose title may be a sacred text and that nobody has read for it

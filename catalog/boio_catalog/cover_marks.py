@@ -1,4 +1,4 @@
-"""Takes the see-through "rokomari.com" mark off a Rokomari cover (D-061, RULES.md "Covers").
+"""Takes the see-through "rokomari.com" mark off a Rokomari cover (D-061, docs/catalog/covers.md "Covers").
 
     clean_cover(picture) -> Result(picture, marks, left, flag)
 

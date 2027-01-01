@@ -1,4 +1,4 @@
-"""How well known a foreign writer is, from several signals (CATALOGING.md 4d): the writer decides which of their lesser-read books come in.
+"""How well known a foreign writer is, from several signals (docs/catalog/imports.md): the writer decides which of their lesser-read books come in.
 
     collect DUMPDIR OUT            the writers in question, with what we hold → authors.json (local only)
     wiki OUT                       Wikipedia languages and page views → wiki.json (50 names a request, one a second; can be resumed)

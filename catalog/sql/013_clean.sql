@@ -1,7 +1,7 @@
--- Clean sources and patches (docs/12-clean-sources.md, README "Clean sources").
+-- Clean sources and patches (docs/catalog/overview.md "Source records").
 -- raw.record → clean.record (one tidy record per source record, rebuilt by `clean <source>`)
 -- + clean.patch (one correction to one source record) → build.
--- Persistent: build reads these; only `clean` writes clean.record, people and tools write clean.patch.
+-- Permanent; only `clean` writes clean.record, people and tools write clean.patch.
 CREATE SCHEMA IF NOT EXISTS clean;
 
 CREATE TABLE IF NOT EXISTS clean.record (
@@ -44,7 +44,7 @@ CREATE INDEX IF NOT EXISTS patch_tag ON clean.patch (tag);
 
 -- Author ↔ Wikidata matches (D-046, sources/wd_authors.py): one row per author spelling in
 -- clean.record that has candidates. Rewritten as a whole by `wd-authors match --apply`; build reads
--- status = 'match' as "this spelling is this Wikidata person" (RULES.md "Backed"). Keyed by the
+-- status = 'match' as "this spelling is this Wikidata person" (docs/catalog/taking-in.md "Backed"). Keyed by the
 -- spelling, not a catalog id, so it survives rebuilds, merges and exclusion.
 CREATE TABLE IF NOT EXISTS clean.author_match (
   spelling    text PRIMARY KEY,

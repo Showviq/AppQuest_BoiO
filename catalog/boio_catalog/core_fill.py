@@ -1,4 +1,4 @@
-"""Fill the core (sql/core/core.sql) once, from the catalog the last build made. docs/16-catalog-core.md.
+"""Fill the core (sql/core/core.sql) once, from the catalog the last build made. docs/catalog/overview.md.
 
     python -m boio_catalog.core_fill --db boio_core_trial
 
@@ -13,12 +13,9 @@ import sys
 import time
 from pathlib import Path
 
-import psycopg
-
-from .db import connect
+from .db import copy_of
 
 SQL_DIR = Path(__file__).resolve().parent.parent / "sql"
-REAL = "boio_catalog"
 SCHEME = "CASE i.scheme WHEN 'rokomari_id' THEN 'rokomari' ELSE i.scheme END"
 RECORDS = "('rokomari_id', 'nanl', 'purok', 'ol_edition')"
 TABLES = ("thing", "edition", "series", "record_link", "credit", "isbn", "external_id", "series_book", "contents", "work_link", "fixed_value")
@@ -210,17 +207,15 @@ def leftovers(conn) -> None:
     print(f"{'records that are no edition':28} {len(links):>8}\n{'names not placed':28} {len(names):>8}  {dict(Counter(x[3] for x in links))}")
 
 
-def copy_of(name: str) -> psycopg.Connection:
-    if name == REAL:
-        raise SystemExit("the core is filled on a copy, not on the real catalog")
-    c = connect()
-    i = c.info
-    out = psycopg.connect(host=i.host, port=i.port, user=i.user, password=i.password, dbname=name)
-    c.close()
-    return out
+def corrected(conn) -> None:
+    """Stops what would throw a core away: filling it again, or putting the old build's pages back."""
+    if conn.execute("SELECT to_regclass('desk.change_set')").fetchone()[0] and (
+            n := conn.execute("SELECT count(*) FROM desk.change_set WHERE who <> 'core_check'").fetchone()[0]):
+        raise SystemExit(f"{conn.info.dbname}: {n} changes stand in its core (desk.change_set); nothing was touched. To start again, make an empty copy")
 
 
 def fill(conn) -> None:
+    corrected(conn)
     conn.execute("SET max_parallel_workers_per_gather = 0")   # the container's small /dev/shm
     conn.execute("SET jit = off")
     conn.execute("SET work_mem = '64MB'")

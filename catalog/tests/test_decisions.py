@@ -332,7 +332,7 @@ class DbTest(unittest.TestCase):
         c, w = self.conn, uuid.uuid4()
         # every table an override in the live database may name (the test sees all of catalog.override)
         for t in ("work", "edition", "person", "publisher", "field_source", "work_content", "work_relation"):
-            c.execute(f"CREATE TEMP TABLE {t} (LIKE catalog.{t} INCLUDING DEFAULTS) ON COMMIT DROP")
+            c.execute(f"CREATE TEMP TABLE {t} (LIKE catalog.{t} INCLUDING DEFAULTS INCLUDING INDEXES) ON COMMIT DROP")
         c.execute("INSERT INTO pg_temp.work (id, title, description, description_source, description_url) "
                   "VALUES (%s, 'বই', 'wiki text', 'wikipedia', 'https://bn.wikipedia.org/x')", (w,))
         c.execute("INSERT INTO pg_temp.work_content (work_id, position, title, source) VALUES (%s, 1, 'from wikipedia', 'wikipedia')", (w,))

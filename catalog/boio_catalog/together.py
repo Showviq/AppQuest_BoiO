@@ -1,4 +1,4 @@
-"""Volumes that may bind separate works of two or three writers (RULES.md "Anthologies", `together`) and that nobody has read yet.
+"""Volumes that may bind separate works of two or three writers (docs/catalog/types.md "Anthologies", `together`) and that nobody has read yet.
 
     python -m boio_catalog.together [--out FILE]      one JSON line per book: id, title, authors, years, publisher, signs
 

@@ -1,6 +1,6 @@
-"""Clean sources and patches (docs/12-clean-sources.md, sql/013_clean.sql, README "Clean sources").
+"""Clean sources and patches (docs/catalog/overview.md "Source records", sql/013_clean.sql).
 
-    python -m boio_catalog clean run [nanl rokomari ol] [--force]   raw → clean.record (stale sources; build does this itself)
+    python -m boio_catalog clean run [nanl rokomari ol] [--force]   raw → clean.record (stale sources), what reads otherwise than before is shown anew
     python -m boio_catalog clean status                per source: records, cleaner, when, stale or not
     python -m boio_catalog clean show ol_edition /books/OL20026896M     the clean record, its patches, the result
     python -m boio_catalog clean patch add --source ol_edition --id /books/OL… --op set --field cover --value null
@@ -8,15 +8,16 @@
     python -m boio_catalog clean patch list [--tag T] [--source S]
     python -m boio_catalog clean patch revoke --tag T
 
-`build` reads every source (NANL, Rokomari, Open Library) from clean.record (re-cleaning first a source
-whose cleaner code or raw records changed) and applies live patches as it reads. A patch corrects one source record: `set` a
+The pages (pages.py) read every source from clean.record and apply live patches as they read. A patch corrects one source record: `set` a
 field (null clears it), or `drop` one value from a list field (one credit). A patch that no longer
 applies (record gone, field not a list, value not there) is counted and skipped, never guessed.
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import dataclasses
+import functools
 import hashlib
 import inspect
 import json
@@ -24,7 +25,7 @@ import re
 import sys
 from collections import Counter
 
-from .db import connect
+from .db import connect, has_core, writing
 
 OL = "ol_edition"
 # source → the raw sources its cleaner reads (a change to any of them re-cleans it)
@@ -37,16 +38,28 @@ def _cand_fields() -> set[str]:
     return {f.name for f in dataclasses.fields(Cand)}
 
 
+def says(src: str) -> str:
+    """What a piece of code does, without its comments and docstrings: a reworded comment cleans nothing again."""
+    tree = ast.parse(src)
+    for n in ast.walk(tree):
+        body = getattr(n, "body", None)
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and body and isinstance(body[0], ast.Expr) \
+                and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+            n.body = body[1:]
+    return ast.dump(tree)
+
+
+@functools.cache
 def cleaner_hash(source: str | None = None) -> str:
     """Hash of the cleaning code: build.py from `class Cand` to `def extract` (parsers, credit fixes,
-    volume sets) and the modules they use. A change re-cleans every source at the next build."""
+    volume sets) and the modules they use. A change re-cleans every source at the next `clean run`."""
     from . import alalc, build, publishers, purok, text
     from .sources import rokomari
     src = inspect.getsource(build)
-    part = src[src.index("class Cand"):src.index("def extract(")]
-    h = hashlib.sha1(part.encode())
+    part = src[src.rindex("\n@dataclass", 0, src.index("class Cand")) + 1:src.index("def extract(")]
+    h = hashlib.sha1(says(part).encode())
     for m in (text, publishers, alalc, rokomari, *([purok] if source == "purok" else [])):
-        h.update(inspect.getsource(m).encode())
+        h.update(says(inspect.getsource(m)).encode())
     return h.hexdigest()[:12]
 
 
@@ -57,7 +70,7 @@ def _raw_state(conn, sources: tuple[str, ...]) -> str:
 
 
 def ol_lookups(conn) -> tuple[dict, dict]:
-    """Open Library works and authors as build reads them (title, subjects, authors, first year, description;
+    """Open Library works and authors as the cleaner reads them (title, subjects, authors, first year, description;
     name, other names, years, Wikidata id)."""
     from .build import _year, clean as clean_text, ol_description
     works, authors = {}, {}
@@ -107,15 +120,28 @@ def cleaned(conn, source: str, lookups: tuple[dict, dict] | None = None) -> tupl
     return out, stats
 
 
-def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, dict] | None = None) -> dict:
-    """Rebuild clean.record for one source (always the whole source)."""
+def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, dict] | None = None, changed: set | None = None) -> dict:
+    """clean.record of one source: every raw record is read, only what came out differently is written. Records that were there
+    and now read otherwise (the cleaner or the source changed) are counted by field and added to `changed`: (source, source id)."""
     source = ALIASES.get(source, source)
     cands, stats = cleaned(conn, source, lookups)
     with conn.transaction():
-        conn.execute("DELETE FROM clean.record WHERE source = %s", (source,))
-        with conn.cursor().copy("COPY clean.record (source, source_id, data) FROM STDIN") as cp:
+        conn.execute("DROP TABLE IF EXISTS clean_new")
+        conn.execute("CREATE TEMP TABLE clean_new (source_id text PRIMARY KEY, data jsonb NOT NULL)")
+        with conn.cursor().copy("COPY clean_new FROM STDIN") as cp:
             for c in cands:
-                cp.write_row((source, c.source_id, json.dumps(dataclasses.asdict(c), ensure_ascii=False)))
+                cp.write_row((c.source_id, json.dumps(dataclasses.asdict(c), ensure_ascii=False)))
+        conn.execute("ANALYZE clean_new")
+        gone = {i for (i,) in conn.execute("DELETE FROM clean.record r WHERE source = %s AND NOT EXISTS (SELECT 1 FROM clean_new n WHERE n.source_id = r.source_id) RETURNING source_id", (source,))}
+        fields, other = Counter(), set()
+        for i, ks in conn.execute("""SELECT r.source_id, array(SELECT k FROM jsonb_object_keys(r.data || n.data) k WHERE r.data->k IS DISTINCT FROM n.data->k)
+                FROM clean.record r JOIN clean_new n USING (source_id) WHERE r.source = %s AND r.data <> n.data""", (source,)):
+            other.add(i)
+            fields.update(ks)
+        conn.execute("UPDATE clean.record r SET data = n.data FROM clean_new n WHERE r.source = %s AND r.source_id = n.source_id AND r.data <> n.data", (source,))
+        new = conn.execute("""INSERT INTO clean.record (source, source_id, data) SELECT %s, source_id, data FROM clean_new n
+                              WHERE NOT EXISTS (SELECT 1 FROM clean.record r WHERE r.source = %s AND r.source_id = n.source_id)""", (source, source)).rowcount
+        conn.execute("DROP TABLE clean_new")
         conn.execute(
             """INSERT INTO clean.source_state (source, cleaner, raw_state, records, stats, cleaned_at)
                VALUES (%s, %s, %s, %s, %s, now())
@@ -123,10 +149,24 @@ def clean_source(conn, source: str, verbose: bool = True, lookups: tuple[dict, d
                  records = EXCLUDED.records, stats = EXCLUDED.stats, cleaned_at = now()""",
             (source, cleaner_hash(source), _raw_state(conn, SOURCES[source]), len(cands), json.dumps(dict(stats))))
     conn.commit()
-    out = {"source": source, "records": len(cands), **dict(stats)}
+    if changed is not None:
+        changed |= {(source, i) for i in other | gone}
+    out = {"source": source, "records": len(cands), "new": new, "gone": len(gone), "read otherwise": len(other), "in": dict(fields.most_common()), **dict(stats)}
     if verbose:
         print(json.dumps(out, ensure_ascii=False), flush=True)
     return out
+
+
+def reshow(conn, records: set) -> None:
+    """Records placed long ago that read otherwise now: their books are shown anew here, not by chance at some later correction."""
+    from .desk import finish
+    from .pages import remake
+    src, sid = zip(*records)
+    works = {w for (w,) in conn.execute("""SELECT DISTINCT e.work_id::text FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id
+        WHERE (l.source, l.source_id) IN (SELECT * FROM unnest(%s::text[], %s::text[]))""", (list(src), list(sid)))}
+    finish(conn, [])
+    print(f"{len(records)} records read otherwise than before, on {len(works)} books; pages:", dict(remake(conn, works)) if works else {})
+    conn.commit()
 
 
 def stale(conn, source: str) -> str | None:
@@ -332,14 +372,17 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     conn = connect()
     if a.cmd == "run":
-        lookups = None
+        writing(conn, "clean run")
+        lookups, changed = None, set()
         for src in [ALIASES.get(x, x) for x in a.sources] or list(SOURCES):
             if src not in SOURCES:
                 raise SystemExit(f"unknown source {src}")
             if a.force or a.sources or stale(conn, src):
                 if src == OL and lookups is None:
                     lookups = ol_lookups(conn)
-                clean_source(conn, src, lookups=lookups)
+                clean_source(conn, src, lookups=lookups, changed=changed)
+        if changed and has_core(conn):
+            reshow(conn, changed)
     elif a.cmd == "status":
         for src, cleaner, recs, at, st in conn.execute(
                 "SELECT source, cleaner, records, cleaned_at::text, stats FROM clean.source_state ORDER BY source"):
@@ -354,6 +397,7 @@ def main(argv=None) -> None:
         print(json.dumps({"clean": r and r[0], "patches": [list(x) for x in ps_],
                           "result": r and apply_patches(dict(r[0]), ps_, st), "stats": dict(st)}, ensure_ascii=False, indent=1))
     elif a.cmd == "patch" and a.pcmd == "add":
+        writing(conn, "clean patch")
         print({"patch": add_patch(conn, a.source, a.id, a.op, a.field, json.loads(a.value), a.reason, a.tag, a.by)})
     elif a.cmd == "patch" and a.pcmd == "list":
         q = "SELECT id, source, source_id, op, field, value, reason, tag, decided_by, created_at::date::text FROM clean.patch WHERE revoked_at IS NULL"
@@ -367,4 +411,5 @@ def main(argv=None) -> None:
         for row in conn.execute(q + " ORDER BY id", args):
             print(json.dumps(list(row), ensure_ascii=False))
     elif a.cmd == "patch" and a.pcmd == "revoke":
+        writing(conn, "clean patch")
         print({"revoked": revoke_patches(conn, a.tag, a.by)})

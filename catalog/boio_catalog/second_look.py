@@ -1,4 +1,4 @@
-"""The second look at what a wide reading flagged (WORKPLAN.md): a fresh reader checks each flag, and what holds becomes lines for `desk apply`.
+"""The second look at what a wide reading flagged (docs/catalog/work-plan.md): a fresh reader checks each flag, and what holds becomes lines for `desk apply`.
 
     python -m boio_catalog.second_look deal OUT ROUND [ROUND …] --parts N    ROUND: folders of recorded wide readings
     python -m boio_catalog.second_look deal OUT --faults 200 --parts N        the known faults of the register (`progress list wrong`), most read first

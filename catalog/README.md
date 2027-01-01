@@ -7,7 +7,7 @@ docker compose -f catalog/docker-compose.yml up -d     # PostgreSQL 17 on 127.0.
 cd catalog
 python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 .venv/Scripts/python -m boio_catalog migrate           # local database only, never the live one
-.venv/Scripts/python -m unittest discover -s tests     # BOIO_LIVE=1 also asks Open Library
+.venv/Scripts/python -m tests     # BOIO_LIVE=1 also asks Open Library
 .venv/Scripts/python -m boio_catalog.progress all      # where it stands
 ```
 

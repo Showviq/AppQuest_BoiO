@@ -1,4 +1,4 @@
--- The core of the catalog: what exists, what belongs together, what we corrected. docs/16-catalog-core.md.
+-- The core of the catalog: what exists, what belongs together, what we corrected. docs/catalog/overview.md.
 -- Titles, years and covers are not here: they are worked out from the linked records into catalog.* and serving.*.
 -- desk: who changed what, who read what, what waits. Every write to core belongs to a change set and is logged by a trigger.
 

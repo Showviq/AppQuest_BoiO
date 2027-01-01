@@ -1,5 +1,5 @@
--- Who keeps the catalog right (docs/07-catalog-plan.md D; catalog/README.md "Decisions").
--- All persistent: never truncated by build. Idempotent: apply directly with psql
+-- Who keeps the catalog right (docs/catalog/overview.md "Who may correct what", "Decisions").
+-- All permanent. Idempotent: apply directly with psql
 --   docker exec -i boio-catalog-db psql -U boio -d boio_catalog < catalog/sql/005_review.sql
 --
 -- review_queue  pipeline's uncertain matches (001) + a librarian's decision (status/note here)
@@ -12,7 +12,7 @@
 -- App-originated items live in their own tables, not in review_queue: build deletes open
 -- review_queue rows it no longer produces.
 
--- review_queue.status: open | accepted | rejected | skipped (skipped = look later; build keeps it)
+-- review_queue.status: open | accepted | rejected | skipped (skipped = look later)
 ALTER TABLE catalog.review_queue ADD COLUMN IF NOT EXISTS note text;
 CREATE INDEX IF NOT EXISTS review_queue_kind_status ON catalog.review_queue (kind, status, id);
 
@@ -27,7 +27,7 @@ ALTER TABLE catalog.override ADD COLUMN IF NOT EXISTS checked_at   timestamptz;
 CREATE INDEX IF NOT EXISTS override_check ON catalog.override (check_status) WHERE check_status IS NOT NULL;
 CREATE INDEX IF NOT EXISTS override_source ON catalog.override (source);
 
--- Structural decisions the pipeline re-applies on every build (README "Decisions" lists what
+-- Structural decisions; `desk intake` carries them into the core (docs/catalog/overview.md "Decisions" lists what
 -- build must do per kind). Subject/object are entity ids (followed through catalog.redirect);
 -- person/publisher decisions also carry the key_map natural keys in data (a_key, b_key).
 --   same_person / not_same_person          person a = / ≠ person b

@@ -1,10 +1,10 @@
-"""The catalog at a glance, and what comes next (WORKPLAN.md). Counted from the registers, never by hand.
+"""The catalog at a glance, and what comes next (docs/catalog/work-plan.md). Counted from the registers, never by hand.
 
     python -m boio_catalog.progress                          overview: books, authors, publishers, how sure we are, what waits (skill /catalog-state)
     python -m boio_catalog.progress priority|sources|covers  one report more; `all`: every one
     python -m boio_catalog.progress all --write DIR          DIR gets catalog-state.md and history.jsonl
     python -m boio_catalog.progress list wrong [--n 50]      the books of a level, most read first, with what was said (JSON lines)
-    python -m boio_catalog.progress next [--n 50]            the writers for the next deep round (CATALOGING.md 4a)
+    python -m boio_catalog.progress next [--n 50]            the writers for the next deep round (docs/catalog/authors.md)
     python -m boio_catalog.progress deal OUT --books 400 --parts 1    cards for a wide reading, most read writers first; claims them
     python -m boio_catalog.progress collect OUT              are the answers complete? what they found, planted books by reader
     python -m boio_catalog.progress record OUT               → ref.book_check, tag wide:<folder>; ends the claims
@@ -196,7 +196,7 @@ def state(which: str, write: Path | None) -> None:
     conn.rollback()
     print(text)
     if write:
-        (write / "catalog-state.md").write_text("Written by `python -m boio_catalog.progress all --write`. Do not edit: change the registers. Plan: catalog/WORKPLAN.md.\n\n" + text, encoding="utf-8", newline="\n")
+        (write / "catalog-state.md").write_text("Written by `python -m boio_catalog.progress all --write`. Do not edit: change the registers. Plan: docs/catalog/work-plan.md.\n\n" + text, encoding="utf-8", newline="\n")
 
 
 def overview(conn, today: date, write: Path | None) -> list[str]:

@@ -1,4 +1,4 @@
-"""Notable pieces: poems, short stories, novellas and essays with their own page (RULES.md "Pieces").
+"""Notable pieces: poems, short stories, novellas and essays with their own page (docs/catalog/pieces.md "Pieces").
 
     python -m boio_catalog pieces fetch                     Wikidata → raw.record 'wikidata_piece'
     python -m boio_catalog pieces plan --out plan.json      dry run: selection, links, counts, samples
@@ -49,7 +49,7 @@ import sys
 import uuid
 from collections import Counter
 
-from .db import connect, upsert_raw
+from .db import connect, upsert_raw, writing
 from .slugs import slugify
 from .text import title_phon_keys
 
@@ -59,7 +59,7 @@ RACHANA = "/wiki/%E0%A6%B0%E0%A6%9A%E0%A6%A8%E0%A6%BE:"   # bn Wikisource "র�
 SPARQL = "https://query.wikidata.org/sparql"
 KINDS = {"Q5185279": "poem", "Q49084": "story", "Q149537": "novella", "Q35760": "essay"}
 BENGALI = "Q9610"
-PD_DIED_BEFORE = 1955          # Bangladesh Copyright Act: author's life + 60 years
+PD_DIED_BEFORE = 1955          # author's life + 60 years (Bangladesh). Stays at 1955 until a lawyer looks (docs/catalog/pieces.md)
 BANGLA_SHARE = 0.5
 PIECE_PHON_MIN = 3             # short titles (বিদ্রোহী = btrh) still get a search key; search compares whole keys or prefixes
 NS = uuid.UUID("6f1c2a52-6a0e-4c1e-9a43-0b0e5a1d7c11")
@@ -491,6 +491,8 @@ def main(argv=None) -> None:
     s.add_argument("--tag", required=True)
     a = ap.parse_args(argv)
     conn = connect()
+    if a.cmd in ("apply", "revoke", "phon", "revoke-media") or (a.cmd in ("texts", "audio") and a.tag):
+        writing(conn, f"pieces {a.cmd}")
     if a.cmd == "fetch":
         fetch(conn)
     elif a.cmd == "editions":

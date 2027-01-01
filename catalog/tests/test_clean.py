@@ -1,8 +1,19 @@
-"""clean.apply_patches: set and drop on one clean record (docs/12-clean-sources.md)."""
+"""clean.apply_patches: set and drop on one clean record (docs/catalog/overview.md)."""
 import unittest
 from collections import Counter
 
-from boio_catalog.clean import apply_patches
+from boio_catalog.clean import apply_patches, cleaner_hash, says
+
+
+class Hash(unittest.TestCase):
+    def test_a_reworded_comment_cleans_nothing_again(self):
+        was = 'def f(x):\n    """Old words."""\n    return x + 1     # why\n'
+        self.assertEqual(says(was), says('def f(x):\n\n    """New words."""\n    # moved\n    return x + 1\n'))
+        self.assertNotEqual(says(was), says(was.replace("1", "2")))
+
+    def test_purok_has_a_cleaner_of_its_own(self):
+        self.assertEqual(cleaner_hash("nanl"), cleaner_hash())
+        self.assertNotEqual(cleaner_hash("purok"), cleaner_hash())
 
 
 class PatchTest(unittest.TestCase):

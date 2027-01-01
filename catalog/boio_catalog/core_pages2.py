@@ -26,7 +26,7 @@ def edition_publisher(records: list, link: dict):
 
 
 def listing(title: str, eds: list, houses: list, institutions: set, said: tuple = ()) -> tuple[str, str | None]:
-    """(visibility, book type). eds: (row, records, isbns). said: (type,) a person chose; where the book shows follows from it (RULES.md "What we list")."""
+    """(visibility, book type). eds: (row, records, isbns). said: (type,) a person chose; where the book shows follows from it (docs/catalog/taking-in.md "What we list")."""
     bits = [sum({BIT[c.source] for c in cs}) for _, cs, _ in eds]
     subjects = [(c.source, s) for _, cs, _ in eds for c in cs for s in c.subjects]
     academic = said[0] == "academic" if said else work_is_academic(title, [(r["title"], [s for c in cs for s in c.subjects]) for r, cs, _ in eds])
@@ -141,7 +141,7 @@ def compare(conn) -> None:
 
 
 if __name__ == "__main__":
-    from .core_fill import copy_of
+    from .db import copy_of
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("--db", required=True)

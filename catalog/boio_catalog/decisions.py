@@ -1,4 +1,4 @@
-"""Human decisions (catalog.decision, sql/005_review.sql) as build applies them. README "Decisions".
+"""Human decisions (catalog.decision, sql/005_review.sql) as build applies them. docs/catalog/overview.md "Decisions".
 
 Ids are followed through catalog.redirect when loaded. Live decisions only (revoked_at NULL).
 Entities are found again through catalog.key_map, so a decision still lands when ids move:

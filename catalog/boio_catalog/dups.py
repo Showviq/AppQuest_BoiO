@@ -1,4 +1,4 @@
-"""Near-duplicate and over-merged people and publishers (RULES.md "Linking people": low-count
+"""Near-duplicate and over-merged people and publishers (docs/catalog/people.md "Linking people": low-count
 duplicates, over-merged people). Pure functions; build.py calls them.
 
   * person_dups      a person with 1–2 titles whose name is a near-duplicate (spelling, script,
@@ -301,7 +301,7 @@ def _alalc_only(names: list[str]) -> bool:
 
 
 def person_variants(eds, names: dict, is_bn: dict, generic=is_generic_title):
-    """Low-count spelling variants and library (ALA-LC) spellings of one person (RULES.md "Linking
+    """Low-count spelling variants and library (ALA-LC) spellings of one person (docs/catalog/people.md "Linking
     people"). eds: [(title keys, publisher keys, author clusters, other credited clusters)] per
     edition (other: translators, editors); names: cluster → spellings (most credited first,
     honorifics stripped); is_bn: cluster → has a Bangla-script spelling.

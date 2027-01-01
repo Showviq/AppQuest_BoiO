@@ -1,4 +1,4 @@
-"""Pure parts of pieces.py (RULES.md "Pieces")."""
+"""Pure parts of pieces.py (docs/catalog/pieces.md "Pieces")."""
 import re
 import unittest
 

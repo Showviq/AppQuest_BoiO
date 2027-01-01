@@ -1,4 +1,4 @@
-"""Volumes sold together, kinds of series, publishers' own sets (sets.py, RULES.md "Sets of volumes")."""
+"""Volumes sold together, kinds of series, publishers' own sets (sets.py, docs/catalog/series.md "Sets of volumes")."""
 from __future__ import annotations
 
 import os

@@ -1,4 +1,4 @@
--- Covers copied to Boi-O's own storage (D-061, catalog/RULES.md "Covers"). Idempotent.
+-- Covers copied to Boi-O's own storage (D-061, docs/catalog/covers.md "Covers"). Idempotent.
 --
 -- clean.cover_file: one row per source cover URL, written by `covers mirror` (covers.py). It lives in
 -- the clean layer: it is derived from source URLs, survives builds, and is not shipped in snapshots.
@@ -21,6 +21,6 @@ CREATE TABLE IF NOT EXISTS clean.cover_file (
 );
 CREATE INDEX IF NOT EXISTS cover_file_key ON clean.cover_file (key);
 
--- The mirrored file of a cover (set by covers.apply after every build and mirror run). The app shows
+-- The mirrored file of a cover (set by covers.apply after every mirror run). The app shows
 -- the file; a Rokomari cover is never shown without one (we never hotlink a store's images).
 ALTER TABLE catalog.cover ADD COLUMN IF NOT EXISTS file text;

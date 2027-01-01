@@ -1,5 +1,4 @@
--- What was read, author by author (CATALOGING.md 4a, D-112), so that nothing is read twice and a later build can be
--- held against it. One row per book and round, one per author and round. Internal: no page shows it.
+-- What was read, author by author (docs/catalog/authors.md, D-113), so that nothing is read twice. One row per book and round, one per author and round. Internal: no page shows it.
 CREATE TABLE IF NOT EXISTS ref.author_round (
     person_id   uuid NOT NULL,                  -- as it was then; redirects are followed
     round       text NOT NULL,                  -- the folder's name: 'trial-1', 'batch-2'

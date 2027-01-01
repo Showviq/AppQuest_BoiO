@@ -1,7 +1,9 @@
 """The proof on real data: random changes on a copy, a page remake after each one, then every page from scratch. The two must be the same,
 and with everything undone, in any order, today's pages must be back.
 
-    python -m boio_catalog.core_trial --db boio_core_trial --changes 60 --seed 1
+    python -m boio_catalog.core_trial --db boio_core_trial --changes 60 --seed 1 [--imports 10] [--only "merge publisher,set house"]
+
+--imports: so many placed records are taken out first and come in again between the other changes, as core_import places them.
 
 Nothing is kept: it runs in one transaction that is rolled back. Expects the catalog of the copy to be the core's own (core_check first).
 """
@@ -17,15 +19,17 @@ import psycopg
 
 from . import pages
 from .core_check import diff, save
-from .core_fill import copy_of
+from .db import copy_of
+from .desk import NEW_HOUSE
 
+KINDS = ("merge work", "merge work", "merge person", "merge edition", "merge publisher", "merge series", "split person", "split work", "move", "set", "set house", "role", "wikidata")
 ONE = lambda c, q, *a: [r[0] for r in c.execute(q, a)]
 
 
-def step(c, rnd: random.Random):
+def step(c, rnd: random.Random, kinds=KINDS):
     """(action, sql, arguments): mostly between things a person could really confuse."""
     w = rnd.choice(ONE(c, "SELECT id::text FROM catalog.work TABLESAMPLE SYSTEM (0.2) WHERE orig_title IS NOT NULL OR random() < .3"))
-    kind = rnd.choice(("merge work", "merge work", "merge person", "merge edition", "merge publisher", "merge series", "split person", "split work", "move", "set", "role", "wikidata"))
+    kind = rnd.choice(kinds)
     who = ONE(c, "SELECT DISTINCT c.person_id::text FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id WHERE e.work_id = %s ORDER BY 1", w)
     near = ONE(c, """SELECT DISTINCT e.work_id::text FROM catalog.contribution c JOIN catalog.edition e ON e.id = c.edition_id WHERE c.person_id = ANY(%s::uuid[]) AND e.work_id <> %s
                      ORDER BY 1 LIMIT 200""", who, w)
@@ -38,7 +42,7 @@ def step(c, rnd: random.Random):
     if kind == "merge edition" and len(eds) > 1:
         return kind, "SELECT desk.merge(%s, %s)", tuple(rnd.sample(eds, 2))
     if kind == "merge publisher":
-        small = ONE(c, "SELECT id::text FROM catalog.publisher WHERE works BETWEEN 2 AND 400 ORDER BY id")
+        small = ONE(c, "SELECT id::text FROM catalog.publisher WHERE works BETWEEN 2 AND 400 ORDER BY id" if rnd.random() < .5 else "SELECT id::text FROM catalog.publisher WHERE works BETWEEN 2 AND 40 ORDER BY id LIMIT 60")
         return kind, "SELECT desk.merge(%s, %s)", tuple(rnd.sample(small, 2))
     if kind == "merge series":
         return kind, "SELECT desk.merge(%s, %s)", tuple(rnd.sample(ONE(c, "SELECT id::text FROM catalog.series ORDER BY id"), 2))
@@ -56,6 +60,9 @@ def step(c, rnd: random.Random):
     if kind == "set":
         f, v = rnd.choice((("title", '"নতুন নাম"'), ("first_year", "1950"), ("visibility", '"unlisted"'), ("orig_lang", '"en"')))
         return kind, "INSERT INTO core.fixed_value (thing_id, field, value, basis) VALUES (%s, %s, %s, 'trial') ON CONFLICT (thing_id, field) DO UPDATE SET value = excluded.value", (w, f, v)
+    if kind == "set house" and eds:       # a publisher said by hand, sometimes one that is merged later
+        house = ONE(c, "SELECT id::text FROM catalog.publisher WHERE works BETWEEN 2 AND 40 ORDER BY id LIMIT 60")
+        return kind, "INSERT INTO core.fixed_value (thing_id, field, value, basis) VALUES (%s, 'publisher_id', to_jsonb(%s::text), 'trial') ON CONFLICT (thing_id, field) DO UPDATE SET value = excluded.value", (rnd.choice(eds), rnd.choice(house))
     if kind == "role" and who:
         return kind, "UPDATE core.credit SET role = CASE role WHEN 'author' THEN 'translator' ELSE 'author' END WHERE person_id = %s AND source_id IN (SELECT source_id FROM core.record_link WHERE edition_id = ANY(%s::uuid[]))", (rnd.choice(who), eds)
     if kind == "wikidata":
@@ -67,6 +74,8 @@ def do(c, action: str, sql: str, args: tuple) -> int:
     with c.transaction():
         s = c.execute("SELECT desk.begin(%s, 'trial', 'trial')", (action,)).fetchone()[0]
         c.execute(sql, args)
+        if action == "merge publisher":
+            c.execute(NEW_HOUSE, dict(zip(("gone", "stays"), args)))
         if not c.execute("SELECT 1 FROM desk.change WHERE set_id = %s LIMIT 1", (s,)).fetchone():
             raise psycopg.errors.RaiseException("nothing changed")
         c.execute("SET CONSTRAINTS ALL IMMEDIATE")
@@ -86,16 +95,38 @@ def differs(d: dict) -> dict:
     return {t: {k: v for k, v in n.items() if k != "rows"} for t, n in d.items() if len(n) > 1}
 
 
-def main(c, changes: int, seed: int) -> int:
+def take_out(c, n: int) -> list[tuple]:
+    """n placed records leave the core (their edition keeps another one); they come in again as new ones."""
+    ks = c.execute("""SELECT source, source_id FROM core.record_link l JOIN clean.record USING (source, source_id) WHERE edition_id IS NOT NULL AND publisher_id IS NOT NULL
+        AND (SELECT count(*) FROM core.record_link o WHERE o.edition_id = l.edition_id) > 1 AND EXISTS (SELECT 1 FROM core.credit c WHERE (c.source, c.source_id) = (l.source, l.source_id))
+        ORDER BY md5(source_id || random()::text) LIMIT %s""", (n,)).fetchall()
+    c.execute("SELECT desk.begin('take out', 'trial', 'trial')")
+    s = c.execute("SELECT max(id) FROM desk.change_set").fetchone()[0]
+    for k in ks:
+        c.execute("DELETE FROM core.credit WHERE source = %s AND source_id = %s", k)
+        c.execute("DELETE FROM core.record_link WHERE source = %s AND source_id = %s", k)
+    c.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    c.execute("SET CONSTRAINTS ALL DEFERRED")
+    pages.remake(c, **pages.touched(c, [s]))
+    return [tuple(k) for k in ks]
+
+
+def main(c, changes: int, seed: int, imports: int = 0, kinds=KINDS) -> int:
     rnd, t0, took, sets = random.Random(seed), time.monotonic(), Counter(), []
     n, refused, slow = Counter(), Counter(), Counter()
     c.execute("SELECT setseed(%s)", (seed / 1000,))
+    h, out = None, []
+    if imports:
+        from .core_import import Held, put
+        out = take_out(c, imports)
+        h = Held(c)
     save(c, "at_start")
-    while len(sets) < changes:
-        if not (x := step(c, rnd)):
+    while len(sets) < changes or out:
+        coming = out and (len(sets) >= changes or rnd.random() < .3)
+        if not (x := ("import",) if coming else step(c, rnd, kinds)):
             continue
         try:
-            s = do(c, *x)
+            s = put(c, h, h.recs[out.pop()], "trial", rnd.choice((None, "new")))[0] if coming else do(c, *x)
         except psycopg.Error as e:
             refused[str(e).split("\n")[0].split(":")[-1][:60]] += 1
             continue
@@ -139,8 +170,10 @@ if __name__ == "__main__":
     p.add_argument("--db", required=True)
     p.add_argument("--changes", type=int, default=60)
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--imports", type=int, default=0)
+    p.add_argument("--only", help="these kinds of change, with commas")
     a = p.parse_args()
     with copy_of(a.db) as conn:
-        bad = main(conn, a.changes, a.seed)
+        bad = main(conn, a.changes, a.seed, a.imports, a.only.split(",") if a.only else KINDS)
         conn.rollback()
     raise SystemExit(bad)

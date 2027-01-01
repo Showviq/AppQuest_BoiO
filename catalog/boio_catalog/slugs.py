@@ -1,9 +1,8 @@
 """Readable URL slugs for works, people, publishers and series (catalog.slug, sql/003_slugs.sql).
 
 `python -m boio_catalog slugs` gives every entity without a primary slug one, and never changes
-or reuses an existing slug, so links stay valid across rebuilds. It reads catalog.* and only
-INSERTs into catalog.slug, so it does not hold locks a build would wait on for long. Run it after
-`build`; running it twice is a no-op.
+or reuses an existing slug, so links stay valid. It reads catalog.* and only INSERTs into
+catalog.slug. `session close` runs it; running it twice is a no-op.
 
 Slug: the romanized title / name, ASCII-folded, lower case, words joined by hyphens, at most MAX_LEN
 characters. A work uses the spelling most of its editions carry in the ISBN registry / Open Library
@@ -82,14 +81,14 @@ def _loose(s: str | None) -> str:
 
 
 def _registry_spellings(conn: psycopg.Connection) -> dict[str, dict[str, list[tuple[str, str]]]]:
-    """work id → loose edition title → [(source, title_rom)] from sources other than Rokomari."""
+    """work id → loose edition title → [(source, title_rom)] of editions that are not Rokomari's alone."""
     out: dict[str, dict[str, list[tuple[str, str]]]] = {}
     for wid, title, rom, src in conn.execute(
-        """SELECT e.work_id, e.title, e.title_rom, fs.source
+        """SELECT DISTINCT ON (e.id) e.work_id, e.title, e.title_rom, i.scheme
            FROM catalog.edition e
-           JOIN catalog.field_source fs
-             ON fs.entity_type = 'edition' AND fs.entity_id = e.id AND fs.field = 'title_rom'
-           WHERE fs.source <> 'rokomari' AND e.title_rom IS NOT NULL
+           JOIN catalog.identifier i ON i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme IN ('nanl', 'ol_edition')
+           JOIN clean.record r ON r.source = i.scheme AND r.source_id = i.value AND r.data->>'title_rom' = e.title_rom
+           WHERE e.title_rom IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM catalog.slug s
                              WHERE s.entity_type = 'work' AND s.entity_id = e.work_id AND s.is_primary)"""
     ):
@@ -114,15 +113,19 @@ def _common_spelling(title: str, spellings: dict[str, list[tuple[str, str]]] | N
 def _work_rows(conn: psycopg.Connection):
     """(id, base slug, suffixes) for works without a primary slug, most popular first."""
     spellings = _registry_spellings(conn)
+    # From the pages themselves: search does not know a new book before its next refresh, and an address is for good.
     serving = _has(conn, "serving.book_search")
-    pop = "coalesce(b.popularity, b.edition_count, 0)" if serving else "0"
+    pop = "coalesce(b.popularity, (SELECT count(*) FROM catalog.edition e WHERE e.work_id = w.id))" if serving else "0"
     join = "LEFT JOIN serving.book_search b ON b.work_id = w.id" if serving else ""
     author = (
         "(SELECT CASE WHEN p.name_rom ~ '[āīūṛśṣṇṅñṭḍṃḥẏ]' AND p.name_bn IS NOT NULL THEN p.name_bn"
-        " ELSE coalesce(p.name_rom, p.name_bn) END FROM catalog.person p WHERE p.id = b.author_ids[1])"
-        if serving else "NULL"
+        " ELSE coalesce(p.name_rom, p.name_bn) END FROM catalog.edition e JOIN catalog.contribution c ON c.edition_id = e.id AND c.role = 'author'"
+        " JOIN catalog.person p ON p.id = c.person_id WHERE e.work_id = w.id GROUP BY p.id ORDER BY count(DISTINCT e.id) DESC, min(c.position), p.id LIMIT 1)"
     )
-    publisher = "coalesce(b.publisher_en, b.publisher_bn)" if serving else "NULL"
+    publisher = (
+        "(SELECT coalesce(p.name_en, p.name_bn) FROM catalog.edition e JOIN catalog.publisher p ON p.id = e.publisher_id WHERE e.work_id = w.id"
+        " GROUP BY p.id ORDER BY count(*) DESC, p.id LIMIT 1)"
+    )
     rows = conn.execute(
         f"""SELECT w.id, w.title, w.title_rom, w.first_year, {author}, {publisher}
             FROM catalog.work w {join}
@@ -196,7 +199,7 @@ def assign(conn: psycopg.Connection, verbose: bool = True) -> dict[str, int]:
     """Give every work / person / publisher without a primary slug one. Returns counts added."""
     conn.execute(open_sql())
     conn.commit()
-    # Fail fast instead of queueing behind a running build's TRUNCATE.
+    # Fail fast instead of queueing behind somebody's lock.
     conn.execute("SET lock_timeout = '5s'")
     conn.commit()
     added: dict[str, int] = {}
@@ -222,6 +225,8 @@ def assign(conn: psycopg.Connection, verbose: bool = True) -> dict[str, int]:
             added[etype] = cur.rowcount
         if verbose:
             print(f"slugs: {etype:9} +{added[etype]:,}")
+    conn.execute("RESET lock_timeout")
+    conn.commit()
     return added
 
 

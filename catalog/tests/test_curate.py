@@ -14,7 +14,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import psycopg  # noqa: E402
 
-from boio_catalog import curate as C  # noqa: E402
+from boio_catalog import curate as C, desk  # noqa: E402
+from boio_catalog.db import has_core  # noqa: E402
 
 U = "00000000-0000-0000-0000-00000000000"
 
@@ -275,7 +276,7 @@ class Live(unittest.TestCase):
         self.run_in_tx(t)
 
 
-    # ── clean.patch (docs/12-clean-sources.md step 3) ──
+    # ── clean.patch (docs/catalog/overview.md "Source records") ──
     def _patches(self, conn, tag):
         return C.q(conn, "SELECT * FROM clean.patch WHERE tag = %s ORDER BY id", (tag,))
 
@@ -330,13 +331,19 @@ class Live(unittest.TestCase):
             assert all(p["revoked_at"] for p in self._patches(conn, f"curation:{res['action_id']}"))
         self.run_in_tx(t)
 
-    def test_drop_credit_writes_patches_or_decision(self):
+    def test_drop_credit_writes_what_the_pages_read(self):
         def t(conn):
             cs = C.q1(conn, """SELECT e.work_id::text AS work, cs.person_id::text AS person FROM catalog.credit_source cs
                                JOIN catalog.edition e ON e.id = cs.edition_id WHERE cs.role = 'author' LIMIT 1""")
             if not cs:
                 self.skipTest("catalog.credit_source empty (filled by build)")
             res = C.apply_line(conn, line(action="drop_credit", **cs), None)
+            if has_core(conn):      # pages take credits from the core: the desk takes the decision in, and the name is off the book
+                assert res["decisions"] and not res["patches"]
+                desk.intake(conn)
+                assert not C.q1(conn, """SELECT 1 x FROM core.credit c JOIN core.record_link l USING (source, source_id) JOIN core.edition e ON e.id = l.edition_id
+                                         WHERE e.work_id = %s AND c.person_id = %s AND c.role = 'author'""", (cs["work"], cs["person"]))
+                return
             assert res["patches"] and not res["decisions"]
             ps = self._patches(conn, f"curation:{res['action_id']}")
             assert {(p["op"], p["field"]) for p in ps} == {("drop", "authors")}

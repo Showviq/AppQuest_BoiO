@@ -1,4 +1,4 @@
-"""Trilogies, series and what a collection holds, from a reader's knowledge (RULES.md "Series and collections by a reader").
+"""Trilogies, series and what a collection holds, from a reader's knowledge (docs/catalog/series.md "Series read by a reader").
 
     python -m boio_catalog.series_look deal OUT [--lines 1400] [--pop 0] [--after EARLIER …]   lists of writers no earlier round read → OUT/rN/cards.txt
     python -m boio_catalog.series_look check OUT --parts N                  the proposals for a second reader → OUT/cN/cards.txt

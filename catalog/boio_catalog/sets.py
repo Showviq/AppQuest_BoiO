@@ -1,4 +1,4 @@
-"""Volumes sold together, and how a series is laid out (RULES.md "Sets of volumes", "Kinds of series").
+"""Volumes sold together, and how a series is laid out (docs/catalog/series.md "Sets of volumes", "Kinds of series").
 
 "রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)" is 30 books in one listing, not a book; "বেহেশতী জেওর (১-১১ খণ্ড একত্রে)" is one
 book. The title cannot tell them apart ("রচনাবলী (২৫ খন্ড একত্রে)" is 9,733 pages), so the verdict also

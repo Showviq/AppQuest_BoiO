@@ -1,4 +1,4 @@
-"""Pieces from the contents of an author's books (RULES.md "Pieces", "From book contents").
+"""Pieces from the contents of an author's books (docs/catalog/pieces.md "Pieces", "From book contents").
 
     python -m boio_catalog piece-lists fetch --author Q334818           Wikidata + Bangla Wikipedia / Wikisource → raw
     python -m boio_catalog piece-lists plan --author Q334818 --out F    dry run: every check, what would be written, report
@@ -32,7 +32,7 @@ Kind: the heading (গল্প → story, প্রবন্ধ → essay), els
 whose kind cannot be told (a Wikisource table of contents with no article) is held.
 
 Ids are stable (uuid5 of author QID + title_key); rows carry the run tag; `revoke` undoes a run.
-Persistent like `pieces` (build never touches catalog.piece / piece_in).
+Permanent like `pieces`.
 """
 from __future__ import annotations
 

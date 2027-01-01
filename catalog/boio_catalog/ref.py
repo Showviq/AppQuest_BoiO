@@ -1,9 +1,9 @@
-"""Boi-O reference registry (`ref.*`, docs/13-reference-registry.md): sources, entities and claims with quotes.
+"""Boi-O reference registry (`ref.*`, docs/catalog/reference.md): sources, entities and claims with quotes.
 
     python -m boio_catalog ref init                         create the ref schema (020_ref.sql only)
     python -m boio_catalog ref seed [--apply]               award lists + Wikidata facts for award winners and
                                                             catalog authors with a Wikidata item
-    python -m boio_catalog ref link                         catalog person ids ↔ registry people (after a build)
+    python -m boio_catalog ref link                         catalog person ids ↔ registry people (close_session.sh runs it)
     python -m boio_catalog ref extract-export --out DIR [--n 400] [--batch 50] [--offset 0]
                                                             Bangla Wikipedia intros for AI readers (popular first)
     python -m boio_catalog ref extract-load --out DIR --tag extract:bnwiki-1 [--apply]
@@ -37,7 +37,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .db import DATA_DIR, SQL_DIR, connect
+from .db import DATA_DIR, SQL_DIR, connect, writing
 
 BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 YEAR_PROPS = {"born_year", "died_year", "first_pub_year"}
@@ -672,7 +672,7 @@ GROUP BY 1, 2, 3, 4, 5
 def cmd_authorship(conn, a):
     """Named books (readers' notable_work titles) against catalog works and their credited authors.
     Title key + the same person credited = a registry work with an author claim (title and author evidence,
-    RULES.md). Same title credited only to others, or no such title: reported, never acted on."""
+    docs/catalog/people.md). Same title credited only to others, or no such title: reported, never acted on."""
     tag = a.tag
     works_of: dict[str, list] = defaultdict(list)    # person id → [(work id, title)]
     works: dict[str, list] = defaultdict(list)       # title key → [(work id, title, [person ids], qid)]
@@ -809,7 +809,7 @@ def _finish(conn, apply: bool, n: Counter):
         print("dry run (pass --apply to store)")
 
 
-def main(argv=None):
+def main(argv=None, conn=None):
     ap = argparse.ArgumentParser(prog="boio_catalog ref")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init")
@@ -844,7 +844,9 @@ def main(argv=None):
     from . import ref_booklists as rl
     rl.add_parser(sub)
     a = ap.parse_args(argv)
-    conn = connect()
+    conn = conn or connect()
+    if a.cmd == "link" or getattr(a, "apply", False):
+        writing(conn, f"ref {a.cmd}")
     from . import ref_books as rb
     {"books": rb.cmd_books, "books-export": rb.cmd_books_export, "books-load": rb.cmd_books_load,
      "books-stats": rb.cmd_books_stats, "booklists": rl.cmd_booklists, "init": cmd_init, "seed": cmd_seed, "link": cmd_link, "extract-export": cmd_extract_export,

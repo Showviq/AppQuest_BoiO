@@ -1,4 +1,4 @@
-"""Search by sound (serving.search_phon, RULES "Search: typo matches"): a Latin query word and its Bangla
+"""Search by sound (serving.search_phon, docs/catalog/types.md "Search"): a Latin query word and its Bangla
 and other Latin spellings share one phonetic key, which the app computes the same way (phon.ts)."""
 import unittest
 

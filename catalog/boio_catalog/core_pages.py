@@ -1,4 +1,4 @@
-"""What a page shows, worked out from the core's links, the records and our fixed values. docs/16-catalog-core.md.
+"""What a page shows, worked out from the core's links, the records and our fixed values. docs/catalog/overview.md.
 
     python -m boio_catalog.core_pages --db boio_core_trial        # compare every live book with today's catalog
 
@@ -247,7 +247,7 @@ def compare(conn, real) -> int:
 
 
 if __name__ == "__main__":
-    from .core_fill import copy_of
+    from .db import copy_of
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("--db", required=True)

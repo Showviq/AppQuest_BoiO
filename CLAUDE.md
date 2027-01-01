@@ -9,7 +9,7 @@ The home of Bangla books. First come the **catalog** and **reviews and discussio
 | Run the app | `npm run dev` (http://localhost:3000, code 123456) |
 | All checks, before calling work done | `npm run check` (`-v` for output) |
 | Database | `docker compose -f catalog/docker-compose.yml up -d` (127.0.0.1:5433) |
-| Catalog tests | `cd catalog && .venv/Scripts/python -m unittest discover -s tests` |
+| Catalog tests | `cd catalog && .venv/Scripts/python -m tests`, side by side; a part: `-m unittest tests.test_text` |
 | Where the catalog stands | `cd catalog && .venv/Scripts/python -m boio_catalog.progress all` |
 
 ## Read exactly these

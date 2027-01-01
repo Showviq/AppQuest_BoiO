@@ -1,5 +1,5 @@
 -- Readable URL keys for the app: /book/<slug>, /author/<slug>, /publisher/<slug>.
--- Persistent (never truncated by build). Filled by `python -m boio_catalog slugs`, which only
+-- Permanent. Filled by `python -m boio_catalog slugs`, which only
 -- INSERTs rows for entities that have no primary slug yet: an existing slug is never changed or
 -- reused, so old links keep working. A slug of an entity later merged away still resolves:
 -- the app follows catalog.redirect from entity_id to the surviving entity.

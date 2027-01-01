@@ -1,4 +1,4 @@
-"""Small entries and library (ALA-LC) spellings (RULES.md "Linking people", "Publishers",
+"""Small entries and library (ALA-LC) spellings (docs/catalog/people.md "Linking people", "Publishers",
 "Merging works"): the publisher `small` rule, printers, organisation words, credits that are not
 a person, people's small variants and converted ALA-LC names. Examples are from the 2026-12-11
 measurement samples. In-memory fixtures, no database:

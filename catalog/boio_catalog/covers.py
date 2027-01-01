@@ -1,4 +1,4 @@
-"""Covers in Boi-O's own storage (D-061, RULES.md "Covers").
+"""Covers in Boi-O's own storage (D-061, docs/catalog/covers.md "Covers").
 
     python -m boio_catalog covers mirror [--limit N] [--all] [--workers 8]   fetch + shrink new covers (resumable)
     python -m boio_catalog covers treat [--ahead]                            take the mark off Rokomari covers that still have it (mirror does it for new ones)
@@ -35,7 +35,7 @@ from pathlib import Path
 import httpx
 
 from . import ol_covers
-from .db import DATA_DIR, SQL_DIR, connect
+from .db import DATA_DIR, SQL_DIR, connect, writing
 from .sources.wikipedia import CONTACT_ENV, DEFAULT_CONTACT
 
 COVER_DIR = Path(os.environ.get("COVER_DIR") or DATA_DIR.parent / "covers")
@@ -704,9 +704,9 @@ def apply_photos(conn) -> tuple[int, int]:
     return pph_n, photo_n
 
 
-def apply(conn, refresh: bool = True) -> dict:
+def apply(conn) -> dict:
     """catalog.cover.file from clean.cover_file; a cover found to be a placeholder or broken is dropped
-    (it is not a cover). Run by build after the swap, and after each mirror run."""
+    (it is not a cover). Run after each mirror run."""
     ensure(conn)
     conn.execute(_PM_DDL)
     conn.commit()
@@ -737,12 +737,7 @@ def apply(conn, refresh: bool = True) -> dict:
     delete_unused_files(conn)
     st = {"publisher covers": pub_n, "taken down": gone_n + block_n, "publisher photos": pph_n, "file set": set_n, "file cleared": clear_n,
           "dropped (placeholder/broken/rejected)": drop_n, "photos set": photo_n}
-    if refresh and (set_n or clear_n or drop_n or pub_n or gone_n or block_n):   # photos are read from catalog.person directly
-        from .build import refresh_serving
-        t = time.monotonic()
-        refresh_serving(conn)
-        st["serving refreshed s"] = round(time.monotonic() - t)
-    print(f"covers apply: {st}")
+    print(f"covers apply: {st}" + (" · search shows them after `session close`" if set_n or clear_n or drop_n or pub_n or gone_n or block_n else ""))
     return st
 
 
@@ -812,7 +807,7 @@ def takedown(conn, scope: str, value: str, reason: str) -> int:
 
 
 def restore(conn, tid: int) -> int:
-    """Undo a takedown: its covers can be fetched again (the next build and mirror bring them back)."""
+    """Undo a takedown: its covers can be fetched again (the next mirror run brings them back)."""
     if not conn.execute("UPDATE clean.cover_takedown SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL", (tid,)).rowcount:
         raise SystemExit(f"no live takedown {tid}")
     return conn.execute("DELETE FROM clean.cover_file WHERE status = 'rejected' AND note = %s", (f"takedown {tid}",)).rowcount
@@ -872,7 +867,7 @@ PHOTO_TAG = "open:photos"
 
 
 def photos_find(conn, top: int) -> dict:
-    """Wikidata P18 portraits for the main authors of the most popular listed works (D-061, RULES.md
+    """Wikidata P18 portraits for the main authors of the most popular listed works (D-061, docs/catalog/abouts.md
     "Author profiles"): profiles not fetched yet are fetched (Wikimedia, polite), then each person with
     no photo row gets one. Public domain / CC0 → tier 2 (shown); other free licences and living people
     → tier 3 (stored only: a credit line and the privacy rule decide). Then `enrich apply` + `covers mirror`."""
@@ -1029,6 +1024,11 @@ def stats(conn) -> None:
     print(f"  author photos shown: {row[0]:,} ({row[1]:,} from our storage)")
 
 
+def _apply_now(conn) -> None:
+    writing(conn, "covers apply")
+    apply(conn)
+
+
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser(prog="boio_catalog covers")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1041,7 +1041,7 @@ def main(argv: list[str]) -> None:
     s.add_argument("--minutes", type=float, default=60)
     s.add_argument("--limit", type=int)
     s.add_argument("--no-apply", action="store_true", help="copy only; use beside a build, which applies them itself")
-    sub.add_parser("apply", help="catalog.cover.file from clean.cover_file + refresh serving")
+    sub.add_parser("apply", help="catalog.cover.file from clean.cover_file (search shows it after `session close`)")
     s = sub.add_parser("push", help="upload new files to S3")
     s.add_argument("--bucket", required=True)
     s.add_argument("--profile")
@@ -1081,22 +1081,22 @@ def main(argv: list[str]) -> None:
     if a.cmd == "mirror":
         mirror(conn, a.limit, a.all, a.workers)
         if not a.no_apply:
-            apply(conn)
+            _apply_now(conn)
     elif a.cmd == "ol":
         mirror_ol(conn, a.minutes, a.limit)
         if not a.no_apply:
-            apply(conn)
+            _apply_now(conn)
     elif a.cmd == "treat":
         treat_missing(conn, a.ahead, a.limit)
     elif a.cmd == "blanks":
         mark_blank_books(conn)
     elif a.cmd == "apply":
-        apply(conn)
+        _apply_now(conn)
     elif a.cmd == "takedown":
         takedown(conn, a.scope, a.value, a.reason)
         if a.yes:
             conn.commit()
-            apply(conn)
+            _apply_now(conn)
             print("now `covers push`: it removes them from the bucket")
         else:
             conn.rollback()

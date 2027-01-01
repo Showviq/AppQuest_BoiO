@@ -1,4 +1,4 @@
-"""Prize and bestseller words a shop adds to a title (RULES.md "Sales words in a title")."""
+"""Prize and bestseller words a shop adds to a title (docs/catalog/matching.md "Sales words in a title")."""
 import unittest
 
 from boio_catalog.text import strip_sales_text as s

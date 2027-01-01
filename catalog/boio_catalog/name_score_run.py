@@ -510,7 +510,7 @@ def main(argv=None) -> None:
     s.add_argument("--backed", action="store_true", help="only groups with something besides the name")
     sub.add_parser("collect")
     sub.add_parser("third", help="deal ready + likely to a third reader, with known pairs and decoys")
-    sub.add_parser("joins", help="after the third reading: joins.jsonl for `curate apply`, wanting.jsonl for the web")
+    sub.add_parser("joins", help="after the third reading: joins.jsonl for `desk apply`, wanting.jsonl for the web")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     if a.cmd in ("queue", "collect", "third", "joins"):

@@ -1,6 +1,6 @@
 """Publishers: duplicate merges, clean names, kind / country, self-published status, listing.
 
-catalog/RULES.md "Publishers" is the rule book; README "Publishers" says how build uses this.
+docs/catalog/publishers.md "Publishers" is the rule book.
 Pure functions (no database): build.py calls them at step 4 (merges), in the edition loop (each
 edition's publisher status) and when it writes the publisher rows (profile fields).
 
@@ -307,7 +307,7 @@ def plan_merges(clusters: dict, block_root) -> tuple[list, list, Counter]:
     """clusters: root → Cluster; block_root(isbn) → root of the cluster owning the ISBN's
     registrant block (or None). Returns (unions [(a, b, rule)], reviews [(a, b, payload)], stats).
 
-    Rules (RULES.md "Publishers"), each needing two kinds of evidence:
+    Rules (docs/catalog/publishers.md "Publishers"), each needing two kinds of evidence:
       block        every ISBN of A that lies in an owned registrant block lies in B's, and the
                    names are alike (Darikoma Prokashoni = দাঁড়িকমা প্রকাশনী, ইসলামিক ফাউন্ডেশন = Islamic Foundation)
       cross-script A has only Latin spellings, B a Bangla one; names alike; a shared book (same
@@ -496,7 +496,7 @@ def is_person_name(pub: str | None, people: list[str]) -> str | None:
 
 
 def edition_publisher(cs: list, picked: str | None, people: list[str], block_owner, norm) -> tuple[str | None, dict]:
-    """One edition's publisher and its status (RULES.md "Publishers": self-published).
+    """One edition's publisher and its status (docs/catalog/publishers.md "Publishers": self-published).
     cs: the edition's records (Cand: source, publisher, isbns); picked: the publisher build chose;
     people: the edition's credited names; block_owner(isbn) → the registry's name of the house
     owning the ISBN's registrant block. Returns (publisher to use, extra) where extra holds
@@ -591,7 +591,7 @@ _PUBLISHING_WORD = re.compile(r"(?i)(?:publi|\bpub\b|pābali|pābli|প্রক
 
 def is_printer_name(name: str | None) -> bool:
     """A printer, not a publisher: kind 'printer', never listed, never a merge target, never
-    self-published (RULES.md "Publishers")."""
+    self-published (docs/catalog/publishers.md "Publishers")."""
     n = _nfc(name or "")
     return bool(_PRINTER.search(n) and not _PUBLISHING_WORD.search(n))
 _EN_LANGS = {"en"}
@@ -622,7 +622,7 @@ def country_of(votes: Counter, tags: Counter, registry: int, isbn_bd: int, isbn_
 
 def is_institution_name(name: str | None) -> bool:
     """An institution's name (ministry, directorate, bureau, university, foundation, academy with a
-    public body's word …), not a "… Press". Used by kind_of and by build's report test (RULES.md
+    public body's word …), not a "… Press". Used by kind_of and by build's report test (docs/catalog/types.md
     "Book types"), which runs before publisher kinds are computed."""
     n = name or ""
     return bool((_INSTITUTION.search(n) or _INSTITUTION_ROM.search(_ascii_lower(n))) and not _PRESS_HOUSE.search(n))

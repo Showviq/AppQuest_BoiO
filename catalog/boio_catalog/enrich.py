@@ -1,4 +1,4 @@
-"""Author profiles and Boi-O summaries (`enrich`; catalog/RULES.md "Author profiles and AI summaries").
+"""Author profiles and Boi-O summaries (`enrich`; docs/catalog/abouts.md "Author profiles and AI summaries").
 
     python -m boio_catalog enrich select [--authors 700] [--works 500]   candidates → raw.crawl_state['enrich']
     python -m boio_catalog enrich link [--tag ai:enrich-1] [--limit N]   people → Wikidata (strict; ambiguous → review)
@@ -31,7 +31,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .db import connect, get_state, set_state
+from .db import connect, get_state, set_state, writing
 from .text import Normalizer, is_bangla, is_generic_title, is_selection_title, name_keys, names_compatible
 
 STATE = "enrich"
@@ -80,7 +80,7 @@ SUMMARY_REPLACES = ("boio", "wikipedia")
 WORKS_SQL = """
 SELECT b.work_id::text, b.title, b.authors, b.popularity::float
 FROM serving.book_search b JOIN catalog.work w ON w.id = b.work_id
-WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL AND w.kind_hint IS DISTINCT FROM 'scripture'   -- facts only (RULES.md)
+WHERE b.visibility = 'listed' AND b.author_ids IS NOT NULL AND w.kind_hint IS DISTINCT FROM 'scripture'   -- facts only (docs/catalog/abouts.md)
   AND (w.description IS NULL OR w.description_source = ANY(%(replaceable)s))
   AND (%(only)s::text IS NULL OR w.description_source = %(only)s)
   AND (NOT %(new)s OR (w.description_source IS DISTINCT FROM 'boio'
@@ -108,7 +108,7 @@ def cmd_select(conn, n_authors: int, n_works: int, top: int = 3000, works_only: 
     """works_only keeps the selected authors (a works-only run); only_source picks works whose
     displayed description comes from that source (e.g. wikipedia). new: skip works with a Boi-O
     summary and people with a Boi-O bio (a follow-up run); sourced: only works with a description
-    or a Wikidata item (a bare work gets no text, RULES "Writing")."""
+    or a Wikidata item (a bare work gets no text, docs/catalog/abouts.md "Writing")."""
     state = get_state(conn, STATE)
     wp = {"n": n_works, "replaceable": list(SUMMARY_REPLACES), "only": only_source, "new": new, "sourced": sourced}
     if works_only:
@@ -507,7 +507,7 @@ def fetch_work_facts(conn, client, qids: list[str]) -> tuple[list, set]:
 
 def fetch_missing_facts(conn) -> dict:
     """Facts of every work with a Wikidata item (held or chosen by a decision) that has none yet: its first publication reaches
-    work.first_year at the next build (build.first_year)."""
+    work.first_year when the page is remade (build.first_year)."""
     from .sources.wikipedia import Client
     qids = [q for (q,) in conn.execute(
         """SELECT q FROM (SELECT value FROM catalog.identifier WHERE entity_type = 'work' AND scheme = 'wikidata'
@@ -982,7 +982,7 @@ def cmd_facts(conn, out: str, people: str | None = None) -> dict:
             add(f"Original title: {ot} (language {ol_}); the Bangla editions are translations", "catalog / wikidata")
         if kind and kind != "single":
             add(f"Kind: {kind}", "catalog")
-        # Translators are not stated (RULES.md): the book page lists every translation with its
+        # Translators are not stated (docs/catalog/abouts.md): the book page lists every translation with its
         # language and translator, and this list covers every language, not only Bangla.
         ser = conn.execute("""SELECT s.title, se.position FROM catalog.series_entry se JOIN catalog.series s ON s.id = se.series_id
                               WHERE se.work_id = %s LIMIT 2""", (wid,)).fetchall()
@@ -1009,7 +1009,7 @@ def cmd_facts(conn, out: str, people: str | None = None) -> dict:
             for k in ("bn", "en"):
                 if it.get(k):
                     texts[f"wikipedia_{k}"] = it[k]["extract"]
-        # the Wikipedia text the build matched (fact source only, never copied: RULES "Writing")
+        # the Wikipedia text the build matched (fact source only, never copied: docs/catalog/abouts.md "Writing")
         if not any(k.startswith("wikipedia_") for k in texts):
             wd = conn.execute("SELECT lang, text FROM catalog.description WHERE work_id = %s AND source = 'wikipedia'", (wid,)).fetchone()
             if wd:
@@ -1102,7 +1102,7 @@ def cmd_quotes(drafts_path: str, facts_dir: str, out: str) -> dict:
     """Writers' drafts → the same drafts with every source fact (one with a "quote") kept only when
     its quote appears word for word in the source text it names (works.json / authors.json "sources").
     Texts are untouched: the independent checker, given only the kept facts, drops claims that rested
-    on a withheld one (RULES "Writing (tier 1)")."""
+    on a withheld one (docs/catalog/abouts.md "Writing")."""
     src = {}
     for name in ("works.json", "authors.json"):
         f = Path(facts_dir, name)
@@ -1244,7 +1244,7 @@ CREDITED = """SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id)) coalesce(r.ne
               ORDER BY coalesce(r.new_id, e.entity_id), e.created_at DESC, r.new_id NULLS FIRST, e.id DESC"""
 
 
-# Fact sources that name the author themselves: a publisher's author page (RULES.md "Publisher author pages").
+# Fact sources that name the author themselves: a publisher's author page (docs/catalog/abouts.md "Publisher author pages").
 AUTHOR_PAGES = ("kathaprokash",)
 # People whose live bio rests on such a page
 OWN_PAGE_BIOS = """SELECT id FROM (SELECT DISTINCT ON (coalesce(r.new_id, e.entity_id), e.lang)
@@ -1253,6 +1253,37 @@ OWN_PAGE_BIOS = """SELECT id FROM (SELECT DISTINCT ON (coalesce(r.new_id, e.enti
                                     WHERE e.revoked_at IS NULL AND e.tier = 1 AND e.entity_type = 'person' AND e.field = 'bio'
                                     ORDER BY coalesce(r.new_id, e.entity_id), e.lang, e.created_at DESC, r.new_id NULLS FIRST, e.id DESC) b
                    WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(b.facts) f WHERE f->>'src' = ANY(%s))"""
+
+
+SHOWN = "enrich apply"      # raw.crawl_state: until when the pages have what catalog.enrichment says
+
+
+def changed(conn, since: str) -> tuple[set[str], set[str]]:
+    """(works, people) whose texts were written or revoked since; an id merged meanwhile is the one it went to."""
+    out: dict = {"work": set(), "person": set()}
+    for kind, i in conn.execute("""SELECT DISTINCT e.entity_type, coalesce(r.new_id, e.entity_id)::text FROM catalog.enrichment e LEFT JOIN catalog.redirect r ON r.old_id = e.entity_id
+            WHERE e.created_at >= %s OR e.revoked_at >= %s""", (since, since)):
+        if kind in out:
+            out[kind].add(i)
+    return out["work"], out["person"]
+
+
+def apply_changed(conn, every: bool = False) -> dict:
+    """The pages whose texts changed since the last apply. An hour is taken again each time: a row carries the time its transaction began."""
+    from .desk import finish
+    from .pages import remake
+    last = get_state(conn, SHOWN).get("until")
+    until = conn.execute("SELECT (now() - interval '1 hour')::text").fetchone()[0]
+    finish(conn, [])        # what was edited in the app goes in first
+    if every or not last:
+        n = remake(conn)
+    else:
+        works, people = changed(conn, last)
+        print(f"texts changed since {last[:16]}: {len(works)} books, {len(people)} people")
+        n = remake(conn, works, people) if works or people else {}
+    print("pages:", dict(n))
+    set_state(conn, SHOWN, {"until": until})        # commits
+    return dict(n)
 
 
 def row_shown(pid: str, field: str, linked: set, own_page: set) -> bool:
@@ -1352,7 +1383,7 @@ def cmd_revoke(conn, tag: str) -> dict:
     u = undo_effects(conn, tag, ACTOR)
     conn.commit()
     res = {"enrichment_revoked": r, **u}
-    print("revoke:", res, "— run `enrich apply` and refresh serving to update pages")
+    print("revoke:", res, "— now `enrich apply`, then `session close`")
     return res
 
 
@@ -1402,7 +1433,8 @@ def main(argv=None) -> None:
     s = sub.add_parser("load")
     s.add_argument("file")
     s.add_argument("--tag", default="ai:enrich-1")
-    sub.add_parser("apply")
+    s = sub.add_parser("apply", help="the pages of the books and people whose texts changed since the last apply")
+    s.add_argument("--all", action="store_true", help="every page (about 6 minutes)")
     s = sub.add_parser("revoke")
     s.add_argument("--tag", required=True)
     sub.add_parser("stats")
@@ -1426,12 +1458,9 @@ def main(argv=None) -> None:
         cmd_load(conn, a.file, a.tag)
     elif a.cmd == "apply":
         from .db import has_core
+        writing(conn, "enrich apply")
         if has_core(conn):      # the pages take bios, summaries and photos from catalog.enrichment themselves
-            from .desk import finish
-            from .pages import remake
-            finish(conn, [])        # what was edited in the app goes in first
-            print("pages:", dict(remake(conn)))
-            conn.commit()
+            apply_changed(conn, a.all)
             return
         apply(conn)
     elif a.cmd == "revoke":

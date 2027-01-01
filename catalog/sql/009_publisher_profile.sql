@@ -1,7 +1,7 @@
--- Publisher profile (catalog/RULES.md "Publishers", boio_catalog/publishers.py). Idempotent: build
+-- Publisher profile (docs/catalog/publishers.md "Publishers", boio_catalog/publishers.py). Idempotent: build
 -- runs this file before staging; or apply directly:
 --   docker exec -i boio-catalog-db psql -U boio -d boio_catalog < catalog/sql/009_publisher_profile.sql
--- All columns are recomputed by every build (overrides on name_bn, name_en, kind, country, city,
+-- All columns are worked out with the page (overrides on name_bn, name_en, kind, country, city,
 -- distributor, website and visibility win: build.OVERRIDABLE). Sources are never shown on pages.
 ALTER TABLE catalog.publisher ADD COLUMN IF NOT EXISTS name_source  text;     -- the most used spelling as a source gave it
 ALTER TABLE catalog.publisher ADD COLUMN IF NOT EXISTS distributor  text;     -- "X : paribeśaka Y" → Y

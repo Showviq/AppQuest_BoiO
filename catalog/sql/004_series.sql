@@ -1,4 +1,4 @@
--- Collections, volumes and series (docs/07-catalog-plan.md part B; rules in catalog/RULES.md).
+-- Collections, volumes and series (docs/catalog/series.md).
 -- Filled by build (boio_catalog/series.py) from titles, Bangla Wikipedia series lists and Wikidata;
 -- `python -m boio_catalog series` recomputes them on the live catalog. All rebuilt each build;
 -- series ids are stable through catalog.key_map (entity_type 'series'), slugs in catalog.slug
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS catalog.series (
   title_rom text,
   source    text NOT NULL DEFAULT 'title'        -- wikipedia | title | wikidata | manual
 );
--- Search keys (series.py; RULES.md "Series search"). names: every spelling of the name (title,
+-- Search keys (series.py; docs/catalog/series.md "Series search"). names: every spelling of the name (title,
 -- title_rom, configured aliases, Latin spellings from member titles, the name without "সিরিজ"),
 -- folded by catalog.series_fold; phon: their phonetic keys (text.title_phon_keys, 4+ letters).
 ALTER TABLE catalog.series ADD COLUMN IF NOT EXISTS names text[];
@@ -82,7 +82,7 @@ ALTER TABLE catalog.series ADD COLUMN IF NOT EXISTS kind text;
 ALTER TABLE catalog.series_entry ADD COLUMN IF NOT EXISTS set_publisher_id uuid;
 ALTER TABLE catalog.series_entry ADD COLUMN IF NOT EXISTS set_tag text;
 
--- Volumes sold together ("রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)"): no catalog entry (RULES.md "Sets of volumes").
+-- Volumes sold together ("রবীন্দ্র-রচনাবলি (১-৩০খণ্ড)"): no catalog entry (docs/catalog/series.md "Sets of volumes").
 -- The row sends the old page, and a scan of the set's ISBN, to the series.
 CREATE TABLE IF NOT EXISTS catalog.set_bundle (
   work_id   uuid PRIMARY KEY,        -- the id the work had, or would have

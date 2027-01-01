@@ -1,4 +1,4 @@
-"""Corrections go into the core here, and nowhere else. docs/16-catalog-core.md.
+"""Corrections go into the core here, and nowhere else. docs/catalog/overview.md.
 
     python -m boio_catalog.desk apply corrections.jsonl --who reader:batch-8 [--dry-run]
     python -m boio_catalog.desk intake                            # what was edited in the app or came from the live site
@@ -34,10 +34,13 @@ FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title",
           "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en", "awards", "genres", "photo"},
           "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
           "edition": {"publisher_id", "publisher_status", "title", "pub_year", "lang", "format", "pages", "volume"}}
+NO_PERSON = ("organisation", "publisher", "group", "junk")
+# After a merge of publishers: the editions whose publisher was said by hand follow it.
+NEW_HOUSE = "UPDATE core.fixed_value SET value = to_jsonb(%(stays)s::text) WHERE field = 'publisher_id' AND value = to_jsonb(%(gone)s::text)"
 TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags", "format", "pages", "publisher", "ol_work"}
 
 
-# A person picks the type (briefs/type-reader.md); where the book shows and what readers can do with it follow (RULES.md "What we list").
+# A person picks the type (briefs/type-reader.md); where the book shows and what readers can do with it follow (docs/catalog/taking-in.md "What we list").
 TYPES = {"book": None, "scripture": "scripture", "study": "academic", "reference": "reference", "report": "report", "magazine": "periodical"}
 LEFT_OUT = ("school", "coaching", "form")
 ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}, "together": {True, False}}
@@ -125,7 +128,7 @@ def outside(conn, thing: str, scheme: str, v: str) -> None:
 
 def credits(conn, src: str, sid: str, field: str, op: str, v, basis: str, ids: dict | None = None) -> None:
     """Who made the book of one record: `set` says all the people of a role, `drop` takes one name off. ids: name → the person, when the reader knows."""
-    role, fold_name = ROLE[field], Normalizer(conn)
+    role, fold_name = ROLE[field], pages.once(conn, "norm", lambda: Normalizer(conn))
     held = conn.execute("""SELECT c.id, c.name, c.role, c.role_said, e.work_id::text FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id
         LEFT JOIN core.credit c USING (source, source_id) WHERE l.source = %s AND l.source_id = %s ORDER BY c.position, c.id""", (src, sid)).fetchall()
     if not held:
@@ -175,7 +178,7 @@ def apart(conn, a: str, b: str, why: str, who: str) -> None:
 
 
 def set_out(conn, w: str, to: str) -> None:
-    """Volumes sold together have no page of their own (RULES.md "Sets of volumes"): the address and the ISBN lead to the book, or to the series of its
+    """Volumes sold together have no page of their own (docs/catalog/series.md "Sets of volumes"): the address and the ISBN lead to the book, or to the series of its
     volumes (pages.redirects). The records stay on it, so the next listing of that set comes here too."""
     conn.execute("DELETE FROM core.series_book WHERE work_id = %s", (w,))
     if not conn.execute("UPDATE core.thing SET status = 'withheld', reason = %s WHERE id = %s AND status = 'live'", (f"a set of volumes sold together: {to}", w)).rowcount:
@@ -261,6 +264,8 @@ def line(conn, o: dict, who: str) -> None:
                     for i in (gone, stays)}
             gone, stays = sorted((gone, stays), key=lambda i: (size[i], i))
         q("SELECT desk.merge(%s, %s)", (gone, stays))
+        if kind == "publisher":
+            q(NEW_HOUSE, {"gone": gone, "stays": stays})
     elif a.startswith("not_same_"):
         if not (o.get("a") and o.get("b")):
             raise No("name the two by id; one spelling of a person is a split_person with its books")
@@ -382,8 +387,20 @@ def line(conn, o: dict, who: str) -> None:
             if "title_rom" in o:    # the old name in English letters would stay beside the new one
                 q("UPDATE core.series SET title_rom = %s WHERE id = %s", (o["title_rom"], s))
     elif a == "not_person":
-        if not q("UPDATE core.credit SET role = 'none', basis = %s WHERE person_id = %s AND role <> 'none'", (who, now(conn, o["person"], "person"))).rowcount:
-            raise No("credited nowhere")
+        p, label = now(conn, o["person"], "person"), o.get("label")
+        if label not in (None, *NO_PERSON):
+            raise No(f"label is one of {', '.join(NO_PERSON)}")
+        # docs/catalog/people.md "Corporate authors": an organisation stays the author of a book no person is the author of
+        alone = [] if label in ("publisher", "group", "junk") else [w for (w,) in q("""WITH a AS (
+                SELECT DISTINCT coalesce(e.work_id, c.on_id) w, c.person_id p FROM core.credit c LEFT JOIN core.record_link l USING (source, source_id) LEFT JOIN core.edition e ON e.id = coalesce(l.edition_id, c.on_id)
+                WHERE c.role = 'author')
+            SELECT w::text FROM a WHERE p = %(p)s AND w IS NOT NULL AND NOT EXISTS (SELECT 1 FROM a o WHERE o.w = a.w AND o.p <> %(p)s) ORDER BY 1""", {"p": p})]
+        if alone and not label:
+            raise No(f"the only author of {len(alone)} books ({', '.join(alone[:3])}{' …' if len(alone) > 3 else ''}): say what it is, \"label\": \"organisation\" keeps it on those, "
+                     "\"publisher\", \"group\" or \"junk\" (a placeholder) takes it off them too")
+        if not q("UPDATE core.credit SET role = 'none', basis = %s WHERE person_id = %s AND role <> 'none' AND NOT (role = 'author' AND id = ANY(%s))",
+                 (who, p, of_person(conn, p, alone, "author"))).rowcount:
+            raise No("credited nowhere else: it stays the author of the books no person is the author of" if alone else "credited nowhere")
     elif a == "type":
         if o["type"] not in TYPES:
             raise No(f"no type {o['type']}: {', '.join(TYPES)}, or leave_out")
@@ -512,7 +529,7 @@ def as_line(kind: str, s: str | None, o: str | None, d: dict) -> dict | None:
         "series_name": {"series": s, "title": d.get("title")}, "series_kind": {"series": s, "kind": d.get("kind")}, "holds": {"work": s, "items": d.get("items") or []},
         "translator_credit": {"work": s, "into": o, "people": d.get("person_ids") or []}, "drop_credit": {"work": s, "person": o, "role": d.get("role") or "author"},
         "work_wikidata": {"work": s, "qid": d.get("qid")}, "not_work_wikidata": {"work": s, "qid": d.get("qid")}, "person_wikidata": {"person": s, "qid": d.get("qid")},
-        "work_relation": {"work": s, "original": o, "kind": d.get("kind"), "detail": d.get("detail")}, "not_person": {"person": s},
+        "work_relation": {"work": s, "original": o, "kind": d.get("kind"), "detail": d.get("detail")}, "not_person": {"person": s, "label": d.get("label")},
         "split_edition": {"work": o, "editions": [s], "into": d.get("into")},
         "isbn_same_edition": {"action": "merge_edition", "from": f"{d.get('source')}:{d.get('source_id')}", "into": s},
     }.get(kind, {})
@@ -560,6 +577,8 @@ def intake(conn) -> tuple[list, list]:
 
 def undo(conn, s: int, who: str, why: str) -> int:
     opened(conn)
+    if not one(conn, "SELECT to_regprocedure('desk.log_note()')"):
+        raise SystemExit("undo needs sql/core/001_undo_notes.sql: python -m boio_catalog core migrate")
     with conn.transaction():
         u = one(conn, "SELECT desk.undo(%s, %s, %s)", s, who, why)
         conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
@@ -590,9 +609,11 @@ def main() -> None:
     p.add_argument("--why", default="")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
-    from .db import connect
+    from .db import connect, writing
     with connect() as c:
         t0 = time.monotonic()
+        if a.step in ("apply", "intake", "undo"):
+            writing(c, f"desk {a.step}")
         if a.step == "show":
             print(c.execute("SELECT action, who, why, at, undoes FROM desk.change_set WHERE id = %s", (a.what,)).fetchone())
             for r in c.execute("SELECT tbl, before, after FROM desk.change WHERE set_id = %s ORDER BY id", (a.what,)):

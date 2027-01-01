@@ -16,10 +16,10 @@ Writes mirror src/server/catalog/review.ts (decideReview / decideSuggestion / de
 setField, revertOverride, undoEffects) row for row, with decided_by 'ai-curator', so the admin
 panel shows and can undo them; plus catalog.curation_action / curation_audit (sql/006). Direct
 actions (no queue item: merges found by probe …) write catalog.decision with source
-'curation:<action id>'. Nothing changes the built catalog until the next `build` (except field
-overrides, which, as in the app, are applied to catalog.* at once).
+'curation:<action id>'. `desk intake` carries the answers into the core; field overrides are
+also applied to catalog.* at once, as in the app. Direct corrections go to `desk apply`.
 
-apply input, one JSON object per line (README "apply"):
+apply input, one JSON object per line (the same lines as desk.py):
   {"action": "decide", "ref": "review:123", "verdict": "approve|reject|skip|open",
    "choice": "<work uuid|QID>", "field": "...", "value": ..., "reason": "...", "confidence": "high", "pattern": "..."}
   {"action": "merge_work", "from": W1, "into": W2, ...}   not_same_work {a, b}
@@ -28,20 +28,20 @@ apply input, one JSON object per line (README "apply"):
   {"action": "about_person", "work": W, "person": P}       a book about P by others (a memorial volume): "About them" on P's page
   {"action": "work_relation", "work": A, "original": O, "detail": "..."}
   {"action": "work_wikidata", "work": W, "qid": Q}         person_wikidata {person, qid}
-  {"action": "not_work_wikidata", "work": W, "qid": Q}     a wrong item (another work of that name): build never
-      matches it again; at once its identifier, Wikipedia text and facts leave the work
+  {"action": "not_work_wikidata", "work": W, "qid": Q}     a wrong item (another work of that name): never
+      matched again; at once its identifier, Wikipedia text and facts leave the work
   {"action": "cover_block", "work": W, "url": U}           a confirmed wrong cover: never stored again
   {"action": "patch", "source": "rokomari", "source_id": "123", "op": "set|drop", "field": "title", "value": ...}
       one correction to one source record (clean.patch; `clean show <source> <id>` shows the fields)
   {"action": "split_person", "person": P, "works": [W, ...], "label": "poet"}
   {"action": "split_edition", "work": W, "editions": [E | "rokomari:174128" | "OL5400053M", ...], "into": W2 (optional)}
       editions that are another book: one new work together, or part of W2
-      two people under one name: every record of those works crediting P gets a clean.patch `tag`, and the
-      next build makes those credits a person of their own, kept apart from P (`curate person-groups --person P`
+      two people under one name: every record of those works crediting P gets a clean.patch `tag`, and those
+      credits become a person of their own, kept apart from P (`curate person-groups --person P`
       gathers the evidence). Give the new person a Wikidata item afterwards with person_wikidata, if any.
 drop_credit / cover_block (and approving wrong_author / wrong_cover) write clean.patch rows on the
 source records that carry the credit or cover (tag = this action's source), and a decision only
-when no record can be traced (docs/12-clean-sources.md).
+when no record can be traced (docs/catalog/overview.md).
   {"action": "series_add" | "series_drop", "series": S, "work": W [, "pos": 5]}   same_series {series, into}
   {"action": "holds", "work": W, "items": [{"title": "…", "work": W2 or null}, …]}   all a collection holds, in order
   {"action": "series_name", "series": S, "title": "…"}     series_kind {series, kind: story|set|parts|list}
@@ -70,7 +70,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from . import clean
-from .db import DATA_DIR, connect
+from .db import DATA_DIR, connect, has_core
 
 ACTOR = "ai-curator"
 CONFIDENCE = ("high", "medium", "low")
@@ -505,7 +505,7 @@ def phon_index(conn) -> dict:
 
 
 def _signals(t_main: str, t_titles: set, t_keys: set, t_authors: dict, t_phon: dict, c: dict, c_titles: set, c_authors: dict, idx_hit: bool) -> dict:
-    """Title + author evidence between a target work and a candidate (RULES.md: both kinds needed)."""
+    """Title + author evidence between a target work and a candidate (docs/catalog/matching.md: both kinds needed)."""
     s = {}
     if c.get("title_key") and c["title_key"] in t_keys:
         s["same_title_key"] = True
@@ -1447,9 +1447,9 @@ def _only_cover(conn, wid: str) -> str | None:
 
 
 def _cover_block(conn, res: dict, wid: str, url: str, source=None, by=ACTOR, note=None) -> None:
-    """A confirmed wrong cover (RULES.md "Covers"): `set cover = null` patches on the source records that
+    """A confirmed wrong cover (docs/catalog/covers.md "Covers"): `set cover = null` patches on the source records that
     carry it (clean.patch, tag = source), or a cover_block decision when none is found. The stored row
-    goes now; lists drop it at the next serving refresh. Undo brings the cover back at the next build."""
+    goes now; lists drop it at the next serving refresh. Undo brings the cover back when the page is remade."""
     if url not in _work_covers(conn, wid):
         raise CurateError("that URL is not a cover of this work")
     ids, found = clean.patch_cover(conn, wid, url, note or "wrong cover", source, by)
@@ -1462,9 +1462,9 @@ def _cover_block(conn, res: dict, wid: str, url: str, source=None, by=ACTOR, not
 
 
 def _drop_credit(conn, res: dict, wid: str, pid: str, role: str, source=None, by=ACTOR, note=None) -> None:
-    """A wrong credit: `drop` patches on every source record of the work naming that person, or a
-    drop_credit decision when none is traced (catalog.credit_source is from the last build)."""
-    ids, found = clean.patch_credit(conn, wid, pid, role, note or f"wrong {role}", source, by)
+    """A wrong credit: a drop_credit decision, which the desk takes in (desk.intake). Pages read who made a book from core.credit, so a
+    patch on the record would say nothing to them. Without a core: `drop` patches on the records naming that person, where there are any."""
+    ids, found = ([], 0) if has_core(conn) else clean.patch_credit(conn, wid, pid, role, note or f"wrong {role}", source, by)
     res.setdefault("patches", []).extend(ids)
     if not found:
         res["decisions"].append(write_decision(conn, "drop_credit", "work", wid, "person", pid, {"role": role},
@@ -1574,8 +1574,8 @@ def _direct(conn, o, by, aid) -> dict:
         res["decisions"].append(write_decision(conn, a, "series", s, ot, oid, data, source=src, by=by, note=note))
         return res
     if a in ("not_same_person", "not_same_publisher") and o.get("a_key"):
-        # cannot-link between one name node and every other node of the cluster b: the next build
-        # keeps that spelling out of b (decisions.parse: data.a_key + data.b_keys)
+        # cannot-link between one name node and every other node of the cluster b:
+        # that spelling stays out of b (decisions.parse: data.a_key + data.b_keys)
         t = a.rsplit("_", 1)[1]
         key, y = o["a_key"], fw(conn, o["b"])
         if not exists(conn, t, y):
@@ -1759,7 +1759,7 @@ def _direct(conn, o, by, aid) -> dict:
             res["noop"] = "same decision already live"
             return res
         res["decisions"].append(write_decision(conn, a, "work", w, data={"qid": o["qid"]}, source=src, by=by, note=note))
-        # At once, as the next build will: the item, its article's text and the facts built on it go.
+        # At once: the item, its article's text and the facts built on it go.
         q(conn, "DELETE FROM catalog.identifier WHERE entity_type = 'work' AND entity_id = %s AND scheme = 'wikidata' AND value = %s", (w, o["qid"]))
         q(conn, """UPDATE catalog.work SET description = NULL, description_source = NULL, description_url = NULL
                    WHERE id = %s AND description_source = 'wikipedia'""", (w,))
@@ -1890,7 +1890,6 @@ def cmd_apply(conn, path: str, run_id: int | None, dry: bool, by: str = ACTOR) -
             raise CurateError(f"no run {run_id}")
     text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
     out, n = [], Counter()
-    from .db import has_core
     core = has_core(conn)      # there, answers to staff notes and queue items are taken in by `desk intake`; corrections go to `desk apply`
     for ln, line in enumerate(text.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):

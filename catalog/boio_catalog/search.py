@@ -7,10 +7,10 @@ from .text import isbn13
 # title_key; NULL counts as no match), then, for queries of 2+ words, titles that have every
 # word (as a word start, spelling folds as catalog.series_fold), then text score with a small boost for registry-verified works (VERIFIED_BOOST
 # is far below the gap between exact and non-exact, so it only breaks near-ties), then popularity.
-# Visibility (RULES.md): listed works always; unlisted ones only on an exact match; hidden never.
+# Visibility (docs/catalog/types.md): listed works always; unlisted ones only on an exact match; hidden never.
 # An ISBN scan finds everything but hidden works. The app (src/server/catalog/db.ts listWorks)
 # also puts the members of a series the query names right after the exact matches, and finds typo
-# candidates through serving.search_word / book_search.fuzzy_words instead of the `<%` scan below (RULES "Search").
+# candidates through serving.search_word / book_search.fuzzy_words instead of the `<%` scan below (docs/catalog/types.md "Search").
 SEARCH_SQL = """
 WITH q AS (SELECT catalog.norm(%(q)s) AS n, catalog.title_key(%(q)s) AS k,
                   coalesce(regexp_split_to_array(catalog.series_fold(%(q)s), ' '), '{}') AS w),
@@ -77,3 +77,27 @@ def refresh_phon(conn) -> int:
     conn.execute("ANALYZE serving.search_phon")
     conn.commit()
     return len(rows)
+
+
+def refresh_serving(conn) -> None:
+    """REFRESH serving.book_search without blocking readers (needs its unique index on work_id,
+    002_serving.sql). A never-populated view cannot be refreshed concurrently: plain refresh then."""
+    populated = conn.execute(
+        "SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'book_search'").fetchone()
+    conn.commit()
+    conn.execute("SET max_parallel_workers_per_gather = 0")  # the container's small /dev/shm
+    conn.execute("SET jit = off")   # it compiles for longer than it saves here
+    conn.execute("SET work_mem = '64MB'")   # one query at a time: its sorts stay in memory
+    conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if populated and populated[0] else "")
+                 + "serving.book_search")
+    conn.commit()
+    sw = conn.execute("SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'search_word'").fetchone()
+    if sw:   # the fuzzy-search dictionary (002_serving.sql), after book_search
+        conn.commit()
+        conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if sw[0] else "") + "serving.search_word")
+        conn.commit()
+        refresh_phon(conn)   # the words' phonetic keys (serving.search_phon)
+    conn.execute("ANALYZE serving.book_search")
+    for s in ("max_parallel_workers_per_gather", "jit", "work_mem"):
+        conn.execute(f"RESET {s}")
+    conn.commit()

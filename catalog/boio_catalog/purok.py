@@ -6,7 +6,7 @@
     python -m boio_catalog purok retire --tag T | --id ID --reason "…"
     python -m boio_catalog purok status
 
-A temporary layer beside nanl, ol_edition and rokomari (docs/12, RULES.md "purok"): raw.record → clean → build
+A temporary layer beside nanl, ol_edition and rokomari (docs/catalog/overview.md, docs/catalog/taking-in.md "purok"): raw.record → clean → build
 like the others, with the lowest priority. When a real record of the same book arrives, the build puts both in one
 edition: the real record's fields win and the page keeps its id, readers' data and slug.
 Every record names its evidence (basis): 'list' (a stored list names the book), 'gap' (volumes on both sides of it
@@ -21,7 +21,7 @@ import re
 import sys
 from collections import Counter, defaultdict
 
-from .db import connect, upsert_raw
+from .db import connect, upsert_raw, writing
 from .ol_covers import URL as OL_COVER
 from .text import Normalizer, clean, is_bangla, isbn13, names_compatible, same_name
 
@@ -439,6 +439,8 @@ def main(argv=None) -> None:
     sub.add_parser("status")
     a = ap.parse_args(argv)
     conn = connect()
+    if a.cmd in ("apply", "add", "retire"):
+        writing(conn, f"purok {a.cmd}")
     if a.cmd in ("plan", "apply"):
         rows, stats = plan(conn)
         for k, n in sorted(stats.items()):

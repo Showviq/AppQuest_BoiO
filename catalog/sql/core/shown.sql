@@ -3,7 +3,7 @@
 CREATE OR REPLACE FUNCTION core.keep_shown() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('core.pages', true) IS DISTINCT FROM 'on' AND (SELECT count(*) FROM gone) > 500 THEN
-    RAISE EXCEPTION '%.% is written from the core: use boio_catalog.desk and boio_catalog.pages, not build (docs/16-catalog-core.md)', TG_TABLE_SCHEMA, TG_TABLE_NAME;
+    RAISE EXCEPTION '%.% is written from the core: use boio_catalog.desk and boio_catalog.pages, not build (docs/catalog/overview.md)', TG_TABLE_SCHEMA, TG_TABLE_NAME;
   END IF;
   RETURN NULL;
 END $$;

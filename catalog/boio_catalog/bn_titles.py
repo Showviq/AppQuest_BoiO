@@ -1,4 +1,4 @@
-"""Bangla titles for Bangla books the catalog shows only in Latin letters (`bn-titles`; RULES.md
+"""Bangla titles for Bangla books the catalog shows only in Latin letters (`bn-titles`; docs/catalog/names.md
 "Bangla titles for Latin-only Bangla books").
 
 Scope: listed works whose display title has no Bangla letter while most of their editions are Bangla.
@@ -6,7 +6,7 @@ Scope: listed works whose display title has no Bangla letter while most of their
 other records give the same ISBN, authors, publisher, year). The writer (an AI pass, one file per batch)
 answers one JSON line per work: {"id", "bn", "how", "conf"}. `load` accepts an answer only when a second,
 independent signal agrees (below) and writes it as `clean.patch` rows on the work's source records:
-`title` becomes the Bangla title, the Latin one stays as `title_rom`. Takes effect at the next build;
+`title` becomes the Bangla title, the Latin one stays as `title_rom`. Shown once the pages are remade (`clean run`);
 `clean patch revoke --tag <tag>` undoes a batch.
 """
 from __future__ import annotations

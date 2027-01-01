@@ -1,4 +1,4 @@
-"""External links: re-test what readers reported, sample everything weekly (docs/11 §9, RULES.md
+"""External links: re-test what readers reported, sample everything weekly (docs/catalog/pieces.md "External links", docs/catalog/pieces.md
 "External links").
 
     python -m boio_catalog links check                 re-test reported links (and confirmed ones not tested for a day)
@@ -8,7 +8,7 @@
 A link is `confirmed` broken after two failed tests (HTTP 4xx/5xx or no answer) at least a minute
 apart; one good answer sets it `ok`. Requests: HEAD, then GET when a host refuses HEAD; at most one
 request per second per host; Wikimedia hosts get the project User-Agent (WIKIMEDIA_CONTACT).
-Writes only catalog.link_issue (sql/012_link_issue.sql); build never touches it.
+Writes only catalog.link_issue (sql/012_link_issue.sql).
 """
 from __future__ import annotations
 

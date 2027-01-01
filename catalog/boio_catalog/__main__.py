@@ -6,7 +6,7 @@ import contextlib
 import sys
 import time
 
-from .db import connect, migrate, no_core
+from .db import connect, has_core, migrate, migrate_core, no_core, writing
 
 
 class Clock:
@@ -33,7 +33,12 @@ def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     p = argparse.ArgumentParser(prog="boio_catalog")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("migrate", help="create/upgrade schema")
+    sub.add_parser("migrate", help="create/upgrade schema (search only where there is none: `serving rebuild`)")
+    s = sub.add_parser("core", help="changes to the core's own tables and functions (sql/core/0*.sql), safe to run again")
+    s.add_argument("what", choices=["migrate"])
+    s.add_argument("--dry-run", action="store_true")
+    sub.add_parser("session", add_help=False, help="close | status | books: what is worked out from all pages at once (session --help)")
+    sub.add_parser("serving", add_help=False, help="rebuild: search made anew after a change to sql/002_serving.sql")
     s = sub.add_parser("nanl-list", help="crawl NANL list pages (resumable)")
     s.add_argument("--pages", type=int, help="stop after N pages")
     s.add_argument("--restart", action="store_true")
@@ -70,9 +75,9 @@ def main(argv=None) -> None:
     g.add_argument("--rehearse", action="store_true", help="everything up to the gate, nothing live; then --resume")
     g.add_argument("--people", action="store_true", help="only as far as the people: which of them the gate would name; nothing is staged")
     g.add_argument("--resume", action="store_true", help="put the build that waits at the gate live, without building again")
-    s = sub.add_parser("series", help="recompute collections / volumes / series on the live catalog (build does this too)")
+    s = sub.add_parser("series", help="the old series step; refused where a core exists (docs/catalog/series.md)")
     s.add_argument("--dry", action="store_true", help="print counts only, write nothing")
-    sub.add_parser("slugs", help="assign URL slugs to works/people/publishers that lack one (run after build)")
+    sub.add_parser("slugs", help="assign URL slugs to works/people/publishers that lack one (close_session.sh runs it)")
     s = sub.add_parser("publishers-export", help="outreach list: top Bangladeshi publishers by share of popular works (CSV, git-ignored)")
     s.add_argument("--top", type=int, default=150)
     s.add_argument("--popular", type=int, default=5000, help="how many of the most popular listed works count")
@@ -88,7 +93,7 @@ def main(argv=None) -> None:
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("pieces", add_help=False, help="notable poems / stories / essays with their own page (pieces --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
-    s = sub.add_parser("clean", add_help=False, help="clean sources and patches (clean --help, docs/12)")
+    s = sub.add_parser("clean", add_help=False, help="clean sources and patches (clean --help, docs/catalog/overview.md)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("piece-lists", add_help=False, help="pieces from book contents lists, Wikipedia / Wikisource (piece-lists --help)")
     s.add_argument("rest", nargs=argparse.REMAINDER)
@@ -111,71 +116,71 @@ def main(argv=None) -> None:
         from .curate import main as curate_main
         curate_main(argv[1:])
         return
-    if argv[:1] == ["bn-titles"]:   # Bangla titles for Latin-only Bangla books (bn_titles.py, RULES.md)
+    if argv[:1] == ["bn-titles"]:   # Bangla titles for Latin-only Bangla books (bn_titles.py, docs/catalog/names.md)
         from .bn_titles import main as bn_titles_main
         bn_titles_main(argv[1:])
         return
-    if argv[:1] == ["bn-names"]:   # Bangla names for Latin-only people (bn_names.py, RULES.md)
+    if argv[:1] == ["bn-names"]:   # Bangla names for Latin-only people (bn_names.py, docs/catalog/names.md)
         from .bn_names import main as bn_names_main
         bn_names_main(argv[1:])
         return
-    if argv[:1] == ["en-names"]:   # English spellings for Bangla-only people (en_names.py, RULES.md)
+    if argv[:1] == ["en-names"]:   # English spellings for Bangla-only people (en_names.py, docs/catalog/names.md)
         from .en_names import main as en_names_main
         en_names_main(argv[1:])
         return
-    if argv[:1] == ["en-titles"]:   # English-letter titles for Bangla books (en_titles.py, RULES.md)
+    if argv[:1] == ["en-titles"]:   # English-letter titles for Bangla books (en_titles.py, docs/catalog/names.md)
         from .en_titles import main as en_titles_main
         en_titles_main(argv[1:])
         return
-    if argv[:1] == ["spelling-review"]:   # unsure spellings → review queue (spelling_review.py, RULES.md)
+    if argv[:1] == ["spelling-review"]:   # unsure spellings → review queue (spelling_review.py, docs/catalog/names.md)
         from .spelling_review import main as spelling_review_main
         spelling_review_main(argv[1:])
         return
-    if argv[:1] == ["ref"]:   # Boi-O reference registry: sources, claims, verify (ref.py, docs/13)
+    if argv[:1] == ["ref"]:   # Boi-O reference registry: sources, claims, verify (ref.py, docs/catalog/reference.md)
         from .ref import main as ref_main
         ref_main(argv[1:])
         return
-    if argv[:1] == ["notes"]:   # internal knowledge notes for works with no source (notes.py, RULES.md)
+    if argv[:1] == ["notes"]:   # internal knowledge notes for works with no source (notes.py, docs/catalog/abouts.md)
         from .notes import main as notes_main
         notes_main(argv[1:])
         return
-    if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, RULES.md)
+    if argv[:1] == ["enrich"]:   # author profiles and Boi-O summaries (enrich.py, docs/catalog/abouts.md)
         from .enrich import main as enrich_main
         enrich_main(argv[1:])
         return
-    if argv[:1] == ["pieces"]:   # notable pieces (pieces.py, RULES.md "Pieces")
+    if argv[:1] == ["pieces"]:   # notable pieces (pieces.py, docs/catalog/pieces.md "Pieces")
         from .pieces import main as pieces_main
         pieces_main(argv[1:])
         return
-    if argv[:1] == ["clean"]:   # clean sources and patches (clean.py, docs/12-clean-sources.md)
+    if argv[:1] == ["clean"]:   # clean sources and patches (clean.py, docs/catalog/overview.md)
         from .clean import main as clean_main
         clean_main(argv[1:])
         return
-    if argv[:1] == ["piece-lists"]:   # pieces from book contents (piece_lists.py, RULES.md "Pieces")
+    if argv[:1] == ["piece-lists"]:   # pieces from book contents (piece_lists.py, docs/catalog/pieces.md "Pieces")
         from .piece_lists import main as piece_lists_main
         piece_lists_main(argv[1:])
         return
-    if argv[:1] == ["purok"]:   # our own raw source for missing entries (purok.py, RULES.md "purok")
+    if argv[:1] == ["purok"]:   # our own raw source for missing entries (purok.py, docs/catalog/taking-in.md "purok")
         from .purok import main as purok_main
         purok_main(argv[1:])
         return
-    if argv[:1] == ["shop-abouts"]:   # Abouts from the shop's descriptions (shop_abouts.py, RULES.md)
+    if argv[:1] == ["shop-abouts"]:   # Abouts from the shop's descriptions (shop_abouts.py, docs/catalog/abouts.md)
         from .shop_abouts import main as shop_abouts_main
         shop_abouts_main(argv[1:])
         return
-    if argv[:1] == ["name-score"]:   # near-misspelt names of people, a read-only report (name_score_run.py, RULES.md)
+    if argv[:1] == ["name-score"]:   # near-misspelt names of people, a read-only report (name_score_run.py, docs/catalog/people.md)
         from .name_score_run import main as name_score_main
         name_score_main(argv[1:])
         return
-    if argv[:1] == ["topics"]:   # finer than a genre (topics.py, RULES.md "Topics")
+    if argv[:1] == ["topics"]:   # finer than a genre (topics.py, docs/catalog/types.md "Topics")
         from .topics import main as topics_main
         topics_main(argv[1:])
         return
-    if argv[:1] == ["genres"]:   # genres beyond the categories (genres.py, RULES.md "Genres")
+    if argv[:1] == ["genres"]:   # genres beyond the categories (genres.py, docs/catalog/types.md "Genres")
         from .genres import main as genres_main
         genres_main(argv[1:])
         return
-    if argv[:1] == ["trivia"]:   # "Did you know?" facts (trivia.py, RULES.md "Trivia")
+    if argv[:1] == ["trivia"]:   # "Did you know?" facts (trivia.py, docs/catalog/pieces.md "Trivia")
         from .trivia import main as trivia_main
         trivia_main(argv[1:])
         return
@@ -183,7 +188,7 @@ def main(argv=None) -> None:
         from .small import main as small_main
         small_main(argv[1:])
         return
-    if argv[:1] == ["links"]:   # external link checks (links.py, RULES.md "External links")
+    if argv[:1] == ["links"]:   # external link checks (links.py, docs/catalog/pieces.md "External links")
         from .links import main as links_main
         links_main(argv[1:])
         return
@@ -199,7 +204,11 @@ def main(argv=None) -> None:
         from .covers import main as covers_main
         covers_main(argv[1:])
         return
-    if argv[:1] == ["snapshot"]:   # its own argument parser (snapshot.py, docs/deploy-catalog.md)
+    if argv[:1] in (["session"], ["serving"]):   # the end of a session; search made anew (session.py)
+        from . import session
+        (session.main if argv[0] == "session" else session.serving_main)(argv[1:])
+        return
+    if argv[:1] == ["snapshot"]:   # its own argument parser (snapshot.py, docs/operations/release-catalog.md)
         from .snapshot import main as snapshot_main
         snapshot_main(argv[1:])
         return
@@ -212,8 +221,15 @@ def main(argv=None) -> None:
 
     conn = connect()
     if a.cmd == "migrate":
+        writing(conn, "migrate")
         migrate(conn)
         print("schema ok")
+    elif a.cmd == "core":
+        writing(conn, "core migrate")
+        if not has_core(conn):
+            raise SystemExit("no core in this database")
+        print("ran", ", ".join(migrate_core(conn)))
+        conn.rollback() if a.dry_run else conn.commit()
     elif a.cmd == "nanl-list":
         from .sources import nanl
         nanl.crawl_list(conn, a.pages, a.restart, a.rate)
@@ -272,6 +288,7 @@ def main(argv=None) -> None:
         print(export_outreach(conn, top=a.top, popular=a.popular))
     elif a.cmd == "slugs":
         from .slugs import assign
+        writing(conn, "slugs")
         assign(conn)
     elif a.cmd == "search":
         from .search import search

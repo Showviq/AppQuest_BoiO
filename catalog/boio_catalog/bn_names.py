@@ -1,4 +1,4 @@
-"""Bangla names for people the catalog knows only by Latin spellings (`bn-names`; RULES.md "Bangla names for
+"""Bangla names for people the catalog knows only by Latin spellings (`bn-names`; docs/catalog/names.md "Bangla names for
 Latin-only people").
 
 Scope: people credited on listed works whose record has no Bangla spelling. `export` writes them in batches with

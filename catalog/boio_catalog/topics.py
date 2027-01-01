@@ -1,4 +1,4 @@
-"""Topics a reader looks for that are finer than a genre: a period, an event, a place (RULES.md "Topics", D-125).
+"""Topics a reader looks for that are finer than a genre: a period, an event, a place (docs/catalog/types.md "Topics", D-125).
 
     python -m boio_catalog topics plan --out DIR         the books the rules find, one file a topic, to be read
     python -m boio_catalog topics apply FILE --read DIR --tag T
@@ -20,7 +20,7 @@ import json
 import re
 from pathlib import Path
 
-from .db import connect
+from .db import connect, writing
 from .genres import nukta
 from .topic_rules import RULES
 
@@ -123,8 +123,10 @@ def main(argv=None) -> None:
         if a.cmd == "plan":
             plan(conn, Path(a.out))
         elif a.cmd == "apply":
+            writing(conn, "topics")
             apply(conn, a.file, Path(a.read), a.tag)
         elif a.cmd == "revoke":
+            writing(conn, "topics")
             print("revoked", conn.execute("UPDATE catalog.work_genre SET revoked_at = now() WHERE tag = %s AND subject LIKE %s AND revoked_at IS NULL", (a.tag, MARK + "%")).rowcount)
             conn.commit()
         else:
@@ -132,4 +134,4 @@ def main(argv=None) -> None:
                                      GROUP BY 1, 2, 3 ORDER BY 1, 2, 3""", (MARK + "%",)):
                 print(*r)
     if a.cmd in ("apply", "revoke"):
-        print("shown after a serving refresh (build.refresh_serving)")
+        print("shown after `session close`")

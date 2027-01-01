@@ -1,4 +1,4 @@
-"""Production snapshots of the catalog (docs/deploy-catalog.md).
+"""Production snapshots of the catalog (docs/operations/release-catalog.md).
 
     python -m boio_catalog snapshot export --out FILE        local DB → one .tar file
     python -m boio_catalog snapshot load FILE --db URL       .tar → prod: new schema, indexes, sync, swap
@@ -64,12 +64,19 @@ LOCK_KEY = 4_620_231                  # pg_advisory_lock key: one load / activat
 # Temp sets built at export: _w included works (hidden ones out unless --include-hidden),
 # _nc cover copies the live store lacks, _e their editions, _wk _w + ids merged into them, _qk natural keys named by review_queue items.
 _PD_PIECE = "t.piece_id IN (SELECT id FROM catalog.piece WHERE public_domain AND revoked_at IS NULL)"
+# Of `extra` only what the app reads goes along (tests/test_snapshot.py looks for these in the app's SQL). The rest, such as
+# isbn_registered, is only used to build book_search, which ships ready-made.
+EXTRA = {"work": ("contents", "one_book"), "edition": ("volume", "publisher_status")}
+
+
+def kept_extra(table: str) -> str:
+    pairs = ", ".join(f"'{k}', t.extra->'{k}'" for k in EXTRA[table])
+    return f"CASE WHEN t.extra ?| ARRAY{list(EXTRA[table])} THEN jsonb_strip_nulls(jsonb_build_object({pairs})) ELSE '{{}}'::jsonb END"
+
+
 READ = [
-    # work.extra: only 'contents' (owner/librarian lines) is read
-    ("catalog", "work", "t.id IN (SELECT id FROM _w)",
-     {"extra": "CASE WHEN t.extra ? 'contents' THEN jsonb_build_object('contents', t.extra->'contents') ELSE '{}'::jsonb END"}),
-    # edition.extra (isbn_registered) is only used to build book_search, which ships ready-made
-    ("catalog", "edition", "t.id IN (SELECT id FROM _e)", {"extra": "'{}'::jsonb"}),
+    ("catalog", "work", "t.id IN (SELECT id FROM _w)", {"extra": kept_extra("work")}),
+    ("catalog", "edition", "t.id IN (SELECT id FROM _e)", {"extra": kept_extra("edition")}),
     ("catalog", "contribution", "t.edition_id IN (SELECT id FROM _e)", {}),
     # titles and names as shown (025_shown_titles.sql, D-118); without them the app shows the catalog's own
     ("catalog", "title_shown", "t.work_id IN (SELECT id FROM _w)", {}),
@@ -214,8 +221,12 @@ def _constraints(conn, rel: str, kinds: str) -> list[dict]:
     ]
 
 
+# 99 MB that no query of the app uses: for looking things up in the local database.
+AT_HOME = ["book_search_title_eq", "book_search_rom_eq", "book_search_compact_trgm"]
+
+
 def _indexes(conn, rel: str) -> list[str]:
-    """Index definitions not backing a constraint (those come with the constraint)."""
+    """Index definitions not backing a constraint (those come with the constraint), without those that stay at home."""
     return [
         r[0]
         for r in conn.execute(
@@ -223,8 +234,9 @@ def _indexes(conn, rel: str) -> list[str]:
                WHERE i.indrelid = %s::regclass
                  AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid
                                  AND c.conrelid = i.indrelid AND c.contype IN ('p', 'u', 'x'))
+                 AND (SELECT relname FROM pg_class WHERE oid = i.indexrelid) <> ALL(%s)
                ORDER BY i.indexrelid""",
-            (rel,),
+            (rel, AT_HOME),
         )
     ]
 
@@ -507,7 +519,7 @@ def _guard_target(conn, force: bool) -> None:
     live = _exists(conn, f"{META}.version") and conn.execute(f"SELECT 1 FROM {META}.version WHERE state = 'live'").fetchone()
     if not live and (_exists(conn, "catalog.work") or _exists(conn, "serving.book_search")):
         raise SystemExit("catalog.work exists but no snapshot is live: this database was filled another way. Start "
-                         "from an empty database (docs/deploy-catalog.md); never run `migrate` on prod")
+                         "from an empty database (docs/operations/release-catalog.md); never run `migrate` on prod")
 
 
 def _user_table_ensure(conn, u: dict) -> None:
@@ -619,8 +631,8 @@ def _push(conn, manifest: dict, changes: dict[str, list[dict]]) -> dict:
 
 
 def _replay_overrides(conn, snap: str, manifest: dict) -> dict:
-    """Field edits made in prod after the pull (so missing from this build) → the new snapshot's tables,
-    the way the app applies them (review.ts writeValue). book_search follows at the next build, as in the app."""
+    """Field edits made in prod after the pull (so missing from this release) → the new snapshot's tables,
+    the way the app applies them (review.ts writeValue). book_search follows with the next release."""
     if not _exists(conn, "catalog.override"):
         return {"applied": 0, "skipped": 0}
     since = manifest.get("pulled_at")

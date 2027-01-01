@@ -1,4 +1,4 @@
-"""The build's gate (D-113): what we hold may be regrouped only by a decision, a patch or a changed record.
+"""The gate of the old build, which no longer runs where a core exists (D-120, docs/catalog/overview.md). What it did (D-113): what we hold may be regrouped only by a decision, a patch or a changed record.
 
 Before the swap the staged build is compared with the catalog, record by record: did the records of one person or one work
 come apart, or did two become one? Moves nobody asked for are written to .data/catalog/gate/moves-<hash>.json and the build stops

@@ -1,4 +1,4 @@
-"""Covers for our own lines of foreign books that have none (WORKPLAN.md, covers 2), from the local Open Library index.
+"""Covers for our own lines of foreign books that have none (docs/catalog/work-plan.md, covers 2), from the local Open Library index.
 
     python -m boio_catalog.ol_cover_match DUMP OUT.jsonl [--tag purok:intl-1]     lines with `cover_ol` added, for `purok add … --tag TAG`
 

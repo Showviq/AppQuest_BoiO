@@ -14,7 +14,7 @@ Signals (none is proof; two blind readers decide, `briefs/original-reader.md`):
   category a seller category says translated into Bangla
   loan     the title is English words in Bangla letters, by somebody who is a translator elsewhere
 Works an author round has read (`ref.work_round`) are marked `locked`: title, author and roles stay as that round
-left them; only an empty original may be filled (CATALOGING.md 4a).
+left them; only an empty original may be filled (docs/catalog/translations.md).
 """
 from __future__ import annotations
 

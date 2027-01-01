@@ -1,4 +1,4 @@
-"""A local index of the Open Library dump (CATALOGING.md 4d): read the big files once, then ask nothing of their servers.
+"""A local index of the Open Library dump (docs/catalog/imports.md): read the big files once, then ask nothing of their servers.
 
 `index DIR` reads the files of one dump (DIR = .data/catalog/openlibrary/dump-DATE) and writes DIR/ol.sqlite: every work with
 MIN_READERS or more in the reading log, its editions, its authors, and the redirects of merged works. The dumps are what Open

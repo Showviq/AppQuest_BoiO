@@ -1,4 +1,4 @@
-"""English (Latin-letter) spellings for people the catalog knows only in Bangla (`en-names`; RULES.md "English
+"""English (Latin-letter) spellings for people the catalog knows only in Bangla (`en-names`; docs/catalog/names.md "English
 spellings for Bangla-only people"). The mirror of bn_names.py.
 
 Scope: people credited on listed works with no Latin spelling. `export` writes them, one folder per writer, with

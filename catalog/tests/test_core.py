@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from boio_catalog import desk, sacred  # noqa: E402
-from boio_catalog.db import connect  # noqa: E402
+from boio_catalog.db import connect, migrate_core  # noqa: E402
 
 TABLES = ("thing", "edition", "series", "record_link", "credit", "isbn", "external_id", "series_book", "contents", "work_link", "fixed_value")
-NAME = os.environ.get("CORE_TEST_DB", "boio_core_test")
+NAME = os.environ.get("CORE_TEST_DB", f"boio_core_test_{os.getpid()}")
 SEED = int(os.environ.get("CORE_TEST_SEED", "7"))
 
 
@@ -39,6 +39,11 @@ class Core(unittest.TestCase):
         info = cls.main.info
         cls.db = psycopg.connect(host=info.host, port=info.port, user=info.user, password=info.password, dbname=NAME)
         cls.db.execute((ROOT / "sql" / "core" / "core.sql").read_text(encoding="utf-8"))
+        # the index files need this function of 001_schema.sql
+        cls.db.execute("CREATE SCHEMA catalog")
+        cls.db.execute("CREATE FUNCTION catalog.norm(t text) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$ SELECT lower(t) $$")
+        migrate_core(cls.db)
+        migrate_core(cls.db)            # safe to run again
         # new ids the same in every run, so that a failure can be looked into (CORE_TEST_SEED)
         cls.db.execute("CREATE SEQUENCE ids")
         cls.db.execute("ALTER TABLE core.thing ALTER id SET DEFAULT md5(nextval('ids')::text)::uuid")
@@ -74,7 +79,7 @@ class Core(unittest.TestCase):
         return u
 
     def state(self):
-        out = {t: sorted(r[0] for r in self.db.execute(f"SELECT to_jsonb(t)::text FROM core.{t} t")) for t in TABLES}
+        out = {t: sorted(r[0] for r in self.db.execute(f"SELECT to_jsonb(t)::text FROM {t} t")) for t in (*(f"core.{t}" for t in TABLES), "desk.pair", "desk.task")}
         self.db.commit()
         return out
 
@@ -156,7 +161,14 @@ class Core(unittest.TestCase):
     # ── any changes, undone in any order
     def step(self, rnd):
         one = lambda q, *p: [r[0] for r in self.db.execute(q, p)]
-        kind = rnd.choice(("merge", "merge", "split_person", "split_work", "move", "set", "apart"))
+        kind = rnd.choice(("merge", "merge", "split_person", "split_work", "move", "set", "apart", "answer"))
+        if kind == "apart":
+            x, y = sorted(rnd.sample(self.ids("person"), 2))
+            return kind, [("INSERT INTO desk.pair (a, b, verdict, why, who) VALUES (%s, %s, %s, 't', 't') ON CONFLICT (a, b) DO UPDATE SET verdict = excluded.verdict, at = now()",
+                           (x, y, rnd.choice(("different", "unclear"))))]
+        if kind == "answer":
+            return kind, [("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('t', %s, '{}', %s) ON CONFLICT (key) DO UPDATE SET status = 'done'",
+                           (rnd.choice(self.ids("person")), str(rnd.randint(1, 4))))]
         if kind == "merge":
             xs = self.ids(rnd.choice(("person", "work", "edition", "publisher", "series")))
             if len(xs) < 3:
@@ -177,7 +189,7 @@ class Core(unittest.TestCase):
         return "set", [("INSERT INTO core.fixed_value VALUES (%s, 'title', %s, 't') ON CONFLICT (thing_id, field) DO UPDATE SET value = EXCLUDED.value",
                         (w, str(rnd.randint(1, 3))))]
 
-    # ── the desk: a book's type, and books we do not list (RULES.md "What we list")
+    # ── the desk: a book's type, and books we do not list (docs/catalog/taking-in.md "What we list")
     def desk(self, **o):
         done, no = desk.apply(self.db, [o], "test")
         self.db.commit()
@@ -265,6 +277,97 @@ class Core(unittest.TestCase):
         self.undo(filed)
         self.undo(made)
         self.assertEqual(self.state(), start)
+
+    # ── what the desk notes beside the core: verdicts on pairs, answered questions, readings
+    def split_off(self, **more):
+        self.some(4)
+        p, w = self.db.execute("SELECT c.person_id::text, e.work_id::text FROM core.credit c JOIN core.record_link l USING (source, source_id) JOIN core.edition e ON e.id = l.edition_id ORDER BY 1, 2").fetchone()
+        self.db.commit()
+        start = self.state()
+        return p, start, self.desk(action="split_person", person=p, works=[w], reason="two people", **more)
+
+    def test_a_split_person_is_undone(self):
+        p, start, s = self.split_off()
+        self.assertIsInstance(s, int, s)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM desk.pair").fetchone()[0], 1)
+        self.db.commit()
+        u = desk.undo(self.db, s, "test", "one after all")
+        self.db.commit()
+        self.assertEqual(self.state(), start)
+        desk.undo(self.db, u, "test", "two after all")          # and back again, with its verdict
+        self.db.commit()
+        self.assertEqual(self.db.execute("SELECT verdict FROM desk.pair").fetchone()[0], "different")
+        self.db.commit()
+
+    def test_splits_from_before_verdicts_were_logged_are_undone(self):
+        for onto in (False, True):
+            self.setUp()
+            other = {}
+            if onto:
+                self.some(4)
+                other = {"into": str(self.ids("person")[-1])}
+                self.setUp()
+            p, start, s = self.split_off(**other)
+            self.assertIsInstance(s, int, s)
+            self.db.execute("DELETE FROM desk.change WHERE tbl = 'pair'")
+            self.db.commit()
+            self.undo(s)
+            self.assertEqual(self.state(), start)
+
+    def test_what_was_read_is_not_taken_away(self):
+        p, _, s = self.split_off()
+        n = self.db.execute("SELECT id::text FROM core.thing WHERE kind = 'person' ORDER BY (id = ANY(SELECT (after->>'id')::uuid FROM desk.change WHERE tbl = 'thing' AND set_id = %s)) DESC", (s,)).fetchone()[0]
+        self.db.commit()
+        read = self.desk(action="audited_ok", id=n)
+        now = self.state()
+        with self.assertRaisesRegex(psycopg.Error, "was read since by test"):
+            self.undo(s)
+        self.db.rollback()
+        with self.assertRaisesRegex(psycopg.Error, "stays read"):
+            self.undo(read)
+        self.db.rollback()
+        self.assertEqual(self.state(), now)
+
+    def test_an_organisation_keeps_the_books_it_alone_is_the_author_of(self):
+        self.some(4)
+        p = self.db.execute("SELECT person_id::text FROM core.credit WHERE role = 'author' AND source IS NOT NULL ORDER BY id LIMIT 1").fetchone()[0]
+        books = """SELECT DISTINCT e.work_id::text w, c.person_id::text p FROM core.credit c JOIN core.record_link l USING (source, source_id) JOIN core.edition e ON e.id = l.edition_id WHERE c.role = 'author'"""
+        on = self.db.execute(books).fetchall()
+        shared = next(w for w, q in on if q == p)
+        r = self.db.execute("SELECT l.source, l.source_id FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id WHERE e.work_id = %s LIMIT 1", (shared,)).fetchone()
+        self.db.execute("SELECT desk.begin('t', 't', 't')")
+        other = self.db.execute("INSERT INTO core.thing (kind) VALUES ('person') RETURNING id::text").fetchone()[0]
+        self.db.execute("INSERT INTO core.credit (source, source_id, role_said, name, role, position, person_id, basis) VALUES (%s, %s, 'author', 'Someone', 'author', 9, %s, 't')", (*r, other))
+        # and one more book that is its own work alone
+        w, e = (self.db.execute("INSERT INTO core.thing (kind) VALUES (%s) RETURNING id::text", (k,)).fetchone()[0] for k in ("work", "edition"))
+        self.db.execute("INSERT INTO core.edition (id, work_id) VALUES (%s, %s)", (e, w))
+        self.db.execute("INSERT INTO core.record_link (source, source_id, edition_id, basis) VALUES ('purok', 'alone', %s, 't')", (e,))
+        self.db.execute("INSERT INTO core.credit (source, source_id, role_said, name, role, position, person_id, basis) VALUES ('purok', 'alone', 'author', 'Board', 'author', 0, %s, 't')", (p,))
+        self.db.commit()
+        self.assertIn("the only author of", self.desk(action="not_person", person=p))
+        s = self.desk(action="not_person", person=p, label="organisation")
+        self.assertIsInstance(s, int, s)
+        left = {w for w, q in self.db.execute(books) if q == p}
+        self.assertIn(w, left)
+        self.assertNotIn(shared, left)
+        self.db.commit()
+        self.assertIsInstance(self.desk(action="not_person", person=p, label="junk"), int)
+        self.assertNotIn(p, {q for _, q in self.db.execute(books)})
+        self.db.commit()
+
+    def test_an_answered_question_opens_again(self):
+        self.some(3)
+        w = self.ids("work")[0]
+        t = self.db.execute("INSERT INTO desk.task (kind, thing_id, proposal, key) VALUES ('t', %s, '{}', 'k') RETURNING id", (w,)).fetchone()[0]
+        self.db.commit()
+        start, status = self.state(), lambda: self.db.execute("SELECT status FROM desk.task WHERE id = %s", (t,)).fetchone()[0]
+        for o, then in (({"action": "set", "entity_type": "work", "id": w, "field": "first_year", "value": 1950}, "done"), ({"action": "no"}, "no")):
+            s = self.desk(**o, task=t)
+            self.assertIsInstance(s, int, s)
+            self.assertEqual(status(), then)
+            self.db.commit()
+            self.undo(s)
+            self.assertEqual(self.state(), start)
 
     def test_random_changes_undone_in_any_order(self):
         rnd = random.Random(SEED)

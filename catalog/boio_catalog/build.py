@@ -30,8 +30,8 @@ Steps
      5b. romanized: a Latin title spelled like a Bangla one (Mayurakshi = ময়ূরাক্ষী), same author
      5c. translator credited as author: such a work joins the translated original (_translator_as_author)
      entries     : a store's bundle, a non-book product or a magazine issue is not a work (work.kind
-                 bundle / product / periodical, text.entry_kind, RULES.md "What is a catalog entry")
-     visibility  : listed / unlisted / hidden per work (text.visibility, RULES.md)
+                 bundle / product / periodical, text.entry_kind, docs/catalog/taking-in.md "What is a catalog entry")
+     visibility  : listed / unlisted / hidden per work (text.visibility, docs/catalog/types.md)
   7. write     : COPY into staging tables, apply overrides, swap into catalog.* in one short
                  transaction, then REFRESH serving.book_search CONCURRENTLY
   decisions    : people's decisions (catalog.decision, decisions.py) are applied at the step they
@@ -58,6 +58,7 @@ from pathlib import Path
 
 from . import decisions, dups, gate
 from .db import get_state, no_core
+from .search import refresh_serving
 from . import publishers as pubs
 from . import ol_covers, purok
 from .text import uninvert_name
@@ -147,7 +148,7 @@ class Cand:
     description: str | None = None    # Rokomari only (provisional, see sources/rokomari.py)
     flags: int = 0                    # 1 retail bundle, 2 not a book (text.rokomari_flags / bundle_marker),
                                       # 4 publisher taken from a credit (a house or office credited as author),
-                                      # 8 out of scope: neither Bangla nor English (a clean.patch, RULES "Visibility")
+                                      # 8 out of scope: neither Bangla nor English (a clean.patch, docs/catalog/types.md "Visibility")
     work_hint: str | None = None      # an organisation/group author dropped by a not_person decision:
                                       # still keeps authorless editions apart in work grouping
     edition_of: str | None = None     # purok only: the source_id of our line for the book this ebook or audiobook is of (D-115)
@@ -279,13 +280,13 @@ def person_key_text(name: str) -> str:
 
 
 # (source, source_id, name) → tag: a clean.patch `tag` says this record's credit of that name is a person
-# apart from the same spelling on other records (two people under one name; docs/12-clean-sources.md).
+# apart from the same spelling on other records (two people under one name; docs/catalog/overview.md).
 # Filled by extract() from the live patches.
 PERSON_TAGS: dict[tuple[str, str, str], str] = {}
 
 
 # "Md." before a one-word name: Md. Zainuddin (2025) is not Zainuddin, the medieval poet. With nothing else in
-# the name, Md. is the only part that tells them apart, so it stays in the name-node key (RULES.md "Linking
+# the name, Md. is the only part that tells them apart, so it stays in the name-node key (docs/catalog/people.md "Linking
 # people"); a title before it (Dr., Prof.) still goes. Two such nodes join only on the build's evidence.
 _MD_LEAD = re.compile(r"^(?:(?:dr|prof|professor|engr|ড|ডঃ|ডা|প্রফেসর|অধ্যাপক)[.:ঃ]?\s+)*(?:md|মোঃ|মো)[.:ঃ]?\s+", re.I)
 
@@ -344,7 +345,7 @@ def _from_nanl(sid: str, d: dict, fetched) -> Cand:
     )
 
 
-# Years a source writes when it knows none (RULES.md "Editions and ISBNs"). Rokomari's other old years are
+# Years a source writes when it knows none (docs/catalog/matching.md "Editions and ISBNs"). Rokomari's other old years are
 # kept: "1st Published, 1931" on a reprint is the book's real first year.
 PLACEHOLDER_YEARS = {"rokomari": {1820, 1899, 1900, 1905}, "ol_edition": {1900}}
 ISBN_SINCE = 1967
@@ -424,7 +425,7 @@ def _ol_volumes(cands: list, moved: Counter) -> None:
     """Open Library groups a numbered multi-volume set under one work (Swarabitan: 61 volumes as 61
     "editions"). Where 3+ editions of one OL work state 3+ different volume numbers, each becomes its
     volume: the number joins the title ("Swarabitan Vol. 29", which series.py reads as volume 29 of
-    Swarabitan) and the OL work no longer joins them. RULES.md "Collections, volumes and series"."""
+    Swarabitan) and the OL work no longer joins them. docs/catalog/series.md "Collections, volumes and series"."""
     vols = defaultdict(set)
     for c in cands:
         if c.source == "ol_edition" and c.ol_work and c.ol_vol:
@@ -498,7 +499,7 @@ _TRANSLATED_BY = re.compile(r"[\s(,;:-]*\b(?:translat(?:ed|ion|or)(?:\s+by)?|অ
 
 def one_person_two_roles(c: "Cand", moved: Counter) -> None:
     """The ISBN registry's form asks for author and translator, and many publishers fill in one person twice,
-    often once in each script (RULES.md "Merging people"). The person is the author, unless the author credit
+    often once in each script (docs/catalog/people.md "Linking people"). The person is the author, unless the author credit
     itself says "translated by": then they are the translator, and a name before those words is the author
     ("Jules Verne Translated by Kamrul Huda"). One of several authors repeated alone: left as written."""
     if c.source != "nanl" or not c.authors or not c.translators:
@@ -524,7 +525,7 @@ _SAMPA = re.compile(r"^(?:সম্পা(?:দক|দনা|দিত)?[.:ঃ]?
 
 def memorial_volume(c: "Cand", moved: Counter) -> None:
     """A volume in someone's memory or honour (মতিউর রহমান স্মারকগ্রন্থ) is written by many: the person in the
-    author field put it together, so they are its editor; the person it is about is no author (RULES.md "Merging
+    author field put it together, so they are its editor; the person it is about is no author (docs/catalog/people.md "Linking
     people"). A bare "স্মারক গ্রন্থ" says nothing about who the name is: left alone."""
     m = _MEMORIAL.search(c.title or "")
     about = (c.title or "")[:m.start()].strip(" :–-") if m else ""
@@ -543,7 +544,7 @@ def memorial_volume(c: "Cand", moved: Counter) -> None:
 
 
 def _fix_credits(c: "Cand", moved: Counter) -> None:
-    """Credits that name no person (RULES.md "Merging people"): a publishing house as author,
+    """Credits that name no person (docs/catalog/people.md "Linking people"): a publishing house as author,
     translator or editor (এমদাদিয়া লাইব্রেরী) becomes the publisher; an office ("Director General Bangladesh Bureau of
     Statistics") and a publisher's editorial group ("GENESIS Expert Panel") are dropped, the
     office's organisation becoming the publisher when the record names none, and staying the
@@ -624,7 +625,7 @@ def _fix_credits(c: "Cand", moved: Counter) -> None:
 
 
 def clean_record(c: Cand, moved: Counter) -> bool:
-    """The per-record cleaning after parsing (run by `clean`, docs/12-clean-sources.md): credits that
+    """The per-record cleaning after parsing (run by `clean`, docs/catalog/overview.md): credits that
     name no person, a distributor in the publisher field, the bundle flag. False: no title, not kept."""
     if not c.title:
         return False
@@ -641,7 +642,7 @@ def clean_record(c: Cand, moved: Counter) -> bool:
             c.title, c.title_rom = title, rom
             c.aliases = [strip_sales_text(x, latin_name=True) for x in c.aliases]
             moved["sales words taken out of a title"] += 1
-    if c.publisher:   # "X : paribeśaka Y": the publisher is X (RULES.md "Publishers")
+    if c.publisher:   # "X : paribeśaka Y": the publisher is X (docs/catalog/publishers.md "Publishers")
         pn = pubs.parse_name(c.publisher)
         if pn.distributor:
             c.publisher_src, c.publisher = c.publisher, pn.name
@@ -652,10 +653,10 @@ def clean_record(c: Cand, moved: Counter) -> bool:
 
 
 def extract(conn, raw: bool = False) -> tuple[list[Cand], dict]:
-    """Source records → candidates, from clean.record with live patches (docs/12-clean-sources.md);
+    """Source records → candidates, from clean.record with live patches (docs/catalog/overview.md);
     a source whose cleaner code or raw records changed is re-cleaned first. raw=True cleans in memory
     from raw.record instead (nothing written; for checks and tests).
-    Not catalog entries (RULES.md "What is a catalog entry"): a store's bundle of separate books and a
+    Not catalog entries (docs/catalog/taking-in.md "What is a catalog entry"): a store's bundle of separate books and a
     non-book product are dropped here (clean.record keeps them). A bundle that carries an ISBN is kept
     as a catalog.bundle row so an ISBN scan can offer the books in it."""
     from . import clean as cleaning
@@ -878,7 +879,7 @@ def isbn_conflict_worth_review(a: Cand, b: Cand) -> bool:
     a title that is the other record's person (a registry record titled with its author's name),
     or titles partly alike in any script (romanized forms ≥ CONFLICT_TITLE_NEAR, one inside the
     other, or a shared phonetic key). Otherwise it is plain ISBN reuse on another book: nothing
-    for a person to decide (RULES.md "Editions and ISBNs")."""
+    for a person to decide (docs/catalog/matching.md "Editions and ISBNs")."""
     pa = [n for n in (*a.authors, *a.translators, *a.editors) if n]
     pb = [n for n in (*b.authors, *b.translators, *b.editors) if n]
     if any(names_compatible(x, y, loose=True) for x in pa for y in pb):
@@ -1015,7 +1016,7 @@ def isbnless_attach_ok(rs: list[Cand], ts: list[Cand], norm) -> str:
 
 def registry_isbn_fix(cands: list[Cand], with_isbn: list[list[int]], without: list[list[int]],
                       norm, tkey, stats: Counter) -> dict[int, int]:
-    """Registry edition match (RULES.md "Editions", "Registry ISBN correction"). A group of records
+    """Registry edition match (docs/catalog/matching.md "Registry ISBN correction"). A group of records
     with no ISBN of its own (split off its ISBN, keeping it only as 'isbn_claimed'; or none, or an
     invalid one) joins the registry (NANL) edition of its book, so its seller offer, pages and
     format land there. Evidence, for every record of the group: the same title_key as the NANL
@@ -1176,7 +1177,7 @@ def _link_names(dsu: DSU, review: list, nodes_bn: dict, edges: Counter, kind: st
 
 def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, cands: list, best_cand, norm, tkey,
                       node_pid: dict, review: list) -> Counter:
-    """Step 4b: duplicate publishers that never shared an ISBN (publishers.plan_merges, RULES.md
+    """Step 4b: duplicate publishers that never shared an ISBN (publishers.plan_merges, docs/catalog/publishers.md
     "Publishers"): the registrant block + the same name, or the same name across scripts + a
     shared book or two shared authors, or a small publisher (1–2 editions) alike a bigger one
     (3+) + a shared credited person or book. Unions go through the DSU, so a not_same_publisher decision
@@ -1255,7 +1256,7 @@ def _publisher_merges(bdsu: DSU, b_counts: dict, b_bn: dict, ed_groups: list, ca
 
 def person_hints(conn) -> tuple[dict[str, list[str]], dict[str, str]]:
     """purok source_id → the name nodes of the person the line was checked against (`person_id`: the same
-    Wikidata item, shared books or life years; CATALOGING.md), as catalog.key_map holds them now; and
+    Wikidata item, shared books or life years; docs/catalog/translations.md), as catalog.key_map holds them now; and
     source_id → the credit it speaks of (`person_role`: on a writer's translations the translator).
     A line whose name a clean.patch took out of that role, or put in another, no longer speaks of it: Walt Whitman, set as the
     author in Premendra Mitra's place, became Premendra Mitra (2026-12-28)."""
@@ -1599,7 +1600,7 @@ WHERE first_year IS NOT NULL AND id <> ALL(%s::uuid[]) AND (
 
 def drop_reprint_years(conn, stated: list, schema: str = "catalog") -> int:
     """The earliest edition held is not always the first: a year that cannot be the first publication
-    (RULES.md "First published") is no first year. `stated`: works whose year Wikidata states."""
+    (docs/catalog/editions.md "First published") is no first year. `stated`: works whose year Wikidata states."""
     return conn.execute(REPRINT_YEARS.format(s=schema), (stated,)).rowcount
 
 
@@ -1758,7 +1759,7 @@ def _original(metas: list, title: str, translated_author: set) -> tuple[str | No
       * nobody credits a translator and all editions share one language: that language (for
         Bangla only when the main author is not a translated author, i.e. under 30% of their
         Bangla editions credit a translator, and no category says it was translated into Bangla:
-        RULES.md "Translated").
+        docs/catalog/types.md "Translated").
     ed_meta fields: 6 subjects, 7 title, 11 author pids, 13 lang, 14 translator pids, 15 adaptation."""
     tr_langs = {m[13] for m in metas if m[14]}
     plain = [m for m in metas if not m[14] and m[13]]
@@ -1854,7 +1855,7 @@ def same_original(title: str, orig_title: str | None, orig_lang: str | None) -> 
 
 def said_originals(conn) -> dict[str, tuple[str | None, str]]:
     """purok source_id → (orig_title, orig_lang) as the line itself says (`orig_lang`, `orig_title`: a translation
-    added in its English edition, CATALOGING.md 4c). Without it the English edition would pass for the original."""
+    added in its English edition, docs/catalog/translations.md). Without it the English edition would pass for the original."""
     return {s: (clean(t), lang) for s, t, lang in conn.execute(
         """SELECT source_id, data->>'orig_title', data->>'orig_lang' FROM raw.record
            WHERE source = 'purok' AND data->>'orig_lang' IS NOT NULL AND NOT data ? 'retired'""")}
@@ -2106,7 +2107,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
     conn.execute("SET jit = off")   # compiling a query took longer than it saved
     read_at = conn.execute("SELECT clock_timestamp()").fetchone()[0]     # what is decided from now on is for the next build
     cands, ol = extract(conn)
-    dec = decisions.load(conn)   # people's decisions (README "Decisions"): re-applied below, step by step
+    dec = decisions.load(conn)   # people's decisions (docs/catalog/overview.md "Decisions"): re-applied below, step by step
     wiki_work, wiki_ed = _wikipedia(conn)
     wd = _wikidata(conn, set(dec.work_wikidata.values()) | {c.wikidata for c in cands if c.wikidata})
     print(f"extract: {purok.place_formats(cands)} ebooks and audiobooks of ours whose book is gone left out")
@@ -2194,7 +2195,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
     with_isbn = [g for g in groups if any(cands[i].isbns for i in g)]
     without = [g for g in groups if not any(cands[i].isbns for i in g)]
 
-    # Registry edition match (RULES.md "Registry ISBN correction"): a split-off record (wrong or
+    # Registry edition match (docs/catalog/matching.md "Registry ISBN correction"): a split-off record (wrong or
     # copied ISBN) or an ISBN-less one whose book the registry has under another ISBN joins that
     # registry edition (title + author + publisher; its claimed ISBN stays 'isbn_claimed').
     norm.prime([n for c in cands for n in c.authors])
@@ -2387,7 +2388,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
             print(f"  person-dup: {ev['a']} = {ev['b']} {ev['shared_titles']}")
     print(f"people: near-duplicates {dict(n_dl)}, {len(dreviews)} to review ({_mem()} MB)")
     dstats["person near-duplicates linked"] = n_dl["linked"]
-    # 3e. small spelling variants and library (ALA-LC) spellings (dups.person_variants, RULES.md
+    # 3e. small spelling variants and library (ALA-LC) spellings (dups.person_variants, docs/catalog/people.md
     # "Linking people"): on the clusters as they are after 3d
     groups_v = pdsu.groups()
     v_eds = [(t, p, tuple(pdsu.find(a) for a in aus), tuple(pdsu.find(a) for a in oth)) for t, p, aus, oth in dup_eds]
@@ -2475,7 +2476,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
                 named.append((cands[i].source, n))
         bedges.update(one_name_edges(named))
     print(f"publishers: decisions {decisions.link_decisions(bdsu, dec.not_same['publisher'], dec.same['publisher'])}")
-    # a single shared ISBN joins a romanized spelling only to a name that sounds like it (RULES.md
+    # a single shared ISBN joins a romanized spelling only to a name that sounds like it (docs/catalog/people.md
     # "Linking people": Publishers); in a sample of 30 such joins, 25 were two different houses
     def pub_names_ok(a: str, b: str) -> bool:
         return publisher_names_ok(b_counts[a].most_common(1)[0][0], b_counts[b].most_common(1)[0][0])
@@ -2499,7 +2500,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
         n_pd += 1
     print(f"publishers: {n_pd} near-duplicates to review")
     del pub_books, bgroups, pub_names
-    # duplicate publishers that never shared an ISBN (publishers.plan_merges, RULES.md "Publishers")
+    # duplicate publishers that never shared an ISBN (publishers.plan_merges, docs/catalog/publishers.md "Publishers")
     p_stats = _publisher_merges(bdsu, b_counts, b_bn, ed_groups, cands, best_cand, norm, tkey, node_pid, review)
     p_stats["distributor fields joined to their publisher"] = n_dist
     print(f"publishers: merges {dict(p_stats)}")
@@ -2508,7 +2509,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
     b_ids = Resolver(conn, "publisher")
     bid_list = b_ids.resolve(b_clusters)
     node_bid = {n: bid for cl, bid in zip(b_clusters, bid_list) for n in cl}
-    # institution publishers by name (step 5's report test, RULES.md "Book types"); the full kind
+    # institution publishers by name (step 5's report test, docs/catalog/types.md "Book types"); the full kind
     # (publishers.kind_of) needs the works and is computed with the profile rows
     inst_bids = {bid for cl, bid in zip(b_clusters, bid_list)
                  if pubs.is_institution_name(sum((b_counts[n] for n in cl), Counter()).most_common(1)[0][0])}
@@ -2877,7 +2878,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
 
     # Library (ALA-LC) titles converted to Bangla (alalc.to_bangla: "Bāṃlādeśera itihāsa" =
     # বাংলাদেশের ইতিহাস): the converted title's title_key, by the same first author, meets exactly
-    # one work → one work. Never a generic or selection title (RULES.md "Merging works").
+    # one work → one work. Never a generic or selection title (docs/catalog/matching.md "Merging works").
     conv_title: dict[int, str] = {}
     for idx, m in enumerate(ed_meta):
         if m[7] and not m[15] and not is_bangla(m[7]) and is_alalc(m[7]):
@@ -3113,7 +3114,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
     vis_stats: Counter = Counter()
     entry_stats: Counter = Counter()
     stated_first: list = []   # works whose first year Wikidata states
-    type_stats: Counter = Counter()   # book types (RULES.md "Book types")
+    type_stats: Counter = Counter()   # book types (docs/catalog/types.md "Book types")
     for w_id, entry in wd["ambiguous"].items():
         review.append(("wikidata_match", f"wikidata_match:{w_id}", {
             "work": w_id, "title": entry.get("title"), "qids": entry.get("qids"),
@@ -3122,7 +3123,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
         metas = [ed_meta[i] for i in g]
         title = _work_title(metas)
         roms = Counter(m[8] for m in metas if m[8])
-        # Library titles shown in Bangla (RULES.md): a work known only by an ALA-LC title shows its
+        # Library titles shown in Bangla (docs/catalog/names.md): a work known only by an ALA-LC title shows its
         # conversion when every word is a real title word; the library spelling becomes title_rom
         lib_title = None
         if not is_bangla(title):
@@ -3151,7 +3152,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
         if wq in rej:   # an edition that joined after the decision still carried the item
             wq = None
         orig_title = same_original(title, orig_title, orig_lang)
-        if orig_lang is None:   # the only author writes in one language, not Bangla (RULES.md "Translated")
+        if orig_lang is None:   # the only author writes in one language, not Bangla (docs/catalog/types.md "Translated")
             au = {p for m in metas for p in m[11] or ()}
             if len(au) == 1:
                 orig_lang = author_lang.get(pid_wd.get(next(iter(au))))
@@ -3195,14 +3196,14 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
         for src, (lang, t, url) in cand_desc.items():
             descriptions.append((wid, src, lang, t, url, DESCRIPTION_LICENSE.get(src)))
         desc = next(((cand_desc[s][1], s, cand_desc[s][2]) for s in DISPLAY_DESCRIPTION_SOURCES if s in cand_desc), None)
-        # Visibility (RULES.md): where the app may list this work. Overrides win (apply_overrides).
+        # Visibility (docs/catalog/types.md): where the app may list this work. Overrides win (apply_overrides).
         # Academic is a property of the work, not of one guide or syllabus listing among its
         # editions (text.work_is_academic): পদ্মানদীর মাঝি stays listed.
         academic = work_is_academic(title, [(m[7], [x[1] for x in m[10]]) for m in metas])
         vis = visibility(title, verified=any(m[16] & 1 for m in metas), popular=len(metas) >= 3,
                          ol_only=all(m[16] & 7 == 2 for m in metas), has_984=any(m[16] & 8 for m in metas),
                          has_bangla=any(m[13] == "bn" or is_bangla(m[7]) for m in metas), academic=academic)
-        # A magazine issue is not a work (RULES.md "What is a catalog entry"): kind 'periodical'
+        # A magazine issue is not a work (docs/catalog/taking-in.md "What is a catalog entry"): kind 'periodical'
         # (series.py copies kind_hint into kind), unlisted. Bundles and products never got here
         # (dropped at extract).
         entry = entry_kind(has_isbn=any(editions[i][2] for i in g), rokomari_only=all(m[16] & 7 == 4 or m[16] & 7 == 0 for m in metas),
@@ -3210,7 +3211,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
                            title=None if academic else title)   # an exam guide's "বিশেষ সংখ্যা" stays academic
         if entry == "periodical" and vis == "listed":
             vis = "unlisted"
-        # Book type (RULES.md "Book types"): report (institution publisher + a report title) and
+        # Book type (docs/catalog/types.md "Book types"): report (institution publisher + a report title) and
         # reference; a report is unlisted, a reference work stays listed (kept out of Discover by the app)
         all_subjects = [x[1] for m in metas for x in m[10]]
         main_pub = Counter(m[3] for m in metas if m[3]).most_common(1)
@@ -3421,7 +3422,7 @@ def build(conn, refresh: bool = True, accept_moves: str | None = None, rehearse:
         conn.execute(f"CREATE UNIQUE INDEX ON build_stage.{t} (id)")
     conn.execute("CREATE INDEX ON build_stage.field_source (entity_id)")
     conn.execute("ANALYZE build_stage.person, build_stage.publisher, build_stage.edition, build_stage.work, build_stage.field_source")
-    # Author profiles and Boi-O summaries (catalog.enrichment, RULES.md): before the overrides,
+    # Author profiles and Boi-O summaries (catalog.enrichment, docs/catalog/abouts.md): before the overrides,
     # so people's edits (an owner's own bio) win
     from .enrich import apply as enrich_apply
     enrich_stats = enrich_apply(conn, "build_stage")
@@ -3580,7 +3581,7 @@ def _go_live(conn, refresh: bool, accept_moves: str | None) -> dict:
         conn.execute("TRUNCATE catalog.field_source")
         conn.execute("INSERT INTO catalog.field_source SELECT * FROM build_stage.field_source")
     from .covers import apply as covers_apply
-    covers_apply(conn, refresh=False)   # catalog.cover.file: the copies in our storage (D-061)
+    covers_apply(conn)   # catalog.cover.file: the copies in our storage (D-061)
     conn.execute("DROP SCHEMA build_stage CASCADE")
     conn.commit()
     t_vac = time.monotonic()
@@ -3605,7 +3606,7 @@ PUBLISHER_LISTED_WORKS = 5   # the publisher directory and Discover list publish
 
 
 def _publisher_rows(conn, b_clusters, bid_list, b_counts, b_src, p_agg, p_prefixes, editions, works, aliases, b_ids) -> list:
-    """catalog.publisher rows with the profile (RULES.md "Publishers"): clean names (no distributor,
+    """catalog.publisher rows with the profile (docs/catalog/publishers.md "Publishers"): clean names (no distributor,
     country or city tag), distributor, city, country, kind, owned registrant blocks, counts and
     visibility: listed (5+ listed works, or claimed) / unlisted (a page, not in the directory) /
     hidden (an Open Library-only foreign imprint, or no edition at all: the page is a 404)."""
@@ -3696,7 +3697,7 @@ def _stage_backed(conn, s: str) -> None:
 
 
 def exclude_unbacked(conn, s: str = "build_stage") -> dict:
-    """RULES.md "Backed": a work no second source vouches for (serving.work_backed) is excluded like
+    """docs/catalog/taking-in.md "Backed": a work no second source vouches for (serving.work_backed) is excluded like
     a store bundle: the work, its editions and every row about them leave catalog.*; then people
     with no credit left and publishers with no edition left go too, and series with no book left.
     raw.* keeps the records and key_map the ids, so an entity comes back (same id, same slug) in
@@ -3730,7 +3731,7 @@ def exclude_unbacked(conn, s: str = "build_stage") -> dict:
 
 
 def exclude_sets(conn, s: str = "catalog") -> dict:
-    """RULES.md "Sets of volumes": volumes sold together (catalog.set_bundle, series.py) leave like a
+    """docs/catalog/series.md "Sets of volumes": volumes sold together (catalog.set_bundle, series.py) leave like a
     store bundle. The row stays: the old page redirects to the series, and an ISBN scan opens it.
     A complete set whose volumes were not backed (exclude_unbacked) is judged again by those left."""
     from .series import WHOLE_SORT
@@ -3810,31 +3811,6 @@ def _exclude_works(conn, which: str, s: str = "catalog") -> dict:
     return st
 
 
-def refresh_serving(conn) -> None:
-    """REFRESH serving.book_search without blocking readers (needs its unique index on work_id,
-    002_serving.sql). A never-populated view cannot be refreshed concurrently: plain refresh then."""
-    populated = conn.execute(
-        "SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'book_search'").fetchone()
-    conn.commit()
-    conn.execute("SET max_parallel_workers_per_gather = 0")  # the container's small /dev/shm
-    conn.execute("SET jit = off")   # it compiles for longer than it saves here
-    conn.execute("SET work_mem = '64MB'")   # one query at a time: its sorts stay in memory
-    conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if populated and populated[0] else "")
-                 + "serving.book_search")
-    conn.commit()
-    sw = conn.execute("SELECT ispopulated FROM pg_matviews WHERE schemaname = 'serving' AND matviewname = 'search_word'").fetchone()
-    if sw:   # the fuzzy-search dictionary (002_serving.sql), after book_search
-        conn.commit()
-        conn.execute("REFRESH MATERIALIZED VIEW " + ("CONCURRENTLY " if sw[0] else "") + "serving.search_word")
-        conn.commit()
-        from .search import refresh_phon
-        refresh_phon(conn)   # the words' phonetic keys (serving.search_phon)
-    conn.execute("ANALYZE serving.book_search")
-    for s in ("max_parallel_workers_per_gather", "jit", "work_mem"):
-        conn.execute(f"RESET {s}")
-    conn.commit()
-
-
 def _rokomari_seen_at(conn) -> str | None:
     """Date the Rokomari dataset was scraped (HF lastModified, see sources.rokomari.fetch_meta)."""
     row = conn.execute("SELECT state->>'dataset_last_modified' FROM raw.crawl_state WHERE source = 'rokomari'").fetchone()
@@ -3875,7 +3851,7 @@ OVERRIDABLE = {
                                     "edition_stmt", "price_bdt", "work_id", "publisher_id", "publisher_status"}),
     # bio_bn / bio_en: text (bio_source 'author' for an owner's edit, else 'librarian'; empty = the
     # Boi-O summary again); awards / genres: lists of {"bn", "en", "year"} replacing profile's;
-    # photo: {"url", "license", …} or null (no photo). RULES.md "Author profiles and AI summaries"
+    # photo: {"url", "license", …} or null (no photo). docs/catalog/abouts.md "Author profiles and AI summaries"
     "person": ("catalog.person", {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en",
                                   "awards", "genres", "photo"}),
     "publisher": ("catalog.publisher", {"name_bn", "name_en", "kind", "country", "city", "distributor", "website",

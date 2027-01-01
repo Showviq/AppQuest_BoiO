@@ -1,4 +1,4 @@
-"""Publishers' own shop pages → one book record each: facts and the cover's address (D-077, RULES.md "Publishers' own sites").
+"""Publishers' own shop pages → one book record each: facts and the cover's address (D-077, docs/catalog/editions.md "Publishers' own sites").
 
     python -m boio_catalog site-books fetch SITE     list pages, then each book page (one reader, 1 request/second or slower; resumable)
     python -m boio_catalog site-books store SITE     the fetched file → raw.record, source 'site_<site>_book'

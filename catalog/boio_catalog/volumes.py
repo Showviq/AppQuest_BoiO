@@ -1,4 +1,4 @@
-"""One book printed in volumes has one page (D-122, RULES.md "One book in volumes").
+"""One book printed in volumes has one page (D-122, docs/catalog/series.md "One book in volumes").
 
     python -m boio_catalog.volumes deal OUT [--groups 60] [--parts 1] [--titles FILE]    pages whose titles differ by a number, most read first
                                                                                          → OUT/a1/cards.txt … and the same cards in OUT/b1 …

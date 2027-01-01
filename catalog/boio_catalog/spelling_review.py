@@ -1,15 +1,15 @@
 """Unsure spellings from the AI passes → `clean.spelling_unsure`, for the review queue (`spelling-review`;
-RULES.md "Spellings left for review").
+docs/catalog/names.md "Spellings left for review").
 
 `load` reads one pass's export (people.json / works.json, in popularity order), its verdicts (`--verdicts`, from
 `bn-names / en-names / en-titles load --out`) and both readings, and stores each `unsure` entity with its distinct
-candidate spellings. Build makes a review item (kind 'spelling') for the most popular ones still missing the field
+candidate spellings. The queue gets a review item (kind 'spelling') for the most popular ones still missing the field
 (REVIEW_CAP per field); the librarian's pick becomes an override.
 
 `third-export` / `third-load`: a third blind reading of the queued ones (the most popular REVIEW_CAP per field). A
 spelling is settled when the third reader, not guessing, writes one of the earlier candidates (two of three readings
 agree); it goes to the pass's store (clean.person_name_bn / person_name_en / work_title_en) under its own tag, and the
-item leaves the queue at the next build. Others stay for the librarian.
+item leaves the queue. Others stay for the librarian.
 """
 from __future__ import annotations
 

@@ -12,7 +12,8 @@ import sys
 import time
 
 from . import pages
-from .core_fill import copy_of
+from .core_fill import corrected
+from .db import copy_of
 
 KEY = {"work": ("id",), "edition": ("id",), "person": ("id",), "publisher": ("id",), "series": ("id",), "series_entry": ("series_id", "work_id"),
        "contribution": ("edition_id", "person_id", "role"), "identifier": ("entity_type", "entity_id", "scheme", "value"), "alias": ("entity_type", "entity_id", "norm"),
@@ -32,6 +33,7 @@ def save(conn, schema: str = "before") -> None:
 
 def back(conn, schema: str = "before") -> None:
     """The saved rows into catalog.* again: the old build's catalog, to fill the core anew."""
+    corrected(conn)
     conn.execute("SET LOCAL session_replication_role = replica")
     for t, key in KEY.items():
         on = " AND ".join(f"a.{k} = b.{k}" for k in key)

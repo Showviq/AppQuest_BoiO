@@ -1,4 +1,4 @@
-"""Collections, volumes and series (series.py, catalog/RULES.md "Collections, volumes and series").
+"""Collections, volumes and series (series.py, docs/catalog/series.md "Collections, volumes and series").
 Plain asserts:
 
     .venv/Scripts/python tests/test_series.py      (or: python -m unittest discover -s tests)

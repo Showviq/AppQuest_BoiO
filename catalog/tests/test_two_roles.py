@@ -1,4 +1,4 @@
-"""One person given as author and as translator in an ISBN registry record (RULES.md "Merging people")."""
+"""One person given as author and as translator in an ISBN registry record (docs/catalog/people.md "Linking people")."""
 import unittest
 from collections import Counter
 

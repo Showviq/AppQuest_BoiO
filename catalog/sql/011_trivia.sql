@@ -1,4 +1,4 @@
--- "Did you know?" / "জানেন কি?" facts about famous works (catalog/RULES.md "Trivia"; code:
+-- "Did you know?" / "জানেন কি?" facts about famous works (docs/catalog/pieces.md "Trivia"; code:
 -- boio_catalog/trivia.py). Idempotent and additive: apply directly with psql
 --   docker exec -i boio-catalog-db psql -U boio -d boio_catalog < catalog/sql/011_trivia.sql
 --
@@ -6,11 +6,11 @@
 -- a catalog count), never free text. `basis` names where it came from (e.g. 'wikidata:P144',
 -- 'catalog:publishers'), `data` keeps the QIDs and values it rests on.
 --
--- Persistent (never truncated or swapped by build): written by `trivia apply --tag <tag>`, revoked by
+-- Permanent: written by `trivia apply --tag <tag>`, revoked by
 -- `trivia revoke --tag <tag>` (revoked_at set, never deleted). The work is stored as its id at apply
 -- time plus, when matched, the Wikidata QID of the work item; readers follow catalog.redirect (a
 -- merge keeps the facts) and a hidden or vanished work shows nothing. Re-run `trivia plan` / `apply`
--- after a build: ids are stable (uuid from QID or work id + kind + subject), counts are refreshed,
+-- in close_session.sh: ids are stable (uuid from QID or work id + kind + subject), counts are refreshed,
 -- facts the new run no longer makes are revoked.
 --
 -- `interest` (0–100) ranks facts; the app shows only interest >= 50 (routine metadata such as the

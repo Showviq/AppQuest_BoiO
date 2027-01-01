@@ -1,4 +1,4 @@
-"""The reading queue of the name scorer at full scale (CATALOGING.md 6a). Read-only: it writes files, never decisions.
+"""The reading queue of the name scorer at full scale (docs/catalog/people.md). Read-only: it writes files, never decisions.
 
 A queue item is a group of records that chain together (A~B, B~C), read as one card, so nobody joins A and C by reading only
 pairs. Two readers answer without seeing each other. Hidden among the groups are pairs we already know are two people: how
@@ -268,7 +268,7 @@ def cmd_third(decoys: int = 90, known: int = 110, part: int = 100, seed: int = 3
 
 
 def cmd_joins() -> None:
-    """third-all/ (key, answers) + third/ → joins.jsonl for `curate apply`, wanting.jsonl for a web check. Writes no database."""
+    """third-all/ (key, answers) + third/ → joins.jsonl for `desk apply`, wanting.jsonl for a web check. Writes no database."""
     people, *_ = load("people.pkl")
     apart = {r["pair"] for r in load("model.pkl")["routed"] if r["apart"]}
     size = Counter(h for p in people.values() for h in p.publishers)
