@@ -69,6 +69,20 @@ class PullSuggestions(unittest.TestCase):
         self.assertEqual(suggestion_action(B, C, A, COLS), "take_prod")        # both decided: prod wins
 
 
+class OutOfDate(unittest.TestCase):
+    """An older state of our own row never comes back over the newer one."""
+
+    def test_older_rows_stay_away(self):
+        old = snapshot.out_of_date
+        open_, done = {"id": 5, "decided_at": None}, {"id": 5, "decided_at": "2026-12-22T01:25:45+00:00"}
+        self.assertTrue(old(open_, done, None))                         # answered here, still open there
+        self.assertTrue(old({"id": 5}, None, None))                     # made here, gone here
+        self.assertFalse(old(done, open_, None))                        # answered there
+        self.assertFalse(old({"id": snapshot.PROD_ID_BASE + 1}, None, None))     # made there
+        self.assertFalse(old({**done, "revoked_at": "2026-12-23T01:00:00+00:00"}, done, None))   # undone there later
+        self.assertFalse(old(None, done, done))                         # deleted there
+
+
 class Pull(unittest.TestCase):
     """pull_action(prod, local, base)."""
 

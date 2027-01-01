@@ -12,7 +12,7 @@ The release before stays, so going back takes a moment. Code: `catalog/boio_cata
 From `catalog/` with `PY=.venv/Scripts/python`. Reach the live database through an SSH tunnel, with its URL in the shell as `CATALOG_PROD_DATABASE_URL`, never in a file of the repository.
 
 1. **Nothing in hand:** no round running, the last `close_session.sh` finished without a failure.
-2. **Take in what people did on the live site:** `$PY -m boio_catalog snapshot pull` (`--dry` first), then `$PY -m boio_catalog.desk intake`, then `bash close_session.sh`. Without this their decisions are missing in the release.
+2. **Take in what people did on the live site:** `$PY -m boio_catalog snapshot pull` (`--dry` first: hundreds of conflicts are a fault, not people's work; stop and look), then `$PY -m boio_catalog.desk intake`, then `bash close_session.sh`. Without this their decisions are missing in the release.
 3. **Covers,** before the snapshot that names them. Both folders must be named, or the wrong copies go out, some with the shop's mark:
 
    ```bash

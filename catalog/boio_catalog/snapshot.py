@@ -187,6 +187,20 @@ def pull_action(hp, hl, hb) -> str:
     return "conflict"
 
 
+STAMPS = ("decided_at", "revoked_at", "finished_at", "audited_at")
+
+
+def out_of_date(p: dict | None, l: dict | None, b: dict | None) -> bool:
+    """Prod's row is only an older state of ours: a question still open there and answered here, or one made here (its id is below prod's
+    range) and since gone from here. A release never carries such rows back, so the base does not know them, and they look like changes."""
+    if p is None or b is not None and l is None:
+        return False
+    if l is None:
+        return isinstance(p.get("id"), int) and p["id"] < PROD_ID_BASE
+    last = lambda row: max((str(row[s]) for s in STAMPS if row.get(s)), default="")
+    return last(l) > last(p)
+
+
 def push_action(hp, hl, hb) -> str:
     """Prod (now), local (to push) and base hashes → same | apply | conflict (prod keeps its row)."""
     if hp == hl:
@@ -971,6 +985,8 @@ def pull(url: str, dry: bool = False) -> dict:
         for k in P.keys() | L.keys() | B.keys():
             p, l, b = P.get(k), L.get(k), B.get(k)
             a = pull_action(row_hash(p, cols), row_hash(l, cols), row_hash(b, cols))
+            if a in ("take_prod", "conflict") and out_of_date(p, l, b):
+                a = "keep_local"
             n[a] += 1
             if a in ("take_prod", "conflict"):
                 if p is not None:
