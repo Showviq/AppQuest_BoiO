@@ -151,6 +151,7 @@ def is_blank_book(rgb) -> bool:
     return sum(abs(a - b) for a, b in zip(px, _BLANK_BOOK)) / len(px) < BLANK_BOOK_DIFF
 
 
+BOOK_CUT = b"book cut from its margin:"   # in the key: the same file stored framed whole has another name
 SQUARE = 0.88                            # height / width from here to 1.1 is a square cover
 LANDSCAPE_FRAME = b"landscape-frame-1"   # in the key, as PHOTO_CROP
 
@@ -166,9 +167,40 @@ def portrait_frame(rgb):
     return out
 
 
+def book_in_margin(rgb):
+    """A shop's square picture of one book on a plain ground → the book alone; None when its edges are not plain to see
+    (a white book on white, a group photo), so the picture is then framed whole."""
+    from PIL import ImageChops, Image
+    small = rgb.copy()
+    small.thumbnail((400, 400))
+    w, h = small.size
+    corners = [small.getpixel(p) for p in ((2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3))]
+    if max(max(c) - min(c) for c in zip(*corners)) > 24:
+        return None
+    r, g, b = ImageChops.difference(small, Image.new("RGB", (w, h), corners[0])).split()
+    mask = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > 40 else 0)
+    px = mask.load()
+    # rows and columns the book really fills: a thin shadow or a speck does not count
+    cols = [x for x in range(w) if sum(px[x, y] > 0 for y in range(h)) > h * 0.3]
+    rows = [y for y in range(h) if sum(px[x, y] > 0 for x in range(w)) > w * 0.25]
+    if not cols or not rows:
+        return None
+    x0, x1, y0, y1 = cols[0], cols[-1] + 1, rows[0], rows[-1] + 1
+    bw, bh = x1 - x0, y1 - y0
+    if bw < w * 0.3 or not 1.25 <= bh / bw <= 1.8 or (x1 - x0) * (y1 - y0) > w * h * 0.85:
+        return None
+    i = max(2, bw // 12)     # well inside: the shops picture a book slightly tilted
+    edges = ([px[x0 + i, y] for y in range(y0, y1)], [px[x1 - 1 - i, y] for y in range(y0, y1)],
+             [px[x, y0 + i] for x in range(x0, x1)], [px[x, y1 - 1 - i] for x in range(x0, x1)])
+    if min(sum(v > 0 for v in e) / len(e) for e in edges) < 0.8:
+        return None
+    k = rgb.width / w
+    return rgb.crop((round(x0 * k), round(y0 * k), round(x1 * k), round(y1 * k)))
+
+
 def shrink(data: bytes, kind: str = "cover") -> dict:
     """Source bytes → {status, key, width, height, bytes, note}; writes the WebP files when ok.
-    kind "cover": portrait, scaled by width. kind "open library": as cover, and a square one is framed whole. kind "landscape": a cover named in LANDSCAPE (portrait_frame). kind "photo" (an author's portrait): a square around the
+    kind "cover": portrait, scaled by width. kind "open library": as cover, and a square one is framed whole. kind "publisher": the same, but a book on a plain ground is cut out first (book_in_margin). kind "landscape": a cover named in LANDSCAPE (portrait_frame). kind "photo" (an author's portrait): a square around the
     face (face_square), for the round frame."""
     from PIL import Image, ImageStat, UnidentifiedImageError
     try:
@@ -179,11 +211,14 @@ def shrink(data: bytes, kind: str = "cover") -> dict:
     w, h = im.size
     if min(w, h) < MIN_SIDE:
         return {"status": "placeholder", "width": w, "height": h, "note": f"tiny {w}x{h}"}
-    if kind == "open library" and h / w < 1.1:         # square: picture books, audio boxes; wider: often a photo or a T-shirt, so looked at
+    cut = book_in_margin(im.convert("RGB")) if kind == "publisher" and SQUARE <= h / w < 1.1 else None
+    if kind == "publisher":
+        kind = "open library"
+    if kind == "open library" and h / w < 1.1 and cut is None:         # square: picture books, audio boxes; wider: often a photo or a T-shirt, so looked at
         kind = "landscape" if h / w >= SQUARE else kind
-    if kind in ("cover", "open library") and not 1.1 <= h / w <= 2.2:   # covers are portrait; a square or landscape image is a logo or banner
+    if kind in ("cover", "open library") and cut is None and not 1.1 <= h / w <= 2.2:   # covers are portrait; a square or landscape image is a logo or banner
         return {"status": "placeholder", "width": w, "height": h, "note": f"not portrait {w}x{h}"}
-    rgb = im.convert("RGB")
+    rgb = cut or im.convert("RGB")
     if max(ImageStat.Stat(rgb.convert("L")).stddev) < 6:
         return {"status": "placeholder", "width": w, "height": h, "note": "blank"}
     if kind in ("cover", "open library") and is_blank_book(rgb):
@@ -196,6 +231,9 @@ def shrink(data: bytes, kind: str = "cover") -> dict:
         rgb = portrait_frame(rgb)
         w2, h2 = rgb.size
         key = hashlib.sha256(LANDSCAPE_FRAME + data).hexdigest()[:20]
+    elif cut is not None:
+        w2, h2 = rgb.size
+        key = hashlib.sha256(BOOK_CUT + data).hexdigest()[:20]
     else:
         w2, h2 = w, h
         key = hashlib.sha256(data).hexdigest()[:20]
@@ -299,7 +337,7 @@ def treat(data: bytes, key: str, url: str) -> str:
 
 def store(data: bytes, source: str, url: str) -> dict:
     """What is kept of a fetched picture. A Rokomari cover counts as stored only once its mark is off: until then nothing can show it."""
-    res = shrink(data, "photo" if source in ("commons", "publisher_photo") else "landscape" if url in LANDSCAPE else "cover")
+    res = shrink(data, "photo" if source in ("commons", "publisher_photo") else "landscape" if url in LANDSCAPE else "publisher" if source == "publisher" else "cover")
     if source != "rokomari" or res["status"] != "ok" or has_clean(res["key"]):
         return res
     try:
