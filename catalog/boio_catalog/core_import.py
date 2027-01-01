@@ -46,6 +46,19 @@ class Held:
         for s, i, p, n, r in q("SELECT source, source_id, person_id::text, name, role FROM core.credit WHERE source IS NOT NULL AND role <> 'none'"):
             self.people[(s, i)].append((p, n, r))
         self.norm.prime(list({n for xs in self.people.values() for _, n, _ in xs}))
+        # what our own lines say about their writer: the person a reader compared the books of (`person_id`), or "not the one you hold" (`person_tag`)
+        self.told, self.tag, self.tagged = {}, {}, {}
+        for i, p, f, t in q("""SELECT r.source_id, coalesce(t.merged_into, t.id)::text, coalesce(r.data->>'person_role', 'authors'), r.data->'person_tag' FROM raw.record r
+                LEFT JOIN core.thing t ON t.id::text = r.data->>'person_id' AND t.kind = 'person'
+                WHERE r.source = 'purok' AND (r.data ? 'person_id' OR r.data ? 'person_tag') AND NOT r.data ? 'retired'"""):
+            k = ("purok", i)
+            if t:
+                self.tag[k] = (self.norm(t["name"]), t["tag"])
+                for q_, n, _ in self.people.get(k, ()):
+                    if self.norm(n) == self.tag[k][0]:
+                        self.tagged[t["tag"]] = q_
+            elif p:
+                self.told[k] = (f, p)
         self.spelt = defaultdict(Counter)        # a printed name → who it was, and how often
         for xs in self.people.values():
             for p, n, _ in xs:
@@ -104,17 +117,27 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
     """(verdict, work, edition, why): verdict 'here', 'new' or 'ask'. hide: this record as if we had never seen it."""
     me = (c.source, c.source_id)
     seen = lambda ks: [k for k in ks if k != me and k != hide]
-    mine, tk = h.names(c), {h.key(t) for t in h.titles(c)} - {None, ""}
+    # a namesake told apart is nobody we can look for by the name
+    mine = [n for n in h.names(c) if me not in h.tag or h.norm(n) != h.tag[me][0]]
+    tk = {h.key(t) for t in h.titles(c)} - {None, ""}
     sound = set(title_phon_keys(c.title))
 
-    who_me = {p for n in mine for p in h.known(n, hide)}
+    who_me = {p for n in mine for p in h.known(n, hide)} | ({h.told[me][1]} if me in h.told else set())
 
     def names_of(w):
         return [n for k in seen(h.on[w]) for _, n, _ in h.people[k]]
 
+    def on_it(w) -> bool:
+        return any(p in who_me for k in seen(h.on[w]) for p, _, _ in h.people[k])
+
+    def look_alike(w) -> bool:
+        """We know who wrote this record, and the book has somebody else with a name like theirs in the same letters
+        (Carolyn Keene and Caroline B. Cooney each wrote a Last Dance), or the same person misspelt (Harlod Bloom)."""
+        return me in h.told and not on_it(w) and not any(is_bangla(a) != is_bangla(b) and names_compatible(a, b) for a in mine for b in names_of(w))
+
     def theirs(w) -> bool:
         """Does a person of this book stand on the record? By the spelling, or by a spelling we know of them (Farhad Mazhar = ফরহাদ মজহার)."""
-        return any(p in who_me for k in seen(h.on[w]) for p, _, _ in h.people[k]) or same_person(mine, names_of(w))
+        return on_it(w) or same_person(mine, names_of(w))
 
     writers = [n for n in c.authors or ()]
     wrote = {p for n in writers for p in h.known(n, hide)}
@@ -127,6 +150,13 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
     def title_agrees(k) -> bool:
         o = h.recs[k]
         return bool(tk & ({h.key(t) for t in h.titles(o)} - {None, ""}) or sound & set(title_phon_keys(o.title)))
+
+    # an ebook or audiobook line says which book it is of (D-115): nothing to look for
+    if c.edition_of:
+        w = h.work.get((c.source, c.edition_of))
+        if not w:
+            return "ask", None, None, "the book it is an edition of is not here"
+        return "here", w, next((h.edition[k] for x in {isbn13(x) for x in c.isbns} - {None} for k in seen(h.by_isbn[x]) if h.work[k] == w), None), "an edition of that book"
 
     # a number names the book, when the title or a person agrees with it: ISBNs are used twice, and mistyped
     found: dict[str, str] = {}
@@ -174,6 +204,8 @@ def place(h: Held, c, hide=None) -> tuple[str, str | None, str | None, str]:
                 w = next(iter(ws))
                 if another_writer(w):
                     return "ask", w, None, "the same title and translator or editor, another author"
+                if look_alike(w):
+                    return "ask", w, None, "the same title, and a writer with a name like it"
                 if how == "same sound and person" and any(is_bangla(h.recs[k].title or "") == is_bangla(c.title or "") for k in seen(h.on[w])):
                     return "ask", w, None, "sounds like it, spelt otherwise in the same script"
                 return "here", w, edition(h, c, w, seen), how
@@ -210,11 +242,20 @@ def edition(h: Held, c, w: str, seen) -> str | None:
 
 
 def who(h: Held, c, w: str | None) -> list[tuple]:
-    """[(role, position, name, person or None, sure)]: someone of the book itself first, else the only person printed so, else the one with most books."""
+    """[(role, position, name, person or None, sure)]: someone of the book itself first, else the only person printed so, else the one with most books.
+    What our own line says about its writer goes before all of it."""
     out = []
     on = [x for k in h.on[w] for x in h.people[k]] if w else []
+    me = (c.source, c.source_id)
+    told, tag = h.told.get(me), h.tag.get(me)
     for f, role in ROLES:
         for i, n in enumerate(getattr(c, f, None) or ()):
+            if tag and h.norm(n) == tag[0]:                 # a namesake told apart: one person for the tag, new the first time
+                out.append((role, i, n, h.tagged.get(tag[1]), True))
+                continue
+            if told and told[0] == f and i == 0:
+                out.append((role, i, n, told[1], True))
+                continue
             known = h.known(n)
             here = Counter(p for p, m, _ in on if p in known) or Counter(p for p, m, _ in on if names_compatible(n, m))
             if here:
@@ -258,6 +299,8 @@ def put(conn, h: Held, c, by: str, told: str | None = None) -> tuple[int, str]:
             p = p or str(one("INSERT INTO core.thing (kind) VALUES ('person') RETURNING id"))
             conn.execute("""INSERT INTO core.credit (source, source_id, role_said, name, role, position, person_id, basis) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                             ON CONFLICT (source, source_id, role_said, name) DO NOTHING""", (*k, role, n, role, i, p, by))
+            if k in h.tag and h.norm(n) == h.tag[k][0]:
+                h.tagged[h.tag[k][1]] = p
             h.people[k].append((p, n, role))
             h.spelt[h.norm(n)][p] += 1
             if not sure:

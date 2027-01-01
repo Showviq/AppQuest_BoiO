@@ -4,6 +4,9 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 | # | Date | Decision | Status |
 |---|---|---|---|
+| D-128 | 2027-01-01 | Volumes that several publishers number each for themselves are separate sets everywhere, also the collected volumes of a story series (কাকাবাবু সমগ্র: আনন্দ, অর্ঘ্য): a tab per publisher, and "next volume" stays with the same publisher. | Accepted |
+| D-127 | 2027-01-01 | One volume that binds separate works of different writers (সী উলফ, কালো তীর, প্রাইড অ্যান্ড প্রেজুডিস) is nobody's own book: it stands under "Appears in" on their pages, also when they are only two or three. A reader marks it (`together`); the number of authors alone does not tell it from a book written together. A translator or editor keeps it in their own list | Accepted |
+| D-126 | 2027-01-01 | Books from abroad get two more signs beside readers: the writer has a Bangla Wikipedia page, or the book has a Wikipedia article of its own; a book about South Asia or Islam needs 15 readers or three publishers. A sign puts the book before a reader, it does not bring it in (adds to D-116) | Accepted |
 | D-125 | 2026-12-31 | Topics: what a book is set in or about, finer than a genre. A short list of our own (periods, events, places), each book marked in the catalog after its list was read; no free tags. Trial of ten: Language Movement, Partition, the 1943 famine, the Naxalite years, World War II, ancient Bengal, the Mughal period, British rule, Dhaka, the Sundarbans | Accepted (trial) |
 | D-124 | 2026-12-31 | Discover is easier to search: a search box inside every genre, authors shown by what they write (everyone on a page of their own), and a page to find readers' shelves by name, genre, most saved or newest. Boi-O starts it with 20 shelves of its own | Accepted |
 | D-123 | 2026-12-31 | Quick actions on covers, as on Letterboxd: under a mouse a bar on the cover (Read, Reading, Reading list, ⋯), on a phone a sheet when the cover is held. A tap still opens the book | Accepted |
@@ -13,7 +16,7 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 | D-119 | 2026-12-28 | Trilogies and series are shown as a series, in order, and a collection of whole books is linked to those books: its page lists them, theirs says where they are also collected. Named by one reader and agreed by a second. The collection keeps its own ratings. An anthology of single stories or poems gets no such links. Colouring books, planners, reports and other things that are no books leave the catalog | Accepted |
 | D-118 | 2026-12-28 | A book has one shown title, the same in both languages: Bangla for a book first written in Bangla, the usual English title for every other book that has one (The Alchemist, not দ্য আলকেমিস্ট), Bangla where none is known. Arabic, Urdu, Persian and Sanskrit books keep their Bangla titles. Writers of Bangla are shown in Bangla letters in the Bangla view and English letters in the English view; other writers in English letters in both. The other spelling is a second line in search results and on the book's page, and always found by search. Changes what D-051 and D-052 show, not what they store | Accepted |
 | D-117 | 2026-12-28 | Every listed book is read once by one reader (exceptions only, planted books), most read first, in an order and without dates; only what is flagged and the most read writers get two blind readers. "Read once" is internal and never shown as verified. What is done is counted from registers by `boio_catalog.progress` (catalog/WORKPLAN.md) | Proposed |
-| D-116 | 2026-12-28 | Books from abroad are chosen by how known their writer is (Bangla editions, Bangla shops, Wikipedia languages and page views, Open Library readers), no longer by a number of editions or readers alone (changes D-114). A popular or known writer's book comes in when its record is vouched for by publishers, ISBNs or a library, and a reader confirms it. Read so far: down to 20 readers | Accepted |
+| D-116 | 2026-12-28 | Books from abroad are chosen by how known their writer is (Bangla editions, Bangla shops, Wikipedia languages and page views, Open Library readers), no longer by a number of editions or readers alone (changes D-114). A popular or known writer's book comes in when its record is vouched for by publishers, ISBNs or a library, and a reader confirms it. Read by 2026-12-31: every such book with a reader at Open Library; of those with none, only the ones that lasted (printed over ten years, by three houses, or before 1950) | Accepted |
 | D-115 | 2026-12-28 | Ebooks and audiobooks are editions of their book, beside paperback and hardcover: ratings and reviews stay with the book. Who reads an audiobook is its narrator, a credit of that edition, never an author of the book. A recording hosted by Boi-O stays a title of its own (D-027), linked to the book | Accepted |
 | D-114 | 2026-12-27 | A foreign book without a Bangla edition comes in when it is popular (100+ readers at Open Library, or two signs of D-095) or when its writer has a popular one (then with 3+ editions and 5+ readers); no limit per author. The original language of a book may rest on two readers who do not see each other and agree; an original title also needs a record at Open Library, Wikidata or a held copy | Accepted |
 | D-113 | 2026-12-27 | The database is kept by verifying, not by rules: one author at a time, with their books and the ones we lack, by two readers who do not see each other. What passed may only change by a decision; joining rules place new records and suggest the rest. "One source" stays internal | Proposed |
@@ -132,6 +135,43 @@ New decisions go at the top. Status: **Accepted** · **Proposed** (waiting for t
 
 ---
 
+### D-128 · Each publisher's volumes are a set of their own (2027-01-01, Accepted)
+- **Why**: /series/kakababu listed two "volume 1"s in one row, and আনন্দ's volume 1 led to অর্ঘ্য's. The split by publisher existed only for pure sets (রবীন্দ্র-রচনাবলি), and only when two publishers held two volumes each.
+- **Rule**: once two publishers have the same number in one series, every volume says whose set it is in (`sets.fill_sets`, worked out each time the series are written, so later volumes follow). In a story series this is about its collections only; the books themselves stay one list. A set that only changed publisher on the way stays one set.
+- **Effect**: 21 series, 158 volumes on 2027-01-01.
+
+### D-127 · A volume of several writers' books is nobody's own book (2027-01-01, Accepted)
+- **Asked by the owner:** a Sheba volume of *Sea Wolf*, *The Black Arrow* and *Pride and Prejudice* stood among Stevenson's own books. "Appears in" was there,
+  but took only books with four or more main authors.
+- **Not a lower limit:** 8,595 books have two or three main authors, nearly all of them written together.
+- **How:** `catalog.work.together`, set by a correction; `serving.book_search.anthology` = marked, or four or more. The book page names all of three or fewer.
+  `python -m boio_catalog.together` lists new volumes with a sign (writers who never met, several titles in one, a collection word, সেবা) that nobody has read.
+- **Read:** the 1,258 books with a sign, 300 others by chance (6 of them were such volumes), then every other Bangla title.
+- **Not read:** about 4,700 English titles of two or three writers without a sign; by the sample about 1 in 100 is such a volume.
+- **Left as they are:** Marx and Engels, তারানাথ তান্ত্রিক (father and son, one series), তিন গোয়েন্দা.
+
+### D-126 · How a serious book nobody counted comes in (2027-01-01, Accepted)
+- **Why:** Mala Sen (*India's Bandit Queen*) and Susan Brownmiller (*Against Our Will*) were missing. Nobody had left them out: no reader ever saw them.
+  Open Library has five of their nine books, but D-116 looks at a writer only from 100 readers in all, or with a Bangla edition we hold. They have 16 and 94.
+  Its readers lean to fiction, so books on rights, history and politics fall below the line; and even asked, both would have scored "other".
+- **Not lower limits:** 289,859 books by 149,850 writers were never looked at. A random look at those with 50+ readers gives textbooks and series romance.
+- **The signs, on those books:**
+
+  | Sign | Books |
+  |---|---|
+  | The writer has a Bangla Wikipedia page, tied by the Open Library number at Wikidata | 3,715 |
+  | … tied by name and birth year | 365 |
+  | … tied by name alone (a reader must first say it is the same person) | 1,017 |
+  | The book has its own English Wikipedia article | 7,236 |
+  | About South Asia or Islam, with 15+ readers or three publishers | 1,166 |
+  | **Any of them** | **12,817, by 7,931 writers** |
+
+- **A sign only deals the book to a reader** (`briefs/ol-reader.md`); film tie-ins, celebrity books and namesakes are among them. First the 3,875 with two signs or 20+ readers.
+- **The list:** `.data/catalog/openlibrary/dump-2026-11-30/similars-20270101.jsonl`; how it was made is in `similars/` beside it. No code or import yet.
+- **The second hole, closed the same day:** in author rounds the English books of our own writers were set aside as foreign. All 205 such titles were
+  checked: 105 were held, 81 proven missing, 19 not proven. An English book by a writer of ours is a missing book (`briefs/author-round.md`).
+- **Limits:** Wikipedia has its own taste; a writer with neither page nor article (and no reader) still needs somebody to name them.
+
 ### D-125 · Topics (2026-12-31, Accepted as a trial)
 - **Why:** readers look for "books about Partition" or "novels of the Mughal court". A genre is too wide for that, and a word search finds only titles that say it.
 - **Not free tags:** the same thing would get ten spellings, and nobody could trust a list. A topic is ours, with a name in both languages.
@@ -192,7 +232,7 @@ User: set rules for which books to list, hide, or list without ratings.
 - **Left out:** what is made for a school class or board exam, admission and coaching books, and what nobody reads. One page for a job guide, its yearly
   versions are editions.
 - **Scripture**, all faiths alike: facts only, private reading log, not in Discover, rankings, quizzes, feeds or share images, no ads, never under other
-  books on a drawn shelf. The pages are built from a list of our own (2026-12-30), not from shop records: 75 texts of eight faiths, each with one page, a checked
+  books on a drawn shelf. The pages are built from a list of our own (2026-12-30), not from shop records: 89 texts of eight faiths (75 at first, 14 more on 2026-12-31), each with one page, a checked
   About, our own cover (a main text its own, the others a plain one), and a credit only where the tradition names one person (a hadith's compiler, Vyasa). Records of a text are filed under it; their
   translators, publishers and years are kept and shown nowhere, so a page of editions stays possible. Sorting and cleaning the shop records was tried
   first: they name the wrong author, sell one text under a hundred titles, and never make a whole list. Islam comes first. On a public shelf only the owner

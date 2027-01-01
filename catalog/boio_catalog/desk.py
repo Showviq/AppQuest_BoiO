@@ -24,13 +24,13 @@ import psycopg
 from . import pages, sacred
 from .db import opened
 from .series import COLLECTION_RE, SERIES_PHON_MIN, work_text
-from .text import Normalizer, title_phon_keys
+from .text import Normalizer, is_bangla, title_phon_keys
 from .volumes import VOLUME, ends, plain, volume_of
 
 ROLE = {"authors": "author", "editors": "editor", "translators": "translator", "narrators": "narrator"}
 MERGE = {"merge_work": ("from", "into"), "merge_edition": ("from", "into"), "same_series": ("series", "into"), "same_person": ("a", "b"), "same_publisher": ("a", "b"),
          "merge_person": ("from", "into"), "merge_publisher": ("from", "into")}
-FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint", "quiet"},
+FIELDS = {"work": {"title", "title_rom", "subtitle", "first_year", "orig_title", "orig_lang", "visibility", "description", "contents", "kind", "kind_hint", "quiet", "together"},
           "person": {"name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en", "awards", "genres", "photo"},
           "publisher": {"name_bn", "name_en", "kind", "country", "city", "distributor", "website", "visibility"},
           "edition": {"publisher_id", "publisher_status", "title", "pub_year", "lang", "format", "pages", "volume"}}
@@ -40,7 +40,7 @@ TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags"
 # A person picks the type (briefs/type-reader.md); where the book shows and what readers can do with it follow (RULES.md "What we list").
 TYPES = {"book": None, "scripture": "scripture", "study": "academic", "reference": "reference", "report": "report", "magazine": "periodical"}
 LEFT_OUT = ("school", "coaching", "form")
-ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}}
+ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}, "together": {True, False}}
 
 
 class No(Exception):
@@ -304,6 +304,10 @@ def line(conn, o: dict, who: str) -> None:
             raise No(f"{f} is one of {', '.join(sorted(map(str, ALLOWED[f])))}, not {v}")
         if kind == "work" and f == "visibility" and v != "listed" and not o.get("reason"):
             raise No("say why (reason), or give its type")
+        if kind == "work" and f == "description" and v is not None and (v if isinstance(v, dict) else {}).get("source") not in ("author", "publisher"):
+            if not isinstance(v, dict) or not is_bangla(v.get("text") or "") or not (v.get("en") or "").strip() or is_bangla(v["en"]):
+                raise No('an About is in both languages: {"text": Bangla, "en": English, "source": "boio"}')
+            v = {**v, "source": "boio"}
         if f == "publisher_id" and v:
             v = now(conn, v, "publisher")
         if f == "wikidata_qid" and v:
@@ -361,10 +365,11 @@ def line(conn, o: dict, who: str) -> None:
         for n, w in zip(at, o["works"]):
             q("INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)", (s, now(conn, w, "work"), None if n is None else f"{n:g}", n, who))
     elif a == "series_add":
-        n = o.get("pos")
-        q("""INSERT INTO core.series_book (series_id, work_id, number, sort, basis) VALUES (%s, %s, %s, %s, %s)
-             ON CONFLICT (series_id, work_id) DO UPDATE SET number = excluded.number, sort = excluded.sort, basis = excluded.basis""",
-          (now(conn, o["series"], "series"), now(conn, o["work"], "work"), None if n is None else f"{n:g}", n, who))
+        n = o.get("pos")        # a collected volume beside a story series: "collection": true, its place as the others say it: "label": "সমগ্র ৩", "sort": 2003
+        q("""INSERT INTO core.series_book (series_id, work_id, number, sort, is_collection, basis) VALUES (%s, %s, %s, %s, %s, %s)
+             ON CONFLICT (series_id, work_id) DO UPDATE SET number = excluded.number, sort = excluded.sort, basis = excluded.basis,
+                 is_collection = series_book.is_collection OR excluded.is_collection""",
+          (now(conn, o["series"], "series"), now(conn, o["work"], "work"), o.get("label") or (None if n is None else f"{n:g}"), o.get("sort", n), bool(o.get("collection")), who))
     elif a == "series_drop":
         q("DELETE FROM core.series_book WHERE series_id = %s AND work_id = %s", (now(conn, o["series"], "series"), now(conn, o["work"], "work")))
     elif a in ("series_name", "series_kind"):
@@ -441,6 +446,15 @@ def line(conn, o: dict, who: str) -> None:
             raise No("what: series, set or unsure")
         q("INSERT INTO desk.reading (thing_id, reader, verdict, at) SELECT unnest(%s::uuid[]), %s, %s, now()",
           (sorted({now(conn, w, "work") for w in o["works"]}), who, f"volumes: {o['what']}"))
+    elif a == "give_page":              # held back as one shop's word only, and now something else vouches for it
+        if not o.get("reason"):
+            raise No("say what vouches for it (reason)")
+        w = now(conn, o["id"], "work")
+        if not q("UPDATE core.thing SET status = 'live', reason = NULL WHERE id = %s AND status = 'withheld' AND reason LIKE 'one shop only%%'", (w,)).rowcount:
+            raise No("it is not held back as one shop's word only")
+        q("""UPDATE core.thing SET status = 'live', reason = NULL WHERE status = 'withheld' AND reason LIKE ANY(ARRAY['one shop only%%', 'only on books without a page%%'])
+             AND id IN (SELECT id FROM core.edition WHERE work_id = %s UNION SELECT l.publisher_id FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id WHERE e.work_id = %s
+                        UNION SELECT c.person_id FROM core.credit c JOIN core.record_link l USING (source, source_id) JOIN core.edition e ON e.id = l.edition_id WHERE e.work_id = %s)""", (w, w, w))
     elif a in ("unlist", "hide"):       # the page stays, by its address and by search; or nobody sees it
         if not o.get("reason"):         # a type says why by itself, this does not
             raise No("say why (reason), or give its type")

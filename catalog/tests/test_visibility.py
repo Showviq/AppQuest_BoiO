@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+import unicodedata
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -155,6 +156,19 @@ class SqlTitleKeyTagTest(unittest.TestCase):
             assert k(t) != k(shorter), t
         assert k("দ্যা ভেজিটেরিয়্যান") == k("দ্য ভেজিটেরিয়ান")
         assert k("Gilead: A Novel - 2nd Edition") == k("Gilead") == k("Gilead (A Novel) (নতুন সংস্করণ)")
+
+    def test_pages_show_no_tag(self):
+        """ "Klara and the Sun: A novel" is shown as "Klara and the Sun", unless a person set the title."""
+        try:
+            from boio_catalog.db import connect
+            conn = connect()
+        except Exception:
+            print("  (database not reachable: shown titles skipped)")
+            return
+        rows = conn.execute("""SELECT x.title FROM (SELECT id, title FROM catalog.work UNION ALL SELECT id, title FROM catalog.edition) x
+            WHERE x.title ~* '(novel|উপন্যাস)' AND NOT EXISTS (SELECT 1 FROM core.fixed_value f WHERE f.thing_id = x.id AND f.field = 'title')""").fetchall()
+        left = [t for (t,) in rows if strip_subtitle_tag(t) != unicodedata.normalize("NFC", t).strip()]
+        assert not left, left[:5]
 
 
 if __name__ == "__main__":

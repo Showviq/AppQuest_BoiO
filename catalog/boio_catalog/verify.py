@@ -125,7 +125,7 @@ def export(out: Path, authors: Path, parts: int) -> None:
         if len(got) != 1:
             sys.exit(f"{w}: {len(got)} people")
         ids[w] = got[0][0]
-    cards, plants, renamed, rng = [], {}, {}, random.Random(out.name)
+    cards, plants, renamed, planted, rng = [], {}, {}, {}, random.Random(out.name)
     strangers = conn.execute("""SELECT b.work_id::text, b.title FROM ref.book_verified b JOIN ref.book_fact f USING (work_id)
         WHERE f.prop = 'author' AND f.status = 'confirmed' AND b.title ~ '[\u0980-\u09ff]' AND length(b.title) > 7
         ORDER BY md5(work_id::text || %s) LIMIT 400""", (out.name,)).fetchall()     # other strangers each round: core-4 and core-5 had the same
@@ -153,6 +153,7 @@ def export(out: Path, authors: Path, parts: int) -> None:
                 # a library's spelling ("Jaẏa Gosvāmī") on an ISBN record (core-4): a record of the same source first
                 own = own_spelling(spelt, r["rec"].split(":", 1)[0], bn)
                 r["authors"] = renamed[r["rec"]] = [rng.choice(own) if own else (p[0] if bn else p[1]) or p[0] or p[1]]
+                planted[sw[:13]] = renamed[r["rec"]]     # its records the card does not show: core-8 read the real writer there
             fake.pop("more_sources", None)
             books.append((fake, sw, "plant", False, []))
             plants[fake["id"]] = fake["title"]
@@ -190,8 +191,8 @@ def export(out: Path, authors: Path, parts: int) -> None:
                      JOIN catalog.edition e ON e.id = s.edition_id GROUP BY 1, 2) x ON x.source = r.source AND x.source_id = r.source_id""")
             for r in cur:
                 c = [re.sub(r"\s+", " ", str(v or "")) for v in r]
-                if r[0] in renamed:
-                    c[4] = json.dumps(renamed[r[0]], ensure_ascii=False)
+                if r[0] in renamed or r[1] in planted:
+                    c[4] = json.dumps(renamed.get(r[0]) or planted[r[1]], ensure_ascii=False)
                 f.write("\t".join([*c, fold(c[2]), fold(c[3]), fold(c[4] + " " + c[5]), skeleton(c[2]), skeleton(c[3]), skeleton(c[4] + " " + c[5])]) + "\n")
     print(f"{len(ids)} authors in {len(cards)} files, {sum(len(b) for _, b in cards)} cards ({len(plants)} planted), books per part {load}")
 

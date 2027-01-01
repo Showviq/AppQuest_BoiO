@@ -148,3 +148,16 @@ def set_lines(vols: list[tuple[str, str, str | None, str]]) -> dict[str, tuple[s
     if not any(x & y for i, x in enumerate(big) for y in big[i + 1:]):
         return {}
     return {w: (pub, tag) for w, _, pub, tag in vols}
+
+
+def fill_sets(vols: list[tuple[str, float | None, str | None, str | None]]) -> dict[str, str]:
+    """The publisher whose set each volume of one series is in, where none is stated: {work: publisher}. Once the same number
+    is held by two publishers, the volumes are not one row: আনন্দ's কাকাবাবু সমগ্র ১ is not অর্ঘ্য's. One volume is enough to
+    show it. vols: (work, number, the book's publisher, the set's stated publisher)."""
+    by: dict[float, set] = {}
+    for _, n, pub, own in vols:
+        if n is not None and (own or pub):
+            by.setdefault(n, set()).add(own or pub)
+    if not any(own for *_, own in vols) and not any(len(p) > 1 for p in by.values()):
+        return {}
+    return {w: pub for w, _, pub, own in vols if pub and not own}

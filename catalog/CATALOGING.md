@@ -294,17 +294,20 @@ be used for bulk work. `ol_local index DUMP` makes `ol.sqlite` (works with 5+ re
 2. **Which books?** 100+ readers, or by a popular or known writer when something vouches for the record (`ol_import.vouched`): two real
    publishers with an ISBN, or one and a library's record; with 5+ readers one of these is enough. The number of editions is no test: a
    good book may have one (Magic of the Lost Story, 64 readers).
-   Measured 2026-12-28, still unread: 5 to 19 readers about 29,000 (good, some foreign editions); 1 to 4 about 34,000 (mixed);
-   none about 47,000 (mostly junk: hearings, pieces, repackaging).
+   Read by 2026-12-31: everything with a reader. With none, only what lasted (`lasted`: printed over ten years, by three houses, or before 1950) and whose writer
+   has at most 60 such leftovers: 3,285 lines, 40% kept. The other 28,000 are not read: a sample kept one in six, hardly any of them known.
 3. **Out by rule:** textbooks, guides, omnibuses, volumes, institutions as writers, no English edition, the same title or ISBN as another
    record of the writer. **Held already:** number, title and writer, or title under the writer's Bangla name.
 4. **A reader** reads every line (`ol_import select … deal`, `briefs/ol-reader.md`, about 460 a reader) and writes the exceptions. A book
    without evidence and with under 50 readers gets two. What a reader does not know stays out as `unsure`.
 5. **Before the load**, tie each line to the writer we hold: compare `author_ol` with the persons in `scored.json`. Skipped once, a build
    would have split Kazantzakis. This step also finds books held in Bangla that the reader could not see (Gorky's মা).
+   A namesake told apart (`N`) gets a tag, or the page they have already: look, `tie` does not. Then a second reader sees the books of writers who do not (only)
+   write in English, with all we hold of them: held under a Bangla title, never in English, wrong first language (40 of 2,000 lines).
 6. **A random 40** go to a separate reader (`briefs/ol-sample.md`). Two or more wrong stop the load: fix the cause in the whole file, then 40 others.
-7. A tag a wave, `purok add`, `ol_import record`, `clean run`, `core_import place`, `close_session.sh`; then see that every line landed on the right person.
-8. **Ebooks and audiobooks** of these books (D-115): `ol_formats scan`, `assemble`, `purok add --tag purok:ol-formats`.
+7. A tag a wave, `purok add`, `ol_import record`, `clean run`, `core_import place`, `close_session.sh`; then see that every line landed on the right person
+   (two pages for one writer, a co-writer's page, a spelling nobody knows shown as the name), and mend it with `desk apply`.
+8. **Ebooks and audiobooks** of these books (D-115): `ol_formats scan`, `assemble`, `purok add --tag purok:ol-formats`, `clean run`, `core_import place`: each line goes to the book it names (`edition_of`); a dry run that says `new` for them is a fault.
 9. **Covers:** `covers ol --minutes N` copies them from the bulk files on archive.org, gently, over days. Square ones are kept. Wide ones wait
    for a look (`covers.LANDSCAPE`): of 94, 41 were covers and the rest photos. Beside `close_session.sh`
    always with `--no-apply` (then `covers apply`): its closing refresh locks the search view, and on 2026-12-28 stopped a series step.

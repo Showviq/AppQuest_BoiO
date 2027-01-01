@@ -99,6 +99,28 @@ class ShrinkTest(unittest.TestCase):
         self.assertEqual(covers.face_square(im), (0, 0, 300, 300))
 
 
+class BookInMargin(unittest.TestCase):
+    """Shops picture a book on a plain square: the book alone is the cover."""
+
+    def shop(self, *books, ground=(250, 250, 240)):
+        im = Image.new("RGB", (800, 800), ground)
+        for box, colour in books:
+            ImageDraw.Draw(im).rectangle(box, fill=colour)
+        return im
+
+    def test_book_is_cut_out(self):
+        w, h = covers.book_in_margin(self.shop(((250, 200, 550, 650), (20, 60, 120)))).size
+        self.assertAlmostEqual(w, 300, delta=8)
+        self.assertAlmostEqual(h, 450, delta=8)
+
+    def test_unsure_stays_whole(self):
+        white_on_white = self.shop(((330, 300, 480, 500), (200, 30, 30)), ((250, 200, 550, 202), (200, 200, 190)))
+        group = self.shop(((100, 300, 280, 560), (20, 60, 120)), ((320, 300, 500, 560), (120, 60, 20)), ((540, 300, 720, 560), (20, 120, 20)))
+        full = Image.linear_gradient("L").resize((800, 800)).convert("RGB")
+        for im in (white_on_white, group, full):
+            self.assertIsNone(covers.book_in_margin(im))
+
+
 class TakenDownTest(unittest.TestCase):
     """A rights holder's removal (cover_block with file + edition, D-078). Local database, rolled back."""
 

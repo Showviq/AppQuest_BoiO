@@ -183,6 +183,15 @@ class Core(unittest.TestCase):
         self.db.commit()
         return done[0] if done else no[0][1]
 
+    def test_about_is_in_both_languages(self):
+        self.some(1)
+        w = self.ids("work")[0]
+        about = lambda v: self.desk(action="set", entity_type="work", id=w, field="description", value=v)
+        for v in ("শুধু বাংলা", {"text": "শুধু বাংলা"}, {"text": "English only", "en": "English only"}, {"text": "বাংলা", "en": "বাংলা"}):
+            self.assertIn("both languages", about(v))
+        self.assertIsInstance(about({"text": "বাংলা", "en": "English"}), int)
+        self.assertEqual(self.db.execute("SELECT value->>'source' FROM core.fixed_value WHERE thing_id = %s", (w,)).fetchone()[0], "boio")
+
     def test_type_decides_and_is_undone(self):
         self.some(3)
         w = self.ids("work")[0]
@@ -220,6 +229,23 @@ class Core(unittest.TestCase):
             self.assertIsInstance(self.desk(**o), str, o)
         self.undo(s)
         self.assertEqual(self.state(), start)
+
+    def test_a_held_back_book_gets_its_page(self):
+        self.some(4)
+        w, other = self.ids("work")[:2]
+        mine = "id = %s OR id IN (SELECT id FROM core.edition WHERE work_id = %s)"
+        self.assertIn("not held back", self.desk(action="give_page", id=other, reason="seen in print"))
+        self.do("hold", (f"UPDATE core.thing SET status = 'withheld', reason = 'one shop only, nothing else vouches for it' WHERE {mine}", (w, w)))
+        start = self.state()
+        self.assertIn("vouches", self.desk(action="give_page", id=w))
+        s = self.desk(action="give_page", id=w, reason="the owner has it")
+        self.assertIsInstance(s, int)
+        self.assertEqual({x for (x,) in self.db.execute(f"SELECT status FROM core.thing WHERE {mine}", (w, w))}, {"live"})
+        self.db.commit()
+        self.undo(s)
+        self.assertEqual(self.state(), start)
+        self.desk(action="leave_out", id=other, why="school")
+        self.assertIn("not held back", self.desk(action="give_page", id=other, reason="a book"))      # left out for what it is
 
     def test_a_sacred_text_takes_its_records_and_gives_them_back(self):
         self.some(3)

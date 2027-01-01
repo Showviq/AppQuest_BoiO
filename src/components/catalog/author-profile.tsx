@@ -24,13 +24,11 @@ export function useBio(p: Person): { text: string; label: string | null } | null
   const text = (lang === "en" ? (p.bio_en ?? p.bio_bn) : (p.bio_bn ?? p.bio_en))?.trim();
   if (!text) return null;
   const label =
-    p.bio_source === "boio"
+    p.bio_source === "boio" || p.bio_source === "librarian" // no librarians beside Boi-O itself yet
       ? t("Boi-O summary", "বই-ও সারসংক্ষেপ")
       : p.bio_source === "author"
         ? t("From the author", "লেখকের কাছ থেকে")
-        : p.bio_source === "librarian"
-          ? t("From the Boi-O librarians", "বই-ও লাইব্রেরিয়ানদের লেখা")
-          : null;
+        : null;
   return { text, label };
 }
 
