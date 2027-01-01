@@ -1,4 +1,4 @@
-// More demo readers (D-036, D-079), so "Similar taste", "Read by" and the rest have someone to match.
+// More demo readers (D-036, D-081), so "Similar taste", "Read by" and the rest have someone to match.
 // The people are invented: no real person's name is used on purpose, none can sign in, all are is_demo
 // (removed by seed-demo.mts --remove with everything they wrote). Their books are real catalog books, found
 // by author and title; a missing one is skipped, not guessed. Reviews give an opinion, never a fact about a book.

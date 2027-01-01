@@ -14,9 +14,6 @@ const shown = () => books.map((b) => getBook(b.id) ?? b);
 /** Most-rated books, top 10. */
 export const popularThisWeek = () => shown().sort((a, b) => b.ratings - a.ratings).slice(0, 10);
 
-/** Newest first. */
-export const newReleases = () => shown().sort((a, b) => b.year - a.year).slice(0, 8);
-
 type LibraryLike = Record<string, { shelf: string; rating?: number; favourite?: boolean }>;
 
 /**

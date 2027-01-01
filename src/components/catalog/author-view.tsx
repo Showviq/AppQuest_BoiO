@@ -2,15 +2,16 @@
 
 import { useNames } from "@/components/names";
 import { BadgeCheck, Coins, MessageSquareText, Star } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { AuthorBio, AuthorFacts, AuthorPhoto, useAwardLine } from "@/components/catalog/author-profile";
 import { EntityView } from "@/components/catalog/entity-view";
 import { FamousPieces } from "@/components/catalog/piece-ui";
-import { TipSheet } from "@/components/catalog/tip-sheet";
 import { Rows, WorkTabList } from "@/components/catalog/work-list";
 import { useNum, useT } from "@/components/i18n";
+import { OnceOpened } from "@/components/once-opened";
 import { useAgo } from "@/components/social/community-format";
 import { AuthorFollowButton, AuthorPostList } from "@/components/social/author-posts";
 import { WriterPieces } from "@/components/social/writing";
@@ -25,9 +26,11 @@ import { usePaged } from "@/components/social/paged-store";
 import { nameOf } from "@/components/social/readers-store";
 import { logsOf } from "@/components/social/use-items";
 import { getBook } from "@/lib/mock-data";
-import { authorRating, getAuthorEntry } from "@/lib/search";
+import { authorRating, getAuthorEntry } from "@/lib/mock/author-entries";
 import { type PostList, UUID_RE } from "@/lib/reader-data";
 import type { PieceRef, Person, SeriesHit, WorkHit, WorkPage } from "@/server/catalog/db";
+
+const TipSheet = dynamic(() => import("@/components/catalog/tip-sheet").then((m) => m.TipSheet), { ssr: false });
 
 /**
  * /author/<slug>: the catalog person (names, life, all works) plus the Boi-O layer: reviews of
@@ -50,9 +53,9 @@ export function AuthorView({
   person: Person;
   filters: CatalogFilters;
   list: WorkPage;
-  /** Anthologies they wrote for (catalog/RULES.md "Anthologies"): their own tab, not in Books. */
+  /** Anthologies they wrote for (docs/catalog/types.md "Anthologies"): their own tab, not in Books. */
   appearsIn?: { filters: CatalogFilters; list: WorkPage };
-  /** Their study books (catalog/RULES.md "Book types"), counted apart from the list. */
+  /** Their study books (docs/catalog/types.md "Book types"), counted apart from the list. */
   study?: { filters: CatalogFilters; list: WorkPage };
   /** Their famous poems and stories with a page of their own (catalog.piece). */
   pieces?: PieceRef[];
@@ -181,7 +184,11 @@ export function AuthorView({
           </Button>
         )}
       </div>
-      {pro && <TipSheet open={tip} onClose={() => setTip(false)} personId={person.id} name={name} />}
+      {pro && (
+        <OnceOpened open={tip}>
+          <TipSheet open={tip} onClose={() => setTip(false)} personId={person.id} name={name} />
+        </OnceOpened>
+      )}
     </>
   );
 

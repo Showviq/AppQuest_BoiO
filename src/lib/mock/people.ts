@@ -192,7 +192,6 @@ export const people: Person[] = [
   },
 ];
 
-export const getPerson = (handle: string) => people.find((p) => p.handle === decodeURIComponent(handle));
 
 export const blockedDemo = [
   { handle: "spam.books", name: "Cheap PDFs" },

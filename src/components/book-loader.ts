@@ -10,6 +10,8 @@ const asked = new Set<string>();
 /** Books on their way, so a second list asking for the same ones waits instead of never drawing them. */
 const coming = new Map<string, Promise<boolean>>();
 const CHUNK = 100;
+/** Requests at once: a large library on a new phone arrives sooner, and the server is not flooded. */
+const AT_ONCE = 3;
 
 /** Fetch the books this device doesn't know yet or knows from over a day ago. Resolves true when any were added. */
 export async function ensureBooks(ids: Iterable<string>): Promise<boolean> {
@@ -27,14 +29,20 @@ export async function ensureBooks(ids: Iterable<string>): Promise<boolean> {
 
 async function fetchBooks(missing: string[]): Promise<boolean> {
   let added = false;
-  for (let i = 0; i < missing.length; i += CHUNK) {
-    try {
-      const r = await fetch(`/api/books?ids=${missing.slice(i, i + CHUNK).join(",")}`);
-      if (!r.ok) continue;
-      const { books } = (await r.json()) as { books: Book[] };
-      rememberBooks(books);
-      added ||= books.length > 0;
-    } catch {}
-  }
+  let next = 0;
+  const take = async () => {
+    while (next < missing.length) {
+      const i = next;
+      next += CHUNK;
+      try {
+        const r = await fetch(`/api/books?ids=${missing.slice(i, i + CHUNK).join(",")}`);
+        if (!r.ok) continue;
+        const { books } = (await r.json()) as { books: Book[] };
+        rememberBooks(books);
+        added ||= books.length > 0;
+      } catch {}
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, take));
   return added;
 }

@@ -3,7 +3,7 @@
 // Authors sorted by what they write (D-124): the /authors page's rows, and the rail on Discover.
 
 import { ChevronDown } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { GenreIcon } from "@/components/catalog/genre-ui";
 import { useNum, useT } from "@/components/i18n";

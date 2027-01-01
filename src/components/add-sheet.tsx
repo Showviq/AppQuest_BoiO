@@ -1,12 +1,13 @@
 "use client";
 
 // The + button's opener, in every page's first load; the sheet itself (add-sheet-body.tsx) is fetched
-// when it is first opened, or a moment after the page is idle. Anywhere can open it with openAdd(tab, bookId).
+// when a pointer or the keyboard reaches the + button, or for a signed-in reader once the page is idle. Anywhere can open it with openAdd(tab, bookId).
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { guestMay } from "@/components/guest-gate";
 import { useLibrary } from "@/components/library-store";
+import { useMe } from "@/components/me-store";
 
 export type AddTab = "update" | "review" | "highlight";
 const isTab = (v: string | null): v is AddTab => v === "update" || v === "review" || v === "highlight";
@@ -14,6 +15,9 @@ export const ADD_TAB_KEY = "boio-add-tab";
 const EVENT = "boio:add";
 const load = () => import("@/components/add-sheet-body");
 const Body = dynamic(() => load().then((m) => m.AddSheetBody), { ssr: false });
+
+/** Fetch the sheet ahead of a likely tap. */
+export const readyAdd = () => void load().catch(() => {});
 
 /** Open the + sheet from anywhere (e.g. Home's Continue card). */
 export function openAdd(tab?: AddTab, bookId?: string) {
@@ -23,14 +27,16 @@ export function openAdd(tab?: AddTab, bookId?: string) {
 /** Mounted once (in the nav). */
 export function AddSheet() {
   const { library } = useLibrary();
+  const signedIn = !!useMe();
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<{ tab: AddTab; bookId?: string; session: number } | null>(null);
 
   useEffect(() => {
-    // Ready before the first tap on most visits, without slowing the page down.
-    const id = setTimeout(() => void load().catch(() => {}), 4000);
+    // A guest is asked to sign in before the sheet opens, so most never need it; nor on a data saver.
+    if (!signedIn || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const id = setTimeout(readyAdd, 4000);
     return () => clearTimeout(id);
-  }, []);
+  }, [signedIn]);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ tab?: AddTab; bookId?: string }>).detail ?? {};

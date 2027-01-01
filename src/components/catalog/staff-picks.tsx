@@ -1,6 +1,6 @@
 "use client";
 
-// "Staff picks": the first section of a publisher page (D-027). Seeded per publisher; a pick
+// "Staff picks": the first section of a publisher page (D-089). Seeded per publisher; a pick
 // list saved from Studio (this device) replaces the seed.
 
 import { Award } from "lucide-react";

@@ -592,7 +592,7 @@ export function LogView({
   );
 }
 
-/** Outside links that failed for readers or the checker (catalog.link_issue, docs/11 §9). */
+/** Outside links that failed for readers or the checker (catalog.link_issue, docs/catalog/pieces.md "External links"). */
 export function LinksView({ items }: { items: LinkIssue[] }) {
   const t = useT();
   const n = useNum();

@@ -7,7 +7,7 @@
 import { CoverMenu } from "@/components/covers/cover-menu";
 import { By } from "@/components/names";
 import { Check, Pencil, Plus, Search, SearchX } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";

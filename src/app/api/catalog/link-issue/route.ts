@@ -7,7 +7,7 @@ const KINDS = ["cover", "photo", "audio", "text", "link"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * A reader's browser could not load an outside resource (docs/11 §9, RULES.md "External links").
+ * A reader's browser could not load an outside resource (docs/catalog/pieces.md "External links").
  * Records only URLs the catalog itself stores (no open relay), one row per URL; repeats count up.
  * Always answers 204 so a beacon never shows an error.
  */

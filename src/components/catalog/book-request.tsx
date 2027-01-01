@@ -6,7 +6,7 @@
 
 import { By } from "@/components/names";
 import { BookPlus, ImagePlus, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useId, useState } from "react";
 import { useBookSearch } from "@/components/book-search";
 import { useT } from "@/components/i18n";

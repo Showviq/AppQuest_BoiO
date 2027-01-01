@@ -30,7 +30,7 @@ export async function whoByIds(ids: string[]): Promise<{ id: string; who: Who }[
 }
 
 export const HANDLE_RE = /^[a-z0-9_.]{3,30}$/;
-export const cleanHandle = (h: string) => h.trim().toLowerCase().replace(/^@/, "");
+const cleanHandle = (h: string) => h.trim().toLowerCase().replace(/^@/, "");
 
 /** Names for these handles, a screen's worth in one request. Someone blocked either way has none. */
 export async function namesOf(viewer: string | null, asked: string[]): Promise<{ people: Who[] }> {

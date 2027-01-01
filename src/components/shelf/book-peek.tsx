@@ -2,7 +2,7 @@
 
 import { By, Title } from "@/components/names";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";

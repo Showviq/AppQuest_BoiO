@@ -3,16 +3,18 @@ import { type Transaction, sql } from "kysely";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db-types";
 import { type BookCaps, bookType, capsOf } from "@/lib/book-types";
-import { DIARY_NOTE_MAX, REVIEW_MAX } from "@/lib/limits";
+import { DIARY_LINES_MAX, DIARY_NOTE_MAX, DIARY_NOTES_MAX, DIARY_PAGES_MAX, RATE, REVIEW_MAX } from "@/lib/limits";
+import { limited } from "@/server/auth/rate-limit";
 import { type Entry, type EntryStatus, UUID_RE } from "@/lib/reader-data";
 import { ReaderError } from "./error";
+import { oneAtATime } from "./lock";
 import { mayAddVideo, videoIdOf } from "./video";
 
 export { ReaderError };
 
 /**
  * My library: one library.entry per book, its readings and review (library.log), daily lines and notes
- * (docs/14-reading-model.md). The rules are lib/reading.ts, run in the browser; this module checks what
+ * (docs/app/reading.md). The rules are lib/reading.ts, run in the browser; this module checks what
  * they produced, stores it and keeps Activity in step.
  */
 
@@ -20,7 +22,7 @@ const STATUS_TO_DB: Record<EntryStatus, string | null> = { want: "want", reading
 const STATUS_FROM_DB: Record<string, EntryStatus> = { want: "want", reading: "reading", read: "read", not_finished: "dnf" };
 
 /** Rating 0.5–5 in half steps ↔ 1–10 in the database. */
-export const toHalf = (r: number | undefined | null) => (r ? Math.round(r * 2) : null);
+const toHalf = (r: number | undefined | null) => (r ? Math.round(r * 2) : null);
 export const fromHalf = (r: number | null | undefined) => (r ? r / 2 : undefined);
 
 const ms = (d: Date | string | null | undefined) => (d ? new Date(d).getTime() : undefined);
@@ -28,7 +30,7 @@ const dateOrNull = (n: unknown) => (typeof n === "number" && n > 1e12 && n < 4e1
 
 /**
  * The surviving id of a work (a catalog load may merge it into another: catalog.redirect) and what
- * readers may do with it (D-031). null = no such listed work. Rows are always stored under this id.
+ * readers may do with it (D-121). null = no such listed work. Rows are always stored under this id.
  */
 export async function canonicalWork(workId: string): Promise<{ id: string; caps: BookCaps } | null> {
   if (!UUID_RE.test(workId)) return null;
@@ -51,11 +53,11 @@ async function workOrThrow(workId: string) {
 }
 
 export async function myLibrary(userId: string): Promise<Record<string, Entry>> {
-  const [entries, sessions, notes] = await Promise.all([
-    db.selectFrom("library.entry").selectAll().where("user_id", "=", userId).execute(),
-    db.selectFrom("library.reading_session").select(["id", "work_id", "read_at", "pages", "minutes"]).where("user_id", "=", userId).orderBy("read_at").execute(),
-    db.selectFrom("library.note").select(["id", "work_id", "created_at", "body", "page"]).where("user_id", "=", userId).orderBy("created_at").execute(),
-  ]);
+  const entries = await db.selectFrom("library.entry").selectAll().where("user_id", "=", userId).execute();
+  // Daily lines and private notes in one answer: `body` says which.
+  const { rows: diary } = await sql<{ id: string; work_id: string; at: Date; pages: number; minutes: number; body: string | null; page: number | null }>`
+    SELECT id, work_id, read_at AS at, pages, minutes, NULL AS body, NULL::int AS page FROM library.reading_session WHERE user_id = ${userId}
+    UNION ALL SELECT id, work_id, created_at, 0, 0, body, page FROM library.note WHERE user_id = ${userId} ORDER BY at`.execute(db);
   const out: Record<string, Entry> = {};
   for (const e of entries) {
     out[e.work_id] = {
@@ -74,13 +76,10 @@ export async function myLibrary(userId: string): Promise<Record<string, Entry>> 
     };
   }
   const blank = (): Entry => ({ shelf: "none", page: 0, updated: 0 });
-  for (const s of sessions) {
-    const e = (out[s.work_id] ??= blank());
-    (e.sessions ??= []).push({ id: s.id, date: ms(s.read_at)!, pages: s.pages, minutes: s.minutes });
-  }
-  for (const n of notes) {
-    const e = (out[n.work_id] ??= blank());
-    (e.notes ??= []).push({ id: n.id, date: ms(n.created_at)!, text: n.body, page: n.page ?? undefined });
+  for (const d of diary) {
+    const e = (out[d.work_id] ??= blank());
+    if (d.body === null) (e.sessions ??= []).push({ id: d.id, date: ms(d.at)!, pages: d.pages, minutes: d.minutes });
+    else (e.notes ??= []).push({ id: d.id, date: ms(d.at)!, text: d.body, page: d.page ?? undefined });
   }
   return out;
 }
@@ -128,7 +127,7 @@ export async function saveBook(userId: string, workId: string, input: Row) {
   const sessions = list(input.sessions, "Diary").map((s) => {
     const at = dateOrNull(s.date) ?? new Date();
     if (at.getTime() > soon()) throw new ReaderError(400, "That date is in the future.");
-    return { id: idOf(s), read_at: at, pages: whole(s.pages, 100000, "Pages"), minutes: whole(s.minutes, 1440, "Minutes") };
+    return { id: idOf(s), read_at: at, pages: whole(s.pages, DIARY_PAGES_MAX, "Pages"), minutes: whole(s.minutes, 1440, "Minutes") };
   });
   const notes = list(input.notes, "Notes").map((n) => {
     const body = String(n.text ?? "").trim();
@@ -147,6 +146,12 @@ export async function saveBook(userId: string, workId: string, input: Row) {
     if (videos.some((l) => !had.some((h) => h.video_id === l.video_id))) await mayAddVideo(userId);
   }
 
+  const written = logs.filter((l) => l.review).map((l) => l.id);
+  if (written.length) {
+    const old = await db.selectFrom("library.log").select("id").where("user_id", "=", userId).where("id", "in", written).where("review", "is not", null).execute();
+    for (let i = old.length; i < written.length; i++) if (await limited(`review:${userId}`, RATE.reviews)) throw new ReaderError(429, "Too many reviews this hour. Try again later.");
+  }
+
   await db.transaction().execute(async (trx) => {
     if (e === null) await trx.deleteFrom("library.entry").where("user_id", "=", userId).where("work_id", "=", work).execute();
     else if (e) await putEntry(trx, userId, work, e, caps);
@@ -157,9 +162,9 @@ export async function saveBook(userId: string, workId: string, input: Row) {
       await trx.updateTable("social.activity").set({ deleted_at: new Date() }).where("actor_id", "=", userId).where("object_id", "in", goneLogs).where("deleted_at", "is", null).execute();
     }
     for (const l of logs) await putLog(trx, userId, work, l, caps);
-    for (const [table, rows, out] of [
-      ["library.reading_session", sessions, ids(gone.sessions)],
-      ["library.note", notes, ids(gone.notes)],
+    for (const [table, rows, out, max] of [
+      ["library.reading_session", sessions, ids(gone.sessions), DIARY_LINES_MAX],
+      ["library.note", notes, ids(gone.notes), DIARY_NOTES_MAX],
     ] as const) {
       if (out.length) await trx.deleteFrom(table).where("user_id", "=", userId).where("id", "in", out).execute();
       for (const row of rows) {
@@ -171,6 +176,10 @@ export async function saveBook(userId: string, workId: string, input: Row) {
           .returning("id")
           .executeTakeFirst();
         if (!r) throw new ReaderError(404, "Not found.");
+      }
+      if (rows.length) {
+        const n = await trx.selectFrom(table).select((eb) => eb.fn.countAll().as("n")).where("user_id", "=", userId).executeTakeFirst();
+        if (Number(n?.n ?? 0) > max) throw new ReaderError(409, "Your diary is full.");
       }
     }
     // One rating per book: my readings show the book's.
@@ -206,7 +215,7 @@ function readEntry(input: Row) {
 }
 
 /**
- * A book's type can change after readers used it (catalog/RULES.md "Book types"). The browser sends the whole entry,
+ * A book's type can change after readers used it (docs/catalog/types.md "Book types"). The browser sends the whole entry,
  * so what the type no longer allows is refused only when it is new: what was stored stays, and the rest still saves.
  */
 async function putEntry(trx: Transaction<DB>, userId: string, work: string, e: ReturnType<typeof readEntry>, caps: BookCaps) {
@@ -221,6 +230,7 @@ async function putEntry(trx: Transaction<DB>, userId: string, work: string, e: R
   if (e.favourite) {
     favourite_pos = prev?.favourite_pos ?? null;
     if (favourite_pos == null) {
+      await oneAtATime(trx, `favourites:${userId}`);
       const used = new Set(
         (await trx.selectFrom("library.entry").select("favourite_pos").where("user_id", "=", userId).where("favourite_pos", "is not", null).execute()).map((r) => r.favourite_pos),
       );
@@ -273,6 +283,11 @@ function readLog(l: Row, caps: BookCaps) {
     stopped_page: state === "stopped" && l.stoppedPage != null ? whole(l.stoppedPage, 100000, "Page") : null,
   };
 }
+
+/**
+ * Lines in social.activity: today only "want" is shown from there (feed.ts). "reviewed", "logged", "started" and
+ * "shelf_created" are kept because what wasn't written down can't be shown later.
+ */
 
 /** What other readers see of a reading: a review, or a finish with its day. */
 const shows = (l: { review: string | null; state: string; finished_on: unknown }) => (l.review ? "reviewed" : l.state === "finished" && l.finished_on ? "logged" : null);

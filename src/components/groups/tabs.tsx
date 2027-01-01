@@ -4,7 +4,7 @@
 
 import { By } from "@/components/names";
 import { BookPlus, ChevronUp, MessagesSquare, Plus, Search, Trash2, UsersRound, Vote } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { guestMay } from "@/components/guest-gate";

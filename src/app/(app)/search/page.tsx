@@ -30,13 +30,11 @@ import { useRead } from "@/components/social/use-read";
 import type { ReaderCard } from "@/lib/reader-match";
 import { PAGE, filterQuery } from "@/lib/catalog-params";
 import { useTerm } from "@/lib/i18n-terms";
-import {
-  type SearchKind, type Suggestion, authorRating, resultCount, searchAll, searchKinds, shelfHref, suggestAll,
-} from "@/lib/search";
+import { type SearchKind, type Suggestion, searchKinds, searchOthers, shelfHref, suggestOthers } from "@/lib/search";
 import type { Bundle, SeriesHit, WorkHit, WorkPage } from "@/server/catalog/db";
-import { mockAuthorHref, mockPublisherHref, seriesHref } from "@/lib/links";
-import { MOCK_PEOPLE } from "@/lib/mock/catalog-map";
-import { usePersonPhotos } from "@/components/catalog/person-photos";
+import type { EntityHit } from "@/server/catalog/entities";
+import { groupNum } from "@/lib/dates";
+import { authorHref, publisherHref, seriesHref } from "@/lib/links";
 
 const RECENT = "boio-recent-searches";
 const isLatin = (s: string) => /^[\x00-\x7F]*$/.test(s);
@@ -60,12 +58,18 @@ const groupText: Record<SearchKind, [string, string]> = {
   reader: ["Readers", "পাঠক"],
 };
 
-// Books come from the catalog, shelves and readers from the app database; authors and publishers here are still sample data.
+// Books, series, authors, publishers and characters come from the catalog, shelves and readers from the app database.
 type Item =
-  | Exclude<Suggestion, { kind: "book" }>
+  | Suggestion
   | { kind: "character"; id: string; label: string; alt: string; href: string }
   | { kind: "book"; id: string; label: string; alt: string; href: string; work: WorkHit }
   | { kind: "series"; id: string; label: string; alt: string; href: string; series: SeriesHit };
+
+/** The authors and publishers the suggestions hold: the best few; all of them are in the directories. */
+type Entities = { authors: EntityHit[]; publishers: EntityHit[] };
+const NO_ENTITIES: Entities = { authors: [], publishers: [] };
+const ENTITIES_MAX = { author: 3, publisher: 2 };
+const suggestUrl = (q: string) => `/api/catalog/suggest?q=${encodeURIComponent(q.trim())}`;
 
 export default function SearchPage() {
   return (
@@ -104,11 +108,13 @@ function SearchInner() {
   const [series, setSeries] = useState<SeriesHit[]>([]);
   const [peopleHints, setPeopleHints] = useState<PersonHit[]>([]);
   const [people, setPeople] = useState<PersonHit[]>([]);
+  const [entityHints, setEntityHints] = useState(NO_ENTITIES);
+  const [entities, setEntities] = useState(NO_ENTITIES);
   const [books, setBooks] = useState<WorkHit[]>([]);
   const [booksMore, setBooksMore] = useState(false);
   // An ISBN that is a store bundle, not a book.
   const [bundle, setBundle] = useState<Bundle | null>(null);
-  /** Study books, reports and magazine issues that match (catalog/RULES.md "Book types"). */
+  /** Study books, reports and magazine issues that match (docs/catalog/types.md "Book types"). */
   const [documents, setDocuments] = useState<WorkPage>();
   const [booksFor, setBooksFor] = useState("");
   /** The book search gave no answer: that is not "nothing matches". */
@@ -120,16 +126,18 @@ function SearchInner() {
       setBookHints([]);
       setSeriesHints([]);
       setPeopleHints([]);
+      setEntityHints(NO_ENTITIES);
       return;
     }
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`/api/catalog/suggest?q=${encodeURIComponent(term)}`, { signal: ctl.signal })
+      fetch(suggestUrl(term), { signal: ctl.signal })
         .then((r) => r.json())
-        .then((d: { hits?: WorkHit[]; series?: SeriesHit[]; people?: PersonHit[] }) => {
+        .then((d: { hits?: WorkHit[]; series?: SeriesHit[]; people?: PersonHit[] } & Partial<Entities>) => {
           setBookHints(d.hits ?? []);
           setSeriesHints(d.series ?? []);
           setPeopleHints(d.people ?? []);
+          setEntityHints({ authors: d.authors ?? [], publishers: d.publishers ?? [] });
         })
         .catch(() => {});
     }, 180);
@@ -138,10 +146,11 @@ function SearchInner() {
       ctl.abort();
     };
   }, [q]);
-  // Series and characters whose name matches: shown above the books.
+  // Series and characters whose name matches, shown above the books; authors and publishers below them.
   useEffect(() => {
     setSeries([]);
     setPeople([]);
+    setEntities(NO_ENTITIES);
     setDocuments(undefined);
     if (submitted.trim().length < 2) return;
     const ctl = new AbortController();
@@ -156,6 +165,10 @@ function SearchInner() {
     fetch(`/api/characters/people?q=${encodeURIComponent(submitted)}`, { signal: ctl.signal })
       .then((r) => r.json())
       .then((d: { people?: PersonHit[] }) => setPeople(d.people ?? []))
+      .catch(() => {});
+    fetch(suggestUrl(submitted), { signal: ctl.signal })
+      .then((r) => r.json())
+      .then((d: Partial<Entities>) => setEntities({ authors: d.authors ?? [], publishers: d.publishers ?? [] }))
       .catch(() => {});
     return () => ctl.abort();
   }, [submitted]);
@@ -208,19 +221,26 @@ function SearchInner() {
       href: seriesHref(x.slug ?? x.id),
       series: x,
     }));
-    const rest = suggestAll(q, { myShelves: shelves, ...hints }).filter((s): s is Exclude<Suggestion, { kind: "book" }> => s.kind !== "book");
+    const entityItem = (kind: "author" | "publisher", h: EntityHit) => {
+      const [label, alt] = kind === "author" ? names.pair(h) : [h.name, h.alt];
+      return { kind, id: h.id, label, alt: alt ?? "", href: (kind === "author" ? authorHref : publisherHref)(h.slug ?? h.id) };
+    };
+    const rest: Item[] = [
+      ...entityHints.authors.slice(0, 2).map((h) => entityItem("author", h)),
+      ...entityHints.publishers.slice(0, 2).map((h) => entityItem("publisher", h)),
+      ...suggestOthers(q, { myShelves: shelves, ...hints }),
+    ];
     // A series leads only when the query names it; a weaker name match follows the books.
     const strong = seriesItems.filter((x) => x.series.strong).slice(0, 2);
     const weak = seriesItems.filter((x) => !x.series.strong).slice(0, 1);
     return [...strong, ...chars, ...bookItems, ...weak, ...rest].slice(0, 9);
-  }, [q, shelves, hints, bookHints, seriesHints, peopleHints, t, n, names]);
-  const mock = useMemo(() => searchAll(submitted, opts), [submitted, opts]);
-  const results = useMemo(() => ({ ...mock, book: books }), [mock, books]);
-  const authorPhotos = usePersonPhotos(mock.author.map((a) => MOCK_PEOPLE[a.id]?.id ?? ""));
+  }, [q, shelves, hints, bookHints, seriesHints, peopleHints, entityHints, t, n, names]);
+  const others = useMemo(() => searchOthers(submitted, opts), [submitted, opts]);
+  const results = { ...others, book: books, author: submitted ? entities.authors : [], publisher: submitted ? entities.publishers : [] };
   const shownSeries = submitted ? series : [];
   const strongSeries = shownSeries.filter((x) => x.strong);
   const weakSeries = shownSeries.filter((x) => !x.strong);
-  const total = resultCount(mock) - mock.book.length + books.length + shownSeries.length;
+  const total = searchKinds.reduce((sum, k) => sum + results[k].length, 0) + shownSeries.length;
   const count = total + people.length + (filter === "all" || filter === "book" ? (documents?.hits.length ?? 0) : 0);
   const booksLoading = Boolean(submitted) && booksFor !== submitted;
 
@@ -256,6 +276,7 @@ function SearchInner() {
   const top = results.book[0];
   const bridge = submitted && top && isLatin(submitted) !== isLatin(top.title) ? `${submitted} ↔ ${top.title}` : null;
   const bookCount = books.length + (booksMore ? "+" : "");
+  const countOf = (k: SearchKind) => (k === "book" ? bookCount : results[k].length + ((k === "author" || k === "publisher") && results[k].length >= ENTITIES_MAX[k] ? "+" : ""));
   const showDropdown = focused && q.trim().length > 0 && suggestions.length > 0;
   const chips: Filter[] = ["all", ...searchKinds];
   const shown = (k: SearchKind) => filter === "all" || filter === k;
@@ -353,7 +374,7 @@ function SearchInner() {
           <Chip key={c} active={filter === c} onClick={() => pickFilter(c)}>
             {c === "all" ? t("All", "সব") : t(...groupText[c])}
             {submitted && c !== "all" && results[c].length > 0 && (
-              <span className="tabular-nums opacity-70">{n(c === "book" ? bookCount : results[c].length)}</span>
+              <span className="tabular-nums opacity-70">{n(countOf(c))}</span>
             )}
           </Chip>
         ))}
@@ -458,7 +479,7 @@ function SearchInner() {
                     <div className="mb-2 flex items-center justify-between">
                       <h2 id={`g-${k}`} className="font-display text-lg font-bold tracking-tight">
                         {t(...groupText[k])}{" "}
-                        <span className="text-sm font-normal text-ink-soft tabular-nums">{n(k === "book" ? bookCount : list.length)}</span>
+                        <span className="text-sm font-normal text-ink-soft tabular-nums">{n(countOf(k))}</span>
                       </h2>
                       {k === "book" ? (
                         <Link
@@ -466,6 +487,13 @@ function SearchInner() {
                           className="inline-flex items-center gap-0.5 text-sm font-semibold text-forest underline-offset-4 hover:underline"
                         >
                           {t("All books", "সব বই")} <ChevronRight size={16} aria-hidden />
+                        </Link>
+                      ) : k === "author" || k === "publisher" ? (
+                        <Link
+                          href={`/${k}s?q=${encodeURIComponent(submitted)}`}
+                          className="inline-flex items-center gap-0.5 text-sm font-semibold text-forest underline-offset-4 hover:underline"
+                        >
+                          {t("All", "সব")} <ChevronRight size={16} aria-hidden />
                         </Link>
                       ) : filter === "all" && list.length > limit && (
                         <button
@@ -499,33 +527,28 @@ function SearchInner() {
                           </Row>
                         ))}
                       {k === "author" &&
-                        results.author.slice(0, limit).map((a) => {
-                          const r = authorRating(a);
+                        results.author.map((a) => {
+                          const [name, alt] = names.pair(a);
                           return (
-                            <Row key={a.id} href={mockAuthorHref(a.id)} lead={<Avatar name={a.nameAlt} photo={authorPhotos[MOCK_PEOPLE[a.id]?.id ?? ""]} />}>
-                              <p className="font-medium">{a.name}</p>
-                              <p className="text-sm text-ink-soft">
-                                {a.nameAlt} · {n(a.bookIds.length)} {t("books", "বই")}
-                                {r.avg > 0 && <> · ★ {n(r.avg)}</>}
-                              </p>
+                            <Row key={a.id} href={authorHref(a.slug ?? a.id)} lead={<Avatar name={a.alt ?? a.name} photo={a.photo} />}>
+                              <p className="font-medium">{name}</p>
+                              <p className="text-sm text-ink-soft">{[alt, `${n(groupNum(a.works))} ${t("books", "বই")}`].filter(Boolean).join(" · ")}</p>
                             </Row>
                           );
                         })}
                       {k === "publisher" &&
-                        results.publisher.slice(0, limit).map((p) => (
+                        results.publisher.map((p) => (
                           <Row
                             key={p.id}
-                            href={mockPublisherHref(p.id)}
+                            href={publisherHref(p.slug ?? p.id)}
                             lead={
-                              <span className="grid size-12 shrink-0 place-items-center rounded-xl font-serif text-xl text-white" style={{ background: p.color }} aria-hidden>
+                              <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-forest-soft font-serif text-xl text-forest" aria-hidden>
                                 {[...p.name][0]}
                               </span>
                             }
                           >
                             <p className="font-medium">{p.name}</p>
-                            <p className="text-sm text-ink-soft">
-                              {p.nameAlt} · {t(p.stall, n(p.stall.replace(/^Pavilion/, "প্যাভিলিয়ন").replace(/^Stall/, "স্টল")))}
-                            </p>
+                            <p className="text-sm text-ink-soft">{[p.alt, `${n(groupNum(p.works))} ${t("books", "বই")}`].filter(Boolean).join(" · ")}</p>
                           </Row>
                         ))}
                       {k === "shelf" &&

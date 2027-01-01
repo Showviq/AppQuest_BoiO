@@ -37,7 +37,7 @@ export default async function AuthorPage({
     if (!person) notFound();
     const filters = { author: person.id, q, sort };
     const uid = await getSessionUserId();
-    // Anthologies they wrote for go to "Appears in" (catalog/RULES.md "Anthologies").
+    // Anthologies they wrote for go to "Appears in" (docs/catalog/types.md "Anthologies").
     const anthologies = { author: person.id, anthology: "only" as const };
     const studyFilters = { author: person.id, type: "study" as const };
     const [list, appears, study, pieces, claim, sets, posts, ownPieces, followers, about] = await Promise.all([
@@ -46,7 +46,7 @@ export default async function AuthorPage({
       listWorksPage(studyFilters, 1).catch(() => undefined),
       authorPieces(person.id),
       pageClaim("person", person.id, uid).catch(() => undefined),
-      // Volumes and boxed sets fold into one card per set (catalog/RULES.md "Author pages: sets").
+      // Volumes and boxed sets fold into one card per set (docs/catalog/series.md "Author pages: sets").
       authorSets(person.id).catch(() => []),
       listPosts(uid, { by: person.id, kind: "post" }).catch(() => undefined),
       listPosts(uid, { by: person.id, kind: "piece" }).catch(() => undefined),

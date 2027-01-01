@@ -1,6 +1,8 @@
 import "server-only";
 import { sql } from "kysely";
+import { limited } from "@/server/auth/rate-limit";
 import { db } from "@/server/db";
+import { COMMENT_MAX, RATE, countChars } from "@/lib/limits";
 import { UUID_RE, type Notification, type NotificationKind, type ReviewComment } from "@/lib/reader-data";
 import { ReaderError } from "./library";
 
@@ -10,7 +12,11 @@ import { ReaderError } from "./library";
  * shelf (social.can_view) and that neither reader blocked the other.
  */
 
-export const COMMENT_MAX = 1000;
+/** The list and the badge: what is older or beyond this is not shown. */
+const NOTIFICATIONS_MAX = 100;
+/** A notification from someone blocked either way is in neither. */
+const fromUnblocked = (userId: string) => sql`(n.actor_id IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
+  WHERE (b.blocker_id = n.actor_id AND b.blocked_id = ${userId}::uuid) OR (b.blocker_id = ${userId}::uuid AND b.blocked_id = n.actor_id)))`;
 
 /** A live review the viewer may see, with its owner. Not found otherwise (same answer for hidden and missing). */
 async function visibleLog(viewer: string, logId: string) {
@@ -54,14 +60,6 @@ export async function setHeart(userId: string, logId: string, on: boolean): Prom
   return n?.heart_count ?? 0;
 }
 
-export async function myHearts(userId: string): Promise<string[]> {
-  const [logs, series] = await Promise.all([
-    db.selectFrom("library.log_heart").select("log_id as id").where("user_id", "=", userId).orderBy("created_at", "desc").limit(2000).execute(),
-    db.selectFrom("library.series_review_heart").select("review_id as id").where("user_id", "=", userId).orderBy("created_at", "desc").limit(500).execute(),
-  ]);
-  return [...logs, ...series].map((r) => r.id);
-}
-
 // ── comments ─────────────────────────────────────────────────────────────
 
 /** A review's comments the viewer may see: blocked readers' comments are left out, deleted ones too. */
@@ -75,14 +73,14 @@ export async function comments(viewer: string | null, logId: string): Promise<{ 
             WHERE (b.blocker_id = l.user_id AND b.blocked_id = ${viewer}::uuid) OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = l.user_id)))`.execute(db);
   const log = r.rows[0];
   if (!log) throw new ReaderError(404, "Review not found.");
+  // The newest 500, oldest first.
   const rows = await sql<{ id: string; parent_id: string | null; author_id: string; body: string; created_at: Date; handle: string; name: string | null }>`
-    SELECT c.id, c.parent_id, c.author_id, c.body, c.created_at, u.handle, u.display_name AS name
+    SELECT * FROM (SELECT c.id, c.parent_id, c.author_id, c.body, c.created_at, u.handle, u.display_name AS name
     FROM community.comment c JOIN identity.app_user u ON u.id = c.author_id AND u.deleted_at IS NULL
     WHERE c.target_type IN ('log', 'series_review') AND c.target_id = ${logId} AND c.deleted_at IS NULL AND c.hidden_at IS NULL
       AND (${viewer}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
             WHERE (b.blocker_id = c.author_id AND b.blocked_id = ${viewer}::uuid) OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = c.author_id)))
-    ORDER BY c.created_at
-    LIMIT 500`.execute(db);
+    ORDER BY c.created_at DESC LIMIT 500) x ORDER BY created_at`.execute(db);
   const shape = (c: (typeof rows.rows)[number]): ReviewComment => ({
     id: c.id,
     handle: c.author_id === viewer ? "me" : c.handle,
@@ -107,9 +105,10 @@ export async function addComment(userId: string, b: Record<string, unknown>) {
   const text = typeof b.text === "string" ? b.text.trim() : "";
   if (!UUID_RE.test(id)) throw new ReaderError(400, "Comment id must be a UUID.");
   if (!text) throw new ReaderError(400, "Write something first.");
-  if (text.length > COMMENT_MAX) throw new ReaderError(400, `At most ${COMMENT_MAX} characters.`);
+  if (countChars(text) > COMMENT_MAX) throw new ReaderError(400, `At most ${COMMENT_MAX} characters.`);
   const log = await visibleLog(userId, logId);
   if (log.comments_off && log.user_id !== userId) throw new ReaderError(403, "Comments are off for this review.");
+  if (await limited(`comment:${userId}`, RATE.commentsAndReplies)) throw new ReaderError(429, "Too many comments. Try again in a few minutes.");
   let parentAuthor: string | null = null;
   if (parentId) {
     const p = await db
@@ -141,14 +140,16 @@ export async function addComment(userId: string, b: Record<string, unknown>) {
 /** Delete a comment: its writer, or the reviewer on their own review. Replies go with it. */
 export async function removeComment(userId: string, commentId: string) {
   if (!UUID_RE.test(commentId)) throw new ReaderError(404, "Comment not found.");
-  const r = await sql<{ id: string }>`
-    UPDATE community.comment c SET deleted_at = now()
-    FROM library.review_ref l
-    WHERE c.id = ${commentId} AND c.deleted_at IS NULL AND l.id = c.target_id AND c.target_type = l.kind
-      AND (c.author_id = ${userId}::uuid OR l.user_id = ${userId}::uuid)
-    RETURNING c.id`.execute(db);
-  if (!r.rows.length) throw new ReaderError(404, "Comment not found.");
-  await db.updateTable("community.comment").set({ deleted_at: new Date() }).where("parent_id", "=", commentId).where("deleted_at", "is", null).execute();
+  const c = await db.selectFrom("community.comment").select(["author_id", "target_type", "target_id"]).where("id", "=", commentId).where("deleted_at", "is", null).executeTakeFirst();
+  // The review is asked for by its id: joined to the comment, the view behind it would read every review there is.
+  const review = c && (await sql<{ user_id: string }>`SELECT user_id FROM library.review_ref WHERE id = ${c.target_id} AND kind = ${c.target_type}`.execute(db)).rows[0];
+  if (!c || !review || (c.author_id !== userId && review.user_id !== userId)) throw new ReaderError(404, "Comment not found.");
+  await db
+    .updateTable("community.comment")
+    .set({ deleted_at: new Date() })
+    .where((eb) => eb.or([eb("id", "=", commentId), eb("parent_id", "=", commentId)]))
+    .where("deleted_at", "is", null)
+    .execute();
 }
 
 /** The reviewer turns comments on their review off or on. */
@@ -170,9 +171,8 @@ export async function setShelfSaved(userId: string, shelfId: string, on: boolean
   if (!UUID_RE.test(shelfId)) throw new ReaderError(404, "Shelf not found.");
   const r = await sql<{ owner_id: string }>`
     SELECT s.owner_id FROM social.shelf s
-    WHERE s.id = ${shelfId} AND s.deleted_at IS NULL AND s.is_public AND social.can_view(${userId}::uuid, s.owner_id)
-      AND NOT EXISTS (SELECT 1 FROM social.block b WHERE (b.blocker_id = s.owner_id AND b.blocked_id = ${userId}::uuid)
-                                                    OR (b.blocker_id = ${userId}::uuid AND b.blocked_id = s.owner_id))`.execute(db);
+    WHERE s.id = ${shelfId} AND (NOT ${on}::boolean  -- letting go is always possible
+      OR (s.deleted_at IS NULL AND s.hidden_at IS NULL AND s.is_public AND social.can_view(${userId}::uuid, s.owner_id)))`.execute(db);
   const shelf = r.rows[0];
   if (!shelf) throw new ReaderError(404, "Shelf not found.");
   if (shelf.owner_id === userId) throw new ReaderError(400, "This is your own shelf.");
@@ -193,37 +193,20 @@ export async function setShelfSaved(userId: string, shelfId: string, on: boolean
   return n?.save_count ?? 0;
 }
 
-export async function mySavedShelves(userId: string): Promise<string[]> {
-  const rows = await db
-    .selectFrom("social.shelf_save as v")
-    .innerJoin("social.shelf as s", "s.id", "v.shelf_id")
-    .select("v.shelf_id")
-    .where("v.user_id", "=", userId)
-    .where("s.deleted_at", "is", null)
-    .orderBy("v.saved_at", "desc")
-    .execute();
-  return rows.map((r) => r.shelf_id);
-}
-
 // ── notifications ────────────────────────────────────────────────────────
 
-export async function unreadCount(userId: string): Promise<number> {
-  const r = await db
-    .selectFrom("ops.notification")
-    .select((eb) => eb.fn.countAll<number>().as("n"))
-    .where("user_id", "=", userId)
-    .where("read_at", "is", null)
-    .executeTakeFirst();
-  return Number(r?.n ?? 0);
-}
+/** SQL for the badge: unread ones, as far as the list goes. */
+export const unreadCount = (userId: string) => sql<number>`(SELECT count(*)::int FROM (
+  SELECT 1 FROM ops.notification n WHERE n.user_id = ${userId} AND n.read_at IS NULL AND ${fromUnblocked(userId)} LIMIT ${NOTIFICATIONS_MAX}) x)`;
 
 /** My newest notifications (blocked readers left out), with the book a review is about. */
 export async function notifications(userId: string): Promise<Notification[]> {
   const rows = await sql<{ id: string; kind: NotificationKind; handle: string | null; name: string | null; object_id: string | null; work_id: string | null; series_id: string | null; series: string | null; created_at: Date; read_at: Date | null; page_type: "person" | "publisher" | null; page: string | null; page_slug: string | null }>`
     SELECT n.id, n.kind, pg.type AS page_type, pg.name AS page, (SELECT s.slug FROM catalog.slug s WHERE s.entity_type = pg.type AND s.entity_id = pg.id AND s.is_primary LIMIT 1) AS page_slug, u.handle, u.display_name AS name, n.object_id, l.work_id, l.series_id, s.title AS series, n.created_at, n.read_at
-    FROM ops.notification n
+    FROM (SELECT * FROM ops.notification n WHERE n.user_id = ${userId} AND ${fromUnblocked(userId)} ORDER BY n.created_at DESC LIMIT ${NOTIFICATIONS_MAX}) n
     LEFT JOIN identity.app_user u ON u.id = n.actor_id
-    LEFT JOIN library.review_ref l ON l.id = n.object_id AND n.kind IN ('heart', 'comment', 'reply')
+    -- One review at a time (LIMIT): joined as a whole, the view would read every review there is.
+    LEFT JOIN LATERAL (SELECT r.work_id, r.series_id FROM library.review_ref r WHERE r.id = n.object_id AND n.kind IN ('heart', 'comment', 'reply') LIMIT 1) l ON true
     LEFT JOIN catalog.series s ON s.id = l.series_id
     LEFT JOIN community.author_post pp ON pp.id = n.object_id AND n.kind = 'publisher_post'
     LEFT JOIN LATERAL (
@@ -231,11 +214,7 @@ export async function notifications(userId: string): Promise<Notification[]> {
         WHERE n.kind IN ('publisher_post', 'team_invite', 'team_role', 'page_removed') AND b.id = coalesce(pp.publisher_id, n.object_id)
       UNION ALL SELECT 'person', a.id, coalesce(a.name_bn, a.name_rom) FROM catalog.person a WHERE n.kind = 'page_removed' AND a.id = n.object_id
       LIMIT 1) pg ON true
-    WHERE n.user_id = ${userId}
-      AND (n.actor_id IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
-            WHERE (b.blocker_id = n.actor_id AND b.blocked_id = ${userId}::uuid) OR (b.blocker_id = ${userId}::uuid AND b.blocked_id = n.actor_id)))
-    ORDER BY n.created_at DESC
-    LIMIT 100`.execute(db);
+    ORDER BY n.created_at DESC`.execute(db);
   return rows.rows.map((r) => ({
     id: r.id,
     kind: r.kind,

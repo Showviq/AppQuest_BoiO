@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The reading model end to end (docs/14-reading-model.md) against a running app with the Applink mock: the
+// The reading model end to end (docs/app/reading.md) against a running app with the Applink mock: the
 // browser's rules (lib/reading.ts) run here, their difference is saved, and what the server gives back
 // must be the same state. Then what others see, and the refusals.
 //

@@ -32,11 +32,16 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Next's memory copy of the page cache, in characters (Bangla takes two bytes each). The default, 50 MB, is too
+  // much beside PostgreSQL on 1 GB; what is not in it comes from disk.
+  cacheMaxMemorySize: 16 * 1024 * 1024,
   poweredByHeader: false,
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
       // The characters' drawings: kept by the browser for a week, refreshed in the background after.
+      { source: "/brand/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
+      { source: "/sacred/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
       { source: "/characters/:file([a-z-]+\\.svg)", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
     ];
   },

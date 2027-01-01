@@ -3,14 +3,17 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "kysely";
+import { limited } from "@/server/auth/rate-limit";
 import { db } from "@/server/db";
-import { SHELF_BOOKS_MAX, SHELF_DESCRIPTION_MAX, SHELF_NAME_MAX, SHELF_NOTE_MAX, SHELF_PHOTO, countChars } from "@/lib/limits";
+import { RATE, SHELF_BOOKS_MAX, SHELF_DESCRIPTION_MAX, SHELF_NAME_MAX, SHELF_NOTE_MAX, SHELF_PHOTO, countChars } from "@/lib/limits";
 import { type CustomShelf, SHELF_COVER_STYLES, SHELF_VIEWS, type ShelfPage, UUID_RE } from "@/lib/reader-data";
+import { cleanPicture } from "@/server/picture";
 import { isShared } from "./kept-private";
 import { ReaderError } from "./library";
+import { oneAtATime } from "./lock";
 import { themesOf } from "./shelf-themes";
 
-/** Shelves = Letterboxd lists (D-018, D-079): ordered, public or private. Any book type can be shelved (D-031). */
+/** Shelves = Letterboxd lists (D-079): ordered, public or private. Any book type can be shelved (D-121). */
 
 const MAX_SHELVES = 100;
 /** A full shelf with a note on every book: more than the default JSON limit. */
@@ -54,20 +57,10 @@ const shape = (s: Row, items: { work_id: string; note: string | null }[]): Custo
 });
 
 export async function myShelves(userId: string): Promise<CustomShelf[]> {
-  const [shelves, items] = await Promise.all([
-    db.selectFrom("social.shelf").selectAll().where("owner_id", "=", userId).where("deleted_at", "is", null).orderBy("created_at").execute(),
-    db
-      .selectFrom("social.shelf_item as i")
-      .innerJoin("social.shelf as s", "s.id", "i.shelf_id")
-      .select(["i.shelf_id", "i.work_id", "i.note"])
-      .where("s.owner_id", "=", userId)
-      .where("s.deleted_at", "is", null)
-      .orderBy("i.position")
-      .execute(),
-  ]);
-  const books = new Map<string, typeof items>();
-  for (const i of items) (books.get(i.shelf_id) ?? books.set(i.shelf_id, []).get(i.shelf_id)!).push(i);
-  return shelves.map((s) => shape(s, books.get(s.id) ?? []));
+  const { rows } = await sql<Row & { books: { work_id: string; note: string | null }[] | null }>`
+    SELECT s.*, (SELECT json_agg(json_build_object('work_id', i.work_id, 'note', i.note) ORDER BY i.position) FROM social.shelf_item i WHERE i.shelf_id = s.id) AS books
+    FROM social.shelf s WHERE s.owner_id = ${userId} AND s.deleted_at IS NULL ORDER BY s.created_at`.execute(db);
+  return rows.map((s) => shape(s, s.books ?? []));
 }
 
 /** A shelf by its shared link: public and visible to this viewer, or the viewer's own. */
@@ -141,10 +134,14 @@ export async function putShelf(userId: string, id: string, b: Record<string, unk
     themes: await themesOf([...items.keys()]),
   };
 
+  const there = await db.selectFrom("social.shelf").select("id").where("id", "=", id).executeTakeFirst();
+  if (!there && (await limited(`shelf-new:${userId}`, RATE.shelvesCreated))) throw new ReaderError(429, "Too many new shelves today. Try again tomorrow.");
+
   await db.transaction().execute(async (trx) => {
     const owner = await trx.selectFrom("social.shelf").select(["owner_id", "deleted_at"]).where("id", "=", id).forUpdate().executeTakeFirst();
     if (owner && (owner.owner_id !== userId || owner.deleted_at)) throw new ReaderError(404, "Shelf not found.");
     if (!owner) {
+      await oneAtATime(trx, `shelf:${userId}`);
       const { n } = await trx
         .selectFrom("social.shelf")
         .select((eb) => eb.fn.countAll<number>().as("n"))
@@ -157,14 +154,15 @@ export async function putShelf(userId: string, id: string, b: Record<string, unk
     } else {
       await trx.updateTable("social.shelf").set(row).where("id", "=", id).execute();
     }
-    // Replace the books, keeping the browser's order (positions 1, 2, 3 …).
-    await trx.deleteFrom("social.shelf_item").where("shelf_id", "=", id).execute();
-    if (items.size) {
-      await trx
-        .insertInto("social.shelf_item")
-        .values([...items].map(([work_id, note], i) => ({ shelf_id: id, work_id, note, position: String(i + 1) })))
-        .execute();
-    }
+    // The browser's order is positions 1, 2, 3 … Only what changed is written, so a book keeps the day it was added
+    // ("shelves with this book" shows the last to take it).
+    await sql`DELETE FROM social.shelf_item WHERE shelf_id = ${id} AND work_id <> ALL(${[...items.keys()]}::uuid[])`.execute(trx);
+    if (items.size)
+      await sql`
+        INSERT INTO social.shelf_item AS i (shelf_id, work_id, note, position)
+        SELECT ${id}::uuid, x.work, x.note, x.n FROM unnest(${[...items.keys()]}::uuid[], ${[...items.values()]}::text[]) WITH ORDINALITY x(work, note, n)
+        ON CONFLICT (shelf_id, work_id) DO UPDATE SET note = EXCLUDED.note, position = EXCLUDED.position
+        WHERE (i.note, i.position) IS DISTINCT FROM (EXCLUDED.note, EXCLUDED.position)`.execute(trx);
   });
 }
 
@@ -173,7 +171,7 @@ export async function removeShelf(userId: string, id: string) {
   await db.transaction().execute(async (trx) => {
     const r = await trx.updateTable("social.shelf").set({ deleted_at: new Date() }).where("id", "=", id).where("owner_id", "=", userId).where("deleted_at", "is", null).executeTakeFirst();
     if (!r.numUpdatedRows) throw new ReaderError(404, "Shelf not found.");
-    await trx.updateTable("social.activity").set({ deleted_at: new Date() }).where("object_id", "=", id).execute();
+    await trx.updateTable("social.activity").set({ deleted_at: new Date() }).where("actor_id", "=", userId).where("object_id", "=", id).where("deleted_at", "is", null).execute();
   });
   await dropPhoto(id);
 }
@@ -185,26 +183,17 @@ const PHOTO_DIR = path.join(process.cwd(), ".data", "shelf-photos");
 const EXT = { "image/webp": "webp", "image/jpeg": "jpg" } as const;
 export type PhotoType = keyof typeof EXT;
 
-/** The real type of the bytes, whatever the browser said. */
-export function photoType(b: Buffer): PhotoType | null {
-  if (b.length > 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") return "image/webp";
-  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
-  return null;
-}
-
 async function dropPhoto(id: string) {
   for (const ext of Object.values(EXT)) await rm(path.join(PHOTO_DIR, `${id}.${ext}`), { force: true });
 }
 
-export async function setPhoto(userId: string, id: string, bytes: Buffer): Promise<string> {
+export async function setPhoto(userId: string, id: string, sent: Buffer): Promise<string> {
   if (!UUID_RE.test(id)) throw new ReaderError(404, "Shelf not found.");
-  const type = photoType(bytes);
-  if (!type) throw new ReaderError(415, "WebP or JPEG only.");
-  if (bytes.length > SHELF_PHOTO.maxBytes) throw new ReaderError(413, "Picture too large.");
   const mine = await db.selectFrom("social.shelf").select("id").where("id", "=", id).where("owner_id", "=", userId).where("deleted_at", "is", null).executeTakeFirst();
   if (!mine) throw new ReaderError(404, "Shelf not found.");
+  const bytes = await cleanPicture(sent, SHELF_PHOTO);
   await mkdir(PHOTO_DIR, { recursive: true });
-  const key = `${id}.${EXT[type]}`;
+  const key = `${id}.webp`;
   const tmp = path.join(PHOTO_DIR, `${key}.${randomUUID()}.tmp`);
   await writeFile(tmp, bytes);
   await dropPhoto(id);

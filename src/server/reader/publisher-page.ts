@@ -12,7 +12,7 @@ import { limited } from "@/server/auth/rate-limit";
 import { atPublisherEdition, getWorkHits, listWorksCached } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { ReaderError } from "./library";
-import { photoType } from "./shelves";
+import { cleanPicture } from "@/server/picture";
 import { teamRole } from "./teams";
 
 /** A publisher's look and sections (D-089). Admins set the look; the whole team sets the sections. */
@@ -132,13 +132,11 @@ async function saveKey(userId: string, id: string, which: PublisherPicture, key:
   await db.updateTable("community.publisher_page").set((eb) => ({ [col]: key, picture_version: eb("picture_version", "+", 1), updated_by: userId, updated_at: new Date() })).where("publisher_id", "=", id).execute();
 }
 
-export async function setPagePicture(userId: string, id: string, which: PublisherPicture, bytes: Buffer) {
+export async function setPagePicture(userId: string, id: string, which: PublisherPicture, sent: Buffer) {
   await role(userId, id, true);
-  const type = photoType(bytes);
-  if (!type) throw new ReaderError(415, "WebP or JPEG only.");
-  if (bytes.length > (which === "cover" ? PUBLISHER_COVER : PUBLISHER_LOGO).maxBytes) throw new ReaderError(413, "Picture too large.");
+  const bytes = await cleanPicture(sent, which === "cover" ? PUBLISHER_COVER : PUBLISHER_LOGO);
   await mkdir(DIR, { recursive: true });
-  const key = `${id}-${which}.${type === "image/webp" ? "webp" : "jpg"}`;
+  const key = `${id}-${which}.webp`;
   const tmp = path.join(DIR, `${key}.${randomUUID()}.tmp`);
   await writeFile(tmp, bytes);
   await drop(id, which);

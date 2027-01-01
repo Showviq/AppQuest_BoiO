@@ -5,7 +5,7 @@ import { NEW_ACCOUNT } from "@/lib/limits";
 import { isVideoId } from "@/lib/youtube";
 import { ReaderError } from "./error";
 
-/** A YouTube video on a review (D-079): an id, never a link, and not from new accounts (docs/09 §3). */
+/** A YouTube video on a review (D-082): an id, never a link, and not from new accounts (docs/app/safety.md). */
 
 /** The id in a request: null = no video. Anything else that isn't an id is refused, without repeating it. */
 export function videoIdOf(v: unknown): string | null {
@@ -14,7 +14,7 @@ export function videoIdOf(v: unknown): string | null {
   return v;
 }
 
-/** Past the new-account limits of docs/09 §3: old enough, with some books in the library. */
+/** Past the new-account limits of docs/app/safety.md: old enough, with some books in the library. */
 export async function settledAccount(userId: string) {
   const r = await sql<{ ok: boolean }>`
     SELECT u.created_at <= now() - make_interval(days => ${NEW_ACCOUNT.days})

@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "kysely";
 import { limited } from "@/server/auth/rate-limit";
 import { db } from "@/server/db";
-import { COMMENT_MAX, REPORTER_MIN_DAYS, REPORTS_PER_DAY, REPORTS_TO_HIDE, REPORT_NOTE_MAX, countChars } from "@/lib/limits";
+import { COMMENT_MAX, RATE, REPORTER_MIN_DAYS, REPORTS_TO_HIDE, REPORT_NOTE_MAX, countChars } from "@/lib/limits";
 import { REPORT_REASONS, type NotificationKind, type ReportReason, type ReviewComment, type TalkType, UUID_RE } from "@/lib/reader-data";
 import { ReaderError } from "./library";
 import { groupFor } from "./groups";
@@ -112,13 +112,14 @@ export async function heartOn(userId: string, b: Record<string, unknown>) {
 /** Comments the viewer may see: deleted, hidden and blocked readers' ones are left out. */
 export async function commentsOn(viewer: string | null, type: string, id: string): Promise<{ comments: ReviewComment[] }> {
   const x = await target(viewer, type, id);
+  // The pinned one and the newest 500, oldest first.
   const { rows } = await sql<{ id: string; parent_id: string | null; author_id: string; body: string; created_at: Date; handle: string; name: string | null }>`
-    SELECT c.id, c.parent_id, c.author_id, c.body, c.created_at, u.handle::text AS handle, u.display_name AS name
+    SELECT * FROM (SELECT c.id, c.parent_id, c.author_id, c.body, c.created_at, u.handle::text AS handle, u.display_name AS name
     FROM community.comment c JOIN identity.app_user u ON u.id = c.author_id AND u.deleted_at IS NULL
     WHERE c.target_type = ${x.type} AND c.target_id = ${x.id} AND c.deleted_at IS NULL AND c.hidden_at IS NULL
       AND (${viewer}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM social.block b
             WHERE (b.blocker_id = c.author_id AND b.blocked_id = ${viewer}::uuid) OR (b.blocker_id = ${viewer}::uuid AND b.blocked_id = c.author_id)))
-    ORDER BY c.created_at LIMIT 500`.execute(db);
+    ORDER BY c.id IS NOT DISTINCT FROM ${x.pinned ?? null}::uuid DESC, c.created_at DESC LIMIT 500) y ORDER BY created_at`.execute(db);
   const shape = (c: (typeof rows)[number]): ReviewComment => ({
     id: c.id,
     handle: c.author_id === viewer ? "me" : c.handle,
@@ -151,7 +152,7 @@ export async function addCommentOn(userId: string, b: Record<string, unknown>) {
   if (!notify) throw new ReaderError(400, "No comments here.");
   const no = await x.kind.refuses?.(userId, x.id);
   if (no) throw new ReaderError(403, no);
-  if (await limited(`comment:${userId}`, { max: 20, windowMs: 600_000 })) throw new ReaderError(429, "Too many comments. Try again in a few minutes.");
+  if (await limited(`comment:${userId}`, RATE.commentsAndReplies)) throw new ReaderError(429, "Too many comments. Try again in a few minutes.");
   let parentAuthor: string | null = null;
   const parentId = typeof b.parentId === "string" && UUID_RE.test(b.parentId) ? b.parentId : null;
   if (parentId) {
@@ -205,7 +206,7 @@ export async function report(userId: string, b: Record<string, unknown>) {
   const x = await target(userId, b.type, b.id);
   if (x.ownerId === userId) throw new ReaderError(400, "This is your own.");
   if (!REPORT_REASONS.includes(b.reason as ReportReason)) throw new ReaderError(400, "Choose a reason.");
-  if (await limited(`report:${userId}`, { max: REPORTS_PER_DAY, windowMs: 86_400_000 })) throw new ReaderError(429, "Too many reports today.");
+  if (await limited(`talk-report:${userId}`, RATE.reports)) throw new ReaderError(429, "Too many reports today.");
   const note = typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, REPORT_NOTE_MAX) : null;
   // What a group's own owner or moderator wrote is for staff to judge, not for them.
   const groupId = x.groupId && !(await runsGroup(x.ownerId, x.groupId)) ? x.groupId : null;

@@ -1,8 +1,8 @@
 "use client";
 
-// My ratings and reviews of audiobooks (an audiobook is its own title, D-027). Kept on this
+// My ratings and reviews of audiobooks (a recording hosted by us is its own title, D-115). Kept on this
 // device until the backend: there they become library.log rows whose work_id is the
-// audiobook id (db/schema/app-v0-draft.sql).
+// audiobook id.
 
 import { useCallback, useEffect, useState } from "react";
 import { REVIEW_MAX } from "@/lib/limits";

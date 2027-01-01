@@ -1,12 +1,12 @@
 "use client";
 
-// Author posts (D-027): verified authors publish notes, excerpts, updates and pieces (D-059). Readers can
+// Posts (D-086): every reader publishes pieces, verified authors also notes, excerpts and updates. Readers can
 // like or dislike (one each, toggles); the like count is public, the dislike count is only sent to the
 // writer. Comments are two levels, with the author's own marked and one pinned. Demo writers are invented
 // and carry the Demo label.
 
 import { BadgeCheck, BookOpen, BookOpenText, CalendarDays, Check, ChevronLeft, ChevronRight, Ellipsis, EyeOff, Feather, Flag, type LucideIcon, MapPin, Megaphone, MessageCircle, MessageSquareText, Pencil, Pin, PinOff, Quote, ScrollText, ThumbsDown, ThumbsUp, Trash2, UserPlus } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { guestMay } from "@/components/guest-gate";

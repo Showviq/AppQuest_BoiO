@@ -24,7 +24,7 @@ import { isShared } from "./kept-private";
 import { ReaderError, fromHalf } from "./library";
 
 /**
- * Finding readers through books (D-079): who shares my taste, who reads the same book now, who has read
+ * Finding readers through books (D-081): who shares my taste, who reads the same book now, who has read
  * a book. Rules for every list here: `shown()` (may the viewer see them, and do they want to be listed).
  *
  * Bounded by design: at most MINE of my books, the newest PER_BOOK readers of each (index
@@ -37,8 +37,8 @@ const MINE = 150;
 const PER_BOOK = 300;
 const POOL = 200;
 const LIST = 30;
-/** Reviews are popular by the hearts on the newest this many activities, so new reviewers get a turn. */
-const RECENT_ACTIVITY = 5000;
+/** Reviewers are popular by the hearts on the newest this many reviews, so new ones get a turn. */
+const RECENT_REVIEWS = 2000;
 
 /**
  * Books whose readers may be matched and listed. A sacred text is read in private (lib/book-types.ts `shared`), so it
@@ -119,7 +119,7 @@ export async function readingTheSame(viewer: string, { limit = LIST, among }: Ma
 }
 
 /** Read the books in my Favourite 10. */
-export async function readMyFavourites(viewer: string, { limit = LIST, among }: MatchOptions = {}): Promise<FavouritesReader[]> {
+async function readMyFavourites(viewer: string, { limit = LIST, among }: MatchOptions = {}): Promise<FavouritesReader[]> {
   const { rows } = await sql<CardRow & { ids: string[] }>`
     WITH mine AS MATERIALIZED (
       SELECT work_id, favourite_pos FROM library.entry WHERE user_id = ${viewer} AND favourite_pos IS NOT NULL AND ${isShared(sql`work_id`)}
@@ -138,11 +138,11 @@ export async function readMyFavourites(viewer: string, { limit = LIST, among }: 
 export async function popularReviewers(viewer: Viewer, { limit = LIST }: { limit?: number } = {}): Promise<PopularReviewer[]> {
   const { rows } = await sql<CardRow & { reviews: number; hearts: number }>`
     WITH recent AS (
-      SELECT object_id, verb FROM social.activity WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ${RECENT_ACTIVITY}
+      SELECT user_id, heart_count FROM library.log WHERE review IS NOT NULL AND deleted_at IS NULL AND hidden_at IS NULL
+      ORDER BY created_at DESC, id DESC LIMIT ${RECENT_REVIEWS}
     ), found AS (
       SELECT l.user_id, count(*)::int AS reviews, sum(l.heart_count)::int AS hearts
-      FROM recent r JOIN library.log l ON l.id = r.object_id
-      WHERE r.verb = 'reviewed' AND l.review IS NOT NULL AND l.deleted_at IS NULL AND l.hidden_at IS NULL AND l.user_id IS DISTINCT FROM ${viewer}::uuid
+      FROM recent l WHERE l.user_id IS DISTINCT FROM ${viewer}::uuid
       GROUP BY l.user_id HAVING sum(l.heart_count) > 0 ORDER BY sum(l.heart_count) + 2 * count(*) DESC, l.user_id LIMIT ${POOL}
     )
     SELECT ${CARD}, f0.reviews, f0.hearts FROM found f0 JOIN identity.app_user u ON u.id = f0.user_id

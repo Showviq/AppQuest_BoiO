@@ -15,7 +15,7 @@ import { PageTitle } from "@/components/ui";
 type Item = { href: string; en: string; bn: string; icon: typeof Search };
 type Group = { en: string; bn: string; items: Item[] };
 
-// Grouped as in docs/10-information-architecture.md §4, most used first.
+// Grouped as in docs/app/screens.md, most used first.
 const groups: Group[] = [
   {
     en: "Find",

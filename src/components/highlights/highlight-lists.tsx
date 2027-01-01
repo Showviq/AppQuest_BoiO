@@ -4,7 +4,7 @@
 // the book filter chip and the by-book grouping.
 
 import { BookOpen, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BookCover } from "@/components/book-cover";
 import { HighlightCard } from "@/components/highlights/highlight-ui";

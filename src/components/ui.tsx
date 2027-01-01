@@ -337,14 +337,6 @@ export function PasswordInput({ className = "", ...props }: React.InputHTMLAttri
   );
 }
 
-export function TextLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="text-sm font-medium text-forest underline-offset-4 hover:underline">
-      {children}
-    </Link>
-  );
-}
-
 export function SectionHead({ title, href }: { title: string; href?: string }) {
   const t = useT();
   return (
@@ -640,35 +632,6 @@ export function Rail({
           <ChevronRight size={18} />
         </button>
       )}
-    </div>
-  );
-}
-
-/**
- * Cover banner + avatar/logo + actions. The avatar overlaps the banner;
- * actions sit below the banner so nothing collides.
- */
-export function Hero({
-  background,
-  banner,
-  avatar,
-  actions,
-}: {
-  background: string;
-  banner?: React.ReactNode;
-  avatar: React.ReactNode;
-  actions?: React.ReactNode;
-}) {
-  return (
-    <div>
-      <div className="relative -mx-4 h-32 overflow-hidden lg:mx-0 lg:rounded-2xl" style={{ background }} aria-hidden>
-        <span className="hero-sheen absolute inset-0" />
-        {banner}
-      </div>
-      <div className="flex items-start justify-between gap-3">
-        <div className="relative z-10 -mt-10 shrink-0">{avatar}</div>
-        {actions && <div className="mt-3 flex flex-wrap justify-end gap-2">{actions}</div>}
-      </div>
     </div>
   );
 }

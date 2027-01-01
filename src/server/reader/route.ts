@@ -13,6 +13,8 @@ type Handler = (user: User, body: Record<string, unknown>) => Promise<unknown>;
 
 const fail = (e: unknown) => {
   if (e instanceof ReaderError) return NextResponse.json({ error: e.message }, { status: e.status });
+  // Two saves in the same moment wanted the same one place, and the database let one through. The screen reloads and shows it.
+  if (["23505", "40P01"].includes((e as { code?: string }).code ?? "")) return NextResponse.json({ error: "Changed somewhere else at the same time. Try again." }, { status: 409 });
   console.error("[reader]", (e as Error).message);
   return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
 };

@@ -50,7 +50,7 @@ export default async function PublisherPage({
       getWorkHits(seed.map((x) => x.workId))
         .then((h) => atPublisherEdition(h, publisher.id))
         .catch(() => []),
-      // Reports and documents, and study books, are not in the main list (catalog/RULES.md "Book types"): their own tabs.
+      // Reports and documents, and study books, are not in the main list (docs/catalog/types.md "Book types"): their own tabs.
       listWorksPage(reportFilters, 1).catch(() => undefined),
       listWorksPage(studyFilters, 1).catch(() => undefined),
       followerCount(publisher.id, "publisher").catch(() => 0),

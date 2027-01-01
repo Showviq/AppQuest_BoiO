@@ -7,7 +7,7 @@
 import { CoverMenu } from "@/components/covers/cover-menu";
 import { By, useNames, Title } from "@/components/names";
 import { Check, LayoutGrid, LibraryBig, List } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useRef, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useNum, useT } from "@/components/i18n";

@@ -41,6 +41,8 @@ const r2 = await call("/api/auth/otp/verify", { otp: "000000" });
 expect("wrong code refused", r2.status === 400, JSON.stringify(r2));
 const r3 = await call("/api/auth/otp/verify", { otp: "123456" });
 expect("right code joins", r3.status === 200 && r3.json?.user?.membership === "active", JSON.stringify(r3));
+const early = await call("/api/auth/login", { phone, password: "timing-equaliser" });
+expect("no password set yet: no login, not even with the old stand-in", early.status === 401, JSON.stringify(early));
 const r4 = await call("/api/auth/profile", { name: "Smoke Test", password: "smoke-pass-1" });
 expect("profile step", r4.status === 200 && r4.json?.user?.profileComplete, JSON.stringify(r4));
 const me = await call("/api/auth/me", undefined, { method: "GET" });

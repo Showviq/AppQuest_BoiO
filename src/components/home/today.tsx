@@ -1,6 +1,6 @@
 "use client";
 
-// Home top (D-027, docs/10 §5.1): the Today card (greeting, streak, today's quiz, A reader
+// Home top (D-027, docs/app/screens.md): the Today card (greeting, streak, today's quiz, A reader
 // highlighted) and the Continue row (Reading with progress, audiobook resume; tap = + sheet on Progress).
 
 import { copyPages } from "@/lib/editions";
@@ -17,7 +17,6 @@ import { readingStreak, useLibrary } from "@/components/library-store";
 import { Countdown, useDailyQuiz } from "@/components/play/daily-quiz";
 import { Rail } from "@/components/ui";
 import { getBook } from "@/lib/mock-data";
-import { getAudiobook } from "@/lib/mock/audio";
 import { HighlightSource, highlightHref } from "@/components/highlights/highlight-ui";
 import { dayNumber } from "@/lib/dates";
 import type { Highlight } from "@/lib/reader-data";
@@ -118,7 +117,7 @@ export function ContinueRow() {
       const book = getBook(id);
       return book ? [{ book, page: e.page ?? 0, total: copyPages(e, book) }] : [];
     });
-  const ab = audio.audioId ? getAudiobook(audio.audioId) : undefined;
+  const ab = audio.book;
   const abBook = ab ? getBook(ab.bookId) : undefined;
   if (!reading.length && !ab) return <StillReadingPrompt />;
 

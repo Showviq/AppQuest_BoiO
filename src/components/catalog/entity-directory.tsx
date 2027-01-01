@@ -5,7 +5,7 @@
 
 import { useNames } from "@/components/names";
 import { BadgeCheck, DatabaseZap, SearchX, Users } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { AuthorRows, genreAuthorsHref } from "@/components/catalog/authors-by-genre";

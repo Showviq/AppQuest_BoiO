@@ -1,10 +1,10 @@
 "use client";
 
-// The diary (docs/14-reading-model.md): every line can be opened, put right or deleted. One list for the
+// The diary (docs/app/reading.md): every line can be opened, put right or deleted. One list for the
 // Diary page and for one book, and the sheet with the days a book was read.
 
 import { BookCheck, BookOpen, BookX, CalendarPlus, ChevronRight, FileText, NotebookPen, Plus, Star, Trash2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useMemo, useState } from "react";
 import { useFmt, useNum, useT } from "@/components/i18n";
 import { MyCover } from "@/components/library/my-cover";

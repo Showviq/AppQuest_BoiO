@@ -22,7 +22,7 @@ const decode = (s: string) => {
 };
 
 /**
- * A famous poem / story / essay: /piece/<slug> (catalog/RULES.md "Pieces"). An id or old key goes to
+ * A famous poem / story / essay: /piece/<slug> (docs/catalog/pieces.md "Pieces"). An id or old key goes to
  * the slug; a piece that has since become a catalog book of its own goes to that book for good.
  * A public-domain text is read right here (server-rendered, from catalog.piece_text).
  */

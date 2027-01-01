@@ -64,6 +64,8 @@ type Kept = { stamp: string; at: number; v: unknown };
 const lastingMem = new Map<string, Kept>();
 const lastingBusy = new Map<string, Promise<unknown>>();
 const LASTING_MEM = 300;
+/** Raise it when what a kept list holds or means changes: the key no longer sees the code (see pageCached). */
+const LIST_SHAPE = "1";
 /** How long memory answers before asking the disk cache, which knows when six hours are over. */
 const LASTING_LOOK = 5 * 60_000;
 /**
@@ -84,8 +86,8 @@ async function lasting<T>(key: string, compute: () => Promise<T>): Promise<T> {
     const id = `${stamp}|${key}|${run === inLine}`; // a visitor never joins a renewal that is still in line
     const busy = lastingBusy.get(id);
     if (busy) return busy as Promise<T>;
-    // One callback for both: Next makes the callback's source part of the key.
-    const p = unstable_cache(() => run(compute), ["catalog", ver, covers, key], { revalidate: 6 * 60 * 60 })()
+    // Bound, as in pageCached: the key stays the same from one build to the next.
+    const p = unstable_cache((() => run(compute)).bind(null), ["catalog", LIST_SHAPE, ver, covers, key], { revalidate: 6 * 60 * 60 })()
       .then((v) => {
         lastingMem.delete(key);
         lastingMem.set(key, { stamp, at: Date.now(), v });
@@ -134,14 +136,25 @@ export function catalogEdited(): void {
 /**
  * One entity's page data (book, author, publisher pages): the same for every visitor, so it is kept
  * on disk like the rails (lasting). The key holds the snapshot, the edit stamp (an edit shows within
- * a minute, at once for its editor's server) and the UTC day (today's edition and cover rotate daily).
+ * a minute, at once for its editor's server) and the day in Dhaka (today's edition and cover rotate daily).
+ * Next adds the callback's source to the key, and a build may rename its variables: bound, every callback reads
+ * the same, so a deploy keeps what is kept. Two askers of one page (its metadata and itself) share the work.
+ * Never call one cached function inside another's compute: Next does not read the cache there.
  */
 const PAGE_SHAPE = "12"; // raise it when what a page's data holds changes: pages kept by older code are then not used
+const pageBusy = new Map<string, Promise<unknown>>();
 async function pageCached<T>(kind: string, id: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
-  const day = new Date().toISOString().slice(0, 10);
-  return unstable_cache(compute, ["catalog-page", PAGE_SHAPE, ver, stamp.edits, stamp.covers, day, kind, id], { revalidate: 6 * 60 * 60 })();
+  const parts = ["catalog-page", PAGE_SHAPE, ver, stamp.edits, stamp.covers, dhakaDay(), kind, id];
+  const key = parts.join("|");
+  const busy = pageBusy.get(key) as Promise<T> | undefined;
+  if (busy) return busy;
+  const p = unstable_cache(compute.bind(null), parts, { revalidate: 6 * 60 * 60 })().finally(() => pageBusy.delete(key));
+  pageBusy.set(key, p);
+  return p;
 }
+/** The day serving.daily_pick rotates by (002_serving.sql): Dhaka is UTC+6 all year. */
+const dhakaDay = () => new Date(Date.now() + 6 * 60 * 60_000).toISOString().slice(0, 10);
 
 export type WorkHit = {
   work_id: string;
@@ -201,7 +214,7 @@ export type Edition = {
   publisher: string | null;
   publisher_id: string | null;
   publisher_slug: string | null;
-  /** The author published it (catalog/RULES.md "Publishers": confirmed or likely, never a suspect source value). */
+  /** The author published it (docs/catalog/publishers.md "Publishers": confirmed or likely, never a suspect source value). */
   self_published: boolean;
   pub_year: number | null;
   pages: number | null;
@@ -269,7 +282,7 @@ export type Work = {
   kind: WorkKind;
   /** A sacred text: what our list says of it (server/catalog/sacred.ts). */
   sacred?: { cover: string; about: { bn: string; en: string }; credit?: SacredCredit };
-  /** Book type (catalog/RULES.md "Book types", lib/book-types.ts): what readers can do with it. */
+  /** Book type (docs/catalog/types.md "Book types", lib/book-types.ts): what readers can do with it. */
   type: BookType;
   /** A collection's contents in order; an item links to its work only when the catalog matched it. */
   contents: ContentItem[];
@@ -280,7 +293,7 @@ export type Work = {
   /** Series this work belongs to, with its neighbours. */
   series: SeriesRef[];
   /**
-   * An anthology (catalog/RULES.md "Anthologies"): 4+ main authors, or Contents by 2+ authors
+   * An anthology (docs/catalog/types.md "Anthologies"): 4+ main authors, or Contents by 2+ authors
    * outside a series. The page credits the editors or "X, Y and N others"; About the author shows
    * the editors only.
    */
@@ -291,7 +304,7 @@ export type Work = {
   pieces: (PieceRef & { detail: string | null })[];
 };
 
-/** A poem, short story, novella or essay with its own page (catalog/RULES.md "Pieces"). Not a catalog work. */
+/** A poem, short story, novella or essay with its own page (docs/catalog/pieces.md "Pieces"). Not a catalog work. */
 export type PieceKind = "poem" | "story" | "novella" | "essay";
 export type PieceRef = { id: string; slug: string | null; title: string; title_en: string | null; kind: PieceKind; year: number | null };
 export type Piece = PieceRef & {
@@ -309,7 +322,7 @@ export type Piece = PieceRef & {
 };
 export type PieceAudio = { file: string; url: string; licence: string; licence_url: string | null; artist: string | null; duration_s: number | null };
 
-/** periodical: a magazine issue (catalog/RULES.md "What is a catalog entry"), always unlisted. */
+/** periodical: a magazine issue (docs/catalog/taking-in.md "What is a catalog entry"), always unlisted. */
 export type WorkKind = "single" | "collection" | "part" | "periodical";
 export type ContentItem = {
   position: number;
@@ -364,7 +377,7 @@ export type ListParams = {
   field?: string;
   /**
    * With `author`: anthologies are left out of an author's list (unless they edited it) and
-   * "only" lists just those ("Appears in"). catalog/RULES.md "Anthologies".
+   * "only" lists just those ("Appears in"). docs/catalog/types.md "Anthologies".
    */
   anthology?: "only";
   offset?: number;
@@ -379,15 +392,8 @@ export type ListParams = {
 // Extra guard: Rokomari text (not cleared for public use) stays hidden in production even if
 // a build were to display it, unless CATALOG_SHOW_ROKOMARI_TEXT=1. The only place this is decided.
 // Anything that advertises a description (e.g. serving.has_description) must go through this too.
-export const SHOW_ROKOMARI_TEXT = process.env.NODE_ENV !== "production" || process.env.CATALOG_SHOW_ROKOMARI_TEXT === "1";
+const SHOW_ROKOMARI_TEXT = process.env.NODE_ENV !== "production" || process.env.CATALOG_SHOW_ROKOMARI_TEXT === "1";
 const descAllowed = (source: string | null) => SHOW_ROKOMARI_TEXT || source !== "rokomari";
-/** SQL for "this work has a description we may show" (book_search alias b). */
-export const HAS_DESCRIPTION_SQL = (cols: Set<string>) =>
-  !cols.has("has_description")
-    ? "false"
-    : SHOW_ROKOMARI_TEXT
-      ? "b.has_description"
-      : "(b.has_description AND (SELECT w.description_source FROM catalog.work w WHERE w.id = b.work_id) IS DISTINCT FROM 'rokomari')";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (s: string | undefined): s is string => !!s && UUID.test(s);
@@ -413,7 +419,7 @@ const SEARCH_PHON = "#serving.search_phon";
 const COVER_FILES = "#catalog.cover.file";
 /**
  * Covers taken down (live cover_block decisions: source URLs and stored copies' keys, D-078). Read with every
- * cover, because the serving view keeps the old cover until the next build.
+ * cover, because the serving view keeps the old cover until the next release.
  */
 const BLOCKED_COVERS = `ARRAY(SELECT v FROM catalog.decision d, unnest(ARRAY[d.data->>'url', d.data->>'file']) v
   WHERE d.kind = 'cover_block' AND d.revoked_at IS NULL AND v IS NOT NULL)`;
@@ -527,7 +533,7 @@ async function loadResolveKey(type: EntityType, key: string): Promise<{ id: stri
   return rows[0] ? { id, slug: rows[0].slug ?? null } : null;
 }
 
-/** A sacred text's card says what our list says, whatever its printings say (catalog/RULES.md "Scripture"). */
+/** A sacred text's card says what our list says, whatever its printings say (docs/catalog/types.md "Scripture"). */
 const UNLESS_SACRED = (cols: Set<string>, expr: string, else_ = "NULL") => (cols.has("kind_hint") ? `CASE WHEN b.kind_hint = 'scripture' THEN ${else_} ELSE ${expr} END` : expr);
 /** The editor, else the translator, credited on most of its editions. */
 const MAKER = `(SELECT json_build_object('role', c.role, 'name', ${NAME("mp")}, 'alt', ${NAME_ALT("mp")})
@@ -568,7 +574,7 @@ function orderBy(sort: Sort, cols: Set<string>) {
 }
 
 /**
- * Visibility (catalog/RULES.md, catalog.work.visibility): 'listed' works show where their type does (lib/book-types.ts,
+ * Visibility (docs/catalog/types.md, catalog.work.visibility): 'listed' works show where their type does (lib/book-types.ts,
  * D-121); 'unlisted' ones (Arabic/Urdu titles, foreign Open Library-only books) only in an ISBN scan and in search when
  * the query is their exact title; 'hidden' ones nowhere (book page 404).
  * Builds without the column list everything.
@@ -583,7 +589,7 @@ const OWN_LIST = (cols: Set<string>) => [LISTED(cols), ...NOT_TYPE(cols, "academ
 /**
  * Discovery surfaces (browse, rails, popular, genre pages): listed works whose type is discoverable
  * (reference works show on their author's and publisher's page, study books and sacred texts on pages of their
- * own), not switched off for Discover one by one (`quiet`: a promised cure, erotica, a dispute), and backed by a second source (catalog/RULES.md "Backed"): a work known only from one
+ * own), not switched off for Discover one by one (`quiet`: a promised cure, erotica, a dispute), and backed by a second source (docs/catalog/taking-in.md "Backed"): a work known only from one
  * store listing stays on its author's and publisher's pages and in search, not in Discover.
  */
 const DISCOVERABLE = (cols: Set<string>) =>
@@ -592,7 +598,7 @@ const DISCOVERABLE = (cols: Set<string>) =>
     .join(" AND ");
 
 /**
- * An anthology in lists (catalog/RULES.md "Anthologies"): marked as separate works of several writers
+ * An anthology in lists (docs/catalog/types.md "Anthologies"): marked as separate works of several writers
  * (catalog.work.together), or 4+ main authors; book_search.anthology holds both, and a snapshot without
  * that column is asked by the number alone. The Contents rule (2+ authors in a collection outside
  * a series) is checked on the book page only (getWork).
@@ -605,7 +611,7 @@ const ANTHOLOGY = (cols: Set<string>) =>
       ? `coalesce(cardinality(b.author_ids), 0) >= ${ANTHOLOGY_MIN_AUTHORS}`
       : "false";
 /**
- * An author's sets (catalog/RULES.md "Author pages: sets"): series holding 2+ of their listed volumes
+ * An author's sets (docs/catalog/series.md "Author pages: sets"): series holding 2+ of their listed volumes
  * or boxed sets where they are a main author. A volume is a collection or part (work.kind), or a book
  * the series numbers as a খণ্ড (স্বরবিতান's volumes, each its own book). Their page shows each set as
  * one card and leaves those volumes out of the list (not while searching); novels of a series (হিমু,
@@ -742,40 +748,35 @@ const GENRE_AUTHOR_BOOKS = 3;
 
 /**
  * Who writes in each genre, most read first (all their books' popularity in it added up): [person id, books in the
- * genre]. One pass over the books for all genres, as countGenres.
+ * genre]. One pass over the books for all genres; the database turns subject lists into genres, because handing
+ * them over took 50 MB here.
  */
 export async function genreAuthorRank(): Promise<Record<string, [id: string, works: number][]>> {
   return lasting("genre-authors", async () => {
     const cols = await servingCols();
     if (!cols.has("subjects") || !cols.has("author_ids")) return {};
     const subjects = await subjectList();
-    const slugsOf = new Map<string, string[]>();
+    const names: string[] = [];
+    const slugs: string[] = [];
     for (const g of GENRES) {
       const mark = marked(g, subjects);
-      for (const x of subjects) if (genreHas(g, x, mark)) slugsOf.set(x, [...(slugsOf.get(x) ?? []), g.slug]);
+      const own = subjects.filter((x) => genreHas(g, x, mark));
+      names.push(...own);
+      slugs.push(...own.map(() => g.slug));
     }
-    const { rows } = await pool.query<{ id: string; subjects: string[]; n: number; pop: number }>(
-      `SELECT x.id::text, b.subjects, count(*)::int AS n, sum(coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0))::float AS pop
-       FROM serving.book_search b, unnest(b.author_ids) AS x(id)
-       WHERE b.subjects <> '{}' AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)} GROUP BY 1, 2`,
+    const { rows } = await pool.query<{ slug: string; people: [id: string, works: number][] }>(
+      `WITH m AS (SELECT * FROM unnest($1::text[], $2::text[]) AS t(subject, slug)),
+            b AS MATERIALIZED (SELECT b.subjects, b.author_ids, coalesce(${cols.has("popularity") ? "b.popularity" : "0"}, 0) AS pop
+              FROM serving.book_search b WHERE b.subjects <> '{}' AND b.author_ids IS NOT NULL AND ${DISCOVERABLE(cols)} AND NOT ${ANTHOLOGY(cols)}),
+            l AS (SELECT u.subjects, array_agg(DISTINCT m.slug) AS slugs
+              FROM (SELECT DISTINCT subjects FROM b) u, unnest(u.subjects) AS s(subject) JOIN m USING (subject) GROUP BY 1),
+            p AS (SELECT g.slug, x.id, count(*)::int AS n, sum(b.pop) AS pop
+              FROM b JOIN l USING (subjects), unnest(l.slugs) AS g(slug), unnest(b.author_ids) AS x(id)
+              GROUP BY 1, 2 HAVING count(*) >= ${GENRE_AUTHOR_BOOKS})
+       SELECT slug, json_agg(json_build_array(id, n) ORDER BY pop DESC, n DESC, id) AS people FROM p GROUP BY 1`,
+      [names, slugs],
     );
-    const by = new Map<string, Map<string, { n: number; pop: number }>>();
-    for (const r of rows)
-      for (const slug of new Set(r.subjects.flatMap((x) => slugsOf.get(x) ?? []))) {
-        const people = by.get(slug) ?? by.set(slug, new Map()).get(slug)!;
-        const p = people.get(r.id) ?? people.set(r.id, { n: 0, pop: 0 }).get(r.id)!;
-        p.n += r.n;
-        p.pop += r.pop;
-      }
-    return Object.fromEntries(
-      [...by].map(([slug, people]) => [
-        slug,
-        [...people]
-          .filter(([, p]) => p.n >= GENRE_AUTHOR_BOOKS)
-          .sort(([x, a], [y, b]) => b.pop - a.pop || b.n - a.n || (x < y ? -1 : 1))
-          .map(([id, p]): [string, number] => [id, p.n]),
-      ]),
-    );
+    return Object.fromEntries(rows.map((r) => [r.slug, r.people]));
   });
 }
 
@@ -794,20 +795,18 @@ export async function personPhotos(ids: string[]): Promise<Record<string, string
 /** About the author on a book page: life years, catalog book count and more of their books. */
 export type AuthorAbout = Person & { works: number; more: WorkHit[] };
 export async function authorsAbout(ids: string[], excludeWork: string): Promise<AuthorAbout[]> {
-  return pageCached("authorsAbout", `${excludeWork}:${ids.slice(0, 3).join(",")}`, () => loadAuthorsAbout(ids, excludeWork));
-}
-
-async function loadAuthorsAbout(ids: string[], excludeWork: string): Promise<AuthorAbout[]> {
+  // Kept per author, not per book: one more than shown, as this book is left out.
   const list = await Promise.all(
     ids.slice(0, 3).map(async (id) => {
-      const [p, more] = await Promise.all([getPerson(id), listWorks({ author: id, exclude: excludeWork, limit: 12 })]);
+      const [p, more] = await Promise.all([getPerson(id), listWorksCached({ author: id, limit: MORE_BOOKS + 1 })]);
       if (!p) return null;
       const works = p.roles.find((r) => r.role === "author")?.works ?? p.roles.reduce((n, r) => n + r.works, 0);
-      return { ...p, works, more: more.hits };
+      return { ...p, works, more: more.hits.filter((h) => h.work_id !== excludeWork).slice(0, MORE_BOOKS) };
     }),
   );
   return list.filter((a) => a !== null);
 }
+const MORE_BOOKS = 12;
 
 function toIsbnDigits(q: string) {
   return q.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d))).replace(/[^0-9Xx]/g, "");
@@ -856,7 +855,7 @@ async function bundleByIsbn(isbn: string, cols: Set<string>): Promise<Bundle | n
 }
 
 /**
- * "The query names this series" (catalog/RULES.md "Series search"), for series alias `s` and a
+ * "The query names this series" (docs/catalog/series.md "Series search"), for series alias `s` and a
  * query row `q` with f = catalog.series_fold(query) and p = its Latin phonetic key (phon.ts):
  * the folded query equals one of the series' names (spaces ignored), or starts with one followed
  * by more words ("tin goyenda volume 5"), or its phonetic key equals one of the name keys.
@@ -866,16 +865,15 @@ const STRONG_SERIES = `(EXISTS (SELECT 1 FROM unnest(s.names) x
                           WHERE replace(x, ' ', '') = replace(q.f, ' ', '') OR (length(x) >= 3 AND q.f LIKE x || ' %'))
                        OR (q.p IS NOT NULL AND q.p = ANY(s.phon)))`;
 
+/** A query of one or two letters (spaces and signs apart). */
+export const isShort = (q: string) => [...q.normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]/gu, "")].length < 3;
+
 /** Substring hits from which search skips fuzzy (trigram) candidates: the query is a common word. */
 const MANY = 300;
 
 /** catalog.series_fold of an already catalog.norm()-ed column (no second norm call per row). */
 const FOLD_NORMED = (expr: string) => `translate(replace(${expr}, U&'\\09BC', ''), 'ীূঈঊঙৎণষসঁঃ', 'িুইউংতনশশ')`;
 
-/**
- * The one list query behind search, browse, Discover rails, author and publisher pages.
- * Ranking with `q` matches catalog/boio_catalog/search.py. Returns one page plus `hasMore`.
- */
 /** listWorks for a page's first, unfiltered list (author, publisher): cached like the page data; a search (q) only in memory (listWorks). */
 export async function listWorksCached(p: ListParams): ReturnType<typeof listWorks> {
   if (p.q) return listWorks(p);
@@ -914,12 +912,12 @@ async function pageAfter(head: WorkList, page: number, at: (n: number) => Promis
  * changes only with a new snapshot, an edit or the day (the key holds all three, as pageCached).
  */
 const searchMem = new Map<string, Promise<unknown>>();
-const SEARCH_MEM = 1000;
+const SEARCH_MEM = 300; // about 50 KB each: the server has 1 GB
 
 /** An answer to a typed query, remembered until the catalog, an edit or the day changes it. */
 export async function remembered<T>(what: string, compute: () => Promise<T>): Promise<T> {
   const [ver, stamp] = await Promise.all([catalogVersion(), editStamps()]);
-  const key = [ver, stamp.edits, stamp.covers, new Date().toISOString().slice(0, 10), what].join("|");
+  const key = [ver, stamp.edits, stamp.covers, dhakaDay(), what].join("|");
   const hit = searchMem.get(key) as Promise<T> | undefined;
   if (hit) {
     searchMem.delete(key); // most recent last
@@ -953,6 +951,10 @@ function asPublisherEdition(r: PubRow): WorkHit {
   };
 }
 
+/**
+ * The one list query behind search, browse, Discover rails, author and publisher pages. Returns one page plus
+ * `hasMore`. The catalog tools' own search (catalog/boio_catalog/search.py) ranks alike, without series and sacred names.
+ */
 async function queryWorks(p: ListParams): Promise<WorkList> {
   const cols = await servingCols();
   const q = (p.q ?? "").trim();
@@ -1052,6 +1054,9 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
   let total: number | undefined;
   if (!q) {
     const cond = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const counted = () => pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM serving.book_search b ${cond}`, args.slice(0, whereArgs));
+    // Nearly every author's list fits on its first page, which then is the count.
+    const wait = isUuid(p.author) && offset === 0;
     const [list, count] = await Promise.all([
       // The page's ids first, then their rows, covers and names: a deep page must not read or sort those for every book it skips.
       pool.query<WorkHit>(
@@ -1060,10 +1065,10 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
          SELECT ${HIT_COLS(cols)}${role}${pubCols} FROM b${pubJoin} ORDER BY ${orderBy(sort, cols)}`,
         args,
       ),
-      p.count ? pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM serving.book_search b ${cond}`, args.slice(0, whereArgs)) : null,
+      p.count && !wait ? counted() : null,
     ]);
     rows = list.rows;
-    total = count?.rows[0]?.n;
+    if (p.count) total = (count ?? (rows.length > limit ? await counted() : null))?.rows[0]?.n ?? rows.length;
   } else {
     const qa = arg(q);
     // Series the query names (STRONG_SERIES): their members rank right after exact title matches,
@@ -1083,8 +1088,15 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
         : orderBy(sort, cols);
     // A sacred text is found by each name people have for it (বুখারী শরীফ), before the books that carry it in their title.
     const sacredNamed = cols.has("kind_hint")
-      ? " OR (b.kind_hint = 'scripture' AND EXISTS (SELECT 1 FROM catalog.alias sa WHERE sa.entity_type = 'work' AND sa.entity_id = b.work_id AND sa.norm = q.n))"
+      ? " OR (b.kind_hint = 'scripture' AND b.work_id IN (SELECT id FROM named))"
       : "";
+    // (looked up once by name: asked per book, the planner read every alias there is, twice)
+    const namedCte = sacredNamed ? `named AS MATERIALIZED (SELECT sa.entity_id AS id FROM catalog.alias sa, q WHERE sa.entity_type = 'work' AND sa.norm = q.n),` : "";
+    // One or two letters are too short for the trigram index (মা took 8 s): whole words and title starts answer them.
+    const substring = isShort(q)
+      ? `SELECT c.work_id FROM serving.book_search c, q WHERE ${cols.has("fuzzy_words") ? "q.n IS NOT NULL AND c.fuzzy_words @> q.w" : "false"}
+               UNION ALL SELECT c.work_id FROM serving.book_search c, q WHERE c.title_norm LIKE q.n || '%'`
+      : "SELECT c.work_id FROM serving.book_search c, q WHERE c.search_text LIKE '%' || q.n || '%'";
     // Typo candidates: each query word's close spellings from serving.search_word (short words, a few ms),
     // then works having the rarest word's spellings, or every word's when even the rarest is common (> 2000
     // works). A trigram scan of the long search_text did the same in ~350 ms (catalog/sql/002_serving.sql).
@@ -1135,6 +1147,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
                              (SELECT count(*) FROM (SELECT 1 FROM serving.book_search c
                                                     WHERE c.search_text LIKE '%' || catalog.norm(${qa}) || '%' LIMIT ${MANY}) x) >= ${MANY} AS many)
            ${seriesKeys ? `, ss AS (SELECT s.id FROM catalog.series s, q WHERE ${STRONG_SERIES} LIMIT 3)` : ""}${fuzzyCtes},
+           ${namedCte}
            b AS (
              SELECT b.*, coalesce(b.title_norm = q.n OR b.rom_norm = q.n OR b.title_key = q.k${cols.has("built_title") ? " OR (b.title <> b.built_title AND catalog.title_key(b.title) = q.k)" : ""}${sacredNamed}, false) AS exact,
                     ${member} AS member,
@@ -1156,7 +1169,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
              -- alone already finds plenty (a common word such as আলী: fuzzy would add ~20k rows) or
              -- the query names a series (its members are the answer; "misir ali" ≠ নাসির আলী)
              WHERE b.work_id IN (
-               SELECT c.work_id FROM serving.book_search c, q WHERE c.search_text LIKE '%' || q.n || '%'
+               ${substring}
                UNION ALL
                ${fuzzy}
                ${seriesKeys ? "UNION ALL SELECT se.work_id FROM catalog.series_entry se WHERE se.series_id IN (SELECT id FROM ss)" : ""})
@@ -1175,7 +1188,6 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
   return { hits: pubCols ? hits.map(asPublisherEdition) : hits, hasMore: rows.length > limit, total };
 }
 
-/** Works by id, in the order given (merged ids followed; hidden works dropped). Staff picks, Studio. */
 /** Works by id, keyed by the id asked: a merged work (catalog.redirect) answers for its old id. */
 async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
   const ok = [...new Set(ids.filter(isUuid))];
@@ -1222,6 +1234,7 @@ export async function editionCovers(ids: string[]): Promise<Record<string, strin
   return Object.fromEntries(rows.map((r) => [r.id, r.cover]));
 }
 
+/** Works by id, in the order given (merged ids followed; hidden works dropped). Staff picks, Studio. */
 export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {
   const by = await workHitsByAsked(ids);
   return ids.flatMap((id) => (by.get(id) ? [by.get(id)!] : []));
@@ -1327,12 +1340,14 @@ export async function genreRails(slug: string): Promise<Rail[]> {
   return rails.filter((r) => r.hits.length >= 3);
 }
 
-export async function catalogStats() {
-  const { rows } = await pool.query<{ works: number; editions: number; people: number }>(
-    `SELECT (SELECT count(*) FROM catalog.work)::int AS works, (SELECT count(*) FROM catalog.edition)::int AS editions,
-            (SELECT count(*) FROM catalog.person)::int AS people`,
-  );
-  return rows[0];
+export async function catalogStats(): Promise<{ works: number; editions: number; people: number }> {
+  return lasting("stats", async () => {
+    const { rows } = await pool.query<{ works: number; editions: number; people: number }>(
+      `SELECT (SELECT count(*) FROM catalog.work)::int AS works, (SELECT count(*) FROM catalog.edition)::int AS editions,
+              (SELECT count(*) FROM catalog.person)::int AS people`,
+    );
+    return rows[0];
+  });
 }
 
 /** Follow merges so old links keep working. */
@@ -1341,7 +1356,7 @@ async function resolveId(id: string) {
   return r.rows[0]?.new_id ?? id;
 }
 
-/** Facts box (catalog/RULES.md "Author profiles and AI summaries"): open structured data only. */
+/** Facts box (docs/catalog/abouts.md "Author profiles and AI summaries"): open structured data only. */
 export type Label = { bn: string | null; en: string | null };
 export type PersonProfile = {
   born?: { year: number; date: string | null; place?: Label };
@@ -1451,7 +1466,7 @@ export type Publisher = {
 
 /**
  * A publisher page's data, or null (404) when unknown or hidden: an Open Library-only foreign
- * imprint with no listed work, or a publisher left with no edition (catalog/RULES.md "Publishers").
+ * imprint with no listed work, or a publisher left with no edition (docs/catalog/publishers.md "Publishers").
  * A claimed (verified) publisher is never hidden.
  */
 export async function getPublisher(id: string): Promise<Publisher | null> {
@@ -1575,7 +1590,7 @@ async function loadWork(id: string): Promise<Work | null> {
         [wid],
       ),
     );
-  // Hidden works (catalog/RULES.md "Visibility") have no page; middleware already 404s them.
+  // Hidden works (docs/catalog/types.md "Visibility") have no page; middleware already 404s them.
   if (!w.rows[0] || w.rows[0].visibility === "hidden" || (w.rows[0].kind_hint === "scripture" && !SCRIPTURE_PAGES)) return null;
   delete w.rows[0].visibility;
   const kindHint: string | null = w.rows[0].kind_hint ?? null;
@@ -1593,20 +1608,22 @@ async function loadWork(id: string): Promise<Work | null> {
               ${slugOf("publisher", pubId)} AS publisher_slug,
               coalesce(e.extra->>'publisher_status' IN ('confirmed_self', 'likely_self'), false) AS self_published,
               e.pub_year, e.pages, e.lang, e.format, e.edition_stmt, e.extra->>'volume' AS volume, e.price_bdt::text, e.price_date::text,
-              (SELECT ${cover.url} FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where} ORDER BY ${cover.order} LIMIT 1) AS cover_url,
+              cov.url AS cover_url,
               coalesce((SELECT json_agg(json_build_object('id', c.person_id, 'role', c.role) ORDER BY c.role, c.position)
                         FROM catalog.contribution c WHERE c.edition_id = e.id), '[]') AS credits,
               CASE WHEN e.format IN ('ebook', 'audiobook') THEN 5 -- never the edition shown first when a printed one exists (D-115)
                    -- one volume of the book: after a complete edition with a cover, the earliest volume first, as in 002_serving.sql (D-122)
                    WHEN e.extra->>'volume' IS NOT NULL
-                   THEN CASE WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where}) THEN 2.1 ELSE 4.1 END
+                   THEN CASE WHEN cov.url IS NOT NULL THEN 2.1 ELSE 4.1 END
                         + (least(split_part(split_part(e.extra->>'volume', '/', 1), '-', 1)::int, 90) - 1) * 0.005 + CASE WHEN e.isbn13 IS NOT NULL THEN 0 ELSE 0.002 END
-                   WHEN EXISTS (SELECT 1 FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where})
+                   WHEN cov.url IS NOT NULL
                    THEN CASE WHEN e.isbn13 IS NOT NULL THEN 1 ELSE 2 END
                    ELSE CASE WHEN e.isbn13 IS NOT NULL THEN 3 ELSE 4 END END::float8 AS level,
               coalesce((SELECT array_agg(i.value) FROM catalog.identifier i
                         WHERE i.entity_type = 'edition' AND i.entity_id = e.id AND i.scheme = 'isbn_claimed'), '{}') AS claimed_isbns
        FROM catalog.edition e LEFT JOIN catalog.publisher pb ON pb.id = e.publisher_id
+       -- one lookup per edition: asked again with EXISTS, a book of 100 editions read every cover in the catalog
+       LEFT JOIN LATERAL (SELECT ${cover.url} AS url FROM catalog.cover cv WHERE cv.edition_id = e.id ${cover.where} ORDER BY ${cover.order} LIMIT 1) cov ON true
        WHERE e.work_id = $1
        ORDER BY (e.isbn13 IS NOT NULL) DESC, e.pages IS NULL, e.pub_year DESC NULLS LAST`,
       [wid],
@@ -1687,14 +1704,14 @@ async function loadWork(id: string): Promise<Work | null> {
     return p ? { ...c, piece: { id: p.id, slug: p.slug, kind: p.kind } } : c;
   });
   const shown = new Set(contents.flatMap((c) => (c.piece ? [c.piece.id] : [])));
-  // Anthologies (catalog/RULES.md): marked so, 4+ main authors, or Contents by 2+ authors outside a series.
+  // Anthologies (docs/catalog/types.md): marked so, 4+ main authors, or Contents by 2+ authors outside a series.
   const mainAuthors = authors.rows.filter((a) => a.role === "author").length;
   const contentAuthors = new Set(structure.contents.flatMap((c) => (c.author ? [c.author.trim().toLowerCase()] : []))).size;
   const anthology = together || mainAuthors >= ANTHOLOGY_MIN_AUTHORS || (structure.series.length === 0 && contentAuthors >= 2);
   const type = bookType(kindHint, structure.kind);
   if (type === "scripture") {
     const sacred = sacredText(wid);
-    if (!sacred) return null; // typed, not on our list yet: no page (catalog/RULES.md "Scripture")
+    if (!sacred) return null; // typed, not on our list yet: no page (docs/catalog/types.md "Scripture")
     return {
       ...work, first_year: null, orig_title: null, orig_lang: null, subtitle: null, description: null, description_source: null, description_url: null, description_en: null,
       authors: [], editions: [], default_edition_id: null, subjects: [], translations: [], adaptations: [], adapted_from: [],
@@ -1727,7 +1744,7 @@ async function loadWork(id: string): Promise<Work | null> {
 const PARTNER_SELLERS: string[] = [];
 
 /**
- * The edition a reader sees when they haven't chosen one (D-034, catalog/RULES.md "Editions"):
+ * The edition a reader sees when they haven't chosen one (D-034, docs/catalog/editions.md "Which edition comes first"):
  * today's pick among the editions at the best data level, ordered by id. Same function as the
  * Discover cover (serving.daily_pick), so both show the same edition on a given day. Never by
  * publisher, partner status or popularity.
@@ -1760,7 +1777,7 @@ const COVER = (a = "b") =>
      ARRAY(SELECT x.u FROM unnest(${a}.cover_urls) WITH ORDINALITY x(u, i) WHERE NOT x.u = ANY(${BLOCKED_COVERS}) ORDER BY x.i),
      CASE WHEN ${a}.cover_url = ANY(${BLOCKED_COVERS}) THEN NULL ELSE ${a}.cover_url END) END`;
 
-// ───────────── notable pieces (catalog/sql/010_pieces.sql, catalog/RULES.md "Pieces") ─────────────
+// ───────────── notable pieces (catalog/sql/010_pieces.sql, docs/catalog/pieces.md "Pieces") ─────────────
 const PIECE_COLS = (p: string) => `${p}.id, ${p}.slug, ${p}.title_bn AS title, ${p}.title_en, ${p}.kind, ${p}.year`;
 const hasPieces = async () => (await servingCols()).has(PIECES);
 
@@ -1812,8 +1829,8 @@ function pieceKeys(term: string): string[] | null {
 }
 /** How well a piece title fits the query: exact title first, then title starting with it. */
 const pieceRank = (n: string, p = "p") =>
-  `(catalog.norm(${p}.title_bn) = catalog.norm(${n}) OR catalog.norm(${p}.title_en) = catalog.norm(${n})) DESC,
-   (catalog.norm(${p}.title_bn) LIKE catalog.norm(${n}) || '%') DESC`;
+  `(coalesce(catalog.norm(${p}.title_bn) = catalog.norm(${n}), false) OR coalesce(catalog.norm(${p}.title_en) = catalog.norm(${n}), false)) DESC,
+   coalesce(catalog.norm(${p}.title_bn) LIKE catalog.norm(${n}) || '%', false) DESC`;
 
 /** Pieces with a page held by this book (not those that became books themselves). [] before 010_pieces.sql. */
 async function workPieces(wid: string): Promise<(PieceRef & { detail: string | null; evidence: string })[]> {
@@ -1901,21 +1918,52 @@ export async function authorPieceList(
 export type PieceHit = PieceRef & { author: { id: string; slug: string | null; name: string; alt: string | null } };
 
 /**
+ * Every piece's titles as search compares them, most famous first. Kept in memory (some 3,000 rows): normalizing them
+ * for each search took 140 ms, at every letter typed.
+ */
+type PieceTitle = { id: string; bn: string | null; en: string | null; phon: string[] | null };
+let pieceTitleMem: { at: number; ver: string; list: Promise<PieceTitle[]> } | null = null;
+async function pieceTitles(): Promise<PieceTitle[]> {
+  const [ver, { phon }] = await Promise.all([catalogVersion(), pieceMedia()]);
+  if (pieceTitleMem?.ver === ver && Date.now() - pieceTitleMem.at < 60 * 60_000) return pieceTitleMem.list;
+  const list = pool
+    .query<PieceTitle>(
+      `SELECT p.id, catalog.norm(p.title_bn) AS bn, catalog.norm(p.title_en) AS en, ${phon ? "p.phon" : "NULL::text[] AS phon"}
+       FROM catalog.piece_live p JOIN catalog.person a ON a.id = p.person_id
+       WHERE p.work_id IS NULL ORDER BY p.sitelinks DESC NULLS LAST, p.id`,
+    )
+    .then((r) => r.rows);
+  const mem = { at: Date.now(), ver, list };
+  pieceTitleMem = mem;
+  list.catch(() => pieceTitleMem === mem && (pieceTitleMem = null));
+  return list;
+}
+
+/**
  * Pieces whose title matches a search (pieceMatch): exact titles first, then the most famous
  * (sitelinks). For the search page and the suggestions dropdown. [] before 010_pieces.sql.
  */
 export async function searchPieces(q: string, limit = 4): Promise<PieceHit[]> {
   const term = q.trim().slice(0, 120);
   if (term.length < 2 || !(await hasPieces())) return [];
-  const [{ phon }, slugs] = await Promise.all([pieceMedia(), hasSlugs()]);
+  const [all, slugs, asked] = await Promise.all([pieceTitles(), hasSlugs(), pool.query<{ n: string | null }>("SELECT catalog.norm($1) AS n", [term])]);
+  const n = asked.rows[0]?.n;
+  const keys = pieceKeys(term) ?? [];
+  const has = (t: string | null) => Boolean(n && t?.includes(n));
+  // As pieceMatch and pieceRank.
+  const ids = all
+    .filter((p) => has(p.bn) || has(p.en) || p.phon?.some((x) => keys.some((k) => x.startsWith(k))))
+    .map((p) => ({ id: p.id, rank: n && (p.bn === n || p.en === n) ? 0 : n && p.bn?.startsWith(n) ? 1 : 2 }))
+    .sort((a, b) => a.rank - b.rank) // pieceTitles' order holds within a rank
+    .slice(0, Math.min(Math.max(limit, 1), 20))
+    .map((p) => p.id);
+  if (!ids.length) return [];
   const { rows } = await pool.query<PieceRef & { author_id: string; author_slug: string | null; author_name: string; author_alt: string | null }>(
     `SELECT ${PIECE_COLS("p")}, a.id AS author_id, ${slugSql(slugs ? "person" : null, "a.id")} AS author_slug,
             ${NAME("a")} AS author_name, ${NAME_ALT("a")} AS author_alt
      FROM catalog.piece_live p JOIN catalog.person a ON a.id = p.person_id
-     WHERE p.work_id IS NULL AND ${pieceMatch(phon, "$1", "$2")}
-     ORDER BY ${pieceRank("$1")}, p.sitelinks DESC NULLS LAST, p.id
-     LIMIT $3`,
-    [term, pieceKeys(term), Math.min(Math.max(limit, 1), 20)],
+     WHERE p.id = ANY($1::uuid[]) ORDER BY array_position($1::uuid[], p.id)`,
+    [ids],
   );
   return rows.map(({ author_id, author_slug, author_name, author_alt, ...p }) => ({
     ...p,
@@ -2017,7 +2065,7 @@ export async function getPiece(key: string): Promise<{ piece: Piece; book: { id:
     piece: {
       id, slug, title, title_en, kind, year,
       author: author.rows[0],
-      // Read free: only a public-domain text (RULES.md "Pieces"); never shown otherwise.
+      // Read free: only a public-domain text (docs/catalog/pieces.md "Pieces"); never shown otherwise.
       read_url: r.public_domain && r.wikisource_url?.startsWith("https://bn.wikisource.org/") ? r.wikisource_url : null,
       books: books.rows,
       text:
@@ -2042,8 +2090,8 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
     `${alias}.id, ${slugOf(`${alias}.id`)} AS slug, coalesce(b.title, ${alias}.title) AS title, ${COVER()} AS cover_url, b.authors, ${AUTHORS_EN()} AS authors_en`;
   try {
     const [k, contents, within, series] = await Promise.all([
-      // extra.contents: lines an owner or librarian set (override 'contents'): shown at once; the
-      // next build also writes them to work_content (source 'owner') in place of the source's list.
+      // extra.contents: lines an owner or librarian set (override 'contents'): shown at once, in
+      // place of the source's list (work_content, source 'owner').
       pool.query<{ kind: WorkKind; owner: unknown }>("SELECT kind, extra->'contents' AS owner FROM catalog.work WHERE id = $1", [wid]),
       pool.query<{ position: number; title: string; author: string | null; work_title: string | null } & Partial<RelatedWork>>(
         // Content columns come last: the joined work's (null) title must not hide the listed title. Its own name for the work's.
@@ -2121,6 +2169,10 @@ async function workStructure(wid: string, slugs: boolean): Promise<Structure> {
 /** A series page: its books by position, and separately its collections (omnibus volumes, box sets). */
 export async function getSeries(id: string): Promise<Series | null> {
   if (!isUuid(id)) return null;
+  return pageCached("getSeries", id, () => loadSeries(id));
+}
+
+async function loadSeries(id: string): Promise<Series | null> {
   const sid = await resolveId(id);
   const cols = await servingCols();
   // to_jsonb: a snapshot built before these columns existed still reads (null).
@@ -2178,8 +2230,7 @@ export type SeriesHit = {
   collections: number;
   /** Up to three covers of its first entries, for the stacked-books visual. */
   covers: { id: string; title: string; url: string | null }[];
-  /** Its main author(s), up to two (majorAuthors). */
-  /** As the Bangla view shows them; authors_en: the English view (nameIn, lib/names.ts). */
+  /** Its main author(s), up to two (majorAuthors), as the Bangla view shows them; authors_en: the English view (nameIn, lib/names.ts). */
   authors: string | null;
   authors_en?: string | null;
   /**
@@ -2284,7 +2335,7 @@ async function seriesHits(idsSql: string, param: unknown): Promise<SeriesHit[]> 
 /** The same pool, for the review/claims module (src/server/catalog/review.ts), which also writes. */
 export const catalogPool = pool;
 
-/** A "Did you know?" fact about a work (catalog/RULES.md "Trivia"); strongest first. */
+/** A "Did you know?" fact about a work (docs/catalog/pieces.md "Trivia"); strongest first. */
 export type TriviaKind =
   | "adaptation" | "award" | "listed" | "banned" | "serialised" | "translations" | "inspired_by" | "inspired" | "first_appearance";
 export type Trivia = { id: string; kind: TriviaKind; text_bn: string; text_en: string };

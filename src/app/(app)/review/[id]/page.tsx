@@ -5,7 +5,7 @@
 
 import { By } from "@/components/names";
 import { Ellipsis, MessageCircle, MessageCircleOff, MessageSquareText, PenLine, RotateCcw, Trash2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BookCover } from "@/components/book-cover";
@@ -16,7 +16,7 @@ import { useReviewThread } from "@/components/social/review-comments";
 import { Sheet } from "@/components/sheet";
 import { useReading } from "@/components/library/use-reading";
 import { ReadingMark } from "@/components/log/reading-mark";
-import { ReviewSheet } from "@/components/log/review-form";
+import { ReviewSheet } from "@/components/log/sheets";
 import { HeartButton } from "@/components/social/hearts";
 import { Stars } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -175,6 +175,8 @@ export default function ReviewPage() {
           <Comments
             initial={thread.comments}
             onAdd={thread.add}
+            canRemove={(c) => log.handle === "me" || c.handle === "me"}
+            onRemove={thread.remove}
             closed={thread.off ? t("Comments are turned off.", "মন্তব্য বন্ধ আছে।") : undefined}
           />
         </section>

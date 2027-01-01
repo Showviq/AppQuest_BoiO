@@ -2,7 +2,7 @@
 
 import { By } from "@/components/names";
 import { Bell, BookmarkCheck, BookmarkPlus, Ellipsis, EyeOff, LayoutGrid, Search } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Logo } from "@/components/logo";
 import { useState } from "react";
 import { WorkTile } from "@/components/catalog/parts";
@@ -35,7 +35,7 @@ import { useTerm } from "@/lib/i18n-terms";
 import type { Poll } from "@/lib/polls";
 import { bookHref } from "@/lib/links";
 
-/** Home (docs/10 §5, D-059). Year in Books sits in the side nav on wide screens, here on phones. */
+/** Home (docs/app/screens.md, D-059). Year in Books sits in the side nav on wide screens, here on phones. */
 type Live = { newBooks: WorkHit[]; popularBooks: WorkHit[]; characters: { id: string; hearts: number }[]; poll: Poll | null };
 export function HomeView({ covers, ...live }: Live & { covers: Record<string, string | null> }) {
   setCatalogCovers(covers); // before any section reads a sample book
@@ -174,7 +174,7 @@ function Frame({ id, title, href, more, className, onLess, onTap, children }: {
 }
 
 /**
- * Home sections in the reader's order (docs/10 §5.2): a short summary of every feature, each linking
+ * Home sections in the reader's order (docs/app/screens.md): a short summary of every feature, each linking
  * to its own page (D-059). Groups are in Explore, not here.
  */
 function Sections({ newBooks, popularBooks, characters, poll, popular, ready }: Live & { popular: ActivityItem[]; ready: boolean }) {

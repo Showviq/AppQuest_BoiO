@@ -1,6 +1,6 @@
 "use client";
 
-// Every change to a book's reading, with its message and Undo (docs/14-reading-model.md). Screens call
+// Every change to a book's reading, with its message and Undo (docs/app/reading.md). Screens call
 // these; what each one does is in lib/reading.ts.
 
 import { useT } from "@/components/i18n";

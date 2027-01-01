@@ -6,7 +6,7 @@
 import { useCallback } from "react";
 import { useNow } from "@/components/clock";
 import { useLang, useNum } from "@/components/i18n";
-import { fmtDateTime, fmtDay, shortAgo } from "@/lib/dates";
+import { fmtDay, shortAgo } from "@/lib/dates";
 
 /** 18200 → "18.2k" / "১৮.২ হাজার". */
 export function useCount() {
@@ -47,11 +47,3 @@ export function useAgo() {
   );
 }
 
-/** ISO date/time → "1 Dec" / "১ ডিসে"; with time → "Sat 7 Dec, 8:00 pm". */
-export function useDate() {
-  const { lang } = useLang();
-  return useCallback(
-    (iso: string, withTime = false) => (withTime ? fmtDateTime(iso, lang) : fmtDay(iso, lang)),
-    [lang]
-  );
-}

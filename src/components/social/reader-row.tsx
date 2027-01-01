@@ -1,6 +1,6 @@
 "use client";
 
-// How a reader is introduced in lists (D-079): a full-width row (sheets, search) and a small card (rails).
+// How a reader is introduced in lists (D-081): a full-width row (sheets, search) and a small card (rails).
 // Both carry the Demo label and Follow; `why` says what brought them here.
 
 import { Lock } from "lucide-react";

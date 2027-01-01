@@ -9,6 +9,8 @@ import { db } from "@/server/db";
 import type { DB } from "@/server/db-types";
 import { groupFor, mayTalk, notBlocked, pictureUrl, slugOf, workId } from "./groups";
 import { ReaderError } from "./library";
+import { oneAtATime } from "./lock";
+import type { Newest } from "./paging";
 import { type PollRow, endThreadPoll, pollColumn, pollOf, putPoll, shapePoll } from "./polls";
 import { mayAddVideo, videoIdOf } from "./video";
 
@@ -45,7 +47,7 @@ const select = (viewer: string | null, where: RawBuilder<unknown>, order: RawBui
     FROM community.thread t JOIN community.reading_group g ON g.id = t.group_id
     LEFT JOIN identity.app_user u ON u.id = t.author_id AND u.deleted_at IS NULL
     LEFT JOIN social.shelf s ON s.id = t.shelf_id AND s.deleted_at IS NULL AND s.hidden_at IS NULL AND s.is_public AND social.can_view(${viewer}::uuid, s.owner_id)
-    LEFT JOIN library.log l ON l.id = t.log_id AND l.deleted_at IS NULL AND social.can_view(${viewer}::uuid, l.user_id)
+    LEFT JOIN library.log l ON l.id = t.log_id AND l.deleted_at IS NULL AND l.hidden_at IS NULL AND social.can_view(${viewer}::uuid, l.user_id)
     LEFT JOIN community.group_read_part p ON p.id = t.part_id
     WHERE t.deleted_at IS NULL AND (t.author_id IS NULL OR ${notBlocked(viewer, sql`t.author_id`)}) AND ${where}
     ORDER BY ${order} LIMIT ${limit} OFFSET ${skip}`.execute(db).then((r) => r.rows);
@@ -94,11 +96,14 @@ export async function groupThreads(viewer: string | null, groupId: string, page:
 /** Threads anyone may read, outside their group's page. */
 const PUBLIC = sql`NOT g.is_private AND g.closed_at IS NULL AND g.hidden_at IS NULL AND t.hidden_at IS NULL AND t.part_id IS NULL`;
 
-/** For Activity (feed.ts): id and time of others' posts in the channels I follow, and the posts themselves. */
-export const channelPostTimes = (viewer: string) => sql`
-  SELECT t.id, t.created_at AS at FROM community.thread t JOIN community.reading_group g ON g.id = t.group_id
-  JOIN community.group_member m ON m.group_id = g.id AND m.user_id = ${viewer}::uuid AND m.status = 'active'
-  WHERE t.deleted_at IS NULL AND ${PUBLIC} AND g.who_posts = 'mods' AND t.author_id IS DISTINCT FROM ${viewer}::uuid AND (t.author_id IS NULL OR ${notBlocked(viewer, sql`t.author_id`)})`;
+/** For Activity (feed.ts): id and time of others' posts in the channels I follow, `newest` of each, and the posts themselves. */
+export const channelPostTimes = (viewer: string, newest: Newest) => sql`
+  SELECT y.id, y.at FROM community.group_member m JOIN community.reading_group g ON g.id = m.group_id AND g.who_posts = 'mods'
+  CROSS JOIN LATERAL (
+    SELECT t.id, t.created_at AS at FROM community.thread t
+    WHERE t.group_id = g.id AND t.deleted_at IS NULL AND ${PUBLIC} AND t.author_id IS DISTINCT FROM ${viewer}::uuid
+      AND (t.author_id IS NULL OR ${notBlocked(viewer, sql`t.author_id`)}) ${newest(sql`t.created_at`, sql`t.id`)}) y
+  WHERE m.user_id = ${viewer}::uuid AND m.status = 'active'`;
 export const threadsById = async (viewer: string | null, ids: string[]) => (await select(viewer, sql`t.id = ANY(${ids}::uuid[])`, sql`t.id`, ids.length)).map((r) => shape(r, viewer));
 
 /** Lively now across discussion groups. */
@@ -143,14 +148,14 @@ export async function newThread(userId: string, id: unknown, channel: boolean, b
   let log: string | null = null;
   if (channel && b.shelfId) {
     const s = UUID_RE.test(String(b.shelfId))
-      ? await db.selectFrom("social.shelf").select("id").where("id", "=", String(b.shelfId)).where("owner_id", "=", userId).where("is_public", "=", true).where("deleted_at", "is", null).executeTakeFirst()
+      ? await db.selectFrom("social.shelf").select("id").where("id", "=", String(b.shelfId)).where("owner_id", "=", userId).where("is_public", "=", true).where("deleted_at", "is", null).where("hidden_at", "is", null).executeTakeFirst()
       : undefined;
     if (!s) throw new ReaderError(400, "Choose one of your public shelves.");
     shelf = s.id;
   }
   if (channel && b.logId) {
     const l = UUID_RE.test(String(b.logId))
-      ? await db.selectFrom("library.log").select(["id", "work_id"]).where("id", "=", String(b.logId)).where("user_id", "=", userId).where("review", "is not", null).where("deleted_at", "is", null).executeTakeFirst()
+      ? await db.selectFrom("library.log").select(["id", "work_id"]).where("id", "=", String(b.logId)).where("user_id", "=", userId).where("review", "is not", null).where("deleted_at", "is", null).where("hidden_at", "is", null).executeTakeFirst()
       : undefined;
     if (!l) throw new ReaderError(400, "Choose one of your reviews.");
     log = l.id;
@@ -201,11 +206,15 @@ export async function changeThread(userId: string, id: string, b: Record<string,
   if (typeof b.pin === "boolean") {
     if (!runs(g.me)) throw new ReaderError(403, "Only the owner and moderators can.");
     if (t.part_id) throw new ReaderError(400, "Weekly threads are already on top.");
-    if (b.pin) {
-      const n = await db.selectFrom("community.thread").select((eb) => eb.fn.countAll<number>().as("n")).where("group_id", "=", g.id).where("pinned_at", "is not", null).where("deleted_at", "is", null).where("id", "<>", id).executeTakeFirst();
-      if (Number(n?.n ?? 0) >= GROUP_PINS) throw new ReaderError(409, `At most ${GROUP_PINS} pinned. Unpin one first.`);
-    }
-    await db.updateTable("community.thread").set({ pinned_at: b.pin ? new Date() : null }).where("id", "=", id).execute();
+    const pin = b.pin;
+    await db.transaction().execute(async (trx) => {
+      if (pin) {
+        await oneAtATime(trx, `group-pins:${g.id}`);
+        const n = await trx.selectFrom("community.thread").select((eb) => eb.fn.countAll<number>().as("n")).where("group_id", "=", g.id).where("pinned_at", "is not", null).where("deleted_at", "is", null).where("id", "<>", id).executeTakeFirst();
+        if (Number(n?.n ?? 0) >= GROUP_PINS) throw new ReaderError(409, `At most ${GROUP_PINS} pinned. Unpin one first.`);
+      }
+      await trx.updateTable("community.thread").set({ pinned_at: pin ? new Date() : null }).where("id", "=", id).execute();
+    });
     return;
   }
   if (b.endPoll === true) {

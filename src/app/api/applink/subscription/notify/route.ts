@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { clientIp, limited } from "@/server/auth/rate-limit";
 import { HttpError, readJson } from "@/server/http";
 import { refreshSubscribed, refreshTwice } from "@/server/applink/refresh";
 import { normalizeStatus } from "@/server/applink/status";
@@ -7,12 +8,13 @@ import { applySubscriptionStatus, findBySubscriber } from "@/server/store/users"
 
 /**
  * Applink subscriber notification (Subscription API settings → notification URL).
- * Authoritative source of subscription state: REGISTERED / UNREGISTERED etc.,
- * including changes Boi-O didn't start (STOP by SMS, operator removal).
+ * Tells us that a subscription changed (REGISTERED, UNREGISTERED …), also when Boi-O didn't start it
+ * (STOP by SMS, operator removal).
  * The body can carry our Applink password: never log the raw payload.
  *
- * Live notifications carry our applicationId but no password (2026-11-30), unlike the docs. They
- * are a hint only: the status comes from asking Applink, so a forged one can't change anybody.
+ * Only one with our password is taken at its word. Live ones carry our applicationId but no password
+ * (2026-11-30), unlike the docs: those are a hint, and the status comes from asking Applink, so a forged
+ * one can't change anybody.
  */
 
 const ACK = { statusCode: "S1000", statusDetail: "Success" };
@@ -37,6 +39,10 @@ export async function POST(req: Request) {
   const appId = process.env.APPLINK_APP_ID?.trim() ?? "";
   const pw = process.env.APPLINK_PASSWORD?.trim() ?? "";
   if (!appId || !pw || !same(str("applicationId"), appId) || !same(str("password"), pw)) {
+    // Anyone can post one of these, and each costs look-ups.
+    if (await limited(`notify:${clientIp(req)}`, { max: 120, windowMs: 60_000 })) {
+      return NextResponse.json({ statusCode: "E1318", statusDetail: "Too many requests" }, { status: 429 });
+    }
     const sid = str("subscriberId");
     const user = await findBySubscriber(sid);
     const ours = Boolean(appId) && same(str("applicationId"), appId);
@@ -48,8 +54,8 @@ export async function POST(req: Request) {
       fields: Object.keys(body).filter((k) => /^\w{1,30}$/.test(k)).slice(0, 12).join(),
       id: `${sid.startsWith("tel:") ? "tel:+" : ""}${sid.length}`,
     });
-    if (user) refreshTwice(user.id);
-    else if (ours) refreshSubscribed();
+    if (user) void refreshTwice(user.id);
+    else if (ours) void refreshSubscribed();
     return NextResponse.json(ACK); // same answer for everyone
   }
 

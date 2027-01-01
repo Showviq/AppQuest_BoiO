@@ -29,7 +29,7 @@ const meta = (title: string, description?: string, type: "book" | "profile" | "a
 /**
  * Browser title and link preview of a catalog page, from the same cached rows the page reads.
  * Never throws and never decides a 404 or redirect: the page does that. Wikipedia's text is left out of the
- * description: it may only be shown with its source link (catalog/RULES.md "Author profiles and AI summaries").
+ * description: it may only be shown with its source link (docs/catalog/abouts.md "Author profiles and AI summaries").
  */
 export async function catalogMeta(type: "work" | "person" | "publisher" | "series" | "piece", rawKey: string): Promise<Metadata> {
   const key = decode(rawKey);

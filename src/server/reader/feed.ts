@@ -8,7 +8,7 @@ import { getWorkHitsAsAsked } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { notBlocked } from "./groups";
 import { isShared } from "./kept-private";
-import { type Placed, cut, micros, ms, pageSize, readCursor } from "./paging";
+import { type Newest, type Placed, cut, micros, ms, pageSize, readCursor } from "./paging";
 import { whoByIds } from "./people";
 import { followedPostTimes, postsById } from "./posts";
 import { HIGHLIGHT_COLUMNS, highlightOf, logOf, shelfOf, shelfRows } from "./cards";
@@ -23,7 +23,7 @@ type Kind = ActivityItem["kind"];
 const EMPTY: ActivityPage = { items: [], people: [], books: [], next: null };
 
 /**
- * Fan-out on read (docs/08 §6): each person I follow gives their newest `n + 1` of each kind, straight from an
+ * Fan-out on read (docs/app/database.md): each person, page and channel I follow gives their newest `n + 1` of each kind, straight from an
  * index in that order (LATERAL … LIMIT), and the newest of those are the page. The cost follows how many people I
  * follow, not how much they or everyone else wrote.
  */
@@ -32,7 +32,7 @@ export async function activityPage(viewer: string | null, before: string | null,
   const n = pageSize(limit);
   const from = readCursor(before);
   /** The newest rows of one source, after the cursor. */
-  const newest = (at: RawBuilder<unknown>, id: RawBuilder<unknown>) =>
+  const newest: Newest = (at, id) =>
     sql`${from ? sql`AND (${at}, ${id}) < (${from.at}, ${from.id}::uuid)` : sql``} ORDER BY ${at} DESC, ${id} DESC LIMIT ${n + 1}`;
   const part = (kind: Kind, rows: RawBuilder<unknown>) => sql`(SELECT ${sql.lit(kind)} AS kind, x.id, x.at FROM (${rows}) x WHERE true ${newest(sql`x.at`, sql`x.id`)})`;
   const each = (kind: Kind, rows: RawBuilder<unknown>) => part(kind, sql`SELECT y.id, y.at FROM who CROSS JOIN LATERAL (${rows}) y`);
@@ -52,8 +52,8 @@ export async function activityPage(viewer: string | null, before: string | null,
       SELECT s.id, s.created_at AS at FROM social.shelf s
       WHERE s.owner_id = who.id AND s.is_public AND s.deleted_at IS NULL AND s.hidden_at IS NULL
         AND EXISTS (SELECT 1 FROM social.shelf_item i WHERE i.shelf_id = s.id AND ${isShared(sql`i.work_id`)}) ${newest(sql`s.created_at`, sql`s.id`)}`),
-    part("post", followedPostTimes(viewer)),
-    part("thread", channelPostTimes(viewer)),
+    part("post", followedPostTimes(viewer, newest)),
+    part("thread", channelPostTimes(viewer, newest)),
   ];
   const { rows } = await sql<{ kind: Kind } & Placed>`
     WITH who AS MATERIALIZED (

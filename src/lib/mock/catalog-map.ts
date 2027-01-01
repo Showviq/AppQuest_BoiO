@@ -52,7 +52,6 @@ export const MOCK_PUBLISHERS: Record<string, { id: string; slug: string }> = {
 
 const byId = <T extends { id: string; slug: string }>(m: Record<string, T>) =>
   new Map(Object.entries(m).map(([k, v]) => [v.id, { ...v, mock: k }]));
-const WORKS_BY_ID = byId(MOCK_WORKS as Record<string, { id: string; slug: string }>);
 const PEOPLE_BY_ID = byId(MOCK_PEOPLE);
 const PUBLISHERS_BY_ID = byId(MOCK_PUBLISHERS);
 
@@ -62,5 +61,3 @@ export const workIdFor = (key: string) => (MOCK_WORKS as Record<string, { id: st
 export const mockAuthorFor = (personId: string) => PEOPLE_BY_ID.get(personId)?.mock;
 /** The demo (claimed) publisher for a catalog publisher, if any. */
 export const mockPublisherFor = (publisherId: string) => PUBLISHERS_BY_ID.get(publisherId)?.mock;
-/** Known slug of a mapped work (saves a redirect for demo links). */
-export const workSlugFor = (workId: string) => WORKS_BY_ID.get(workId)?.slug;

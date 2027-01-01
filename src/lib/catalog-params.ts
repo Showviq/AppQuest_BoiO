@@ -7,7 +7,7 @@ import { genreOfSubjectParam, getGenre, type Period } from "@/lib/genres";
 import { getStudyField } from "@/lib/study";
 
 /**
- * Lists of one or a few book types (catalog/RULES.md "Book types"), as the values of work.kind_hint. These types stay
+ * Lists of one or a few book types (docs/catalog/types.md "Book types"), as the values of work.kind_hint. These types stay
  * out of the ordinary lists, so each has a place of its own:
  * report = a publisher's Reports tab; study = the Study page and tabs; documents = the second group in search;
  * consult = the closed row on a genre page.
@@ -34,7 +34,7 @@ export type CatalogFilters = {
   type?: ListType;
   /** With type "study": a field of study (lib/study.ts). */
   field?: string;
-  /** "only": an author's anthologies (catalog/RULES.md "Anthologies"), the "Appears in" list. */
+  /** "only": an author's anthologies (docs/catalog/types.md "Anthologies"), the "Appears in" list. */
   anthology?: "only";
 };
 
@@ -46,8 +46,10 @@ export function parsePage(raw: Record<string, string | string[] | undefined>): n
   const n = Number(Array.isArray(raw.page) ? raw.page[0] : raw.page);
   return Number.isInteger(n) && n > 1 ? Math.min(n, 100_000) : 1;
 }
-/** Pages in a list of `total` items; undefined when it was not counted. */
-export const pageCount = (total: number | undefined, size = PAGE) => (total === undefined ? undefined : Math.max(1, Math.ceil(total / size)));
+/** A list of books can be paged this far: each page reads every book before it, and filters or search lead to the rest sooner. */
+export const PAGES_MAX = 500;
+/** Pages in a list of `total` books; undefined when it was not counted. */
+export const pageCount = (total: number | undefined) => (total === undefined ? undefined : Math.min(PAGES_MAX, Math.max(1, Math.ceil(total / PAGE))));
 /** Address of one page of a list; page 1 is the plain address. */
 export function pageHref(path: string, query: string, page: number, hash = "") {
   const qs = [query, page > 1 ? `page=${page}` : ""].filter(Boolean).join("&");

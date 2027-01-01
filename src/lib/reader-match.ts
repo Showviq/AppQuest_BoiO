@@ -1,4 +1,4 @@
-// Readers feature (D-079): what the matching API sends to the browser.
+// Readers feature (D-081): what the matching API sends to the browser.
 // Server: src/server/reader/match.ts. Who may be in these lists is decided there.
 
 /** A section with fewer readers than this is not shown: one lonely match says "nobody is here". */

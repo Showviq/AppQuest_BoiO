@@ -12,7 +12,6 @@ import { DEVICE } from "@/components/device-copy";
 import { meApi, newId, onMyState } from "@/components/me-data";
 import { UUID_RE } from "@/lib/reader-data";
 import { findHighlight, useShown } from "@/components/social/readers-store";
-import { useSocial } from "@/components/social/social-store";
 import { useItems } from "@/components/social/use-items";
 import {
   HIGHLIGHT_MAX_CHARS,
@@ -24,7 +23,7 @@ import {
   highlightTextOk,
   rateWait,
 } from "@/lib/limits";
-import { type Highlight, type HighlightVisibility, canSeeHighlight, friendHighlights } from "@/lib/mock/highlights";
+import type { Highlight, HighlightVisibility } from "@/lib/mock/highlights";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
 
 export type { Highlight, HighlightVisibility };
@@ -40,7 +39,7 @@ const KEY = DEVICE.highlights;
 const VIS_KEY = "boio-highlight-visibility";
 
 
-/** The checks every new or edited highlight passes (client now, server later). */
+/** The checks every new or edited highlight passes; the server runs them again. */
 export function checkHighlight(h: NewHighlight, mine: Highlight[], editing?: string): HighlightError | null {
   if (!highlightTextOk(h.text))
     return [
@@ -196,10 +195,8 @@ export const isPublic = (h: Highlight) => h.visibility === "public";
 /** One highlight by id, if I may see it; `ready` false = not known yet. One this page load has not shown is asked for. */
 export function useHighlight(id: string) {
   const { highlights, ready } = useHighlights();
-  const { stateOf } = useSocial();
   useShown();
-  // Links to the sample highlights a signed-out visitor used to be shown still open.
-  const h = highlights.find((x) => x.id === id) ?? findHighlight(id) ?? friendHighlights.find((x) => x.id === id && canSeeHighlight(x, stateOf));
+  const h = highlights.find((x) => x.id === id) ?? findHighlight(id);
   const ask = !h && UUID_RE.test(id);
   const asked = useItems(ask ? `/api/highlights/${id}` : null);
   return { h, ready: ask ? asked.ready || asked.failed : ready };

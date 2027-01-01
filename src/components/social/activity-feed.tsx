@@ -202,7 +202,7 @@ function ForYou() {
   const toast = useToast();
   const social = useSocial();
   const talk = useTalk();
-  useWhos([...social.requests.map((r) => r.handle), ...(talk.server ? [] : social.followers)]);
+  useWhos(social.requests.map((r) => r.handle));
   const pending = social.requests.length;
   if (!social.ready) return <SkeletonList rows={4} />;
   return (
@@ -260,24 +260,8 @@ function ForYou() {
         </h2>
         {talk.server ? (
           <NotificationList />
-        ) : social.followers.length === 0 ? (
-          <EmptyState compact icon={UsersRound} title={t("No followers yet", "এখনো কোনো ফলোয়ার নেই")} />
         ) : (
-          <ul className="divide-y divide-line">
-            {[...social.followers].reverse().map((h) => {
-              const name = nameOf(h);
-              return (
-                <li key={h}>
-                  <Link href={`/u/${h}`} className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface-2">
-                    <Avatar name={name} size="sm" />
-                    <span className="min-w-0 flex-1 text-body">
-                      <b>{name}</b> <span className="text-ink-soft">{t("started following you", "আপনাকে ফলো করা শুরু করেছেন")}</span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <EmptyState compact icon={UsersRound} title={t("No followers yet", "এখনো কোনো ফলোয়ার নেই")} />
         )}
       </section>
     </div>

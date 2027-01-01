@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy the last commit (HEAD) to the Boi-O server (AWS ap-south-1, docs/01-decisions.md D-014, D-103).
+# Deploy the last commit (HEAD) to the Boi-O server (AWS ap-south-1, docs/decisions.md D-014, D-103).
 # Usage (Git Bash, Docker Desktop running): bash scripts/deploy.sh
 #
 # The app is built and tried out in a Linux container here, never on the server: its 1 GB is shared with
@@ -7,7 +7,7 @@
 # the running app, swaps folders and restarts (seconds). If the new version does not answer, the old one goes back.
 #
 # Never ships uncommitted edits, .env* or .data/ (the server keeps its own).
-# Host and key come from the environment or internal/deploy.env (git-ignored).
+# Host, key and (for the last line printed) BOIO_SITE come from the environment or internal/deploy.env (git-ignored).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -98,7 +98,7 @@ for f in "${SWAP[@]}"; do
   if [ -e "$f" ]; then mv "$f" "$OLD/"; fi
   mv "$NEW/$f" .
 done
-# The catalog's pages and rails cached on disk stay warm (keyed by snapshot, not by build).
+# The catalog's pages and rails cached on disk stay warm (keyed by snapshot, not by build; old ones are deleted by the app, src/server/page-cache-sweep.ts).
 if [ -d "$OLD/.next/cache/fetch-cache" ]; then mkdir -p .next/cache && mv "$OLD/.next/cache/fetch-cache" .next/cache/; fi
 sudo systemctl start boio
 if healthy; then
@@ -119,7 +119,5 @@ else
 fi
 REMOTE
 
-step "Warming the catalog caches"
-# So no visitor waits for them (genre counts, Discover and genre rails). Run again after `snapshot load`.
-ssh -n -i "$KEY" "$HOST" 'for p in discover authors publishers genre/novel genre/short-stories genre/poetry genre/classics genre/thriller-mystery genre/sf-fantasy genre/romance genre/historical-fiction; do curl -s -o /dev/null -m 120 "http://127.0.0.1:3000/$p" || true; done'
-step "Deployed: https://65-0-242-101.sslip.io"
+# The app fills its catalog caches itself when it starts (src/instrumentation.ts).
+step "Deployed${BOIO_SITE:+: $BOIO_SITE}"

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { checkPassword } from "@/server/auth/password-hash";
 import { clearLimit, limited } from "@/server/auth/rate-limit";
 import { getSession, setSession } from "@/server/auth/session";
-import { checkPassword, passwordProblem, publicUser, setPassword } from "@/server/store/users";
+import { passwordProblem, publicUser, setPassword } from "@/server/store/users";
 import { jsonBody } from "@/server/http";
 
 /**
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
     if (await limited(key, { max: 5, windowMs: 15 * 60 * 1000 })) {
       return NextResponse.json({ error: "Too many attempts. Try again in 15 minutes.", code: "limit" }, { status: 429 });
     }
-    if (!checkPassword(String(body.current ?? ""), session.user.passwordHash)) {
+    if (!(await checkPassword(String(body.current ?? ""), session.user.passwordHash))) {
       return NextResponse.json({ error: "Current password is wrong.", code: "current" }, { status: 403 });
     }
     await clearLimit(key);

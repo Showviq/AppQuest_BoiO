@@ -1,6 +1,6 @@
 // Hearts (popularity of reviews and highlights): library.log.heart_count and
 // library.highlight.heart_count, one heart per reader per item, never on your own.
-// Pieces (famous poems and stories, catalog.piece; catalog/RULES.md "Pieces") take hearts too, an
+// Pieces (famous poems and stories, catalog.piece; docs/catalog/pieces.md "Pieces") take hearts too, an
 // experimental signal of which ones readers care about. Books never do (logs and ratings only).
 // TODO(app DB): library.piece_heart (user_id, piece_id, created_at) + library.piece_stats.heart_count
 // kept by trigger; until then the demo reader's piece hearts live in this browser like the others.
@@ -29,7 +29,3 @@ export function baseHearts(kind: HeartKind, id: string): number {
   return h % 57;
 }
 
-/** Popular rank for Browse: hearts, counting only highlights of the last 30 days fully. */
-export function popularScore(hearts: number, created: number, now: number) {
-  return now - created <= 30 * 86_400_000 ? hearts : hearts / 4;
-}

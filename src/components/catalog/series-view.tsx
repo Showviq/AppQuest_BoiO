@@ -4,7 +4,7 @@ import { CoverMenu } from "@/components/covers/cover-menu";
 import { bookFromHit } from "@/lib/catalog-book";
 import { By } from "@/components/names";
 import { ChevronDown, Flag, Library, Plus, Search as SearchIcon, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";

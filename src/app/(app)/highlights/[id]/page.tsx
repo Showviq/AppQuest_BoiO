@@ -7,7 +7,7 @@
 
 import { By } from "@/components/names";
 import { BookOpen, ImageDown, Pencil, Trash2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";

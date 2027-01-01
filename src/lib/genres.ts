@@ -39,7 +39,7 @@ export type Genre = {
   mark?: string;
 };
 
-/** D-058: a Bangla edition of a book first written in another language (catalog/RULES.md "Translated"). */
+/** D-058: a Bangla edition of a book first written in another language (docs/catalog/types.md "Translated"). */
 export const TRANSLATED_MARK = "Boi-O: translated into Bangla";
 
 /** D-095: a foreign book the catalog holds in no Bangla edition. "Found none", never "there is none". */
@@ -47,7 +47,7 @@ export const NO_BANGLA_MARK = "Boi-O: no Bangla edition found";
 
 /**
  * A genre the catalog gives the book itself ("Boi-O genre: philosophy"), from library class numbers, title words, the
- * author's other books or a reader's check (catalog/RULES.md "Genres"). A sub-genre's marker counts for its parent.
+ * author's other books or a reader's check (docs/catalog/types.md "Genres"). A sub-genre's marker counts for its parent.
  */
 export const GENRE_MARK = "Boi-O genre: ";
 

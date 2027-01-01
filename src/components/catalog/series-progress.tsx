@@ -1,7 +1,7 @@
 "use client";
 
 import { BookmarkPlus, Check, House } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useMemo } from "react";
 import { workHref } from "@/components/catalog/parts";
 import { wantIt } from "@/lib/reading";

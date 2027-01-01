@@ -1,5 +1,5 @@
 // Topics (D-125): what a book is set in or about, finer than a genre: an event, a period, a place, a person, a subject.
-// A list of our own. Which books belong is decided in the catalog, book by book (catalog/RULES.md "Topics"), and arrives
+// A list of our own. Which books belong is decided in the catalog, book by book (docs/catalog/types.md "Topics"), and arrives
 // as a subject. "When it was published" is another question: that is the period filter of every list.
 
 import {
@@ -199,10 +199,11 @@ export const findTopics = (q: string) => matchTopics(q, TOPICS.length);
 
 /** With fewer books than this a topic is not offered: a page of five books answers nobody. */
 export const TOPIC_MIN = 15;
+export const offeredTopics = (counts: Record<string, number>) => TOPICS.filter((x) => (counts[x.slug] ?? 0) >= TOPIC_MIN);
 
 const BY_SLUG = new Map(TOPICS.map((x) => [x.slug, x]));
 export const getTopic = (slug: string | null | undefined) => (slug ? BY_SLUG.get(slug) : undefined);
-export const topicHref = (slug: string) => `/topic/${slug}`;
+export { topicHref } from "@/lib/topic-ref";
 /** A topic among a shelf's themes (social.shelf.themes), beside genre slugs. */
 export const topicTheme = (slug: string) => `topic:${slug}`;
 

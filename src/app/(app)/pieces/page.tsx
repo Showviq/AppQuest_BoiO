@@ -1,6 +1,6 @@
 "use client";
 
-// Community › Pieces (D-059): poems, stories and essays authors post themselves, newest first, from
+// Community › Pieces (D-086): poems, stories and essays readers post themselves, newest first, from
 // everyone or only the authors I follow, by form; ?by=<person id | demo writer> shows everything one
 // writer posted. Under them, famous public-domain pieces of the catalog, marked Classic.
 

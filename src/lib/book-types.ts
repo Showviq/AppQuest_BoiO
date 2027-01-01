@@ -1,4 +1,4 @@
-// Book types (catalog/RULES.md "Book types", D-121): what readers can do with a catalog entry and where
+// Book types (docs/catalog/types.md "Book types", D-121): what readers can do with a catalog entry and where
 // the app lists it. One map, read by the book page, the log/rate/shelve actions, readers' lists and the app API,
 // so a type's rules change in one place. The catalog sets the type (work.kind_hint): NULL = book, or one of the others.
 

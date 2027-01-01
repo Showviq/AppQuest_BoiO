@@ -4,13 +4,14 @@
 // Wide screens only; on phones Home shows the Explore row instead (ExploreRow).
 
 import { BookOpen, Building2, Megaphone } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useT } from "@/components/i18n";
 import { GroupIcon, groupHref, useBooks } from "@/components/groups/parts";
 import { useMe } from "@/components/me-store";
 import { useRead } from "@/components/social/use-read";
 import { useMyPublishers } from "@/components/studio/my-publishers";
 import { DemoBadge } from "@/components/ui";
+import { useRailShown } from "@/components/use-rail-shown";
 import { type GroupList, isIn } from "@/lib/groups";
 import { publisherHref } from "@/lib/links";
 
@@ -41,6 +42,7 @@ function MyPublisherLinks() {
 }
 
 export function RailShortcuts() {
+  if (!useRailShown()) return null;
   return (
     <>
       <MyPublisherLinks />

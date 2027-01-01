@@ -30,6 +30,9 @@ export function readCursor(x: string | null): { at: RawBuilder<unknown>; id: str
   return isMicros(us) && id && UUID_RE.test(id) ? { at: moment(us), id } : null;
 }
 
+/** SQL to end a query with: after the cursor, newest first, one more than a page. Given its time and id columns. */
+export type Newest = (at: RawBuilder<unknown>, id: RawBuilder<unknown>) => RawBuilder<unknown>;
+
 /** `rows` were asked for with one more than the page holds: that one says whether there is a next page. */
 export function cut<T extends Placed>(rows: T[], n: number): { page: T[]; next: string | null } {
   const page = rows.slice(0, n);

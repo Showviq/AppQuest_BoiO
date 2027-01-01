@@ -1,7 +1,7 @@
 "use client";
 
-// "Add YouTube video" in the review form and on an existing review (D-079). The parent keeps the pasted
-// text; useVideoLink says what is in it. New accounts see when it opens to them (docs/09 §3).
+// "Add YouTube video" in the review form and on an existing review (D-082). The parent keeps the pasted
+// text; useVideoLink says what is in it. New accounts see when it opens to them (docs/app/safety.md).
 
 import { Plus, X, Youtube } from "lucide-react";
 import { useState } from "react";

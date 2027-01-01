@@ -5,7 +5,7 @@
 
 import { PersonName } from "@/components/names";
 import { Landmark } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { pieceFormLabel } from "@/components/social/author-posts";

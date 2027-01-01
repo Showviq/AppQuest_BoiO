@@ -3,12 +3,13 @@ import { db } from "@/server/db";
 import { HIGHLIGHT_MAX_CHARS, HIGHLIGHT_MAX_WORDS, HIGHLIGHT_NOTE_MAX, HIGHLIGHTS_PER_BOOK, RATE, highlightTextOk } from "@/lib/limits";
 import { UUID_RE, type MyHighlight } from "@/lib/reader-data";
 import { ReaderError, canonicalWork } from "./library";
+import { oneAtATime } from "./lock";
 import { sql } from "kysely";
 
 /**
  * Highlights (D-027, D-040): short passages, public (default) or private, the same limits as the app
- * (src/lib/limits.ts) checked here and by the table. Public ones reach other readers through the
- * reader snapshot, subject to account privacy and blocks.
+ * (src/lib/limits.ts) checked here and by the table. Public ones are in other
+ * readers' lists (browse.ts, feed.ts), subject to account privacy and blocks.
  */
 
 const shape = (r: {
@@ -69,19 +70,22 @@ export async function putHighlight(userId: string, id: string, b: Record<string,
   const found = await canonicalWork(String(b.bookId ?? ""));
   if (!found) throw new ReaderError(404, "Book not found.");
   if (!found.caps.highlight) throw new ReaderError(400, "This kind of book has no highlights.");
-  const counts = await sql<{ book: number; hour: number }>`
-    SELECT count(*) FILTER (WHERE work_id = ${found.id} AND deleted_at IS NULL)::int AS book,
-           -- deleted ones count toward the hour, so delete-and-add can't get round the limit
-           count(*) FILTER (WHERE created_at > now() - make_interval(secs => ${RATE.highlights.windowMs / 1000}))::int AS hour
-    FROM library.highlight WHERE user_id = ${userId}`.execute(db);
-  const c = counts.rows[0];
-  if (c.book >= HIGHLIGHTS_PER_BOOK) throw new ReaderError(400, `At most ${HIGHLIGHTS_PER_BOOK} highlights per book.`);
-  if (c.hour >= RATE.highlights.max) throw new ReaderError(429, "Too many highlights this hour. Try again later.");
-  await db
-    .insertInto("library.highlight")
-    .values({ id, user_id: userId, work_id: found.id, source: b.source === "scan" ? "scan" : "typed", ...row })
-    .onConflict((oc) => oc.column("id").doNothing())
-    .execute();
+  await db.transaction().execute(async (trx) => {
+    await oneAtATime(trx, `highlight:${userId}`);
+    // Two counts, each from its own part of an index. Deleted ones count toward the hour: delete-and-add can't get round it.
+    const counts = await sql<{ book: number; hour: number }>`
+      SELECT (SELECT count(*)::int FROM library.highlight WHERE user_id = ${userId} AND work_id = ${found.id} AND deleted_at IS NULL) AS book,
+             (SELECT count(*)::int FROM library.highlight WHERE user_id = ${userId}
+                AND created_at > now() - make_interval(secs => ${RATE.highlights.windowMs / 1000})) AS hour`.execute(trx);
+    const c = counts.rows[0];
+    if (c.book >= HIGHLIGHTS_PER_BOOK) throw new ReaderError(400, `At most ${HIGHLIGHTS_PER_BOOK} highlights per book.`);
+    if (c.hour >= RATE.highlights.max) throw new ReaderError(429, "Too many highlights this hour. Try again later.");
+    await trx
+      .insertInto("library.highlight")
+      .values({ id, user_id: userId, work_id: found.id, source: b.source === "scan" ? "scan" : "typed", ...row })
+      .onConflict((oc) => oc.column("id").doNothing())
+      .execute();
+  });
 }
 
 export async function removeHighlight(userId: string, id: string) {
@@ -123,9 +127,4 @@ export async function setHighlightHeart(userId: string, id: string, on: boolean)
   });
   const n = await db.selectFrom("library.highlight").select("heart_count").where("id", "=", id).executeTakeFirst();
   return n?.heart_count ?? 0;
-}
-
-export async function myHighlightHearts(userId: string): Promise<string[]> {
-  const rows = await db.selectFrom("library.highlight_heart").select("highlight_id").where("user_id", "=", userId).orderBy("created_at", "desc").limit(2000).execute();
-  return rows.map((r) => r.highlight_id);
 }

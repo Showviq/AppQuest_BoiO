@@ -5,7 +5,7 @@
 
 import { CoverMenu } from "@/components/covers/cover-menu";
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { BookCover } from "@/components/book-cover";
 import { MyCover } from "@/components/library/my-cover";
 import { useNum, useT } from "@/components/i18n";

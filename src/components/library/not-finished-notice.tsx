@@ -4,7 +4,7 @@
 // with a one-tap Undo. The same books are listed in Activity → You (see NotFinishedList).
 
 import { BookX } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { NOT_FINISHED_AFTER_DAYS, askStillReading, useLibrary } from "@/components/library-store";

@@ -12,7 +12,7 @@ export const metadata = { robots: { index: false } };
 const PER_PAGE = 20;
 const STATUSES: QueueStatus[] = ["open", "skipped", "decided"];
 
-/** Librarians' review queue (docs/07-catalog-plan.md D). Staff only: anyone else gets a 404. */
+/** Librarians' review queue (docs/catalog/overview.md "Who may correct what"). Staff only: anyone else gets a 404. */
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const staff = await getStaff();
   if (!staff) notFound();

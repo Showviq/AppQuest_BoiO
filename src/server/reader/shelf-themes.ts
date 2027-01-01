@@ -20,7 +20,7 @@ export async function themesOf(works: string[]): Promise<string[]> {
 }
 
 /** `books`: the themes of each book. */
-export function commonThemes(books: string[][]): string[] {
+function commonThemes(books: string[][]): string[] {
   const count = new Map<string, number>();
   for (const b of books) for (const x of new Set(b)) count.set(x, (count.get(x) ?? 0) + 1);
   const enough = Math.max(Math.min(2, books.length), books.length * 0.3);

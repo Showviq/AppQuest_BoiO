@@ -28,5 +28,3 @@ export const publicShelves: PublicShelf[] = [
   { id: "ps-classics", name: "Classics in one year", owner: "rafi.bd", bookIds: [W["pather-panchali"], W.srikanta, W["padma-nadir-majhi"], W.lalsalu, W["1984"]], saves: 390 },
 ];
 
-export const getPublicShelf = (id: string) => publicShelves.find((s) => s.id === id);
-export const shelvesBy = (handle: string) => publicShelves.filter((s) => s.owner === handle);

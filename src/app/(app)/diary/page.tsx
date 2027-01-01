@@ -1,6 +1,6 @@
 "use client";
 
-// My diary (docs/14-reading-model.md): one timeline of what I read, noted and finished. Only I see it.
+// My diary (docs/app/reading.md): one timeline of what I read, noted and finished. Only I see it.
 
 import { CalendarCheck, Flame, Plus } from "lucide-react";
 import { useMemo, useState } from "react";

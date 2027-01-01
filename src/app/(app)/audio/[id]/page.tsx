@@ -1,11 +1,11 @@
 "use client";
 
-// One audiobook (D-027): its own title, linked to the original work, with its own rating and
+// One audiobook hosted by us (D-115: only such a recording is a title of its own), linked to the original work, with its own rating and
 // reviews. Other recordings of the same work are listed below.
 
 import { By } from "@/components/names";
 import { BookOpen, Check, Clock, Download, Headphones, Pause, PenLine, Play } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound, useParams } from "next/navigation";
 import { useState } from "react";
 import { audioRating, reviewsOf, useAudioReviews } from "@/components/audio/audio-reviews";

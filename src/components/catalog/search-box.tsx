@@ -1,12 +1,13 @@
 "use client";
 
-import { matchTopics, topicHref } from "@/lib/topics";
+import { topicHref } from "@/lib/topic-ref";
+import type { Topic } from "@/lib/topics";
 import { shelvesOf } from "@/components/social/use-items";
 import type { ActivityPage } from "@/lib/activity";
 import type { PublicShelf } from "@/lib/reader-data";
 import { useNames, Title } from "@/components/names";
 import { BadgeCheck, BookHeart, Feather, Search as SearchIcon, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
@@ -55,6 +56,12 @@ export function CatalogSearchBox({
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
+  // The list of topics is long: fetched when somebody starts to search, not with every page that has the box.
+  const [matchTopics, setMatchTopics] = useState<((q: string) => Topic[]) | null>(null);
+  const searching = open || q !== defaultValue;
+  useEffect(() => {
+    if (searching) void import("@/lib/topics").then((m) => setMatchTopics(() => m.matchTopics)).catch(() => {});
+  }, [searching]);
 
   useEffect(() => setQ(defaultValue), [defaultValue]);
 
@@ -114,7 +121,7 @@ export function CatalogSearchBox({
 
   // One list for arrow keys: genres, strong series, books, then one weak series.
   const genres = matchGenres(q);
-  const topics = matchTopics(q);
+  const topics = matchTopics?.(q) ?? [];
   const g0 = genres.length + topics.length;
   const top = series.filter((x) => x.strong).slice(0, 2);
   const below = series.filter((x) => !x.strong).slice(0, 1);

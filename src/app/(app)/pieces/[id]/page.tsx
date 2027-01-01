@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title, description, openGraph: { title, description, type: "article" } };
 }
 
-/** A piece an author posted (D-059), like a famous piece's page (/piece/<slug>). */
+/** A piece a reader posted (D-086), like a famous piece's page (/piece/<slug>). */
 export default async function PostedPiecePage({ params }: Props) {
   const post = await load((await params).id);
   return <PostPage post={post} story={post?.story && (await getStory(await getSessionUserId(), post.story.id))} />;

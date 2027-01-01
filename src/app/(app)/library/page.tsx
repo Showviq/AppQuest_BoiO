@@ -7,7 +7,7 @@
 import { CoverMenu } from "@/components/covers/cover-menu";
 import { By, Title } from "@/components/names";
 import { BookOpen, BookX, Bookmark, PackageOpen, Play } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { MyCover } from "@/components/library/my-cover";
@@ -16,8 +16,7 @@ import { Kalka } from "@/components/kantha/motifs";
 import { LibraryNav } from "@/components/library/library-nav";
 import { StillReadingPrompt } from "@/components/library/not-finished-notice";
 import { type Entry, isRead, statusLabel, useLibrary } from "@/components/library-store";
-import { ReviewSheet } from "@/components/log/review-form";
-import { UpdateSheet } from "@/components/log/update-form";
+import { ReviewSheet, UpdateSheet } from "@/components/log/sheets";
 import { useReading } from "@/components/library/use-reading";
 import { ShelfGrid } from "@/components/profile/bookshelf";
 import { readAt } from "@/components/profile/profile-tabs";

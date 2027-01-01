@@ -2,7 +2,7 @@
 
 import { BadgeCheck, Check, ChevronRight, MapPin, Share2, Ticket } from "lucide-react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { EntityView } from "@/components/catalog/entity-view";
@@ -37,7 +37,7 @@ const PublisherUpdates = dynamic(() => import("@/components/catalog/publisher-ma
 /**
  * /publisher/<slug>: the catalog publisher (names, counts, all books) plus, for a publisher that
  * has claimed its page on Boi-O (demo: lib/mock/market), the storefront: follow, Boi Mela stall,
- * offers and curated shelves. Staff picks (D-027) come first.
+ * offers and curated shelves. Its own rows of books come first (D-089).
  */
 export function PublisherView({
   publisher,
@@ -63,7 +63,7 @@ export function PublisherView({
   verified?: boolean;
   /** The publisher's Staff picks (seed; Studio edits on this device replace them). */
   picks?: PickHit[];
-  /** Its reports and documents (unlisted, catalog/RULES.md "Book types"): a Reports tab when any. */
+  /** Its reports and documents (unlisted, docs/catalog/types.md "Book types"): a Reports tab when any. */
   reports?: { list: WorkPage; filters: CatalogFilters };
   /** Its study books, the same way. */
   study?: { list: WorkPage; filters: CatalogFilters };

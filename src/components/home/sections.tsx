@@ -1,6 +1,6 @@
 "use client";
 
-// Home sections that are not cover rails (D-027, docs/10 §5.2): friends' activity strip,
+// Home sections that are not cover rails (D-027, docs/app/screens.md): friends' activity strip,
 // Illustrated Classics card, readers' highlights, reviews and authors' pieces (one-card rails), Magazine lead,
 // the fair / this-weekend card and the Season slot.
 
@@ -290,7 +290,7 @@ export function SeasonSlot() {
 }
 
 /**
- * New pieces (D-059): poems, stories and essays authors posted, newest first, as one-card rails that
+ * New pieces (D-086): poems, stories and essays readers posted, newest first, as one-card rails that
  * open the piece; famous pieces (marked Classic) follow while there are few.
  */
 export function PiecesRail() {

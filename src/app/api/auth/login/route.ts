@@ -1,12 +1,15 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { FlowError, normalizeBdPhone } from "@/server/auth/otp-flow";
+import { checkPassword, hashPassword, needsRehash } from "@/server/auth/password-hash";
 import { clearLimit, clientIp, limited } from "@/server/auth/rate-limit";
 import { setSession } from "@/server/auth/session";
-import { checkPassword, findByPhone, hashPassword, publicUser } from "@/server/store/users";
+import { findByPhone, publicUser, rehashPassword } from "@/server/store/users";
+import { RATE } from "@/lib/limits";
 import { jsonBody } from "@/server/http";
 
-const WINDOW = 15 * 60 * 1000;
-const DUMMY = hashPassword("timing-equaliser");
+/** Checked when there is no account or no password yet, so both take as long as a wrong password. Nobody can know it. */
+const DUMMY = hashPassword(randomBytes(32).toString("hex"));
 
 export async function POST(req: NextRequest) {
   const parsed = await jsonBody(req);
@@ -15,14 +18,16 @@ export async function POST(req: NextRequest) {
   try {
     const phone = normalizeBdPhone(String(body.phone ?? ""));
     const key = `login:${phone}`;
-    if (await limited(`login-ip:${clientIp(req)}`, { max: 30, windowMs: WINDOW }) || await limited(key, { max: 10, windowMs: WINDOW })) {
+    if (await limited(`login-ip:${clientIp(req)}`, RATE.loginPerIp) || await limited(key, RATE.loginPerNumber)) {
       return NextResponse.json({ error: "Too many attempts. Try again in 15 minutes." }, { status: 429 });
     }
     const user = await findByPhone(phone);
-    const ok = checkPassword(String(body.password ?? ""), user?.passwordHash ?? DUMMY);
-    if (!user || !ok) return NextResponse.json({ error: "Wrong number or password." }, { status: 401 });
+    const password = String(body.password ?? "");
+    const ok = await checkPassword(password, user?.passwordHash ?? (await DUMMY));
+    if (!user?.passwordHash || !ok) return NextResponse.json({ error: "Wrong number or password." }, { status: 401 });
     const res = NextResponse.json({ ok: true, user: publicUser(user) });
     await clearLimit(key);
+    if (needsRehash(user.passwordHash)) await rehashPassword(user.id, user.passwordHash, password);
     setSession(res, user);
     return res;
   } catch (e) {

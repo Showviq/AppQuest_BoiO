@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { remembered, searchPieces, searchSeries, suggestWorks } from "@/server/catalog/db";
 import { listEntities } from "@/server/catalog/entities";
 import { findPeople } from "@/server/characters/people";
+import { tooMany } from "@/server/light-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,8 @@ async function suggest(q: string) {
 
 /** Search-as-you-type: a few works, the best-matching series (if any), authors, publishers and poems/stories (grouped), and characters. */
 export async function GET(req: NextRequest) {
+  const busy = tooMany(req, "suggest");
+  if (busy) return busy;
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
   if (q.length < 2) return NextResponse.json({ hits: [], series: [], authors: [], publishers: [], pieces: [], people: [] });
   try {

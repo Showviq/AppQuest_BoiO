@@ -1,4 +1,4 @@
-// Every scenario of docs/14-reading-model.md against the rules (src/lib/reading.ts). No database, no app.
+// Every scenario of docs/app/reading.md against the rules (src/lib/reading.ts). No database, no app.
 // The names here are the document's scenario numbers: change one, change the other.
 //
 //   npm run rules

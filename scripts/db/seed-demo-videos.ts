@@ -1,4 +1,4 @@
-// Demo reviews with a YouTube video (D-079). The videos are real, public ones about the book, made by
+// Demo reviews with a YouTube video (D-082). The videos are real, public ones about the book, made by
 // others: each review names the channel, so no demo reader seems to have made it. Checked 2026-12-23.
 
 type Query = (text: string, values?: unknown[]) => Promise<{ rows: Record<string, string>[]; rowCount: number | null }>;

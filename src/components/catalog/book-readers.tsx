@@ -1,6 +1,6 @@
 "use client";
 
-// "Reading now" and "Read by" on a book page (D-079): a few faces, people I follow first; tap for everyone.
+// "Reading now" and "Read by" on a book page (D-081): a few faces, people I follow first; tap for everyone.
 // Who may be named is the server's decision (reader/match.ts), so the header's count can be higher.
 
 import Link from "next/link";

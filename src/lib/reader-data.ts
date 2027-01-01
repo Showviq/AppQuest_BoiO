@@ -40,7 +40,7 @@ export type Entry = {
   updated: number;
 };
 
-/** One reading of a book (docs/14-reading-model.md): under way, finished or stopped; it may carry my review.
+/** One reading of a book (docs/app/reading.md): under way, finished or stopped; it may carry my review.
  *  `date` is the day it ended, "" when not known or still open. */
 export type MyLog = Omit<Log, "handle" | "ago"> & { created: number; startedOn?: string };
 
@@ -90,13 +90,14 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 export type MyState = {
   handle: string;
   isPrivate: boolean;
-  /** Whole days since I joined (new accounts: docs/09 §3). */
+  /** Whole days since I joined (new accounts: docs/app/safety.md). */
   accountDays: number;
   library: Record<string, Entry>;
   logs: MyLog[];
   follows: Record<string, FollowState>;
   requests: { handle: string; at: number }[];
-  followers: string[];
+  /** How many; who they are comes a page at a time (/api/readers/[handle]/people). */
+  followers: number;
   shelves: CustomShelf[];
   highlights: MyHighlight[];
   /** Reviews and highlights I hearted, other readers' shelves I saved, unread notifications. */
@@ -162,7 +163,7 @@ export type ReaderProfile = {
 export const OWNED_MAX = 60;
 
 export type AuthorPostKind = "note" | "excerpt" | "update" | "piece";
-/** A post by the verified owner of an author page, or by an invented demo writer (D-027, D-059). */
+/** A piece by any reader, a post by the verified owner of an author page, or one by an invented demo writer (D-086). */
 export type AuthorPost = {
   id: string;
   kind: AuthorPostKind;

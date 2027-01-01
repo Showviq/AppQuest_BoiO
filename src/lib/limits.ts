@@ -1,7 +1,6 @@
-// Every limit from docs/09-trust-and-safety.md §1–2 (D-026), one named constant each.
+// Every limit (D-026), one named constant each. The numbers live only here; docs/app/safety.md says what they are for.
 // Shared by client (counters, disabled submit) and server (the real check). A limit that
 // only the UI enforces is not a limit: API routes import from here too.
-// Change a number here and in docs/09 together.
 
 /* ── §1 Length limits (characters unless stated) ──────────────────────── */
 
@@ -21,6 +20,11 @@ export const HIGHLIGHTS_PER_BOOK = 50;
 export const HIGHLIGHT_NOTE_MAX = 500;
 
 export const DIARY_NOTE_MAX = 2_000;
+/** Notes and daily lines one account can hold, all books together: far above real use, so a script can't fill the disk. */
+export const DIARY_NOTES_MAX = 5_000;
+export const DIARY_LINES_MAX = 20_000;
+/** Most pages in one daily line (the table checks the same). */
+export const DIARY_PAGES_MAX = 10_000;
 export const SHELF_NAME_MAX = 40;
 export const SHELF_DESCRIPTION_MAX = 200;
 /** Books on one set of shelves: about nine boards when drawn. */
@@ -33,13 +37,12 @@ export const SHELF_PHOTO = { w: 1200, h: 675, maxBytes: 600_000 } as const;
 export const REQUEST_COVER = { w: 600, h: 900, maxBytes: 400_000 } as const;
 /** Requests to add a book, per person a day. */
 export const BOOK_REQUESTS = { max: 10, windowMs: 24 * 3_600_000 } as const;
-/** A new account can't put a video on a review until it is this old and has this many books in its library (docs/09 §3). */
+/** A new account can't put a video on a review until it is this old and has this many books in its library (docs/app/safety.md). */
 export const NEW_ACCOUNT = { days: 7, books: 3 } as const;
-/** Reports from this many readers hide an item until staff decide (docs/09 §5). */
+/** Reports from this many readers hide an item until staff decide (docs/app/safety.md). */
 export const REPORTS_TO_HIDE = 3;
 /** … counting only accounts at least this old. */
 export const REPORTER_MIN_DAYS = 7;
-export const REPORTS_PER_DAY = 20;
 export const GROUP_NAME_MAX = 60;
 export const GROUP_ABOUT_MAX = 160;
 export const GROUP_NAME_MIN = 3;
@@ -62,7 +65,7 @@ export const COMMENT_MAX = 1_000;
 export const AUTHOR_POST_MAX = 10_000;
 /** An excerpt of the author's own book: at most this many words. */
 export const AUTHOR_EXCERPT_MAX_WORDS = 2_000;
-/** A piece (D-059): a whole short work an author posts, capped in words by its form. */
+/** A piece (D-086): a whole short work any reader posts, capped in words by its form. */
 export const PIECE_MAX_WORDS = { poem: 600, story: 4_000, essay: 3_000 } as const;
 export type PieceForm = keyof typeof PIECE_MAX_WORDS;
 /** Characters, so the longest story still fits (Bangla words run ~6 characters with the space). */
@@ -89,10 +92,11 @@ const DAY = 24 * HOUR;
 
 export const RATE = {
   signupOtpPerNumber: { max: 3, windowMs: 15 * MIN },
-  signupOtpPerIp: { max: 10, windowMs: HOUR },
+  signupOtpPerIp: { max: 10, windowMs: 15 * MIN },
   loginPerNumber: { max: 10, windowMs: 15 * MIN },
   loginPerIp: { max: 30, windowMs: 15 * MIN },
-  logsAndReviews: { max: 30, windowMs: HOUR },
+  /** New reviews. Logging has no limit of its own: filling in the books of a lifetime is many saves. */
+  reviews: { max: 30, windowMs: HOUR },
   highlights: { max: 30, windowMs: HOUR },
   commentsAndReplies: { max: 20, windowMs: 10 * MIN },
   newThreads: { max: 5, windowMs: HOUR },
@@ -105,16 +109,17 @@ export const RATE = {
   followsPerHour: { max: 60, windowMs: HOUR },
   followsPerDay: { max: 500, windowMs: DAY },
   followRequestsToPrivate: { max: 30, windowMs: DAY },
+  /** Each kind of picture (profile, group, shelf, publisher page) counts on its own. */
+  pictures: { max: 30, windowMs: HOUR },
   groupsCreated: { max: 3, windowMs: DAY },
   reports: { max: 20, windowMs: DAY },
-  marketListings: { max: 10, windowMs: DAY },
   shelvesCreated: { max: 20, windowMs: DAY },
   /** Each start sends a CaaS OTP SMS: started tips, paid or not. */
   tipsStarted: { max: 5, windowMs: HOUR },
   tipsStartedPerDay: { max: 10, windowMs: DAY },
 } as const satisfies Record<string, Rate>;
 
-/** Author tips (D-013): the only amounts the server charges, in BDT. */
+/** Author tips (D-042): the only amounts the server charges, in BDT. */
 export const TIP_AMOUNTS_BDT = [2, 5, 10] as const;
 /** Paid tips per account per day, in BDT: a slip of the thumb can't empty a balance. */
 export const TIP_DAILY_MAX_BDT = 50;

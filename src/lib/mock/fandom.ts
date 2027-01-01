@@ -22,8 +22,6 @@ export type Quiz = {
   questions: Question[];
 };
 
-export const quizCategories = ["Bangla classics", "Detectives", "Poetry", "Fandom"];
-
 export const quizzes: Quiz[] = [
   {
     id: "daily",
@@ -81,8 +79,6 @@ export const quizzes: Quiz[] = [
     ],
   },
 ];
-
-export const getQuiz = (id: string) => quizzes.find((q) => q.id === id);
 
 /* ── Illustrated Classics, চিত্রকথা (D-027; original demo retellings) ──────── */
 

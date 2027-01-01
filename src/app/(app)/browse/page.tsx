@@ -26,7 +26,7 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
       seriesFor ? listEntities("person", { q: seriesFor, limit: 4 }).catch(() => none) : none,
       seriesFor ? listEntities("publisher", { q: seriesFor, limit: 3 }).catch(() => none) : none,
       seriesFor ? searchPieces(seriesFor, 4).catch((): PieceHit[] => []) : Promise.resolve([]),
-      // Study books, reports and magazine issues: a group of their own under the books (catalog/RULES.md "Book types").
+      // Study books, reports and magazine issues: a group of their own under the books (docs/catalog/types.md "Book types").
       page === 1 && filters.q ? listWorksPage({ ...filters, type: "documents" }, 1).catch(() => undefined) : undefined,
     ]);
     return (

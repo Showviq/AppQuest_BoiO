@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound, useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/components/play/motion";

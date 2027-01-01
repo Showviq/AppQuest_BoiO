@@ -4,8 +4,7 @@
 // (catalog.alias variants, trigram-indexed), plus a phonetic match for the best-known
 // names so "humaiun" still finds হুমায়ূন আহমেদ. Read-only, like db.ts.
 import "server-only";
-import { NAME, NAME_ALT, catalogVersion, catalogPool as pool, genreAuthorRank, genreCounts, servingCols, topicAuthorRank } from "./db";
-import { pageCount } from "@/lib/catalog-params";
+import { NAME, NAME_ALT, catalogVersion, isShort, catalogPool as pool, genreAuthorRank, genreCounts, servingCols, topicAuthorRank } from "./db";
 import { GENRES } from "@/lib/genres";
 import { latinPhonKey } from "./phon";
 
@@ -26,7 +25,8 @@ export type EntityHit = {
   photo?: string | null;
 };
 /** Entities per page in the directories. */
-export const ENTITY_PAGE = 24;
+const ENTITY_PAGE = 24;
+const pagesOf = (total = 0) => Math.max(1, Math.ceil(total / ENTITY_PAGE));
 export type EntityPage = { hits: EntityHit[]; hasMore: boolean; total?: number };
 type Kind = "person" | "publisher";
 
@@ -50,7 +50,7 @@ const RANK_SQL: Record<Kind, string> = {
               WHERE e.publisher_id IS NOT NULL GROUP BY 1 ORDER BY n DESC, 1`,
 };
 /**
- * Publishers with the profile (catalog/sql/009_publisher_profile.sql, RULES.md "Publishers"): hidden
+ * Publishers with the profile (catalog/sql/009_publisher_profile.sql, docs/catalog/publishers.md "Publishers"): hidden
  * ones nowhere; the directory without a query lists only `listed` ones (5+ listed works, or claimed);
  * search also finds `unlisted` ones (they keep their page).
  */
@@ -171,7 +171,7 @@ export async function topicAuthors(slug: string): Promise<EntityHit[]> {
 export async function genreAuthorPage(genre: string, q: string, page: number) {
   const works = new Map((await genreAuthorRank())[genre] ?? []);
   const ids = q.trim() ? (await matches("person", q)).filter((id) => works.has(id)) : [...works.keys()];
-  const pages = pageCount(ids.length, ENTITY_PAGE) ?? 1;
+  const pages = pagesOf(ids.length);
   const n = Math.min(page, pages);
   return { hits: await details("person", ids.slice((n - 1) * ENTITY_PAGE, n * ENTITY_PAGE), works), page: n, pages };
 }
@@ -181,8 +181,8 @@ export async function entityPage(kind: Kind, q: string, page: number) {
   const at = (n: number) => listEntities(kind, { q, offset: (n - 1) * ENTITY_PAGE });
   let n = page;
   let res = await at(n);
-  if (n > 1 && !res.hits.length) res = await at((n = pageCount(res.total, ENTITY_PAGE) ?? 1));
-  return { hits: res.hits, page: n, pages: pageCount(res.total, ENTITY_PAGE) ?? 1 };
+  if (n > 1 && !res.hits.length) res = await at((n = pagesOf(res.total)));
+  return { hits: res.hits, page: n, pages: pagesOf(res.total) };
 }
 
 /**
@@ -216,7 +216,10 @@ async function matches(kind: Kind, asked: string): Promise<string[]> {
             max(CASE WHEN a.norm = q.n THEN 2 WHEN a.norm LIKE q.n || '%' THEN 1.5 WHEN a.norm LIKE '%' || q.n || '%' THEN 1.2
                      ELSE word_similarity(q.n, a.norm) END) AS s
      FROM catalog.alias a, q
-     WHERE a.entity_type = $1 AND (a.norm LIKE '%' || q.n || '%' OR q.n <% a.norm)
+     WHERE a.entity_type = $1 AND ${
+       // one or two letters: names with a word starting so, which the trigram index can find
+       isShort(q) ? "(a.norm LIKE q.n || '%' OR a.norm LIKE '% ' || q.n || '%')" : "(a.norm LIKE '%' || q.n || '%' OR q.n <% a.norm)"
+     }
      GROUP BY 1 ORDER BY s DESC LIMIT 400`,
     [kind, q],
   );

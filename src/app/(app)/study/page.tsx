@@ -7,7 +7,7 @@ import { isCatalogUnavailable, listWorksPage, studyCounts } from "@/server/catal
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Study · পড়াশোনা | Boi-O" };
 
-/** Textbooks, professional manuals, job and language tests (catalog/RULES.md "Book types"), by field (?field=). */
+/** Textbooks, professional manuals, job and language tests (docs/catalog/types.md "Book types"), by field (?field=). */
 export default async function StudyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const { field } = parseFilters(sp);

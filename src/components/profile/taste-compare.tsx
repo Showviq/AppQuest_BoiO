@@ -1,10 +1,10 @@
 "use client";
 
-// On someone's profile (D-079): books we've both read, with both ratings, and books they loved that I
+// On someone's profile (D-081): books we've both read, with both ratings, and books they loved that I
 // haven't read. Rails of small covers; tap "All" for the rest. Nothing to compare = nothing shown.
 
 import { ChevronRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { ensureBooks } from "@/components/book-loader";

@@ -6,7 +6,7 @@ import { AuthorsPick } from "@/components/catalog/authors-by-genre";
 import { GenreGrid } from "@/components/catalog/genre-ui";
 import { SeriesTile, WorkTile } from "@/components/catalog/parts";
 import { CatalogSearchBox } from "@/components/catalog/search-box";
-import { TopicRail } from "@/components/catalog/topic-ui";
+import { type CountedTopic, TopicRail } from "@/components/catalog/topic-chips";
 import { RailHead } from "@/components/home/parts";
 import { ShelfRail } from "@/components/shelf/shelf-rail";
 import { useT } from "@/components/i18n";
@@ -16,7 +16,7 @@ import type { Rail as CatalogRail, SeriesHit } from "@/server/catalog/db";
 import type { GenreAuthors } from "@/server/catalog/entities";
 import { topGenres } from "@/lib/genres";
 
-export function DiscoverView({ rails, counts = {}, loved = [], authors = [], topics = {} }: { rails: CatalogRail[]; counts?: Record<string, number>; loved?: SeriesHit[]; authors?: GenreAuthors[]; topics?: Record<string, number> }) {
+export function DiscoverView({ rails, counts = {}, loved = [], authors = [], topics = [] }: { rails: CatalogRail[]; counts?: Record<string, number>; loved?: SeriesHit[]; authors?: GenreAuthors[]; topics?: CountedTopic[] }) {
   const t = useT();
   const bookRail = (r: CatalogRail) => (
     <section key={r.id} aria-labelledby={`h-d-${r.id}`} className="mt-10">
@@ -30,7 +30,7 @@ export function DiscoverView({ rails, counts = {}, loved = [], authors = [], top
       </Rail>
     </section>
   );
-  // D-028 order: search → Browse by genre → rails (Popular, New, Classics, genres) → shelves → authors.
+  // Order (D-124, D-125): search → genres → topics → rails (Popular, New, Classics, genres) → shelves → authors by genre.
   // Genres with the most books first; empty ones (catalog offline) keep the list order.
   const genres = [...topGenres].sort((a, b) => (counts[b.slug] ?? 0) - (counts[a.slug] ?? 0));
 
@@ -79,7 +79,7 @@ export function DiscoverView({ rails, counts = {}, loved = [], authors = [], top
         <GenreGrid genres={genres} counts={counts} limit={8} />
       </section>
 
-      <TopicRail counts={topics} genreCounts={counts} />
+      <TopicRail topics={topics} warCount={counts["liberation-war"]} />
 
       {rails.map(bookRail)}
 

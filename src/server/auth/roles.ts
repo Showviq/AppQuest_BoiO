@@ -3,7 +3,7 @@ import { getSession } from "@/server/auth/session";
 import type { User } from "@/server/store/users";
 
 /**
- * Catalog staff: librarians work the review queue (docs/07-catalog-plan.md D); admins too.
+ * Catalog staff: librarians work the review queue (docs/catalog/overview.md "Who may correct what"); admins too.
  * A role comes from the user record (`role` in the user store) or, for local work, from
  * CATALOG_STAFF_USER_IDS (comma-separated user ids → librarian). Signed-out users never qualify.
  */

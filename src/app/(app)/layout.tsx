@@ -1,5 +1,5 @@
 import { AudioProvider } from "@/components/audio/audio-store";
-import { AudioSpacer, MiniPlayer } from "@/components/audio/player";
+import { AudioSpacer, MiniPlayer } from "@/components/audio/mini-player";
 import { HighlightsProvider } from "@/components/highlights/highlights-store";
 import { NotFinishedNotice } from "@/components/library/not-finished-notice";
 import { LibraryProvider } from "@/components/library-store";

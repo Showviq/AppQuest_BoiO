@@ -1,6 +1,6 @@
 "use client";
 
-// Community > Readers (D-079): reasons to follow someone, not a plain list. The server decides who may be
+// Community > Readers (D-081): reasons to follow someone, not a plain list. The server decides who may be
 // here and drops a section with too few readers (lib/reader-match.ts). Search looks through every reader.
 
 import { BookOpen, ChevronRight, Heart, Library, LogIn, Search, SearchX, UsersRound } from "lucide-react";

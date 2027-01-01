@@ -1,4 +1,4 @@
-// A YouTube video on a review (D-079): the reader pastes a link, we keep only the 11-character id and
+// A YouTube video on a review (D-082): the reader pastes a link, we keep only the 11-character id and
 // build the player's address ourselves. No link a reader typed is ever stored or shown.
 
 const HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"]);

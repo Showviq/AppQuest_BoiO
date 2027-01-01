@@ -2,7 +2,7 @@
 
 import { CoverMenu } from "@/components/covers/cover-menu";
 import { BookOpen, Highlighter, Library, Lock, MapPin, Star } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";

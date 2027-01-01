@@ -99,7 +99,7 @@ function useReaderCounts(handle: string) {
   const { followers } = useSocial();
   const { logs } = useLibrary();
   const who = useWho(handle);
-  if (handle === "me") return { reviews: logs.filter((l) => l.review).length, followers: followers.length };
+  if (handle === "me") return { reviews: logs.filter((l) => l.review).length, followers };
   return { reviews: who?.reviews ?? 0, followers: who?.followers ?? 0 };
 }
 

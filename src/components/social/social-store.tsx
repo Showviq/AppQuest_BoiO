@@ -19,7 +19,7 @@ export type { FollowState };
 type State = {
   follows: Record<string, FollowState>; // handle → my state toward them
   requests: { handle: string; at: number }[]; // incoming, pending
-  followers: string[]; // accepted followers of me
+  followers: number; // accepted followers of me
   isPrivate: boolean;
   /** Whole days since I joined (0 signed out). */
   accountDays: number;
@@ -39,7 +39,7 @@ type Ctx = State & {
 const SocialCtx = createContext<Ctx | null>(null);
 
 const fromServer = (s: MyState): State => ({ follows: s.follows, requests: s.requests, followers: s.followers, isPrivate: s.isPrivate, accountDays: s.accountDays });
-const EMPTY: State = { follows: {}, requests: [], followers: [], isPrivate: false, accountDays: 0 };
+const EMPTY: State = { follows: {}, requests: [], followers: 0, isPrivate: false, accountDays: 0 };
 
 export function SocialProvider({ children }: { children: React.ReactNode }) {
   const me = useMe();
@@ -108,9 +108,9 @@ export function SocialProvider({ children }: { children: React.ReactNode }) {
         return { ...s, follows };
       }, followApi("unfollow", h)),
     accept: (h) =>
-      save((s) => ({ ...s, requests: s.requests.filter((r) => r.handle !== h), followers: [...new Set([...s.followers, h])] }), followApi("accept", h)),
+      save((s) => ({ ...s, requests: s.requests.filter((r) => r.handle !== h), followers: s.followers + 1 }), followApi("accept", h)),
     decline: (h) => save((s) => ({ ...s, requests: s.requests.filter((r) => r.handle !== h) }), followApi("decline", h)),
-    // Going public accepts waiting requests on the server: reload to show them as followers.
+    // Going public accepts waiting requests on the server: reload to count them as followers.
     setPrivate: (v) =>
       save(
         (s) => ({ ...s, isPrivate: v }),

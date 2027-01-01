@@ -138,7 +138,7 @@ export type Dashboard = {
   series: number;
   /** Audited works among the 1,000 most popular listed ones (null: no popularity column yet). */
   coverage: { audited: number; of: number } | null;
-  /** Outside links readers' browsers failed to load (catalog.link_issue, docs/11 §9): confirmed + not yet re-tested. */
+  /** Outside links readers' browsers failed to load (catalog.link_issue, docs/catalog/pieces.md "External links"): confirmed + not yet re-tested. */
   links: { confirmed: number; reported: number };
 };
 

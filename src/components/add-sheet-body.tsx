@@ -7,7 +7,7 @@
 
 import { By, Title } from "@/components/names";
 import { BookOpen, Building2, ChevronRight, Feather, Highlighter, PenLine, Plus, Search, TrendingUp } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ADD_TAB_KEY, type AddTab, openAdd } from "@/components/add-sheet";
@@ -15,7 +15,7 @@ import { useBookSearch } from "@/components/book-search";
 import { copyPages } from "@/lib/editions";
 import { BookCover } from "@/components/book-cover";
 import { MyCover } from "@/components/library/my-cover";
-import { HighlightForm } from "@/components/highlights/highlight-ui";
+import { HighlightForm } from "@/components/highlights/highlight-form";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { RequestBookLink } from "@/components/catalog/book-request";

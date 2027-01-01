@@ -2,7 +2,7 @@
 // ties and books stay on the server (src/server/characters/cast.ts); their drawings are files,
 // public/characters/<id>.svg. scripts/character-rules.ts checks that the three agree and stay small.
 
-import { matchScore } from "@/lib/search";
+import { matchScore } from "@/lib/match-text";
 
 export type Two = readonly [en: string, bn: string];
 

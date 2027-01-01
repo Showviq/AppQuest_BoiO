@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "kysely";
 import { BOOK_CAPS } from "@/lib/book-types";
-import { REVIEW_MAX } from "@/lib/limits";
+import { REVIEW_MAX, countChars } from "@/lib/limits";
 import { SERIES_AVERAGE_MIN, type SeriesReview, type SeriesSocial, UUID_RE } from "@/lib/reader-data";
 import { type SeriesHit, seriesCards } from "@/server/catalog/db";
 import { db } from "@/server/db";
@@ -37,7 +37,7 @@ export async function putSeriesReview(userId: string, b: Record<string, unknown>
   const review = typeof b.review === "string" ? b.review.trim() : "";
   if (!UUID_RE.test(id)) throw new ReaderError(400, "Review id must be a UUID.");
   if (!review) throw new ReaderError(400, "Write something first.");
-  if (review.length > REVIEW_MAX) throw new ReaderError(400, `Review: at most ${REVIEW_MAX} characters.`);
+  if (countChars(review) > REVIEW_MAX) throw new ReaderError(400, `Review: at most ${REVIEW_MAX} characters.`);
   const series = await seriesOrThrow(String(b.seriesId ?? ""));
   const spoiler = b.spoiler === true;
   const r = await sql<{ id: string }>`
@@ -60,6 +60,30 @@ export async function removeSeriesReview(userId: string, id: string) {
   if (!r.numUpdatedRows) throw new ReaderError(404, "Not found.");
 }
 
+type Average = { readers: number; average: number | null };
+/** The average reads every rating of every book in the series: worked out once a minute per series, the same for everyone. */
+const KEEP_MS = 60_000;
+const KEEP_MAX = 500;
+const averages = new Map<string, { at: number; value: Promise<Average> }>();
+
+function averageOf(series: string): Promise<Average> {
+  const have = averages.get(series);
+  if (have && Date.now() - have.at < KEEP_MS) return have.value;
+  // Each reader counts once, however many of its books they rated.
+  const value = sql<Average>`
+    SELECT count(*)::int AS readers, (avg(a) / 2)::float8 AS average FROM (
+      SELECT avg(e.rating) AS a FROM library.entry e
+      WHERE e.rating IS NOT NULL AND e.work_id IN (
+        SELECT se.work_id FROM catalog.series_entry se JOIN catalog.work w ON w.id = se.work_id
+        WHERE se.series_id = ${series} AND (w.kind_hint IS NULL OR w.kind_hint <> ALL(${UNRATED}::text[]))) GROUP BY e.user_id) x`.execute(db).then((r) => r.rows[0]);
+  averages.delete(series);
+  averages.set(series, { at: Date.now(), value });
+  // Oldest first in a Map: the one asked for longest ago goes.
+  if (averages.size > KEEP_MAX) averages.delete(averages.keys().next().value!);
+  value.catch(() => averages.get(series)?.value === value && averages.delete(series));
+  return value;
+}
+
 /** What the series page shows around the books, as this viewer may see it (privacy and blocks applied). */
 export async function seriesSocial(viewer: string | null, seriesId: string): Promise<SeriesSocial> {
   const series = await seriesOrThrow(seriesId);
@@ -68,13 +92,7 @@ export async function seriesSocial(viewer: string | null, seriesId: string): Pro
     viewer
       ? db.selectFrom("library.series_heart").select("series_id").where("user_id", "=", viewer).where("series_id", "=", series).executeTakeFirst()
       : undefined,
-    // each reader counts once, however many of its books they rated
-    sql<{ readers: number; average: number | null }>`
-      SELECT count(*)::int AS readers, (avg(a) / 2)::float8 AS average FROM (
-        SELECT avg(e.rating) AS a FROM library.entry e
-        WHERE e.rating IS NOT NULL AND e.work_id IN (
-          SELECT se.work_id FROM catalog.series_entry se JOIN catalog.work w ON w.id = se.work_id
-          WHERE se.series_id = ${series} AND (w.kind_hint IS NULL OR w.kind_hint <> ALL(${UNRATED}::text[]))) GROUP BY e.user_id) x`.execute(db),
+    averageOf(series),
     sql<{ id: string; user_id: string; handle: string; name: string | null; review: string; has_spoiler: boolean; heart_count: number; comment_count: number; comments_off: boolean; created_at: Date }>`
       SELECT r.id, r.user_id, u.handle, u.display_name AS name, r.review, r.has_spoiler, r.heart_count, r.comment_count, r.comments_off, r.created_at
       FROM library.series_review r JOIN identity.app_user u ON u.id = r.user_id AND u.deleted_at IS NULL
@@ -82,7 +100,7 @@ export async function seriesSocial(viewer: string | null, seriesId: string): Pro
       ORDER BY (r.user_id IS NOT DISTINCT FROM ${viewer}::uuid) DESC, r.heart_count DESC, r.created_at DESC
       LIMIT 100`.execute(db),
   ]);
-  const { readers, average } = avg.rows[0];
+  const { readers, average } = avg;
   return {
     hearts,
     hearted: !!mine,
@@ -108,8 +126,18 @@ export async function seriesSocial(viewer: string | null, seriesId: string): Pro
 /** Fewer hearted series than this make no row. */
 const LOVED_MIN = 4;
 
-/** The most hearted series, for Discover. */
-export async function lovedSeries(limit = 12): Promise<SeriesHit[]> {
+let loved: { at: number; list: Promise<SeriesHit[]> } | null = null;
+
+/** The most hearted series, for Discover: counted once a minute, the same for everyone. */
+export function lovedSeries(): Promise<SeriesHit[]> {
+  if (loved && Date.now() - loved.at < KEEP_MS) return loved.list;
+  const list = countLoved(12);
+  loved = { at: Date.now(), list };
+  list.catch(() => loved?.list === list && (loved = null));
+  return list;
+}
+
+async function countLoved(limit: number): Promise<SeriesHit[]> {
   const top = await sql<{ id: string }>`
     SELECT h.series_id AS id FROM library.series_heart h JOIN catalog.series s ON s.id = h.series_id
     GROUP BY 1 ORDER BY count(*) DESC, max(h.created_at) DESC LIMIT ${limit}`.execute(db);

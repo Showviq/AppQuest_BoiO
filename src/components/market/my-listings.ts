@@ -242,14 +242,15 @@ export { useAgo } from "@/components/social/community-format";
 
 /* ── Demo contacts (phone only, D-015) ───────────────────────────────── */
 
+// No operator has 010, so none of these can be anybody's number.
 const PHONES: Record<string, string> = {
-  "nusrat.reads": "01712345678",
-  tanvir: "01819456723",
-  ayesha_k: "01911238845",
-  "rafi.bd": "01553907412",
-  Sadia: "01722610934",
-  Imran: "01675229048",
-  Farhan: "01836001275",
+  "nusrat.reads": "01000000001",
+  tanvir: "01000000002",
+  ayesha_k: "01000000003",
+  "rafi.bd": "01000000004",
+  Sadia: "01000000005",
+  Imran: "01000000006",
+  Farhan: "01000000007",
 };
-export const phoneOf = (party: string) => PHONES[party] ?? "01700000000";
+export const phoneOf = (party: string) => PHONES[party] ?? "01000000000";
 export const maskPhone = (p: string) => `${p.slice(0, 3)}•• •••${p.slice(-3)}`;

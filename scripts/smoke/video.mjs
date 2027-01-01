@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A YouTube video on a review (D-079) against a running app with the Applink mock: the link parser, the
+// A YouTube video on a review (D-082) against a running app with the Applink mock: the link parser, the
 // new-account rule, adding, changing and taking off a video, and who may see it. Run with tsx (it reads
 // src/lib/youtube.ts). Ages its own test account in the local database.
 //

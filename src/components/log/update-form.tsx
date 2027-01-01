@@ -1,6 +1,6 @@
 "use client";
 
-// The one form for progress (docs/14-reading-model.md): page, note or both; minutes if the reader wants
+// The one form for progress (docs/app/reading.md): page, note or both; minutes if the reader wants
 // them. Used by the + sheet, the book page, My library, Home and the Diary.
 
 import { NotebookPen, Timer } from "lucide-react";

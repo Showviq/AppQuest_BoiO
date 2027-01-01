@@ -6,6 +6,7 @@ import { otpIsMocked, planDisclosure, smsResetOn } from "@/server/applink/config
 import { refreshAfterJoin } from "@/server/applink/refresh";
 import { membershipOf } from "@/server/applink/status";
 import { sql } from "kysely";
+import { RATE } from "@/lib/limits";
 import { db } from "@/server/db";
 import { deleteEphemeral, getEphemeral, putEphemeral } from "@/server/store/ephemeral";
 import { findByPhone, upsertVerified, type User } from "@/server/store/users";
@@ -22,8 +23,8 @@ import { limited } from "./rate-limit";
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_VERIFY_ATTEMPTS = 5;
-const PHONE_LIMIT = { max: 3, windowMs: 15 * 60 * 1000 };
-const IP_LIMIT = { max: 10, windowMs: 15 * 60 * 1000 };
+/** Resets only: five guesses a code, all day long, would add up. A join code is checked and counted by Applink. */
+const RESET_PER_DAY = { max: 5, windowMs: 24 * 60 * 60 * 1000 };
 
 type Pending = {
   msisdn880: string;
@@ -112,8 +113,11 @@ export async function startReset(phone: string, ip: string) {
 /** Resets have their own per-number quota, so a failed reset never blocks joining again. */
 async function checkLimits(msisdn880: string, ip: string, purpose: Pending["purpose"]) {
   // Smoke tests join many readers from one machine; the limit per number stays.
-  if ((!otpIsMocked() && (await limited(`ip:${ip}`, IP_LIMIT))) || (await limited(`ph:${purpose}:${msisdn880}`, PHONE_LIMIT))) {
+  if ((!otpIsMocked() && (await limited(`ip:${ip}`, RATE.signupOtpPerIp))) || (await limited(`ph:${purpose}:${msisdn880}`, RATE.signupOtpPerNumber))) {
     throw new FlowError(429, "Too many requests. Try again in 15 minutes.");
+  }
+  if (purpose === "reset" && (await limited(`ph-day:reset:${msisdn880}`, RESET_PER_DAY))) {
+    throw new FlowError(429, "Too many requests. Try again tomorrow.");
   }
 }
 

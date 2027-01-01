@@ -3,17 +3,20 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type RawBuilder, sql } from "kysely";
+import { type RawBuilder, type Transaction, sql } from "kysely";
 import { type BookReading, type BookRef, type GroupBooks, type GroupCard, type GroupDesk, type GroupList, type GroupMember, type GroupPage, type GroupPeople, type GroupRead, type GroupReport, type GroupRole, type MyPlace, isIn, runs } from "@/lib/groups";
 import {
-  GROUP_ABOUT_MAX, GROUP_MUTE_DAYS, GROUP_NAME_MAX, GROUP_NAME_MIN, GROUP_QUIET_DAYS, GROUP_SUGGESTIONS_MAX, PICTURE_MAX_BYTES, RATE, READ_PART_MAX, fits,
+  GROUP_ABOUT_MAX, GROUP_MUTE_DAYS, GROUP_NAME_MAX, GROUP_NAME_MIN, GROUP_QUIET_DAYS, GROUP_SUGGESTIONS_MAX, PICTURE_MAX_BYTES, PICTURE_PX, RATE, READ_PART_MAX, fits,
 } from "@/lib/limits";
 import { UUID_RE } from "@/lib/reader-data";
 import { limited } from "@/server/auth/rate-limit";
 import { db } from "@/server/db";
+import type { DB } from "@/server/db-types";
 import { ReaderError, canonicalWork } from "./library";
+import { oneAtATime } from "./lock";
 import { readingTheSame, similarTaste } from "./match";
-import { type PhotoType, photoType } from "./shelves";
+import { cleanPicture } from "@/server/picture";
+import type { PhotoType } from "./shelves";
 import { settledAccount } from "./video";
 import { newThread, putBooks } from "./threads";
 
@@ -153,11 +156,18 @@ export async function readingOnBook(viewer: string | null, workId: string): Prom
     sql`coalesce(m.status = 'active', false) DESC, ${read(sql`r.starts_on > ${today} - 7`)} DESC, g.member_count DESC, g.id`,
     20,
   );
-  const reads = await Promise.all(groups.map((g) => readingOf(viewer, g.id)));
+  if (!groups.length) return { readings: [] };
+  const { rows } = await sql<{ group_id: string; starts: string; parts: BookReading["parts"] }>`
+    SELECT r.group_id, to_char(r.starts_on, 'YYYY-MM-DD') AS starts,
+           json_agg(json_build_object('n', p.n, 'due', to_char(p.due_on, 'YYYY-MM-DD'),
+             'done', EXISTS (SELECT 1 FROM community.group_part_done d WHERE d.part_id = p.id AND d.user_id = ${viewer}::uuid)) ORDER BY p.n) AS parts
+    FROM community.group_read r JOIN community.group_read_part p ON p.read_id = r.id
+    WHERE r.group_id = ANY(${groups.map((g) => g.id)}::uuid[]) AND r.finished_at IS NULL GROUP BY r.id`.execute(db);
+  const reads = new Map(rows.map((r) => [r.group_id, r]));
   return {
-    readings: groups.flatMap((g, i) => {
-      const r = reads[i];
-      return r ? [{ group: card(g), starts: r.starts, parts: r.parts.map(({ n, due, done }) => ({ n, due, done })) }] : [];
+    readings: groups.flatMap((g) => {
+      const r = reads.get(g.id);
+      return r ? [{ group: card(g), starts: r.starts, parts: r.parts }] : [];
     }),
   };
 }
@@ -334,7 +344,7 @@ export async function groupPeople(viewer: string | null, id: string, q: string):
 }
 
 /** Title and address of works by id. */
-export async function bookRefs(ids: string[]): Promise<Map<string, BookRef>> {
+async function bookRefs(ids: string[]): Promise<Map<string, BookRef>> {
   if (!ids.length) return new Map();
   const { rows } = await sql<{ id: string; title: string; slug: string | null }>`SELECT w.id, ${shownTitle} AS title, ${slugOf(sql`w.id`)} AS slug FROM catalog.work w WHERE w.id = ANY(${ids}::uuid[])`.execute(db);
   return new Map(rows.map((r) => [r.id, r]));
@@ -381,13 +391,17 @@ export async function onSuggestion(userId: string, id: string, b: Record<string,
   const g = await talker(userId, id);
   if (!uuid(b.workId)) throw new ReaderError(400, "Choose a book.");
   const key = { group_id: id, work_id: b.workId };
-  const vote = () => db.insertInto("community.group_vote").values({ ...key, user_id: userId }).onConflict((oc) => oc.doNothing()).execute();
+  const vote = (on: typeof db | Transaction<DB> = db) => on.insertInto("community.group_vote").values({ ...key, user_id: userId }).onConflict((oc) => oc.doNothing()).execute();
   if (b.action === "suggest") {
     key.work_id = await workId(b.workId);
-    const n = await db.selectFrom("community.group_suggestion").select((eb) => eb.fn.countAll<number>().as("n")).where("group_id", "=", id).executeTakeFirst();
-    if (Number(n?.n ?? 0) >= GROUP_SUGGESTIONS_MAX) throw new ReaderError(409, `At most ${GROUP_SUGGESTIONS_MAX} suggestions. Vote for one of them.`);
-    await db.insertInto("community.group_suggestion").values({ ...key, suggested_by: userId }).onConflict((oc) => oc.doNothing()).execute();
-    return void (await vote());
+    await db.transaction().execute(async (trx) => {
+      await oneAtATime(trx, `group-suggestions:${id}`);
+      const n = await trx.selectFrom("community.group_suggestion").select((eb) => eb.fn.countAll<number>().as("n")).where("group_id", "=", id).executeTakeFirst();
+      if (Number(n?.n ?? 0) >= GROUP_SUGGESTIONS_MAX) throw new ReaderError(409, `At most ${GROUP_SUGGESTIONS_MAX} suggestions. Vote for one of them.`);
+      await trx.insertInto("community.group_suggestion").values({ ...key, suggested_by: userId }).onConflict((oc) => oc.doNothing()).execute();
+      await vote(trx);
+    });
+    return;
   }
   const s = await db.selectFrom("community.group_suggestion").select("suggested_by").where("group_id", "=", id).where("work_id", "=", key.work_id).executeTakeFirst();
   if (!s) throw new ReaderError(404, "Suggestion not found.");
@@ -524,13 +538,11 @@ const clear = async (id: string) => {
   for (const ext of ["webp", "jpg"]) await rm(path.join(DIR, `${id}.${ext}`), { force: true });
 };
 
-export async function setPicture(userId: string, id: string, bytes: Buffer) {
+export async function setPicture(userId: string, id: string, sent: Buffer) {
   await manage(userId, id, "owner");
-  const type = photoType(bytes);
-  if (!type) throw new ReaderError(415, "WebP or JPEG only.");
-  if (bytes.length > PICTURE_MAX_BYTES) throw new ReaderError(413, "Picture too large.");
+  const bytes = await cleanPicture(sent, { w: PICTURE_PX, h: PICTURE_PX, maxBytes: PICTURE_MAX_BYTES });
   await mkdir(DIR, { recursive: true });
-  const key = `${id}.${type === "image/webp" ? "webp" : "jpg"}`;
+  const key = `${id}.webp`;
   const tmp = path.join(DIR, `${key}.${randomUUID()}.tmp`);
   await writeFile(tmp, bytes);
   await clear(id);

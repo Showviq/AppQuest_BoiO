@@ -8,19 +8,27 @@ import Link from "next/link";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { Sheet } from "@/components/sheet";
-import { type Genre, genreHref, genreOfWord, getGenre, subGenres } from "@/lib/genres";
-import { useTerm } from "@/lib/i18n-terms";
+import { type Genre, genreHref, getGenre, subGenres } from "@/lib/genres";
 import { groupNum } from "@/lib/dates";
 
 /** Soft tinted background + accent colour for a genre. */
 export const genreTint = (g: Pick<Genre, "tint">) => ({ background: `color-mix(in srgb, ${g.tint} 14%, transparent)`, color: g.tint });
 
+/** The tinted square a genre's or topic's icon stands in. */
+export function IconTile({ tint, className = "", children }: { tint: string; className?: string; children: React.ReactNode }) {
+  return (
+    <span aria-hidden className={`grid shrink-0 place-items-center rounded-xl ${className}`} style={genreTint({ tint })}>
+      {children}
+    </span>
+  );
+}
+
 export function GenreIcon({ g, size = 18, className = "" }: { g: Pick<Genre, "icon" | "tint">; size?: number; className?: string }) {
   const Icon = g.icon;
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center rounded-xl ${className}`} style={genreTint(g)}>
+    <IconTile tint={g.tint} className={className}>
       <Icon size={size} strokeWidth={1.9} />
-    </span>
+    </IconTile>
   );
 }
 
@@ -148,12 +156,3 @@ export function SubGenreChips({ slug }: { slug: string }) {
   );
 }
 
-/** A stored genre (slug, or an older free word such as a group's "Mystery") → its name. */
-export function useGenreName() {
-  const t = useT();
-  const term = useTerm();
-  return (w: string) => {
-    const g = genreOfWord(w);
-    return g ? t(g.en, g.bn) : term(w);
-  };
-}

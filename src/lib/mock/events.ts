@@ -3,7 +3,7 @@
 /**
  * Events (D-027): book fairs run all year (Ekushey in February, district and campus boi
  * melas, publisher fairs) alongside launches, meetups, workshops, signings and club meetings.
- * Shapes follow content.fair / content.event in db/schema/app-v0-draft.sql. Dates are relative
+ * The shapes are a sketch: events have no table yet. Dates are relative
  * to today so the demo always has something on.
  */
 

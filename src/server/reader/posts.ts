@@ -12,11 +12,12 @@ import {
 import { UUID_RE, type AuthorPost, type AuthorPostKind, type ClassicPiece, type MyPosts, type PieceLibrary, type PostList, type Story, type StoryCard, type Writing } from "@/lib/reader-data";
 import { publisherPictureUrl } from "./publisher-page";
 import { ReaderError, canonicalWork } from "./library";
+import type { Newest } from "./paging";
 import { onTeam } from "./teams";
 
 /**
- * Author posts and pieces (D-027, D-059): the verified owner of a catalog author page (catalog.owner)
- * writes to readers. Readers like or dislike (dislikes: the writer only), comment and report
+ * Author posts and pieces (D-086): every reader posts pieces; notes, excerpts and updates need a verified author
+ * page (catalog.owner). Readers like or dislike (dislikes: the writer only), comment and report
  * (talk-on.ts), and follow the author (social.entity_follow).
  */
 
@@ -42,12 +43,14 @@ const slugOf = (type: "person" | "publisher" | "work", id: RawBuilder<unknown>) 
  */
 /** I wrote it, or it is my publisher's. */
 const ours = (viewer: string | null) => sql<boolean>`(CASE WHEN p.publisher_id IS NULL THEN p.user_id = ${viewer}::uuid ELSE ${onTeam(sql`p.publisher_id`, viewer)} END)`;
+/** The writer may post this: a piece of their own, or under an author page they still own. */
+const standing = sql`((p.person_id IS NULL AND (p.kind = 'piece' OR u.is_demo))
+         OR EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_type = 'person' AND o.entity_id = p.person_id AND o.user_id = p.user_id::text))`;
 const visible = (viewer: string | null) => sql<boolean>`
   p.deleted_at IS NULL AND u.deleted_at IS NULL AND (${ours(viewer)} OR (p.publisher_id IS NOT NULL AND p.hidden_at IS NULL
       AND EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_type = 'publisher' AND o.entity_id = p.publisher_id)) OR (p.publisher_id IS NULL AND
     p.hidden_at IS NULL AND social.can_view(${viewer}::uuid, p.user_id)
-    AND ((p.person_id IS NULL AND (p.kind = 'piece' OR u.is_demo))
-         OR EXISTS (SELECT 1 FROM catalog.owner o WHERE o.entity_type = 'person' AND o.entity_id = p.person_id AND o.user_id = p.user_id::text))))`;
+    AND ${standing}))`;
 
 type Row = {
   id: string; kind: AuthorPostKind; title: string | null; body: string; form: PieceForm | null; written: string | null; place: string | null;
@@ -144,9 +147,23 @@ const fromFollowed = (viewer: string) => sql`p.user_id <> ${viewer}::uuid AND (
   OR EXISTS (SELECT 1 FROM community.story_follow y WHERE y.user_id = ${viewer}::uuid AND y.story_id = p.story_id)
   OR EXISTS (SELECT 1 FROM social.follow s WHERE s.follower_id = ${viewer}::uuid AND s.followee_id = p.user_id AND s.status = 'accepted' AND p.publisher_id IS NULL))`;
 
-/** For Activity (feed.ts): id and time of every post I would see there, and the posts themselves. */
-export const followedPostTimes = (viewer: string) => sql`
-  SELECT p.id, p.created_at AS at FROM community.author_post p JOIN identity.app_user u ON u.id = p.user_id WHERE ${visible(viewer)} AND ${fromFollowed(viewer)}`;
+/** For Activity (feed.ts): id and time of what `fromFollowed` finds, `newest` of each page, story and person I follow; and the posts themselves. */
+export const followedPostTimes = (viewer: string, newest: Newest) => {
+  const each = (source: RawBuilder<unknown>, theirs: RawBuilder<unknown>) => sql`
+    SELECT y.id, y.at FROM (${source}) f CROSS JOIN LATERAL (
+      SELECT p.id, p.created_at AS at FROM community.author_post p JOIN identity.app_user u ON u.id = p.user_id
+      WHERE ${theirs} AND p.user_id <> ${viewer}::uuid AND ${visible(viewer)} ${newest(sql`p.created_at`, sql`p.id`)}) y`;
+  const page = (type: PageType) => sql`SELECT entity_id AS id FROM social.entity_follow WHERE user_id = ${viewer}::uuid AND entity_type = ${type}`;
+  // People are many, so whether I may see them is asked once each, not once per post.
+  // UNION, not UNION ALL: someone whose page and account I both follow is here twice.
+  return sql`${each(page("person"), sql`p.person_id = f.id`)} UNION ${each(page("publisher"), sql`p.publisher_id = f.id`)}
+    UNION ${each(sql`SELECT story_id AS id FROM community.story_follow WHERE user_id = ${viewer}::uuid`, sql`p.story_id = f.id`)}
+    UNION SELECT y.id, y.at FROM social.follow s JOIN identity.app_user u ON u.id = s.followee_id AND u.deleted_at IS NULL AND social.can_view(${viewer}::uuid, u.id)
+      CROSS JOIN LATERAL (
+        SELECT p.id, p.created_at AS at FROM community.author_post p
+        WHERE p.user_id = u.id AND p.publisher_id IS NULL AND p.deleted_at IS NULL AND p.hidden_at IS NULL AND ${standing} ${newest(sql`p.created_at`, sql`p.id`)}) y
+      WHERE s.follower_id = ${viewer}::uuid AND s.status = 'accepted'`;
+};
 export const postsById = (viewer: string | null, ids: string[]) => rows(viewer, sql`p.id = ANY(${ids}::uuid[])`, ids.length, false);
 
 /** Newest first, a page at a time. */

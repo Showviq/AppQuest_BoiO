@@ -1,6 +1,6 @@
 "use client";
 
-// Choose a shelf's cover (D-079): one of four made from its books, or the reader's own photo.
+// Choose a shelf's cover (D-079): one of nine made from its books, or the reader's own photo.
 
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { useState } from "react";

@@ -1,7 +1,7 @@
-// Demo audiobooks (D-027). An audiobook is its own title, linked to the original catalog
+// Demo audiobooks (D-115). A recording hosted by us is its own title, linked to the original catalog
 // work like an adaptation, with its own ratings and reviews. One work can have several
-// recordings (public-domain classics read by different narrators). Shape follows
-// content.audiobook in db/schema/app-v0-draft.sql. No real audio: durations drive a fake clock.
+// recordings (public-domain classics read by different narrators). The shape is a sketch:
+// audiobooks have no table yet. No real audio: durations drive a fake clock.
 
 import { W } from "@/lib/mock/catalog-map";
 

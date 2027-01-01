@@ -1,4 +1,4 @@
-// The text of a public-domain piece, read on the site (catalog.piece_text; catalog/RULES.md "Pieces").
+// The text of a public-domain piece, read on the site (catalog.piece_text; docs/catalog/pieces.md "Pieces").
 // A server component: no client JS. The fragment was sanitized when it was fetched
 // (catalog/boio_catalog/piece_text.py); here every tag is checked again against the same closed
 // vocabulary, and a fragment with anything else is not rendered at all.

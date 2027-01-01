@@ -7,7 +7,7 @@ import { isCatalogUnavailable } from "@/server/catalog/db";
 
 export const dynamic = "force-dynamic";
 
-/** Broken outside links (catalog.link_issue; docs/11 §9): confirmed ones first. */
+/** Broken outside links (catalog.link_issue; docs/catalog/pieces.md "External links"): confirmed ones first. */
 export default async function LinksPage() {
   if (!(await getStaff())) notFound();
   try {

@@ -1,11 +1,11 @@
-// Demo data for the UI mockup. Public metadata only (title, author, year).
+// The demo books, and the one place lists look a book up (getBook). Public metadata only (title, author, year).
 // Covers are generated from title + palette — no copyrighted cover art.
 // Each demo book is a real catalog work (lib/mock/catalog-map.ts): `id` is the work id, the
 // fields below are its demo enrichment (ratings, blurb …). Catalog works a reader has
 // shelved or logged are remembered here too (rememberBook), so lists can show them.
 
 import type { BookType } from "@/lib/book-types";
-import { MOCK_WORKS, type MockBookId, W, workIdFor } from "@/lib/mock/catalog-map";
+import { MOCK_WORKS, type MockBookId, workIdFor } from "@/lib/mock/catalog-map";
 
 export type Book = {
   /** Catalog work id (UUID). */
@@ -310,11 +310,30 @@ function loadKnown() {
 /** Remembered books older than this are fetched again (covers rotate daily and get added). */
 const FRESH_MS = 24 * 60 * 60 * 1000;
 
+/** Copies kept of books that are not mine: other readers' and ones only looked at. */
+const OTHERS_KEPT = 500;
+/** The books in my library and logs; undefined until they are known, when nothing is dropped yet. */
+let mine: Set<string> | undefined;
+
+/** My own books stay on this device however many they are, or a large library would be fetched again on every visit. */
+export function keepBooks(ids: Iterable<string>) {
+  mine = new Set([...ids].map(workIdFor));
+}
+
 function saveKnown() {
+  const all = [...known.values()];
+  const newest = (list: Book[], n: number) => list.sort((a, b) => (b.seenAt ?? 0) - (a.seenAt ?? 0)).slice(0, n);
+  const own = mine;
+  const write = (list: Book[]) => localStorage.setItem(KNOWN, JSON.stringify(list));
   try {
-    localStorage.setItem(KNOWN, JSON.stringify([...known.values()].slice(-500)));
+    write(own ? [...all.filter((b) => own.has(b.id)), ...newest(all.filter((b) => !own.has(b.id)), OTHERS_KEPT)] : all);
     localStorage.removeItem(KNOWN_BEFORE);
-  } catch {}
+  } catch {
+    // No room: as many of the newest as surely fit.
+    try {
+      write(newest(all, OTHERS_KEPT));
+    } catch {}
+  }
 }
 
 /** Same book, ignoring when it was seen. */
@@ -429,26 +448,6 @@ export function searchBooks(q: string): Book[] {
 
 /* ── Feed, communities, Boi Mela ─────────────────────────────────────────── */
 
-export type FeedItem = {
-  id: string;
-  user: string;
-  handle: string;
-  bookId: string;
-  kind: "review" | "finished" | "started";
-  rating?: number;
-  text?: string;
-  spoiler?: boolean;
-  likes: number;
-  ago: string;
-};
-
-export const feed: FeedItem[] = [
-  { id: "f1", user: "Nusrat", handle: "nusrat.reads", bookId: W["pather-panchali"], kind: "review", rating: 5, text: "দুর্গার জন্য এখনো মন খারাপ।", likes: 48, ago: "2h" },
-  { id: "f2", user: "Tanvir", handle: "tanvir", bookId: W.feluda, kind: "finished", rating: 4.5, likes: 21, ago: "5h" },
-  { id: "f3", user: "Ayesha", handle: "ayesha_k", bookId: W["misir-ali"], kind: "review", rating: 4, text: "শেষটা আসলে কে ছিল, সেটা নিয়ে ভাবছি…", spoiler: true, likes: 33, ago: "1d" },
-  { id: "f4", user: "Rafi", handle: "rafi.bd", bookId: W["1984"], kind: "started", likes: 9, ago: "1d" },
-];
-
 export type Community = { id: string; name: string; members: number; topic: string };
 
 export const communities: Community[] = [
@@ -459,14 +458,4 @@ export const communities: Community[] = [
   { id: "c5", name: "Classics, slowly", members: 4100, topic: "World literature" },
 ];
 
-export type Stall = { publisher: string; stall: string; zone: string };
-
-export const stalls: Stall[] = [
-  { publisher: "অন্যপ্রকাশ", stall: "Pavilion 12", zone: "Suhrawardy Udyan" },
-  { publisher: "প্রথমা প্রকাশন", stall: "Pavilion 3", zone: "Suhrawardy Udyan" },
-  { publisher: "সময় প্রকাশন", stall: "Stall 214", zone: "Suhrawardy Udyan" },
-  { publisher: "আগামী প্রকাশনী", stall: "Stall 88", zone: "Bangla Academy" },
-  { publisher: "মাওলা ব্রাদার্স", stall: "Stall 41", zone: "Bangla Academy" },
-  { publisher: "বাতিঘর", stall: "Pavilion 7", zone: "Suhrawardy Udyan" },
-];
 // Note: stall numbers are illustrative demo data, not the real fair layout.

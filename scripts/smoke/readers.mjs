@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Readers (D-079) against a running app with the Applink mock: matching, who read a book, taste on a
+// Readers (D-081) against a running app with the Applink mock: matching, who read a book, taste on a
 // profile, search; and who must not be there (private, blocked, switched off in Settings, signed out).
 // Needs the demo readers: npm run db:seed-demo -- --readers
 //

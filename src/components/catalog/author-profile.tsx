@@ -5,13 +5,13 @@ import { ExternalImg } from "@/components/external-media";
 import { Avatar, portraitClass, portraitFrame, PortraitLetter } from "@/components/ui";
 import { coverSrc, coverSrcSet } from "@/lib/cover-src";
 
-// An author's bio and facts box (catalog/RULES.md "Author profiles and AI summaries"), used by
+// An author's bio and facts box (docs/catalog/abouts.md "Author profiles and AI summaries"), used by
 // About the author (book page) and the /author page. The bio is a Boi-O summary written from
 // facts (quiet "Boi-O summary" label) or people's own text (an owner's bio: "From the author").
 // The facts box shows open structured data only: life dates and places, awards with years,
-// genres, notable works. No source names on pages (RULES.md principle 7).
+// genres, notable works. No source names on pages (docs/catalog/abouts.md).
 
-import Link from "next/link";
+import Link from "@/components/link";
 import { useLang, useNum, useT } from "@/components/i18n";
 import { getGenre, genreHref } from "@/lib/genres";
 import { bookHref } from "@/lib/links";

@@ -1,7 +1,7 @@
-// The people who keep the catalog right (docs/07-catalog-plan.md D, catalog/sql/005_review.sql):
+// The people who keep the catalog right (docs/catalog/overview.md "Who may correct what", catalog/sql/005_review.sql):
 // the librarians' review queue, readers' reports, author/publisher claims and owner edits.
-// Every approval is stored durably (catalog.decision or catalog.override) so the pipeline
-// re-applies it on each build (catalog/README.md "Decisions").
+// Every approval is stored durably (catalog.decision or catalog.override) and `desk intake`
+// carries it into the catalog's core (docs/catalog/overview.md "Decisions").
 import "server-only";
 import type { PoolClient } from "pg";
 import {
@@ -445,7 +445,7 @@ async function reviewItem(r: Row): Promise<QueueItem> {
       break;
     }
     case "spelling": {
-      // A spelling the AI passes left unsure (catalog/RULES.md "Spellings left for review"): pick one candidate.
+      // A spelling the AI passes left unsure (docs/catalog/names.md "Spellings left for review"): pick one candidate.
       const type = p.type === "work" ? "work" : "person";
       const id = (await follow([p.id])).get(p.id) ?? p.id;
       const refs = await (type === "work" ? workRefs : personRefs)([id]);
@@ -651,13 +651,13 @@ async function overrideItem(r: Row): Promise<QueueItem> {
   return it;
 }
 
-// ───────────────────────── field overrides (applied now + at every build) ─────────────────────────
+// ───────────────────────── field overrides (applied now, kept by `desk intake`) ─────────────────────────
 
 const TABLE: Record<string, string> = { work: "catalog.work", edition: "catalog.edition", person: "catalog.person", publisher: "catalog.publisher" };
 const COLUMNS: Record<string, Set<string>> = {
   work: new Set(["title", "title_rom", "subtitle", "first_year", "series", "series_pos", "visibility", "description", "contents"]),
   // bio_bn / bio_en: a person's own bio (owner) or a librarian's; it replaces the Boi-O summary
-  // (catalog/RULES.md "Author profiles and AI summaries"). No form sets them yet.
+  // (docs/catalog/abouts.md "Author profiles and AI summaries"). No form sets them yet.
   person: new Set(["name_bn", "name_rom", "born", "died", "wikidata_qid", "bio_bn", "bio_en"]),
   publisher: new Set(["name_bn", "name_en"]),
 };
@@ -711,7 +711,7 @@ async function writeValue(c: PoolClient, et: string, id: string, field: string, 
   catalogEdited(); // cached page data (db.ts pageCached) re-reads the edit stamp: at once after commit, else within a minute
   if (et === "person" && (field === "bio_bn" || field === "bio_en")) {
     // Same as build.apply_overrides: an owner's text is "author", anyone else's "librarian"; a Boi-O
-    // summary left in the other language is dropped. Undo to empty brings the summary back at the next build.
+    // summary left in the other language is dropped. Undo to empty brings the summary back with `desk intake`.
     const other = field === "bio_bn" ? "bio_en" : "bio_bn";
     if (v && typeof v === "object") {
       // an undo restoring the value an edit replaced ({text, source}, see currentValue)
@@ -744,8 +744,8 @@ async function writeValue(c: PoolClient, et: string, id: string, field: string, 
 }
 
 /**
- * Store a human edit as catalog.override (re-applied by every build) and apply it now.
- * description is stored as {text, source}; contents as a list of lines (README "Decisions").
+ * Store a human edit as catalog.override (kept by `desk intake`) and apply it now.
+ * description is stored as {text, source}; contents as a list of lines (docs/catalog/overview.md "Decisions").
  */
 async function setField(
   c: PoolClient,
@@ -802,8 +802,13 @@ async function hasClean(c: Pick<PoolClient, "query">) {
   return rows[0].ok;
 }
 
+async function hasCore(c: Pick<PoolClient, "query">) {
+  const { rows } = await c.query<{ ok: boolean }>("SELECT to_regclass('core.thing') IS NOT NULL AS ok");
+  return rows[0].ok;
+}
+
 /**
- * A fix to one work as corrections to its source records (clean.patch, docs/12-clean-sources.md): the
+ * A fix to one work as corrections to its source records (clean.patch, docs/catalog/overview.md): the
  * same queries as catalog/boio_catalog/clean.py credit_targets / cover_targets. Tagged with the ref, so
  * Undo revokes them. Returns how many records carry the credit or cover; 0 → the caller writes the
  * old work-level decision instead. A patch already live is not written twice.
@@ -825,8 +830,9 @@ async function patchRecords(
   return targets.length;
 }
 
+/** 0 where the catalog has a core: its pages read who made a book from core.credit, which takes the decision in (desk.py intake), never a patch. */
 async function patchCredit(c: PoolClient, wid: string, pid: string, role: "author", reason: string, tag: string, by: string) {
-  if (!(await hasClean(c))) return 0;
+  if (!(await hasClean(c)) || (await hasCore(c))) return 0;
   const { rows } = await c.query<{ source: string; source_id: string; value: string }>(
     `SELECT DISTINCT cs.source, cs.source_id, cs.name AS value FROM catalog.credit_source cs
      JOIN catalog.edition e ON e.id = cs.edition_id
@@ -1099,12 +1105,12 @@ async function decideSuggestion(c: PoolClient, id: number, by: string, b: Decide
   } else if (r.reason === "wrong_author" && type === "work" && b.choice) {
     if (!isUuid(b.choice)) throw new ReviewError("bad person");
     const pid = (await follow([b.choice])).get(b.choice) ?? b.choice;
-    // drop that name on each source record crediting it; a decision only when none can be traced
+    // a decision; without a core, the name dropped on each source record crediting it
     if (!(await patchCredit(c, eid, pid, "author", note || "wrong author", ref, by)))
       await decision(c, { ...common, kind: "drop_credit", st: "work", sid: eid, ot: "person", oid: pid, data: { role: "author" } });
   } else if (r.reason === "wrong_cover" && type === "work") {
-    // catalog/RULES.md "Covers": the records carrying this cover lose it (patches), else a cover_block
-    // decision keeps build from storing it. The row goes now; Undo brings it back at the next build.
+    // docs/catalog/covers.md "Covers": the records carrying this cover lose it (patches), else a cover_block
+    // decision keeps build from storing it. The row goes now; Undo brings it back with the next release.
     const urls = await workCovers(c, eid);
     const url = b.choice ?? (urls.length === 1 ? urls[0] : null);
     if (!url || !urls.includes(url)) throw new ReviewError("pick the wrong cover first");
@@ -1215,7 +1221,7 @@ async function decideOwnerEdit(c: PoolClient, id: number, by: string, b: DecideB
 
 /**
  * Revoke one curation action (catalog.curation_action): its decision is revoked
- * (decision.revoked_at, so the next build ignores it), its override reverted, the queue item or
+ * (decision.revoked_at, so `desk intake` takes it back), its override reverted, the queue item or
  * note it decided reopened (the same undo as the review queue), and the action marked revoked.
  */
 export async function revokeCurationAction(actor: string, id: number): Promise<void> {

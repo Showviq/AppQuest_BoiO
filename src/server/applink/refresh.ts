@@ -27,8 +27,15 @@ async function refresh(userId: string) {
   }
 }
 
-/** Now, and again once any charge has settled. */
+/** Now, and again once any charge has settled. Not awaited by the callback, so it handles its own failure. */
 export async function refreshTwice(userId: string) {
+  try {
+    await askTwice(userId);
+  } catch (e) {
+    failed(e);
+  }
+}
+async function askTwice(userId: string) {
   if (!endpoints.chargingInfo || (await limited(`hint:${userId}`, { max: 10, windowMs: 10 * 60 * 1000 }))) return;
   void refresh(userId);
   setTimeout(() => void refresh(userId), RECHECK_MS).unref();
@@ -51,6 +58,10 @@ export function refreshAfterJoin(userId: string) {
 
 /** A notification we can't tie to a user: check everyone still subscribed, at most once a minute. */
 export async function refreshSubscribed() {
-  if (!endpoints.chargingInfo || (await limited("sweep", { max: 1, windowMs: 60_000 }))) return;
-  for (const u of (await subscribedUsers()).slice(0, SWEEP_MAX)) await refreshTwice(u.id);
+  try {
+    if (!endpoints.chargingInfo || (await limited("sweep", { max: 1, windowMs: 60_000 }))) return;
+    for (const u of (await subscribedUsers()).slice(0, SWEEP_MAX)) await refreshTwice(u.id);
+  } catch (e) {
+    failed(e);
+  }
 }

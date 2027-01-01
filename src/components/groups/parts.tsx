@@ -3,7 +3,7 @@
 // Small pieces every groups screen shares (D-083): picture, join button, a group in a list, a thread in a list.
 
 import { BookOpen, ChartColumn, Check, Clock, EyeOff, Heart, Lock, Megaphone, MessageCircle, Pin, Plus, UsersRound } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { ensureBooks } from "@/components/book-loader";

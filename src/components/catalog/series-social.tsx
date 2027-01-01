@@ -211,15 +211,24 @@ function ReviewItem({ r, onDelete }: { r: SeriesReview; onDelete: () => void }) 
       </div>
       {open && (
         <div className="mt-2 pl-12">
-          <Thread id={r.id} />
+          <Thread id={r.id} mine={r.mine} />
         </div>
       )}
     </li>
   );
 }
 
-function Thread({ id }: { id: string }) {
+function Thread({ id, mine }: { id: string; mine?: boolean }) {
   const t = useT();
   const th = useReviewThread(id, true);
-  return <Comments initial={th.comments} onAdd={th.add} sticky={false} closed={th.off ? t("Comments are off", "মন্তব্য বন্ধ") : undefined} />;
+  return (
+    <Comments
+      initial={th.comments}
+      onAdd={th.add}
+      canRemove={(c) => !!mine || c.handle === "me"}
+      onRemove={th.remove}
+      sticky={false}
+      closed={th.off ? t("Comments are off", "মন্তব্য বন্ধ") : undefined}
+    />
+  );
 }

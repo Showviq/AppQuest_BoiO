@@ -7,17 +7,13 @@ import { bookFromHit } from "@/lib/catalog-book";
 import { bookType, typeLabel } from "@/lib/book-types";
 import { By, Title, useNames } from "@/components/names";
 import { Library, Newspaper, Package, Search } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
 import { Badge, Card, Skeleton, buttonClass } from "@/components/ui";
 import { isGenericSeries, seriesName } from "@/lib/catalog-series";
 import { bookHref, seriesHref } from "@/lib/links";
 import type { Bundle, SeriesHit, WorkHit } from "@/server/catalog/db";
-
-/** Same look as the kit's inactive Chip, for chips that navigate. */
-export const chipLink =
-  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm text-ink transition-colors hover:border-line-strong hover:bg-surface-2";
 
 /** /book/<slug> for a list hit; on a publisher's list, opened at that publisher's edition. */
 export const workHref = (h: Pick<WorkHit, "work_id" | "slug" | "edition_id">) =>

@@ -5,7 +5,8 @@ import path from "node:path";
 import { BOOK_REQUEST_MAX, type BookRequest, OWNER_ADD_WORK, READER_ADD_WORK, isbn13 } from "@/lib/catalog-review";
 import { BOOK_REQUESTS, REQUEST_COVER } from "@/lib/limits";
 import { limited } from "@/server/auth/rate-limit";
-import { photoType } from "@/server/reader/shelves";
+import { cleanPicture, photoType } from "@/server/picture";
+import { ReaderError } from "@/server/reader/error";
 import { catalogPool as pool } from "./db";
 import { ReviewError, ownedEntities } from "./review";
 
@@ -47,11 +48,9 @@ export async function requestBook(userId: string, b: Record<string, unknown>): P
   const noIsbn = b.noIsbn === true && !isbn;
   if (page && !isbn && !noIsbn) throw new ReviewError("Write the ISBN.");
   const m = typeof b.cover === "string" ? /^data:image\/(?:webp|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(b.cover) : null;
-  const bytes = m && Buffer.from(m[1], "base64");
-  const type = bytes && photoType(bytes);
-  if (b.cover && (!bytes || !type)) throw new ReviewError("WebP or JPEG only.", 415);
-  if (bytes && bytes.length > REQUEST_COVER.maxBytes) throw new ReviewError("Picture too large.", 413);
-  if (page && !bytes) throw new ReviewError("Add the cover.");
+  const sent = m && Buffer.from(m[1], "base64");
+  if (b.cover && (!sent || !photoType(sent))) throw new ReviewError("WebP or JPEG only.", 415);
+  if (page && !sent) throw new ReviewError("Add the cover.");
 
   const exists = isbn ? await byIsbn(isbn) : null;
   if (exists) return { exists };
@@ -62,7 +61,8 @@ export async function requestBook(userId: string, b: Record<string, unknown>): P
   if (open.rowCount) throw new ReviewError("You already asked for this book.", 409);
   if (await limited(`book-request:${userId}`, BOOK_REQUESTS)) throw new ReviewError("Too many requests today. Try again tomorrow.", 429);
 
-  const cover = bytes ? `${randomUUID()}.${type === "image/webp" ? "webp" : "jpg"}` : undefined;
+  const bytes = sent && (await cleanPicture(sent, REQUEST_COVER).catch((e) => Promise.reject(e instanceof ReaderError ? new ReviewError(e.message, e.status) : e)));
+  const cover = bytes ? `${randomUUID()}.webp` : undefined;
   if (cover && bytes) {
     await mkdir(DIR, { recursive: true });
     await writeFile(path.join(DIR, cover), bytes);

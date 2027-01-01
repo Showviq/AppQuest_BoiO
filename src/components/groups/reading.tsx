@@ -3,7 +3,7 @@
 // "Reading together" (D-083): the book, this week's part, my progress; each part has its own thread.
 
 import { Check, ChevronRight, Lock, MessageCircle, Pencil } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useFmt, useNum, useT } from "@/components/i18n";

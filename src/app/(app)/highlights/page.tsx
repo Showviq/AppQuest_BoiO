@@ -5,7 +5,7 @@
 // order (?book=). Filter Public / Private / All. Filters live in the URL.
 
 import { Globe, Highlighter, Lock, Plus, Users } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { Suspense, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { BookFilter, ByBook, useQueryState } from "@/components/highlights/highlight-lists";

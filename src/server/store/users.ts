@@ -1,12 +1,16 @@
 import "server-only";
 import { staffRole } from "@/server/auth/roles";
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { hashPassword } from "@/server/auth/password-hash";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { sql, type Transaction } from "kysely";
+import { type Kysely, sql, type Transaction } from "kysely";
 import { membershipOf } from "@/server/applink/status";
+import { PICTURE_MAX_BYTES, PICTURE_PX } from "@/lib/limits";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db-types";
+import { cleanPicture } from "@/server/picture";
 import { phoneKey } from "./phone";
 import { recordEvent, statusSince } from "./subscription-events";
 
@@ -29,7 +33,7 @@ export type User = {
   bio?: string;
   /** Private account: others request to follow; books and reviews show to approved followers only. */
   isPrivate: boolean;
-  /** Named on book pages and in Community > Readers (D-079); off = only on their own profile and posts. */
+  /** Named on book pages and in Community > Readers (D-081); off = only on their own profile and posts. */
   showInReaders: boolean;
   /** Profile picture version (absent = no picture). File: .data/avatars/<id>.<ext>. */
   avatar?: { v: number; type: "image/webp" | "image/jpeg" };
@@ -51,9 +55,12 @@ const AVATAR_EXT = { "image/webp": "webp", "image/jpeg": "jpg" } as const;
 const SAFE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : undefined);
 
+/** The database, or the transaction a caller is in. */
+type Conn = Kysely<DB>;
+
 /** Every lookup goes through this one query shape. */
-function userQuery() {
-  return db
+function userQuery(conn: Conn = db) {
+  return conn
     .selectFrom("identity.app_user as u")
     .innerJoin("identity.credential as c", "c.user_id", "u.id")
     .leftJoin("identity.membership as m", (j) => j.onRef("m.user_id", "=", "u.id").on("m.provider", "=", PROVIDER))
@@ -143,12 +150,12 @@ export async function findByPhone(msisdn880: string): Promise<User | undefined> 
 const bare = (s: string) => s.replace(/^tel:\s*\+?/, "");
 
 /** Notifications may carry the id with or without "tel:"; an unmasked tel:880… id also matches the phone. */
-export async function findBySubscriber(subscriberId: string): Promise<User | undefined> {
+export async function findBySubscriber(subscriberId: string, conn: Conn = db): Promise<User | undefined> {
   const id = bare(subscriberId);
   if (!id) return undefined;
   const refs = [id, `tel:${id}`];
   const byPhone = /^8801\d{9}$/.test(id) ? phoneKey(id) : null;
-  const r = await userQuery()
+  const r = await userQuery(conn)
     .where((eb) => eb.or([eb("m.subscriber_ref", "in", refs), ...(byPhone ? [eb("c.phone_hash", "=", byPhone)] : [])]))
     .executeTakeFirst();
   return r ? toUser(r) : undefined;
@@ -216,33 +223,40 @@ export async function upsertVerified(input: {
 
 /**
  * Mirror a subscription change pushed by Applink (subscriber notification).
- * Recorded first, so an event that beats the user's creation is picked up by upsertVerified.
+ * Recorded first, so an event that beats the user's creation is picked up by upsertVerified. The record and the
+ * change stand or fall together: a record alone would make Applink's retry look like a repeat.
  */
 export async function applySubscriptionStatus(subscriberId: string, status: string, timeStamp: string): Promise<"updated" | "held" | "ignored"> {
-  if (!(await recordEvent(subscriberId, status, timeStamp))) return "ignored";
-  const u = await findBySubscriber(subscriberId);
-  if (!u) return "held";
-  await setSubscriptionStatus(u.id, status, "notification");
-  return "updated";
+  return db.transaction().execute(async (trx) => {
+    if (!(await recordEvent(subscriberId, status, timeStamp, trx))) return "ignored";
+    const u = await findBySubscriber(subscriberId, trx);
+    if (!u) return "held";
+    await writeStatus(trx, u.id, status, "notification");
+    return "updated";
+  });
 }
 
-export async function setSubscriptionStatus(id: string, status: string, source: StatusSource) {
-  if (!SAFE_ID.test(id)) return undefined;
-  const r = await db
+const writeStatus = (conn: Conn, id: string, status: string, source: StatusSource) =>
+  conn
     .updateTable("identity.membership")
     .set({ status, status_source: source, status_at: new Date() })
     .where("user_id", "=", id)
     .where("provider", "=", PROVIDER)
     .executeTakeFirst();
+
+export async function setSubscriptionStatus(id: string, status: string, source: StatusSource) {
+  if (!SAFE_ID.test(id)) return undefined;
+  const r = await writeStatus(db, id, status, source);
   return r.numUpdatedRows ? findById(id) : undefined;
 }
 
 /** Profile step after joining: name and first password. */
 export async function updateProfile(id: string, name: string, password: string) {
   if (!SAFE_ID.test(id)) return undefined;
+  const password_hash = await hashPassword(password);
   await db.transaction().execute(async (trx) => {
     await trx.updateTable("identity.app_user").set({ display_name: name, updated_at: new Date() }).where("id", "=", id).execute();
-    await trx.updateTable("identity.credential").set({ password_hash: hashPassword(password), updated_at: new Date() }).where("user_id", "=", id).execute();
+    await trx.updateTable("identity.credential").set({ password_hash, updated_at: new Date() }).where("user_id", "=", id).execute();
   });
   return findById(id);
 }
@@ -302,17 +316,29 @@ export async function updateDetails(id: string, patch: { name?: string; bio?: st
 
 const AVATAR_DIR = path.join(process.cwd(), ".data", "avatars");
 
-export function avatarFile(u: User) {
-  if (!u.avatar || !SAFE_ID.test(u.id)) return null;
-  return { file: path.join(AVATAR_DIR, `${u.id}.${AVATAR_EXT[u.avatar.type]}`), type: u.avatar.type, v: u.avatar.v };
+/** A reader's picture, for anyone: asked for once per face on a page, so it reads two columns and not the account. */
+export async function readAvatar(id: string) {
+  if (!SAFE_ID.test(id)) return null;
+  const r = await db
+    .selectFrom("identity.app_user")
+    .select(["avatar_key", "avatar_version"])
+    .where("id", "=", id)
+    .where("deleted_at", "is", null)
+    .where("is_demo", "=", false)
+    .executeTakeFirst();
+  const ext = r?.avatar_key?.split(".").pop() as keyof typeof AVATAR_TYPES | undefined;
+  if (!r || !ext || !AVATAR_TYPES[ext]) return null;
+  const bytes = await readFile(path.join(AVATAR_DIR, `${id}.${ext}`)).catch(() => null);
+  return bytes && { bytes, type: AVATAR_TYPES[ext], v: r.avatar_version };
 }
 
-/** Store a resized picture (bytes already checked) and bump its version. */
-export async function setAvatar(id: string, bytes: Buffer, type: "image/webp" | "image/jpeg") {
+/** Store a picture and bump its version. */
+export async function setAvatar(id: string, sent: Buffer) {
   if (!SAFE_ID.test(id) || !(await findById(id))) return undefined;
+  const bytes = await cleanPicture(sent, { w: PICTURE_PX, h: PICTURE_PX, maxBytes: PICTURE_MAX_BYTES });
   mkdirSync(AVATAR_DIR, { recursive: true });
   for (const ext of Object.values(AVATAR_EXT)) rmSync(path.join(AVATAR_DIR, `${id}.${ext}`), { force: true });
-  const name = `${id}.${AVATAR_EXT[type]}`;
+  const name = `${id}.webp`;
   const file = path.join(AVATAR_DIR, name);
   writeFileSync(`${file}.tmp`, bytes);
   renameSync(`${file}.tmp`, file);
@@ -334,32 +360,29 @@ export async function removeAvatar(id: string) {
 /** New password; every other session signs out. */
 export async function setPassword(id: string, password: string) {
   if (!SAFE_ID.test(id)) return undefined;
+  const password_hash = await hashPassword(password);
   await db
     .updateTable("identity.credential")
-    .set((eb) => ({ password_hash: hashPassword(password), session_version: eb("session_version", "+", 1), updated_at: new Date() }))
+    .set((eb) => ({ password_hash, session_version: eb("session_version", "+", 1), updated_at: new Date() }))
     .where("user_id", "=", id)
     .execute();
   return findById(id);
+}
+
+/** The same password at today's cost. Nobody is signed out, and a password changed meanwhile is left alone. */
+export async function rehashPassword(id: string, from: string, password: string) {
+  try {
+    const password_hash = await hashPassword(password);
+    await db.updateTable("identity.credential").set({ password_hash }).where("user_id", "=", id).where("password_hash", "=", from).execute();
+  } catch (e) {
+    console.error("[auth] rehash", (e as Error).message); // the old hash still works: the login goes on
+  }
 }
 
 export function passwordProblem(pw: string): string | null {
   if (pw.length < 8) return "Password: at least 8 characters.";
   if (pw.length > 128) return "Password: at most 128 characters.";
   return null;
-}
-
-export function hashPassword(pw: string) {
-  const salt = randomBytes(16);
-  const key = scryptSync(pw, salt, 64);
-  return `scrypt$${salt.toString("hex")}$${key.toString("hex")}`;
-}
-
-export function checkPassword(pw: string, stored?: string) {
-  if (!stored || pw.length > 128) return false;
-  const [, saltHex, keyHex] = stored.split("$");
-  const key = scryptSync(pw, Buffer.from(saltHex, "hex"), 64);
-  const expected = Buffer.from(keyHex, "hex");
-  return expected.length === key.length && timingSafeEqual(expected, key);
 }
 
 export function publicUser(u: User) {

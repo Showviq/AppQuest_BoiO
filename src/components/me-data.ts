@@ -3,7 +3,7 @@
 // The signed-in reader's own data (GET /api/me/state), loaded once per page load and shared by the
 // library, social and shelves stores. Writes go straight to the API; the stores update the screen
 // first and, if the server refuses, reload this state so the screen matches the database again.
-// Signed out, the stores keep using this browser's storage (sample data, labelled Demo).
+// Signed out, the stores keep what the reader chose to save in this browser (device-copy.ts).
 
 import type { MyState } from "@/lib/reader-data";
 

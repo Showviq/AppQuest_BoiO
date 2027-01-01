@@ -24,8 +24,6 @@ export const authors: AuthorProfile[] = [
   },
 ];
 
-export const getAuthor = (id: string) => authors.find((a) => a.id === id);
-
 /* ── Studio ─────────────────────────────────────────────────────────────── */
 
 export type InventoryItem = { bookId: string; stock: number; price: number };

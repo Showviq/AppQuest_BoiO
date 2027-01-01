@@ -1,13 +1,11 @@
 // Demo highlights by other readers (D-027): short passages with a page, a note and a spoiler
-// switch, shown to signed-out visitors (signed in, readers' highlights come from library.highlight,
-// db/migrations/0006_highlights.sql). Every passage is short (limits in src/lib/limits.ts).
+// switch, written into library.highlight for the demo readers (scripts/db/seed-demo.mts). Every passage is short (limits in src/lib/limits.ts).
 //
 // Visibility (library.highlight.visibility): "public" (default) shows on the reader's profile,
 // the book page, Browse and Activity, still subject to account privacy and blocks; "private"
 // is seen by the owner only. The book's highlight count counts public ones only.
 
 import { W } from "@/lib/mock/catalog-map";
-import { getPerson } from "@/lib/mock/people";
 
 export type HighlightVisibility = "public" | "private";
 
@@ -43,17 +41,3 @@ export const friendHighlights: Highlight[] = [
   { id: "fh11", handle: "nusrat.reads", bookId: W.srikanta, page: 57, text: "বড় প্রেম শুধু কাছেই টানে না, ইহা দূরেও ঠেলিয়া ফেলে।", spoiler: false, source: "typed", visibility: "public", created: at(150) },
   { id: "fh12", handle: "tanvir", bookId: W.himu, page: 12, text: "হলুদ পাঞ্জাবি পরে খালি পায়ে হাঁটা — এটাই হিমু।", spoiler: false, source: "typed", visibility: "private", created: at(16) },
 ];
-
-/**
- * Can the viewer (me) see this highlight? Mine: always. Others': public only, and a private
- * account's only when I follow them (approved). Blocks will be checked by the server
- * (social.can_view); the demo has no blocks.
- */
-export function canSeeHighlight(h: Highlight, followState: (handle: string) => string) {
-  if (h.handle === "me") return true;
-  if (h.visibility !== "public") return false;
-  const p = getPerson(h.handle);
-  return !p?.private || followState(h.handle) === "following";
-}
-
-export const highlightsByOthers = (bookId: string) => friendHighlights.filter((h) => h.bookId === bookId);

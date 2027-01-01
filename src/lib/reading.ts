@@ -1,4 +1,4 @@
-// The reading model (D-092, docs/14-reading-model.md): what every tap does to one book of mine.
+// The reading model (D-092, docs/app/reading.md): what every tap does to one book of mine.
 // Pure functions: state in, state out. The library store runs them, saves the difference and offers
 // Undo, which puts the state before back. scripts/reading-rules.ts tests each scenario of the document.
 //

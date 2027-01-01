@@ -1,7 +1,7 @@
 "use client";
 
 // My books on this screen: signed in from PostgreSQL (GET /api/me/state, PUT /api/me/library/<id>), signed
-// out from this browser (D-060). What a tap does is decided in lib/reading.ts (docs/14-reading-model.md);
+// out from this browser (D-060). What a tap does is decided in lib/reading.ts (docs/app/reading.md);
 // screens use useReading() (components/library/use-reading.ts), which adds the message and Undo.
 
 import { capsOf } from "@/lib/book-types";
@@ -16,13 +16,13 @@ import { useToast } from "@/components/toast";
 import { dayNumber } from "@/lib/dates";
 import { copyPages } from "@/lib/editions";
 import { migrateBookIds } from "@/lib/migrate-book-ids";
-import { books, getBook } from "@/lib/mock-data";
+import { books, getBook, keepBooks } from "@/lib/mock-data";
 import type { Entry, EntryStatus, MyLog, Note, Session } from "@/lib/reader-data";
 import { keep, type BookState, type Step, difference, hasRead, lastProgress, stop } from "@/lib/reading";
 
 export type { Entry, EntryStatus, MyLog, Note, Session };
 
-// `shelf` is the reading STATUS (Letterboxd model, D-018; D-027): exactly one of
+// `shelf` is the reading STATUS (D-092): exactly one of
 // Reading, Reading list ("want"), Read or Not finished ("dnf"). "none" keeps a book that
 // has other data (owned, notes, a rating) but no status. User collections live in useShelves().
 // A Reading book with no progress for STILL_READING_AFTER_DAYS gets a gentle "Still reading?"
@@ -43,17 +43,10 @@ export const shelfLabelsBn: Record<Shelf, string> = {
 /** Bilingual status label: statusLabel(entry.shelf, t). */
 export const statusLabel = (s: EntryStatus, t: (en: string, bn: string) => string) =>
   s === "none" ? "" : t(shelfLabels[s], shelfLabelsBn[s]);
-export const shelfOrder: Shelf[] = ["reading", "want", "read", "dnf"];
 /** Days without progress before "Still reading?" is asked (D-027, owner revision). */
 export const STILL_READING_AFTER_DAYS = 30;
 /** Days without progress before a Reading book moves to Not finished by itself. */
 export const NOT_FINISHED_AFTER_DAYS = 60;
-
-export type Ownership = "owned" | "forSale";
-export const ownershipLabels: Record<Ownership, string> = {
-  owned: "Owned",
-  forSale: "For sale",
-};
 
 type Library = Record<string, Entry>;
 
@@ -79,7 +72,7 @@ export type Act = (s: BookState, step: Step) => BookState;
 
 type Ctx = {
   library: Library;
-  /** My readings of every book, newest first; some carry my review (docs/14-reading-model.md). */
+  /** My readings of every book, newest first; some carry my review (docs/app/reading.md). */
   logs: MyLog[];
   /**
    * Run a rule on one book, show and save the result. Returns Undo, which puts the book back as it was
@@ -188,7 +181,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         });
       // Books first seen on this device: fetch their cards, then show them. The demo books too, for
       // their catalog covers (Home's rails).
-      void ensureBooks([...Object.keys(mine.library), ...mine.logs.map((l) => l.bookId), ...books.map((b) => b.id)]).then((added) => added && setMine({ ...latest.current }));
+      const own = [...Object.keys(mine.library), ...mine.logs.map((l) => l.bookId)];
+      keepBooks(own);
+      void ensureBooks([...own, ...books.map((b) => b.id)]).then((added) => added && setMine({ ...latest.current }));
     },
     [act, show],
   );

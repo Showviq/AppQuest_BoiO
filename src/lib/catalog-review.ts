@@ -1,5 +1,5 @@
 // Shared by the review queue (server: src/server/catalog/review.ts) and its UI.
-// docs/07-catalog-plan.md D · catalog/README.md "Decisions".
+// docs/catalog/overview.md "Who may correct what", "Decisions".
 
 import type { SeriesKind } from "@/lib/catalog-series";
 
@@ -135,7 +135,7 @@ export const REPORT_REASONS: { id: string; label: Bi; types: EntityKind[]; owner
 /**
  * "Suggest an edit" on a series page. needs: a book already in the series ("member"), any book
  * ("book"), another series ("series"), a number, a new name, a kind. Approved ones are catalog.decision
- * rows (series-fix.ts) that every build re-applies.
+ * rows (series-fix.ts) that `desk intake` carries into the core.
  */
 export type SeriesNeed = "member" | "book" | "series" | "pos" | "name" | "kind";
 export const SERIES_REASONS: { id: string; label: Bi; needs: SeriesNeed[] }[] = [
@@ -155,7 +155,7 @@ export const SERIES_KIND_LABEL: Record<SeriesKind, Bi> = {
   magazine: ["Magazine", "পত্রিকা"],
 };
 
-/** Fields a librarian may set when approving a report (catalog.override; README "Decisions"). */
+/** Fields a librarian may set when approving a report (catalog.override; docs/catalog/overview.md "Decisions"). */
 export const FIX_FIELDS: Record<EntityKind, string[]> = {
   work: ["title", "subtitle", "first_year", "series", "series_pos", "visibility"],
   person: ["name_bn", "name_rom", "born", "died"],

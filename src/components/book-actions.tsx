@@ -1,6 +1,6 @@
 "use client";
 
-// Book-page actions (docs/14-reading-model.md): one status (Reading, Read, Reading list), Shelves, "I own a
+// Book-page actions (docs/app/reading.md): one status (Reading, Read, Reading list), Shelves, "I own a
 // copy", stars, the review and this book's own diary.
 
 import { BookCheck, BookOpen, BookX, BookmarkCheck, BookmarkPlus, CalendarCheck, Check, Library, Lock, PackageCheck, PenLine, Plus, Trash2 } from "lucide-react";
@@ -12,8 +12,7 @@ import { useReading } from "@/components/library/use-reading";
 import { CopyRow } from "@/components/library/your-copy";
 import { BookDiary, DatesSheet } from "@/components/log/diary";
 import { useFormatDate } from "@/components/log/review-card";
-import { ReviewSheet } from "@/components/log/review-form";
-import { UpdateSheet } from "@/components/log/update-form";
+import { ReviewSheet, UpdateSheet, readySheets } from "@/components/log/sheets";
 import { Sheet } from "@/components/sheet";
 import { StarInput } from "@/components/stars";
 import { useToast } from "@/components/toast";
@@ -81,7 +80,7 @@ export function BookActions({
     );
 
   return (
-    <section aria-label={t("Your actions", "আপনার কাজ")} className="stitch rounded-2xl border border-line bg-surface p-3 shadow-xs">
+    <section aria-label={t("Your actions", "আপনার কাজ")} onPointerEnter={readySheets} onFocus={readySheets} className="stitch rounded-2xl border border-line bg-surface p-3 shadow-xs">
       <div className={caps.log ? "grid grid-cols-4 gap-1" : "grid grid-cols-1 gap-1"}>
         {caps.log && (
           <>

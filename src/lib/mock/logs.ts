@@ -1,5 +1,5 @@
-// Letterboxd-style social data (D-018): the only things readers publish are
-// LOGS (read a book, optional rating) and REVIEWS (a log with text).
+// Sample social data for signed-out visitors (docs/decisions.md R3): LOGS (read a book, optional rating) and
+// REVIEWS (a log with text).
 // Reviews can be hearted (see mock/hearts.ts). Friends' activity is built from these.
 
 import { W } from "@/lib/mock/catalog-map";
@@ -11,7 +11,7 @@ export type Log = {
   rating?: number; // 0.5–5 in 0.5 steps
   review?: string; // present = it's a review
   spoiler?: boolean;
-  /** YouTube video id on the review (D-079). */
+  /** YouTube video id on the review (D-082). */
   videoId?: string;
   reread?: boolean;
   /** Absent = finished. A review can be written while reading, or on a book left unfinished (D-092). */
@@ -103,4 +103,3 @@ function bookCrowd(): Log[] {
   );
 }
 
-export const reviewsFor = (bookId: string) => popularReviews.filter((r) => r.bookId === bookId);

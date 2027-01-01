@@ -9,9 +9,10 @@ import { ReaderError } from "@/server/reader/library";
 import type { User } from "@/server/store/users";
 import { RATE, TIP_AMOUNTS_BDT, TIP_DAILY_MAX_BDT, TIP_OTP_TRIES } from "@/lib/limits";
 import { UUID_RE } from "@/lib/reader-data";
+import { chargeOutcome } from "./charge-outcome";
 
 /**
- * Author tips (D-013, D-042) through Applink CaaS: a two-step OTP charge.
+ * Author tips (D-042) through Applink CaaS: a two-step OTP charge.
  *   start  → row written (pending) → /caas/direct/debit → P1003: otp_sent (nothing charged yet)
  *   verify → /caas/otp/verify → S1000: verified (the money moved; waiting for the notification)
  *   charging notification → charged / partial / failed. Only that notification says "paid".
@@ -158,72 +159,68 @@ export async function getTip(user: User, id: string): Promise<TipView> {
   return view(r);
 }
 
-/** Paid tips to an author: count and readers, for the author page. */
-export async function tipTotals(personId: string) {
-  if (!UUID_RE.test(personId)) return { tips: 0, readers: 0 };
-  const r = await db
-    .selectFrom("billing.tip")
-    .select([sql<number>`count(*)::int`.as("tips"), sql<number>`count(DISTINCT user_id)::int`.as("readers")])
-    .where("person_id", "=", personId)
-    .where("state", "in", ["charged", "partial"])
-    .executeTakeFirstOrThrow();
-  return r;
-}
-
-/** Money as integer paisa from Applink's decimal strings ("5.00", "5", "0"); null if unreadable. */
-const paisa = (s: string) => (/^\d+(\.\d{1,2})?$/.test(s.trim()) ? Math.round(Number(s.trim()) * 100) : null);
+/** Notices that match no tip are kept for a money dispute, but anyone can post one: at most this many a day, for a year. */
+const UNMATCHED_PER_DAY = 200;
+const plain = (s = "") => s.replace(/[^\w.:-]/g, "").slice(0, 60);
 
 /**
- * One charging notification. Kept whether or not it matches; a repeat (same externalTrxId and
- * statusCode) changes nothing. A tip is charged only when the paid amount covers it and nothing
- * is due; less is "partial". A settled tip is never moved back.
+ * One charging notification. A repeat (same externalTrxId and statusCode) changes nothing. A settled tip is never
+ * moved back. The record and the tip change together: if either fails, Applink's retry starts over instead of
+ * being taken for a repeat.
  */
-export async function settleCharge(n: Record<string, string>): Promise<"settled" | "duplicate" | "unmatched"> {
+export async function settleCharge(n: Record<string, string>): Promise<"settled" | "unclear" | "duplicate" | "unmatched"> {
   const ext = n.externalTrxId ?? "";
-  const tip = UUID_RE.test(ext)
-    ? await db.selectFrom("billing.tip").select(["id", "amount", "state"]).where("external_trx_id", "=", ext).executeTakeFirst()
-    : undefined;
-  const ins = await db
-    .insertInto("billing.charging_event")
-    .values({
-      external_trx_id: ext.slice(0, 100),
-      status_code: (n.statusCode ?? "").slice(0, 20),
-      paid_amount: n.paidAmount?.slice(0, 20) ?? null,
-      balance_due: n.balanceDue?.slice(0, 20) ?? null,
-      total_amount: n.TotalAmount?.slice(0, 20) ?? null,
-      internal_trx_id: n.internalTrxId?.slice(0, 60) ?? null,
-      provider_ts: n.timeStamp?.slice(0, 60) ?? null,
-      matched: Boolean(tip),
-    })
-    .onConflict((c) => c.columns(["external_trx_id", "status_code"]).doNothing())
-    .returning("id")
-    .executeTakeFirst();
-  if (!ins) return "duplicate";
-  if (!tip) return "unmatched";
+  return db.transaction().execute(async (trx) => {
+    const tip = UUID_RE.test(ext)
+      ? await trx.selectFrom("billing.tip").select(["id", "amount"]).where("external_trx_id", "=", ext).executeTakeFirst()
+      : undefined;
+    if (!tip) {
+      await trx.deleteFrom("billing.charging_event").where("matched", "=", false).where("received_at", "<", sql<Date>`now() - interval '1 year'`).execute();
+      const today = await trx
+        .selectFrom("billing.charging_event")
+        .select(sql<number>`count(*)::int`.as("n"))
+        .where("matched", "=", false)
+        .where("received_at", ">", sql<Date>`now() - interval '1 day'`)
+        .executeTakeFirstOrThrow();
+      if (today.n >= UNMATCHED_PER_DAY) {
+        console.warn("[tips] unmatched, not kept:", plain(ext), plain(n.statusCode), plain(n.paidAmount), plain(n.internalTrxId));
+        return "unmatched";
+      }
+    }
+    const ins = await trx
+      .insertInto("billing.charging_event")
+      .values({
+        external_trx_id: ext.slice(0, 100),
+        status_code: (n.statusCode ?? "").slice(0, 20),
+        paid_amount: n.paidAmount?.slice(0, 20) ?? null,
+        balance_due: n.balanceDue?.slice(0, 20) ?? null,
+        total_amount: n.TotalAmount?.slice(0, 20) ?? null,
+        internal_trx_id: n.internalTrxId?.slice(0, 60) ?? null,
+        provider_ts: n.timeStamp?.slice(0, 60) ?? null,
+        matched: Boolean(tip),
+      })
+      .onConflict((c) => c.columns(["external_trx_id", "status_code"]).doNothing())
+      .returning("id")
+      .executeTakeFirst();
+    if (!ins) return "duplicate";
+    if (!tip) return "unmatched";
 
-  const code = n.statusCode ?? "";
-  const paid = paisa(n.paidAmount ?? "");
-  const due = paisa(n.balanceDue ?? "0") ?? 0;
-  const owed = Math.round(Number(tip.amount) * 100);
-  const state: TipState =
-    code.startsWith("E") || paid === null || paid === 0
-      ? "failed"
-      : code === "S1000" && paid >= owed && due === 0
-        ? "charged"
-        : "partial";
-  await db
-    .updateTable("billing.tip")
-    .set({
-      state,
-      status_code: code.slice(0, 20),
-      paid_amount: paid === null ? null : (paid / 100).toFixed(2),
-      balance_due: (due / 100).toFixed(2),
-      internal_trx_id: n.internalTrxId?.slice(0, 60) || undefined,
-      settled_at: sql`now()`,
-      updated_at: sql`now()`,
-    })
-    .where("id", "=", tip.id)
-    .where("state", "not in", ["charged", "partial"])
-    .execute();
-  return "settled";
+    const { state, paid, due } = chargeOutcome(n, Number(tip.amount));
+    const bdt = (x: number | null) => (x === null ? null : (x / 100).toFixed(2));
+    await trx
+      .updateTable("billing.tip")
+      .set({
+        state,
+        status_code: (n.statusCode ?? "").slice(0, 20),
+        paid_amount: bdt(paid),
+        balance_due: bdt(due),
+        internal_trx_id: n.internalTrxId?.slice(0, 60) || undefined,
+        settled_at: state === "unknown" ? null : sql`now()`,
+        updated_at: sql`now()`,
+      })
+      .where("id", "=", tip.id)
+      .where("state", "not in", ["charged", "partial"])
+      .execute();
+    return state === "unknown" ? "unclear" : "settled";
+  });
 }

@@ -1,12 +1,11 @@
-// Publisher Staff picks (D-027): titles a publisher chooses, shown first on its page.
+// Publisher Staff picks (D-089): titles a publisher chooses, shown first on its page.
 // Demo seed for the three mapped (claimed) publishers, keyed by catalog publisher id; every
 // work is one the publisher actually publishes. Studio edits are kept on the device
-// (STAFF_PICKS_KEY) until partner.staff_pick exists (db/schema/app-v0-draft.sql).
+// (STAFF_PICKS_KEY) until staff picks have a table.
 
 import { MOCK_PUBLISHERS } from "@/lib/mock/catalog-map";
 
 export type StaffPick = { workId: string; note?: [string, string] };
-export const STAFF_PICKS_MAX = 12;
 /** localStorage: Record<publisherId, PickedWork[]> written by Studio, overrides the seed. */
 export const STAFF_PICKS_KEY = "boio-staff-picks-v1";
 /** What Studio stores per pick: enough to draw the tile without the catalog. */

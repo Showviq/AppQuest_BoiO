@@ -5,7 +5,7 @@ import { reportBrokenLink, type LinkKind } from "@/lib/link-report";
 
 /**
  * An outside image (cover, photo) that reports itself when it fails to load and shows `fallback`
- * instead (docs/11 §9): the reader never sees a broken box.
+ * instead (docs/catalog/pieces.md "External links"): the reader never sees a broken box.
  */
 export function ExternalImg({
   src,

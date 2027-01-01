@@ -13,7 +13,12 @@ import { SESSION_COOKIE, sessionFromCookie } from "@/server/auth/session";
 export const config = {
   runtime: "nodejs",
   // /staff: staff only (src/server/auth/roles.ts), anyone else gets a real 404.
-  matcher: ["/book/:key", "/author/:key", "/publisher/:key", "/series/:key", "/piece/:key", "/catalog", "/catalog/:path*", "/staff", "/staff/:path*"],
+  // Entity pages: not for a prefetch, which only fetches the loading shell; the visit itself gets the redirect or 404.
+  // (Next removes the header before middleware() runs, so it can only be tested here.)
+  matcher: [
+    { source: "/:base(book|author|publisher|series|piece)/:key", missing: [{ type: "header", key: "next-router-prefetch" }] },
+    "/catalog", "/catalog/:path*", "/staff", "/staff/:path*",
+  ],
 };
 
 const g = globalThis as unknown as { catalogKeyPool?: Pool };
@@ -31,7 +36,7 @@ const TYPES = {
   // Series (catalog/sql/004_series.sql): no demo ids.
   series: ["series", {}],
 } as const;
-// A hidden work (catalog/RULES.md "Visibility": e.g. a Korean-only title) has no page: 404 like an unknown key.
+// A hidden work (docs/catalog/types.md "Visibility": e.g. a Korean-only title) has no page: 404 like an unknown key.
 const HIDDEN = " AND e.visibility <> 'hidden'";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -90,7 +95,7 @@ async function volumeEdition(key: string): Promise<string | null> {
   }
 }
 
-/** A series that was only the volumes of one book (catalog/RULES.md "One book in volumes") leads to the book. */
+/** A series that was only the volumes of one book (docs/catalog/series.md "One book in volumes") leads to the book. */
 async function bookOfSeries(key: string): Promise<string | null> {
   try {
     const { rows } = await pool.query<{ key: string }>(
@@ -177,7 +182,7 @@ export async function middleware(req: NextRequest) {
 }
 
 /**
- * /piece/<key> (catalog.piece, catalog/RULES.md "Pieces"): a slug or id. A piece that became a
+ * /piece/<key> (catalog.piece, docs/catalog/pieces.md "Pieces"): a slug or id. A piece that became a
  * catalog book of its own redirects to the book for good; an id or upper-case key to the slug.
  */
 async function piece(req: NextRequest, raw: string) {

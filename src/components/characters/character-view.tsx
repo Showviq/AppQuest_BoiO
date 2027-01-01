@@ -1,7 +1,7 @@
 "use client";
 
 import { BookOpenCheck, Heart } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { CharacterDot, metIn, nextBook } from "@/components/characters/parts";

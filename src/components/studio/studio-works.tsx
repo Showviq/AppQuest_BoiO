@@ -6,7 +6,7 @@
 
 import { By } from "@/components/names";
 import { BookPlus, Clock, Trash2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useCallback, useEffect, useState } from "react";
 import { BookRequestForm, RequestList } from "@/components/catalog/book-request";
 import { CatalogCover } from "@/components/catalog/catalog-cover";

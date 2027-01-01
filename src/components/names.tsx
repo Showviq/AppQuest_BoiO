@@ -29,7 +29,7 @@ export function useNames() {
 }
 
 /**
- * The writers of a book, as text; without one, its editor or translator with the role (catalog/RULES.md "Who made
+ * The writers of a book, as text; without one, its editor or translator with the role (docs/catalog/people.md "Who made
  * it"). Nobody named: nothing. We say "unknown" only where a source does.
  */
 export function By({ b }: { b: Credited | null | undefined }) {

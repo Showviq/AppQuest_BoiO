@@ -1,6 +1,6 @@
 "use client";
 
-// Home order (D-027, docs/10 §5.2): personal and varied; every feature has a section (D-059). Taps inside a section
+// Home order (D-027, docs/app/screens.md): personal and varied; every feature has a section (D-059). Taps inside a section
 // move it up; "Show less" sends it to the end. Stored per device. Two cover rails never touch.
 
 import { useCallback, useEffect, useState } from "react";

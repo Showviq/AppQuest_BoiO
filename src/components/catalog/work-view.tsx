@@ -4,7 +4,7 @@ import { By, PersonName, useNames } from "@/components/names";
 import {
   Check, ChevronsUpDown, ExternalLink, Search, Star,
 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookActions } from "@/components/book-actions";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
@@ -19,7 +19,7 @@ import { useLang, useNum, useT } from "@/components/i18n";
 import { Lotus } from "@/components/kantha/motifs";
 import { isReading, useLibrary } from "@/components/library-store";
 import { ShelfRail } from "@/components/shelf/shelf-rail";
-import { ReviewSheet } from "@/components/log/review-form";
+import { ReviewSheet } from "@/components/log/sheets";
 import { capsOf } from "@/lib/book-types";
 import { type AnyLog } from "@/components/log/review-card";
 import { Stars } from "@/components/stars";
@@ -28,8 +28,8 @@ import { Accordion, BackButton, Badge, Card, motionOK, searchField } from "@/com
 import { bookFromRelated, bookFromWork } from "@/lib/catalog-book";
 import { rememberContents } from "@/lib/collection-contents";
 import { GenreChips } from "@/components/catalog/genre-ui";
-import { TopicChips } from "@/components/catalog/topic-ui";
-import { topicsOfSubjects } from "@/lib/topics";
+import { TopicChips } from "@/components/catalog/topic-chips";
+import type { TopicRef } from "@/lib/topic-ref";
 import { bookGenres, NO_BANGLA_MARK } from "@/lib/genres";
 import { authorHref, bookHref, publisherHref } from "@/lib/links";
 import { audiobooksFor } from "@/lib/mock/audio";
@@ -92,7 +92,7 @@ const DESC_BY: Record<string, [string, string]> = {
   publisher: ["From the publisher", "প্রকাশকের কাছ থেকে"],
   // no librarians beside Boi-O itself yet: their texts are Boi-O's
   librarian: ["Boi-O summary", "বই-ও সারসংক্ষেপ"],
-  // written by Boi-O from facts (catalog/RULES.md "Author profiles and AI summaries"); no source named
+  // written by Boi-O from facts (docs/catalog/abouts.md "Author profiles and AI summaries"); no source named
   boio: ["Boi-O summary", "বই-ও সারসংক্ষেপ"],
 };
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -163,7 +163,8 @@ export function WorkView({
   cast = [],
   people = [],
   stats,
-}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; /** Ids of its characters. */ cast?: string[]; people?: CastPerson[]; stats?: WorkStats }) {
+  topics = [],
+}: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; /** Ids of its characters. */ cast?: string[]; people?: CastPerson[]; stats?: WorkStats; topics?: TopicRef[] }) {
   const t = useT();
   const num = useNum();
   // Ratings and "reading now" are the stored counters (library.work_stats), not demo enrichment.
@@ -215,7 +216,7 @@ export function WorkView({
       : !edGroup && allTranslators.length === 1
         ? allTranslators
         : [];
-  // Anthologies (catalog/RULES.md): the header credits the editors, else two authors "and N others";
+  // Anthologies (docs/catalog/types.md): the header credits the editors, else two authors "and N others";
   // everyone is under Contributors.
   // A book no one is credited as writing (a memorial volume) names its editors too.
   const editors = work.anthology || !authors.length ? credits.filter((a) => a.role === "editor") : [];
@@ -249,7 +250,6 @@ export function WorkView({
   const readingNow = stats ? book.readingNow : book.readingNow + (isReading(library[work.id]) ? 1 : 0);
   const many = work.editions.length > 1;
   const genres = useMemo(() => bookGenres(work.subjects, book.genres), [work.subjects, book.genres]);
-  const topics = useMemo(() => topicsOfSubjects(work.subjects), [work.subjects]);
   const recordings = audiobooksFor(work.id);
   const taka = (p: string) => `৳${num(Number(p).toFixed(0))}`;
   // For "Your copy" (D-072) and the review's "Edition you read" (D-034).
@@ -318,7 +318,7 @@ export function WorkView({
           )}
           <p className="mt-1 font-medium text-forest">
             {!authors.length && !editors.length ? (
-              // Who made it (catalog/RULES.md): a translator has a line of their own below; else the publisher; else nothing.
+              // Who made it (docs/catalog/types.md): a translator has a line of their own below; else the publisher; else nothing.
               edTranslators.length ? null : (ed.publisher ?? null)
             ) : authors.length && (!work.anthology || (!editors.length && authors.length < 4)) ? (
               personLinks(authors)

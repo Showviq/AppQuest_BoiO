@@ -6,7 +6,7 @@
 // Hearts on reviews (not on plain logs). Book titles and review text are never translated.
 
 import { RotateCcw } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { BookCover } from "@/components/book-cover";
 import { useT } from "@/components/i18n";
 import { CommentCount, SpoilerText, useAgo } from "@/components/log/review-card";

@@ -3,14 +3,14 @@
 import { By, PersonName, useNames } from "@/components/names";
 import { reportBrokenLink } from "@/lib/link-report";
 
-// Famous poems, short stories, novellas and essays (catalog.piece; catalog/RULES.md "Pieces").
+// Famous poems, short stories, novellas and essays (catalog.piece; docs/catalog/pieces.md "Pieces").
 // A piece is not a book: no log, rating, review or highlight, only a heart (an experimental signal
 // of which famous pieces readers care about; hearts: components/social/hearts.tsx). Its page shows
 // the public-domain text to read here (server-rendered children: piece-text.tsx), free recordings,
 // the author's previous / next piece and the catalog books that hold it.
 
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Feather, Headphones, Info, Search as SearchIcon, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { CatalogCover } from "@/components/catalog/catalog-cover";

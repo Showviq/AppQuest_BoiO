@@ -7,7 +7,7 @@
 
 import { useNames } from "@/components/names";
 import { Award, ChevronRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useState } from "react";
 import { AuthorPhoto, useAwardLine, useBio, useLifeYears } from "@/components/catalog/author-profile";
 import { WorkTile } from "@/components/catalog/parts";
@@ -18,7 +18,7 @@ import { authorHref } from "@/lib/links";
 import { groupNum } from "@/lib/dates";
 import type { AuthorAbout as About } from "@/server/catalog/db";
 
-/** `editors`: an anthology's page introduces its editors instead (catalog/RULES.md "Anthologies"). */
+/** `editors`: an anthology's page introduces its editors instead (docs/catalog/types.md "Anthologies"). */
 export function AboutAuthor({ authors, editors = false }: { authors: About[]; editors?: boolean }) {
   const t = useT();
   const names = useNames();

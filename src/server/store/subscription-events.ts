@@ -1,6 +1,7 @@
 import "server-only";
-import { sql } from "kysely";
+import { type Kysely, sql } from "kysely";
 import { db } from "@/server/db";
+import type { DB } from "@/server/db-types";
 import { subscriberKey } from "./phone";
 
 /**
@@ -13,9 +14,9 @@ const PROVIDER = "applink";
 const KEEP_DAYS = 30;
 
 /** Returns false when the event is a duplicate or older than one already recorded. */
-export async function recordEvent(subscriberId: string, status: string, timeStamp: string): Promise<boolean> {
+export async function recordEvent(subscriberId: string, status: string, timeStamp: string, conn: Kysely<DB> = db): Promise<boolean> {
   const key = subscriberKey(subscriberId);
-  const newest = await db
+  const newest = await conn
     .selectFrom("identity.provider_event")
     .select("provider_ts")
     .where("provider", "=", PROVIDER)
@@ -25,13 +26,13 @@ export async function recordEvent(subscriberId: string, status: string, timeStam
     .executeTakeFirst();
   // Documented and sample formats differ in length; only compare like with like.
   if (newest && timeStamp && newest.provider_ts.length === timeStamp.length && timeStamp < newest.provider_ts) return false;
-  const r = await db
+  const r = await conn
     .insertInto("identity.provider_event")
     .values({ provider: PROVIDER, subscriber_key: key, status, provider_ts: timeStamp })
     .onConflict((oc) => oc.doNothing())
     .returning("id")
     .executeTakeFirst();
-  await db
+  await conn
     .deleteFrom("identity.provider_event")
     .where("received_at", "<", sql<Date>`now() - make_interval(days => ${KEEP_DAYS})`)
     .execute();

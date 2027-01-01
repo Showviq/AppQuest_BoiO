@@ -3,9 +3,9 @@ import type { PoolClient } from "pg";
 import { SERIES_KINDS } from "@/lib/catalog-series";
 
 /**
- * Approved series suggestions. Each is a catalog.decision (series.py series_fixes re-applies it at every
- * build) and shows at once on the live tables. `was` in the decision's data is what the fix replaced,
- * for Undo. Merging two series (same_series) waits for the next build, as merging two books does.
+ * Approved series suggestions. Each is a catalog.decision (`desk intake` carries it into the
+ * catalog's core) and shows at once on the live tables. `was` in the decision's data is what the fix replaced,
+ * for Undo. Merging two series (same_series) waits for `desk intake`, as merging two books does.
  */
 export type SeriesFix = { kind: string; work?: string | null; into?: string | null; data: Record<string, unknown> };
 

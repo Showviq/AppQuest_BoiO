@@ -21,12 +21,13 @@ import { useEffect, useState } from "react";
 import { LangToggle, useT } from "@/components/i18n";
 import { StitchLine } from "@/components/kantha/motifs";
 import { Logo } from "@/components/logo";
-import { AddSheet, openAdd } from "@/components/add-sheet";
+import { AddSheet, openAdd, readyAdd } from "@/components/add-sheet";
 import { RailAd, RailShortcuts } from "@/components/home/home-rail";
 import { YearInBooksCard } from "@/components/home/year-card";
 import { useMyAvatar } from "@/components/me-store";
 import { SuggestedReaders } from "@/components/social/suggested-readers";
-import { fairsNow } from "@/lib/mock/events";
+import { useRailShown } from "@/components/use-rail-shown";
+import type { Fair } from "@/lib/mock/events";
 
 type Tab = { href: string; en: string; bn: string; icon: typeof House };
 
@@ -129,6 +130,8 @@ export function BottomNav() {
           <li className="flex justify-center">
             <button
               type="button"
+              onPointerEnter={readyAdd}
+              onFocus={readyAdd}
               onClick={() => openAdd()}
               aria-label={t("Add update, review or highlight", "আপডেট, রিভিউ বা হাইলাইট যোগ")}
               title={t("Add", "যোগ করুন")}
@@ -170,6 +173,8 @@ export function SideNav() {
       })}
       <button
         type="button"
+        onPointerEnter={readyAdd}
+        onFocus={readyAdd}
         onClick={() => openAdd()}
         className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-lime font-semibold text-on-lime shadow-sm transition hover:brightness-105 active:scale-[.98]"
       >
@@ -202,7 +207,11 @@ export function RightRail() {
   const router = useRouter();
   const path = usePathname();
   const [q, setQ] = useState("");
-  const fair = fairsNow(14)[0];
+  const shown = useRailShown();
+  const [fair, setFair] = useState<Fair>();
+  useEffect(() => {
+    if (shown) void import("@/lib/mock/events").then((m) => setFair(m.fairsNow(14)[0]), () => {});
+  }, [shown]);
   return (
     <aside aria-label={t("Shortcuts", "শর্টকাট")} className="no-scrollbar sticky top-0 hidden h-dvh w-72 shrink-0 flex-col gap-6 overflow-y-auto px-6 py-6 xl:flex">
       {path !== "/search" && (

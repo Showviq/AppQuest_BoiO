@@ -73,6 +73,8 @@ type Thread = { comments: Comment[]; off: boolean; loaded: boolean };
 const threads = new Map<string, Thread>();
 const threadSubs = new Set<() => void>();
 let threadsVersion = 0;
+/** The last comment on its way: deleting waits for it. */
+let saving: Promise<unknown> = Promise.resolve();
 const bump = () => {
   threadsVersion++;
   threadSubs.forEach((f) => f());
@@ -139,10 +141,21 @@ export function useReviewThread(id: string, always = false) {
         const list = parent ? th.comments.map((x) => (x.id === parent ? { ...x, replies: [...(x.replies ?? []), mine] } : x)) : [...th.comments, mine];
         threads.set(id, { ...th, comments: list });
         bump();
-        void meApi("POST", "/api/me/comments", { id: cid, logId: id, parentId: parent ?? null, text: c.text }).then((r) => {
+        saving = meApi("POST", "/api/me/comments", { id: cid, logId: id, parentId: parent ?? null, text: c.text }).then((r) => {
           if (!r.ok) toast(r.error ?? "Not sent.", "error");
           void loadThread(id);
         });
+      },
+      /** Its writer, or the reviewer on their own review (the server checks). Replies go with it. */
+      remove: (c: Comment) => {
+        threads.set(id, { ...th, comments: th.comments.filter((x) => x.id !== c.id).map((x) => ({ ...x, replies: x.replies?.filter((r) => r.id !== c.id) })) });
+        bump();
+        void saving
+          .then(() => meApi("DELETE", `/api/me/comments/${c.id}`))
+          .then((r) => {
+            if (!r.ok) toast(r.error ?? "Not saved.", "error");
+            void loadThread(id);
+          });
       },
     };
   }
@@ -153,6 +166,7 @@ export function useReviewThread(id: string, always = false) {
     off: Boolean(s.off[id]),
     setOff: (v: boolean) => write((x) => ({ ...x, off: { ...x.off, [id]: v } })),
     add: (c: Comment, parent?: string) => write((x) => ({ ...x, added: { ...x.added, [id]: [...(x.added[id] ?? []), { c, parent }] } })),
+    remove: undefined,
   };
 }
 

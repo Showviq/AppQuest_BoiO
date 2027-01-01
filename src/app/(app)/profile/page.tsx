@@ -5,7 +5,7 @@
 // Goals, Stats and the Library are one tap away (D-027).
 
 import { Building2, ChartPie, ChevronRight, Crown, Eye, Flame, LayoutGrid, Library, Lock, PenLine, Pencil, Settings, ShieldCheck, Target } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useNum, useT } from "@/components/i18n";
@@ -55,7 +55,7 @@ export default function Profile() {
   const stats = [
     { n: read.length, label: t("Read", "পড়েছি"), onClick: () => router.push("/library?tab=read") },
     { n: thisYear, label: t("This year", "এই বছর"), onClick: () => setTab("diary") },
-    { n: social.followers.length, label: t("Followers", "ফলোয়ার"), onClick: () => setPeople("followers") },
+    { n: social.followers, label: t("Followers", "ফলোয়ার"), onClick: () => setPeople("followers") },
     { n: following.length, label: t("Following", "ফলো করছি"), onClick: () => setPeople("following") },
   ];
 

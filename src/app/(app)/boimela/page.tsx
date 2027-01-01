@@ -1,7 +1,7 @@
 "use client";
 
 import { BookPlus, Clock, MapPin, Minus, Plus, Search, SearchX, Store, Trash2, UsersRound } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { useLang, useNum, useT } from "@/components/i18n";

@@ -1,4 +1,4 @@
-// A reader's browser failed to load an outside resource (docs/11 §9): tell the server once per
+// A reader's browser failed to load an outside resource (docs/catalog/pieces.md "External links"): tell the server once per
 // URL per visit. No user data: the URL, what it was and where it was shown.
 export type LinkKind = "cover" | "photo" | "audio" | "text" | "link";
 

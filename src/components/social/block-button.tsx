@@ -1,6 +1,6 @@
 "use client";
 
-// Block a reader from their profile (docs/08 §4): both of you disappear from each other, follows both
+// Block a reader from their profile (docs/app/database.md): both of you disappear from each other, follows both
 // ways end. Signed in only. Undo in Settings → Blocked.
 
 import { Ban, MoreHorizontal } from "lucide-react";

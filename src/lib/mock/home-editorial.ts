@@ -1,4 +1,4 @@
-// Home editorial seed (D-027, docs/10 §5): the one Season slot. Seasons have date windows.
+// Home editorial seed (D-027, docs/app/screens.md): the one Season slot. Seasons have date windows.
 
 import { dayKey } from "@/lib/dates";
 import { W } from "@/lib/mock/catalog-map";

@@ -1,4 +1,4 @@
-// Demo writers (D-079): three invented writers with their own original short pieces and notes, so the
+// Demo writers (D-080): three invented writers with their own original short pieces and notes, so the
 // Pieces page shows how posts look before real authors join. They are is_demo accounts nobody can sign
 // in to, carry the Demo label and say so in their bio; no real author's name or words are used.
 // Ids are fixed: running it again updates the texts and adds nothing twice.

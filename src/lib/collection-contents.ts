@@ -1,6 +1,6 @@
 // Which books a collection holds (catalog work_content, linked items only), remembered on the
 // client when its book page renders, so the log sheet can offer "Also mark the N books inside as
-// read?" (docs/07-catalog-plan.md part B: reading goals count তিন গোয়েন্দা ভলিউম ১ as three books).
+// read?" (docs/catalog/series.md: reading goals count তিন গোয়েন্দা ভলিউম ১ as three books).
 // Ratings are never copied into the books inside.
 
 import type { Book } from "@/lib/mock-data";

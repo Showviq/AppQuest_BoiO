@@ -1,4 +1,6 @@
 import { DiscoverView } from "@/components/catalog/discover-view";
+import { topicRef } from "@/components/catalog/topic-ref";
+import { FEATURED_TOPICS, offeredTopics } from "@/lib/topics";
 import { discoverRails, genreCounts, topicCounts } from "@/server/catalog/db";
 import { authorsByGenre } from "@/server/catalog/entities";
 import { lovedSeries } from "@/server/reader/series";
@@ -20,5 +22,9 @@ export default async function Discover() {
     authorsByGenre().catch(() => []),
     topicCounts().catch((): Record<string, number> => ({})),
   ]);
-  return <DiscoverView rails={rails} counts={counts} loved={loved} authors={authors.slice(0, AUTHOR_GENRES)} topics={topics} />;
+  const row = offeredTopics(topics)
+    .filter((x) => FEATURED_TOPICS.includes(x.slug))
+    .sort((a, b) => FEATURED_TOPICS.indexOf(a.slug) - FEATURED_TOPICS.indexOf(b.slug))
+    .map((x) => ({ ...topicRef(x, 20), count: topics[x.slug] }));
+  return <DiscoverView rails={rails} counts={counts} loved={loved} authors={authors.slice(0, AUTHOR_GENRES)} topics={row} />;
 }

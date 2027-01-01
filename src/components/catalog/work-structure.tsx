@@ -7,7 +7,7 @@
 import { bookFromRelated } from "@/lib/catalog-book";
 import { CoverMenu } from "@/components/covers/cover-menu";
 import { ChevronLeft, ChevronRight, Feather } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
@@ -111,7 +111,7 @@ function Row({
   position?: string;
   title: string;
   author?: string | null;
-  /** A Contents item that is a famous piece with its own page (catalog/RULES.md "Pieces"). */
+  /** A Contents item that is a famous piece with its own page (docs/catalog/pieces.md "Pieces"). */
   piece?: ContentItem["piece"];
 }) {
   const t = useT();

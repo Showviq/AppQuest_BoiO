@@ -4,30 +4,16 @@
 // matching as Community › Readers (lib/reader-match.ts), so privacy, blocks and the Settings switch apply.
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNum, useT } from "@/components/i18n";
 import { FollowButton } from "@/components/social/follow-button";
 import { useSocial } from "@/components/social/social-store";
 import { useRead } from "@/components/social/use-read";
 import { Avatar } from "@/components/ui";
+import { useRailShown } from "@/components/use-rail-shown";
 import type { ReaderCard, ReaderMatches } from "@/lib/reader-match";
 
 const SHOWN = 3;
-/** Tailwind's xl, where the rail appears: on narrower screens it is only hidden, and must not ask the server. */
-const RAIL_SHOWN = "(min-width: 80rem)";
-
-function useRailShown() {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia(RAIL_SHOWN);
-    const update = () => setShown(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return shown;
-}
-
 type Suggestion = { r: ReaderCard; en: string; bn: string };
 
 /** One from each reason in turn, so three rows give three different reasons; each reader once. */

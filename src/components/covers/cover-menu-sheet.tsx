@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowRight, Check, Highlighter, Library, PackageCheck, PenLine, Share2 } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { useEffect, useState } from "react";
 import { BookCover } from "@/components/book-cover";
 import { ShelvesSheet, StatusSheet } from "@/components/book-actions";
-import { HighlightForm } from "@/components/highlights/highlight-ui";
+import { HighlightForm } from "@/components/highlights/highlight-form";
 import { useNum, useT } from "@/components/i18n";
 import { isOwned, useLibrary } from "@/components/library-store";
 import { useShelves } from "@/components/library/shelves-store";

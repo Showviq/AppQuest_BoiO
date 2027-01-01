@@ -25,12 +25,6 @@ const sleeps: { label: string; bn: string; value: Sleep }[] = [
   { label: "Chapter", bn: "অধ্যায়", value: { kind: "chapter" } },
 ];
 
-/** Keeps page content clear of the fixed mini player. */
-export function AudioSpacer() {
-  const { book } = useAudio();
-  return book ? <div data-audio-spacer className="h-16" aria-hidden /> : null;
-}
-
 export function MiniPlayer() {
   const a = useAudio();
   const [open, setOpen] = useState(false);

@@ -20,7 +20,7 @@ const ICON: Record<TriviaKind, typeof Award> = {
 const SHOWN = 3;
 
 /**
- * "জানেন কি? / Did you know?" (catalog/RULES.md "Trivia"): the strongest facts first, the rest
+ * "জানেন কি? / Did you know?" (docs/catalog/pieces.md "Trivia"): the strongest facts first, the rest
  * behind "More". Data-made sentences only; hidden when there are none.
  */
 export function WorkTrivia({ items }: { items: Trivia[] }) {
