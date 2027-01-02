@@ -186,6 +186,25 @@ class ComeBack(unittest.TestCase):
             conn.rollback()
             conn.close()
 
+    def test_open_library_cover_of_an_import(self):
+        """An import's record holds Open Library's picture: it comes back too."""
+        from boio_catalog.db import connect, has_core
+        try:
+            conn = connect()
+        except Exception:
+            self.skipTest("no catalog database")
+        try:
+            row = has_core(conn) and conn.execute("""SELECT e.id, e.work_id::text FROM catalog.cover c JOIN catalog.edition e ON e.id = c.edition_id
+                JOIN core.record_link l ON l.edition_id = e.id AND l.source = 'purok' JOIN clean.record r ON (r.source, r.source_id) = (l.source, l.source_id) AND r.data->>'cover' = c.url
+                JOIN clean.cover_file f ON f.url = c.url AND f.status = 'ok' WHERE c.source = 'openlibrary' LIMIT 1""").fetchone()
+            if not row:
+                self.skipTest("no such cover")
+            conn.execute("DELETE FROM catalog.cover WHERE edition_id = %s AND source = 'openlibrary'", (row[0],))
+            self.assertIn(row[1], covers.come_back(conn))
+        finally:
+            conn.rollback()
+            conn.close()
+
 
 class RokomariUrlTest(unittest.TestCase):
     def test_filter(self):

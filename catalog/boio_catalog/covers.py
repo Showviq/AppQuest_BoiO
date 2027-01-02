@@ -707,13 +707,14 @@ def come_back(conn) -> set[str]:
     from .pages import covers_off
     conn.execute("SET LOCAL max_parallel_workers_per_gather = 0")     # the container's small /dev/shm
     off, no_cover = covers_off(conn)
-    out = set()
+    out = set()      # an import's record can hold an Open Library cover: its page shows it as Open Library's (pages.py)
     for source, (shown, _) in COVER_SOURCE.items():
         out |= {w for w, e, u in conn.execute("""SELECT e.work_id::text, e.id::text, r.data->>'cover' FROM core.record_link l JOIN catalog.edition e ON e.id = l.edition_id
             JOIN catalog.work w ON w.id = e.work_id AND w.kind_hint IS DISTINCT FROM 'scripture' JOIN clean.record r USING (source, source_id) JOIN clean.cover_file f ON f.url = r.data->>'cover' AND f.status = 'ok'
-            WHERE l.source = %s AND NOT EXISTS (SELECT FROM catalog.cover c WHERE c.edition_id = e.id AND c.source = %s)
+            WHERE l.source = %s AND NOT EXISTS (SELECT FROM catalog.cover c WHERE c.edition_id = e.id
+                AND c.source = CASE WHEN f.url LIKE 'https://covers.openlibrary.org/b/id/%%' THEN 'openlibrary' ELSE %s END)
               AND NOT EXISTS (SELECT FROM clean.patch p WHERE p.source = l.source AND p.source_id = l.source_id AND p.field = 'cover' AND p.revoked_at IS NULL)""",
-            (source, shown)) if u not in off and e not in no_cover and (source != "purok" or not ol_covers.cover_id(u))}
+            (source, shown)) if u not in off and e not in no_cover}
     return out
 
 
@@ -797,21 +798,24 @@ def enforce_takedowns(conn) -> int:
 def _hidden_then_taken(conn) -> int:
     """A hidden cover stands in no edition any more, so a rights holder's later takedown would miss it and its files would
     stay. It is found by where its record, or the publisher's site, put it."""
-    if not conn.execute("""SELECT EXISTS (SELECT FROM clean.cover_file WHERE status = 'rejected' AND note LIKE 'hidden %')
-                           AND EXISTS (SELECT FROM clean.cover_takedown WHERE revoked_at IS NULL AND NOT keep_files)""").fetchone()[0]:
+    gone = conn.execute("""SELECT t.id, t.scope, coalesce((SELECT d.new_id::text FROM catalog.redirect d WHERE d.old_id::text = t.value), t.value)
+                           FROM clean.cover_takedown t WHERE t.revoked_at IS NULL AND NOT t.keep_files ORDER BY t.id""").fetchall()
+    hidden = [u for (u,) in conn.execute("SELECT url FROM clean.cover_file WHERE status = 'rejected' AND note LIKE 'hidden %'")] if gone else []
+    if not hidden:
         return 0
-    return conn.execute("""
-        WITH hid AS (SELECT url FROM clean.cover_file WHERE status = 'rejected' AND note LIKE 'hidden %'),
-             place AS (SELECT h.url, l.edition_id FROM hid h JOIN clean.record r ON r.data->>'cover' = h.url JOIN core.record_link l USING (source, source_id)
-                       UNION SELECT h.url, m.entity_id FROM hid h JOIN clean.publisher_media m ON m.url = h.url AND m.kind = 'cover'),
-             gone AS (SELECT t.id, t.scope, coalesce((SELECT d.new_id::text FROM catalog.redirect d WHERE d.old_id::text = t.value), t.value) AS value
-                      FROM clean.cover_takedown t WHERE t.revoked_at IS NULL AND NOT t.keep_files)
-        UPDATE clean.cover_file f SET note = 'takedown ' || g.id FROM hid h, gone g
-        WHERE f.url = h.url AND CASE g.scope
-              WHEN 'url' THEN f.url = g.value
-              WHEN 'site' THEN split_part(split_part(f.url, '://', 2), '/', 1) = g.value
-              ELSE EXISTS (SELECT FROM place p JOIN catalog.edition e ON e.id = p.edition_id WHERE p.url = f.url
-                           AND g.value = CASE g.scope WHEN 'work' THEN e.work_id::text ELSE e.publisher_id::text END) END""").rowcount
+    of: dict[tuple[str, str], set[str]] = {}
+    for u in hidden:
+        of.setdefault(("url", u), set()).add(u)
+        of.setdefault(("site", httpx.URL(u).host), set()).add(u)
+    if any(scope in ("work", "publisher") for _, scope, _ in gone):
+        for u, w, p in conn.execute("""
+                WITH place AS (SELECT r.data->>'cover' AS url, l.edition_id FROM clean.record r JOIN core.record_link l USING (source, source_id) WHERE r.data->>'cover' = ANY(%s)
+                               UNION SELECT url, entity_id FROM clean.publisher_media WHERE kind = 'cover' AND url = ANY(%s))
+                SELECT p.url, e.work_id::text, e.publisher_id::text FROM place p JOIN catalog.edition e ON e.id = p.edition_id""", (hidden, hidden)):
+            of.setdefault(("work", w), set()).add(u)
+            of.setdefault(("publisher", p), set()).add(u)
+    return sum(conn.execute("UPDATE clean.cover_file SET note = %s WHERE url = ANY(%s) AND note LIKE 'hidden %%'", (f"takedown {t}", list(of[scope, v]))).rowcount
+               for t, scope, v in gone if (scope, v) in of)
 
 
 def _taken_keys(conn) -> list[str]:
