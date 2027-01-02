@@ -56,6 +56,14 @@ function noComingSoonWording() {
   return found;
 }
 
+/** A search field with our own clear button hides the browser's, or two crosses stand side by side. */
+function oneClearButton() {
+  return SRC.filter((f) => {
+    const code = lines(f).join("\n");
+    return code.includes('type="search"') && code.includes('aria-label={t("Clear search"') && !code.includes("search-cancel-button]:hidden");
+  }).map((f) => `${rel(f)}: add [&::-webkit-search-cancel-button]:hidden to the field`);
+}
+
 /**
  * The write handlers of a route file, each with its own code and that of the file's helpers it uses: in a file with
  * two handlers, one checked handler must not vouch for the other.
@@ -221,7 +229,7 @@ function namesDecidedOnce() {
   return found;
 }
 
-const GUARDS = { clientCodeStaysClient, noComingSoonWording, apiWritesAreChecked, apiWritesKnowTheCaller, staffPagesCheckStaff, passwordsStaySafe, uploadsAreCleaned, commentsStayTrue, listsPageByCursor, namesDecidedOnce, ...DOC_GUARDS };
+const GUARDS = { clientCodeStaysClient, noComingSoonWording, oneClearButton, apiWritesAreChecked, apiWritesKnowTheCaller, staffPagesCheckStaff, passwordsStaySafe, uploadsAreCleaned, commentsStayTrue, listsPageByCursor, namesDecidedOnce, ...DOC_GUARDS };
 
 let failed = 0;
 for (const [name, guard] of Object.entries(GUARDS)) {

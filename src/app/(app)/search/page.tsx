@@ -312,7 +312,7 @@ function SearchInner() {
             aria-expanded={showDropdown}
             aria-controls="suggestions"
             aria-autocomplete="list"
-            className="h-12 w-full rounded-full border border-line-strong/50 bg-surface pl-11 pr-12 text-base outline-none transition-[border-color,box-shadow] placeholder:text-ink-soft/70 hover:border-line-strong"
+            className="h-12 w-full rounded-full border border-line-strong/50 bg-surface pl-11 pr-12 text-base outline-none transition-[border-color,box-shadow] placeholder:text-ink-soft/70 hover:border-line-strong [&::-webkit-search-cancel-button]:hidden"
           />
           {q && (
             <button
