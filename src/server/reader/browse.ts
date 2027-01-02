@@ -8,6 +8,7 @@ import { getWorkHitsAsAsked } from "@/server/catalog/db";
 import { db } from "@/server/db";
 import { cardsOf } from "./feed";
 import { notBlocked } from "./groups";
+import { isForAll } from "./kept-private";
 import { type Placed, isMicros, micros, moment, ms, pageSize } from "./paging";
 
 /**
@@ -57,11 +58,15 @@ const followed = (viewer: string | null) => sql`
     SELECT u.id FROM social.follow f JOIN identity.app_user u ON u.id = f.followee_id
     WHERE f.follower_id = ${viewer}::uuid AND f.status = 'accepted' AND u.deleted_at IS NULL AND u.handle IS NOT NULL AND ${notBlocked(viewer, sql`u.id`)})`;
 
-/** Everything a list may hold: which rows, before order and page. `quiet`: no spoilers. */
+/**
+ * Everything a list may hold: which rows, before order and page. `quiet`: no spoilers. What everyone is shown unasked has no
+ * book kept out of Discover (D-135); its own page, and the people who follow the reader, do have them.
+ */
 function wanted(viewer: string | null, b: Browse, quiet = false) {
   return sql`${SHOWN[b.kind]}
     ${b.kind === "reviews" ? sql`AND x.user_id IS DISTINCT FROM ${viewer}::uuid` : sql``}
     ${b.kind === "reviews" && b.video ? sql`AND x.video_id IS NOT NULL` : sql``}
+    ${b.who === "everyone" && !b.book && !b.books ? sql`AND ${isForAll(sql`x.work_id`)}` : sql``}
     ${quiet ? sql`AND NOT x.has_spoiler` : sql``}`;
 }
 

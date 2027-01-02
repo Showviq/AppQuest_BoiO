@@ -12,6 +12,7 @@ import { UUID_RE } from "@/lib/reader-data";
 import { limited } from "@/server/auth/rate-limit";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db-types";
+import { isShared } from "./kept-private";
 import { ReaderError, canonicalWork } from "./library";
 import { oneAtATime } from "./lock";
 import { readingTheSame, similarTaste } from "./match";
@@ -356,11 +357,11 @@ export async function groupBooks(viewer: string | null, id: string): Promise<Gro
   const g = await groupFor(viewer, id);
   if (!g.open) throw new ReaderError(403, "Members only.");
   const [reads, wants] = await Promise.all([
-    sql<{ work_id: string; finished_at: Date | null }>`SELECT work_id, finished_at FROM community.group_read WHERE group_id = ${id} ORDER BY finished_at DESC NULLS FIRST LIMIT 100`.execute(db),
+    sql<{ work_id: string; finished_at: Date | null }>`SELECT work_id, finished_at FROM community.group_read WHERE group_id = ${id} AND (finished_at IS NULL OR ${isShared(sql`work_id`)}) ORDER BY finished_at DESC NULLS FIRST LIMIT 100`.execute(db),
     sql<{ work_id: string; votes: number; voted: boolean; mine: boolean }>`
       SELECT s.work_id, count(v.user_id)::int AS votes, coalesce(bool_or(v.user_id = ${viewer}::uuid), false) AS voted, coalesce(s.suggested_by = ${viewer}::uuid, false) AS mine
       FROM community.group_suggestion s LEFT JOIN community.group_vote v ON v.group_id = s.group_id AND v.work_id = s.work_id
-      WHERE s.group_id = ${id} GROUP BY s.group_id, s.work_id ORDER BY votes DESC, s.created_at`.execute(db),
+      WHERE s.group_id = ${id} AND ${isShared(sql`s.work_id`)} GROUP BY s.group_id, s.work_id ORDER BY votes DESC, s.created_at`.execute(db),
   ]);
   const ref = await bookRefs([...reads.rows, ...wants.rows].map((r) => r.work_id));
   const of = (w: string) => ref.get(w) ?? { id: w, slug: null, title: "" };
@@ -372,10 +373,11 @@ export async function groupBooks(viewer: string | null, id: string): Promise<Gro
   };
 }
 
-/** A catalog book for a group (merged ids followed), or 404. */
-export async function workId(x: unknown): Promise<string> {
+/** A catalog book for a group or a thread (merged ids followed), or 404. One read in private is nobody's topic; `had`: what was there before may stay. */
+export async function workId(x: unknown, had: string[] = []): Promise<string> {
   const w = uuid(x) ? await canonicalWork(x) : null;
   if (!w) throw new ReaderError(404, "Book not found.");
+  if (!w.caps.shared && !had.includes(w.id)) throw new ReaderError(400, "This kind of book can't be added here.");
   return w.id;
 }
 

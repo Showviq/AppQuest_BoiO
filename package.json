@@ -35,6 +35,7 @@
     "smoke:series": "node scripts/smoke/series.mjs",
     "smoke:characters": "node scripts/smoke/characters.mjs",
     "smoke:types": "node scripts/smoke/types.mjs",
+    "smoke:marks": "node scripts/smoke/marks.mjs",
     "smoke:plans": "tsx --conditions=react-server scripts/smoke/catalog-plans.mts",
     "db:seed-demo": "tsx scripts/db/seed-demo.mts",
     "db:boio-shelves": "tsx scripts/db/boio-shelves.mts",

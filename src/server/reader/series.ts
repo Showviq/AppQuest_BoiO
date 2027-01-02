@@ -5,6 +5,7 @@ import { REVIEW_MAX, countChars } from "@/lib/limits";
 import { SERIES_AVERAGE_MIN, type SeriesReview, type SeriesSocial, UUID_RE } from "@/lib/reader-data";
 import { type SeriesHit, seriesCards } from "@/server/catalog/db";
 import { db } from "@/server/db";
+import { isShared } from "./kept-private";
 import { ReaderError } from "./library";
 
 /** Types whose stars don't count, though a reader may have given some before the type was set. */
@@ -75,7 +76,7 @@ function averageOf(series: string): Promise<Average> {
       SELECT avg(e.rating) AS a FROM library.entry e
       WHERE e.rating IS NOT NULL AND e.work_id IN (
         SELECT se.work_id FROM catalog.series_entry se JOIN catalog.work w ON w.id = se.work_id
-        WHERE se.series_id = ${series} AND (w.kind_hint IS NULL OR w.kind_hint <> ALL(${UNRATED}::text[]))) GROUP BY e.user_id) x`.execute(db).then((r) => r.rows[0]);
+        WHERE se.series_id = ${series} AND (w.kind_hint IS NULL OR w.kind_hint <> ALL(${UNRATED}::text[])) AND ${isShared(sql`w.id`)}) GROUP BY e.user_id) x`.execute(db).then((r) => r.rows[0]);
   averages.delete(series);
   averages.set(series, { at: Date.now(), value });
   // Oldest first in a Map: the one asked for longest ago goes.

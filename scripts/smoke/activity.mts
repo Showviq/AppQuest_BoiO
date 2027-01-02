@@ -121,7 +121,8 @@ await db.connect();
 const visible = async (table: string, where: string) =>
   (await db.query(`SELECT x.* FROM ${table} x JOIN identity.app_user u ON u.id = x.user_id AND u.deleted_at IS NULL JOIN identity.app_user me ON me.handle = $1
     WHERE ${where} AND x.deleted_at IS NULL AND x.hidden_at IS NULL AND social.can_view(me.id, x.user_id)`, [b.handle])).rows as { id: string; video_id?: string }[];
-const reviews = await visible("library.log", "x.review IS NOT NULL AND x.user_id <> me.id");
+// Books kept out of Discover are in no list for everyone (D-135).
+const reviews = await visible("library.log", "x.review IS NOT NULL AND x.user_id <> me.id AND NOT EXISTS (SELECT 1 FROM catalog.work w WHERE w.id = x.work_id AND w.quiet)");
 const highlights = await visible("library.highlight", "x.visibility = 'public'");
 expect("reviews: all of them, none twice, in either order", same(popular, reviews) && same(recent, reviews), [popular.length, recent.length, reviews.length]);
 expect("popular first, then newest", popular.every((x, i) => !i || score(popular[i - 1]) >= score(x)) && recent.every((x, i) => !i || recent[i - 1].at >= x.at));

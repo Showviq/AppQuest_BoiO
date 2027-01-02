@@ -247,7 +247,7 @@ export function WorkView({
   const authorLine = authors.map(names.name).join(", ");
   const mine: AnyLog[] = logs.filter((l) => l.bookId === work.id && l.review).map((l) => ({ ...l, handle: "me" }));
   // The counter already includes me if I was reading when the page loaded.
-  const readingNow = stats ? book.readingNow : book.readingNow + (isReading(library[work.id]) ? 1 : 0);
+  const readingNow = !caps.shared ? 0 : stats ? book.readingNow : book.readingNow + (isReading(library[work.id]) ? 1 : 0);
   const many = work.editions.length > 1;
   const genres = useMemo(() => bookGenres(work.subjects, book.genres), [work.subjects, book.genres]);
   const recordings = audiobooksFor(work.id);
@@ -411,8 +411,8 @@ export function WorkView({
 
       <WorkVolumes work={work} current={ed} href={(e) => `${workHref}?edition=${e.id}`} />
 
-      {caps.log && <BookReaders workId={work.id} />}
-      <BookGroups workId={work.id} />
+      {caps.log && caps.shared && <BookReaders workId={work.id} />}
+      {caps.shared && <BookGroups workId={work.id} />}
 
       <WhereToBuy key={ed.id} editions={work.editions} current={ed.id} editionHref={(e) => `${workHref}?edition=${e.id}`} />
 
@@ -436,10 +436,10 @@ export function WorkView({
           </section>
         )
       )}
-      <WorkTrivia items={trivia} />
+      {caps.shared && <WorkTrivia items={trivia} />}
       {many && <EditionCovers work={work} current={ed} href={(e) => `${workHref}?edition=${e.id}`} />}
       {/* Shared across editions */}
-      {caps.rate && (
+      {caps.rate && caps.shared && (
       <section aria-labelledby="w-rat" className="mt-8">
         <Heading
           id="w-rat"
@@ -481,11 +481,11 @@ export function WorkView({
 
       )}
 
-      <BookCast ids={cast} people={people} />
+      {caps.shared && <BookCast ids={cast} people={people} />}
 
       <AboutAuthor authors={about} editors={work.anthology} />
 
-      <BookPosts workId={work.id} className="mt-8" />
+      {caps.shared && <BookPosts workId={work.id} className="mt-8" />}
 
       {work.anthology && (
       <Card className="mt-6 px-4">

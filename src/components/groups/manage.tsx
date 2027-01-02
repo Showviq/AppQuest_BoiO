@@ -32,6 +32,8 @@ export function ManageTab({ g, onChange }: { g: GroupPage; onChange: () => void 
   const reason: Record<ReportReason, string> = {
     spam: t("Spam", "স্প্যাম"),
     harassment: t("Abuse", "গালাগাল"),
+    religion: t("Offends religion", "ধর্ম অবমাননা"),
+    sexual: t("Sexual", "যৌন বিষয়"),
     piracy: t("Piracy", "পাইরেসি"),
     spoiler: t("Spoiler", "স্পয়লার"),
     other: t("Other", "অন্য"),

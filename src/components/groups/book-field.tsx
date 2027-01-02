@@ -8,6 +8,7 @@ import { useBookSearch } from "@/components/book-search";
 import { useNum, useT } from "@/components/i18n";
 import { useLibrary } from "@/components/library-store";
 import { Field, IconButton, Spinner, field } from "@/components/ui";
+import { capsOf } from "@/lib/book-types";
 import { THREAD_BOOKS_MAX } from "@/lib/limits";
 import { type Book, getBook, rememberBook } from "@/lib/mock-data";
 import { useBooks } from "./parts";
@@ -67,19 +68,20 @@ export function BookField({ value, onChange, label, hide = [] }: { value?: strin
             <li key={b.id}>
               <button
                 type="button"
+                disabled={!capsOf(b.type).shared}
                 onClick={() => {
                   rememberBook(b);
                   setQ("");
                   onChange(b.id);
                 }}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-1 py-1.5 text-left hover:bg-surface-2"
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-1 py-1.5 text-left enabled:hover:bg-surface-2 disabled:opacity-60"
               >
                 <span className="w-8 shrink-0">
                   <BookCover book={b} size="sm" fill />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-serif"><Title b={b} /></span>
-                  <span className="block truncate text-xs text-ink-soft"><By b={b} /></span>
+                  <span className="block truncate text-xs text-ink-soft">{capsOf(b.type).shared ? <By b={b} /> : t("Not for groups or threads", "গ্রুপ বা থ্রেডে যোগ করা যায় না")}</span>
                 </span>
               </button>
             </li>

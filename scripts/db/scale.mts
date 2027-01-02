@@ -108,7 +108,8 @@ async function fill() {
     SELECT gen_random_uuid(), (SELECT id FROM u WHERE u.n = 2 + floor(3000 * r.c)::int), 'piece', 'A poem, number ' || r.i, repeat('A line of it. ', 20), 'poem', '2026-01-01', ${ago} FROM ${rows(Math.round(USERS * 0.6))}`);
   await run(`INSERT INTO library.series_heart (series_id, user_id, created_at) SELECT ($1::uuid[])[1 + floor(${series.length} * power(r.a, 3))::int], ${user}, ${ago} FROM ${rows(USERS * 2)} ON CONFLICT DO NOTHING`, [series]);
   await run("INSERT INTO catalog.series (id) SELECT unnest($1::uuid[])", [series]);
-  await run("INSERT INTO catalog.work (id) SELECT id FROM public.w WHERE n <= 60");
+  await run("INSERT INTO catalog.work (id) SELECT id FROM public.w");
+  await run("CREATE UNIQUE INDEX ON catalog.work (id)");
   await run("INSERT INTO catalog.series_entry (series_id, work_id) SELECT $1::uuid, id FROM public.w WHERE n <= 60", [series[0]]);
   // 300 channels with 100 posts each (reader 1 follows 60), and 30 groups reading the same book.
   await run("CREATE TEMP TABLE g AS SELECT i AS n, gen_random_uuid() AS id FROM generate_series(1, 330) i");
@@ -315,7 +316,9 @@ const { getWorkHitsAsAsked } = await import("@/server/catalog/db");
 const allBooks = (await sc.query("SELECT id FROM public.w")).rows.map((r) => r.id as string);
 const hasCard = new Map<string, BookCaps>();
 for (let i = 0; i < allBooks.length; i += 1000) for (const h of await getWorkHitsAsAsked(allBooks.slice(i, i + 1000))) hasCard.set(h.work_id, capsOf(bookType(h.kind_hint)));
-const without = { reviews: allBooks.filter((id) => !hasCard.get(id)?.review), highlights: allBooks.filter((id) => !hasCard.get(id)?.highlight), any: allBooks.filter((id) => !hasCard.has(id)) };
+const without = { reviews: allBooks.filter((id) => !hasCard.get(id)?.review), highlights: allBooks.filter((id) => !hasCard.get(id)?.highlight), any: allBooks.filter((id) => !hasCard.has(id)),
+  // Read in private (D-121, D-135): others see nothing of it.
+  private: allBooks.filter((id) => !hasCard.get(id)?.shared) };
 const asked = Number(far.next!.split("_")[3]);
 for (const kind of ["reviews", "highlights"] as const) {
   const table = kind === "reviews" ? "library.log" : "library.highlight";
@@ -355,7 +358,7 @@ const slowFeed = (await sc.query(`
     UNION ALL SELECT p.id, p.created_at FROM community.author_post p JOIN who ON who.id = p.user_id WHERE p.deleted_at IS NULL AND p.hidden_at IS NULL
     UNION ALL SELECT t.id, t.created_at FROM community.thread t JOIN community.reading_group g ON g.id = t.group_id AND g.who_posts = 'mods'
       JOIN community.group_member m ON m.group_id = g.id AND m.user_id = $1 AND m.status = 'active' WHERE t.deleted_at IS NULL AND social.can_view(t.author_id, $1)) x
-  ORDER BY at DESC, id DESC LIMIT 1000`, [me, without.reviews, without.highlights, without.any])).rows.map((r) => r.id as string);
+  ORDER BY at DESC, id DESC LIMIT 1000`, [me, without.reviews, without.highlights, without.private])).rows.map((r) => r.id as string);
 same("Activity", feed.ids, slowFeed);
 
 console.log("\nDo changes keep their promises?");

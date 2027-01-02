@@ -14,7 +14,7 @@ export async function themesOf(works: string[]): Promise<string[]> {
   if (!works.length) return [];
   const { rows } = await sql<{ subjects: string[] | null }>`
     SELECT b.subjects FROM serving.book_search b
-    WHERE b.work_id = ANY(${works}::uuid[]) AND b.kind_hint IS DISTINCT FROM 'scripture'`.execute(db);
+    WHERE b.work_id = ANY(${works}::uuid[]) AND b.kind_hint IS DISTINCT FROM 'scripture' AND b.kind_hint IS DISTINCT FROM 'controversial'`.execute(db);
   const of = rows.map((r) => r.subjects ?? []);
   return [...commonThemes(of.map((s) => genresOfSubjects(s).map((g) => g.slug))), ...commonThemes(of.map((s) => topicsOfSubjects(s).map((x) => topicTheme(x.slug))))];
 }

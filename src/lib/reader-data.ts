@@ -83,7 +83,7 @@ export type ShelfPage = {
 
 /** What readers can heart, comment on and report besides reviews (server: reader/talk-on.ts). */
 export type TalkType = "shelf" | "author_post" | "thread" | "comment" | "group";
-export const REPORT_REASONS = ["spam", "harassment", "piracy", "spoiler", "other"] as const;
+export const REPORT_REASONS = ["spam", "harassment", "religion", "sexual", "piracy", "spoiler", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 /** Everything that is mine, loaded once after sign-in (GET /api/me/state). */

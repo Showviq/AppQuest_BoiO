@@ -28,7 +28,7 @@ type ShelvesApi = ReturnType<typeof useShelves>;
 /**
  * The actions card on the book page. Owns its sheets. `caps` (lib/book-types.ts) hides what the
  * book's type does not allow: a report or a magazine issue can only be shelved, and a book read in private
- * (`shared` false) has no "Not finished": nobody keeps score of it.
+ * (`shared` false) says so; a sacred text has no "Not finished" either: nobody keeps score of it.
  */
 export function BookActions({
   book,
@@ -128,7 +128,7 @@ export function BookActions({
               <CopyRow book={book} editions={editions} onChange={() => setSheet("copy")} />
             </div>
           )}
-          {caps.shared && (
+          {(caps.shared || caps.rate) && (
             <button type="button" onClick={() => go.stop(book.id)} className="mt-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-xs font-medium text-ink-soft hover:bg-surface hover:text-ink">
               <BookX size={14} aria-hidden /> {t("Not finished", "অসমাপ্ত")}
             </button>
@@ -173,7 +173,8 @@ export function BookActions({
 
       {!caps.shared && (
         <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-ink-soft">
-          <Lock size={13} aria-hidden /> {t("Only you see that you read it", "আপনি পড়ছেন, তা শুধু আপনি দেখেন")}
+          <Lock size={13} aria-hidden />{" "}
+          {caps.rate ? t("Only you see your reading and stars", "আপনার পড়া ও রেটিং শুধু আপনি দেখেন") : t("Only you see that you read it", "আপনি পড়ছেন, তা শুধু আপনি দেখেন")}
         </p>
       )}
 
@@ -252,7 +253,7 @@ export function StatusSheet({ book, caps, open, onClose, total }: { book: Book; 
       ) : (
         <>
           {row(<BookCheck size={18} aria-hidden />, t("Finished", "শেষ করেছি"), () => go.finish(book.id, total))}
-          {caps.shared && row(<BookX size={18} aria-hidden />, isRereading(e) ? t("Stop re-reading", "আবার পড়া থামান") : t("Not finished", "অসমাপ্ত"), () => go.stop(book.id))}
+          {(caps.shared || caps.rate) && row(<BookX size={18} aria-hidden />, isRereading(e) ? t("Stop re-reading", "আবার পড়া থামান") : t("Not finished", "অসমাপ্ত"), () => go.stop(book.id))}
           {row(<BookmarkPlus size={18} aria-hidden />, t("Later: back to the Reading list", "পরে পড়ব: পড়ার তালিকায়"), () => go.want(book.id))}
           {row(<Trash2 size={18} aria-hidden />, t("I'm not reading this", "এটি পড়ছি না"), () => go.clear(book.id), true)}
         </>

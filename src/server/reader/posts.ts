@@ -11,6 +11,7 @@ import {
 } from "@/lib/limits";
 import { UUID_RE, type AuthorPost, type AuthorPostKind, type ClassicPiece, type MyPosts, type PieceLibrary, type PostList, type Story, type StoryCard, type Writing } from "@/lib/reader-data";
 import { publisherPictureUrl } from "./publisher-page";
+import { isShared } from "./kept-private";
 import { ReaderError, canonicalWork } from "./library";
 import type { Newest } from "./paging";
 import { onTeam } from "./teams";
@@ -82,7 +83,7 @@ const rows = (viewer: string | null, where: RawBuilder<unknown>, limit: number, 
     LEFT JOIN catalog.publisher pb ON pb.id = p.publisher_id
     LEFT JOIN community.publisher_page pp ON pp.publisher_id = p.publisher_id
     LEFT JOIN community.story st ON st.id = p.story_id
-    LEFT JOIN catalog.work w ON w.id = p.work_id AND w.visibility IS DISTINCT FROM 'hidden'
+    LEFT JOIN catalog.work w ON w.id = p.work_id AND ${isShared(sql`w.id`)}
     WHERE ${visible(viewer)} AND ${where}
     ORDER BY ${order}, p.id LIMIT ${limit} OFFSET ${offset}`
     .execute(db)
@@ -260,7 +261,7 @@ function fields(kind: AuthorPostKind, b: Record<string, unknown>) {
 /** Post, or edit my own post (its kind and author page stay). The id is the client's: a retry is one post. */
 export async function savePost(userId: string, id: string, b: Record<string, unknown>): Promise<AuthorPost> {
   if (!UUID_RE.test(id)) throw new ReaderError(400, "Post id must be a UUID.");
-  const old = await db.selectFrom("community.author_post").select(["user_id", "person_id", "publisher_id", "kind", "story_id", "part_no", "deleted_at"]).where("id", "=", id).executeTakeFirst();
+  const old = await db.selectFrom("community.author_post").select(["user_id", "person_id", "publisher_id", "kind", "story_id", "part_no", "deleted_at", "work_id"]).where("id", "=", id).executeTakeFirst();
   const publisher = String(old ? (old.publisher_id ?? "") : (b.publisherId ?? ""));
   if (publisher && !(await onThisTeam(userId, publisher))) throw new ReaderError(old ? 404 : 403, old ? "Post not found." : "Only the publisher's team can post.");
   if (old && ((old.user_id !== userId && !publisher) || old.deleted_at)) throw new ReaderError(404, "Post not found.");
@@ -278,8 +279,10 @@ export async function savePost(userId: string, id: string, b: Record<string, unk
   const values = fields(kind, b);
   let work: string | null = null;
   if (typeof b.bookId === "string" && b.bookId) {
-    work = (await canonicalWork(b.bookId))?.id ?? null;
-    if (!work) throw new ReaderError(404, "Book not found.");
+    const w = await canonicalWork(b.bookId);
+    if (!w) throw new ReaderError(404, "Book not found.");
+    work = w.id;
+    if (!w.caps.shared && old?.work_id !== work) throw new ReaderError(400, "This kind of book can't be added here.");
     // A piece or excerpt comes from the writer's own book; a publisher names its own.
     if (kind === "piece" || kind === "excerpt" || publisher) {
       const own = await sql`SELECT 1 FROM catalog.edition e WHERE e.work_id = ${work}::uuid AND ${

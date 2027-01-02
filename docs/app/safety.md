@@ -41,7 +41,7 @@ Until an account is 7 days old **and** has 3 books in its library (`NEW_ACCOUNT`
 
 ## Reports
 
-- Anybody signed in can report what people publish: spam, harassment, copied books, spoiler, other.
+- Anybody signed in can report what people publish: spam, harassment, offensive to religion, sexual content, copied books, spoiler, other.
 - **Three reports from accounts at least 7 days old hide it** until somebody decides.
 - **Who decides:** in a group its owner and moderators, who can also mute for 7 days, remove or ban. Staff for what owners and moderators wrote, for groups, and for everything else.
 
@@ -52,7 +52,11 @@ Until an account is 7 days old **and** has 3 books in its library (`NEW_ACCOUNT`
 - **A block** works both ways and ends following both ways.
 - **"Show me to other readers" off:** the reader is not named on book pages ("Reading now", "Read by") or among similar readers, for followers too. What they posted stays.
 - A section that names fewer than 3 readers is not shown.
-- Sacred texts on a shelf are seen by its owner only.
+- **Books read in private** (`shared` off in `src/lib/book-types.ts`): sacred texts and controversial books ([types](../catalog/types.md)). Only the reader sees that they have, read or rated one; on a public shelf
+  only its owner sees it. No reviews or highlights: thoughts go into the private diary notes. Refused in groups, threads and posts (`workId` in `groups.ts`, `posts.ts`).
+- **A book the catalog hides** can't be added. Who had it keeps it, alone, and can remove it (`keptHidden`); the live site has no record of it, so there it has no title.
+- **Out of Discover (`quiet`)** is also out of the lists everyone is shown (popular reviews and highlights): `isForAll`. Followers and the book's page have them.
+- **Free text is not searched for words:** a filter would stop honest talk about religion. Reports answer it.
 
 ## What authors and publishers get
 

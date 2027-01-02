@@ -542,7 +542,7 @@ const MAKER = `(SELECT json_build_object('role', c.role, 'name', ${NAME("mp")}, 
    GROUP BY c.role, mp.id ORDER BY c.role <> 'translator' DESC, count(*) DESC, min(c.position), mp.id LIMIT 1)`;
 const HIT_COLS = (cols: Set<string>) =>
   `b.work_id, b.title, CASE WHEN lower(b.title_rom) <> lower(b.title) THEN b.title_rom END AS title_rom,
-   ${UNLESS_SACRED(cols, "b.authors")} AS authors, ${UNLESS_SACRED(cols, AUTHORS_EN())} AS authors_en, ${cols.has("kind_hint") ? "b.kind_hint" : "NULL::text"} AS kind_hint,
+   ${UNLESS_SACRED(cols, "b.authors")} AS authors, ${UNLESS_SACRED(cols, AUTHORS_EN())} AS authors_en, ${cols.has("kind_hint") ? "CASE WHEN b.kind_hint = 'controversial' THEN 'private' ELSE b.kind_hint END" : "NULL::text"} AS kind_hint,
    ${UNLESS_SACRED(cols, `CASE WHEN b.authors IS NULL THEN ${MAKER} END`, SACRED_MAKER("b.work_id"))} AS maker, ${UNLESS_SACRED(cols, "b.year")} AS year, ${cols.has("lang") ? "b.lang" : "NULL::text AS lang"},
    ${UNLESS_SACRED(cols, "b.publisher_bn")} AS publisher_bn, ${UNLESS_SACRED(cols, "b.publisher_en")} AS publisher_en,
    ${UNLESS_SACRED(cols, "b.edition_count::int", "1")} AS edition_count, ${COVER()} AS cover_url,
@@ -584,12 +584,17 @@ const LISTED = (cols: Set<string>) => (cols.has("visibility") ? "b.visibility = 
 const NOT_TYPE = (cols: Set<string>, ...types: Exclude<BookType, "book">[]) => (cols.has("kind_hint") ? types.map((x) => `b.kind_hint IS DISTINCT FROM '${x}'`) : []);
 const NOT_HIDDEN = (cols: Set<string>) =>
   [cols.has("visibility") ? "b.visibility <> 'hidden'" : "true", ...(SCRIPTURE_PAGES ? [] : NOT_TYPE(cols, "scripture"))].join(" AND ");
+/**
+ * On its author's page only (D-133): a controversial book. Not in Discover, and search does not answer with it even
+ * for its exact title; its page opens, and an ISBN scan finds it.
+ */
+const AUTHOR_ONLY = (cols: Set<string>) => (cols.has("kind_hint") ? "(b.kind_hint IS NOT DISTINCT FROM 'controversial' AND b.visibility = 'unlisted')" : "false");
 /** An author's or publisher's own books: study books have their own tab, sacred texts their own page. */
 const OWN_LIST = (cols: Set<string>) => [LISTED(cols), ...NOT_TYPE(cols, "academic", "scripture")].join(" AND ");
 /**
  * Discovery surfaces (browse, rails, popular, genre pages): listed works whose type is discoverable
  * (reference works show on their author's and publisher's page, study books and sacred texts on pages of their
- * own), not switched off for Discover one by one (`quiet`: a promised cure, erotica, a dispute), and backed by a second source (docs/catalog/taking-in.md "Backed"): a work known only from one
+ * own), not switched off for Discover one by one (`quiet`: a promised cure, an explicit romance, a dispute), and backed by a second source (docs/catalog/taking-in.md "Backed"): a work known only from one
  * store listing stays on its author's and publisher's pages and in search, not in Discover.
  */
 const DISCOVERABLE = (cols: Set<string>) =>
@@ -987,7 +992,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
       ? [NOT_HIDDEN(cols), cols.has("kind_hint") ? `b.kind_hint = ANY(${arg(LIST_TYPES[p.type])}::text[])` : "false"]
       : q
         ? []
-        : [p.author || p.publisher ? OWN_LIST(cols) : DISCOVERABLE(cols)];
+        : [isUuid(p.author) ? `((${OWN_LIST(cols)}) OR ${AUTHOR_ONLY(cols)})` : p.author || p.publisher ? OWN_LIST(cols) : DISCOVERABLE(cols)];
   if (p.lang && /^[a-z]{2,3}$/.test(p.lang) && cols.has("lang")) where.push(`b.lang = ${arg(p.lang)}`);
   if (p.subject) {
     const subjects = await subjectNames(p.subject);
@@ -1134,7 +1139,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
         ? "NOT b.exact"
         : p.type
           ? "true"
-          : `((${[LISTED(cols), ...NOT_TYPE(cols, ...LIST_TYPES.documents)].join(" AND ")}) OR b.exact) AND ${NOT_HIDDEN(cols)}`;
+          : `((${[LISTED(cols), ...NOT_TYPE(cols, ...LIST_TYPES.documents)].join(" AND ")}) OR ${isUuid(p.author) ? `b.exact OR ${AUTHOR_ONLY(cols)}` : `(b.exact AND NOT ${AUTHOR_ONLY(cols)})`}) AND ${NOT_HIDDEN(cols)}`;
     const client = await pool.connect();
     try {
       // one round trip; JIT would compile this query's large cost estimate for ~400 ms of a 20 ms run
@@ -1189,7 +1194,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
 }
 
 /** Works by id, keyed by the id asked: a merged work (catalog.redirect) answers for its old id. */
-async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
+async function workHitsByAsked(ids: string[], hidden = false): Promise<Map<string, WorkHit>> {
   const ok = [...new Set(ids.filter(isUuid))];
   if (!ok.length) return new Map();
   const cols = await servingCols();
@@ -1198,7 +1203,7 @@ async function workHitsByAsked(ids: string[]): Promise<Map<string, WorkHit>> {
             ${UNLESS_SACRED(cols, "(SELECT CASE WHEN w1.extra ? 'one_book' THEN (w1.extra->'one_book'->>'pages')::int ELSE (SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY e.pages) FROM catalog.edition e WHERE e.work_id = b.work_id AND e.pages > 0) END FROM catalog.work w1 WHERE w1.id = b.work_id)")} AS pages
      FROM unnest($1::uuid[]) AS x(asked)
      JOIN serving.book_search b ON b.work_id = coalesce((SELECT new_id FROM catalog.redirect WHERE old_id = x.asked), x.asked)
-     WHERE ${NOT_HIDDEN(cols)}`,
+     WHERE ${hidden ? "true" : NOT_HIDDEN(cols)}`,
     [ok],
   );
   return new Map(rows.map(({ asked, ...h }) => [asked, h as WorkHit]));
@@ -1247,6 +1252,11 @@ export async function getWorkHits(ids: string[]): Promise<WorkHit[]> {
 export async function getWorkHitsAsAsked(ids: string[]): Promise<WorkHit[]> {
   const by = await workHitsByAsked(ids);
   return [...by].map(([asked, h]) => ({ ...h, work_id: asked }));
+}
+
+/** Cards of hidden works, for a reader who had them before (library.ts keptHidden): theirs alone. */
+export async function getHiddenHits(ids: string[]): Promise<WorkHit[]> {
+  return [...(await workHitsByAsked(ids, true)).values()].map((h) => ({ ...h, kind_hint: "private" }));
 }
 
 /** Typeahead: a handful of best matches. */
@@ -1411,7 +1421,7 @@ async function loadPerson(id: string): Promise<Person | null> {
        r AS (
          SELECT c.role, c.work_id, coalesce(${ANTHOLOGY(cols)}, false) AND c.role = 'author' AND NOT ${EDITS("$1::uuid")} AS anth
          FROM pw c JOIN serving.book_search b ON b.work_id = c.work_id
-         WHERE b.work_id = ANY (ARRAY(SELECT DISTINCT work_id FROM pw)) AND ${LISTED(cols)}
+         WHERE b.work_id = ANY (ARRAY(SELECT DISTINCT work_id FROM pw)) AND (${LISTED(cols)} OR ${AUTHOR_ONLY(cols)})
            ${HAS_SETS(cols) ? `AND NOT (c.role = 'author' AND ${SET_VOLUME("$1::uuid")})` : ""})
        SELECT CASE WHEN anth THEN 'anthology' ELSE role END AS role, count(DISTINCT work_id)::int AS works
        FROM r GROUP BY 1 ORDER BY works DESC`,

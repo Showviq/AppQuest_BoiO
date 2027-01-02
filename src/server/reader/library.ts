@@ -46,10 +46,22 @@ export async function canonicalWork(workId: string): Promise<{ id: string; caps:
   return { id: w.id, caps: capsOf(bookType(w.kind_hint)) };
 }
 
-async function workOrThrow(workId: string) {
-  const w = await canonicalWork(workId);
+/** A hidden book is nobody's to add (D-135). Who had it before keeps it, in private, and may change or remove it. */
+async function workOrThrow(userId: string, workId: string) {
+  const w = (await canonicalWork(workId)) ?? (await keptHidden(userId, [workId])).map((id) => ({ id, caps: capsOf("private") }))[0];
   if (!w) throw new ReaderError(404, "Book not found.");
   return w;
+}
+
+/** Those of these books that the catalog hides and this reader has. A release carries no hidden book, so on the live site it is one that is missing. */
+export async function keptHidden(userId: string, works: string[]): Promise<string[]> {
+  const ids = works.filter((w) => UUID_RE.test(w));
+  if (!ids.length) return [];
+  const { rows } = await sql<{ id: string }>`
+    SELECT x.id FROM unnest(${ids}::uuid[]) AS x(id) LEFT JOIN catalog.work w ON w.id = x.id WHERE (w.id IS NULL OR w.visibility = 'hidden') AND (
+      EXISTS (SELECT 1 FROM library.entry e WHERE e.user_id = ${userId}::uuid AND e.work_id = x.id)
+      OR EXISTS (SELECT 1 FROM library.log l WHERE l.user_id = ${userId}::uuid AND l.work_id = x.id AND l.deleted_at IS NULL))`.execute(db);
+  return rows.map((r) => r.id);
 }
 
 export async function myLibrary(userId: string): Promise<Record<string, Entry>> {
@@ -122,7 +134,7 @@ const day = (v: unknown) => {
  * browser makes the ids, so a retry is harmless and Undo can bring the same rows back.
  */
 export async function saveBook(userId: string, workId: string, input: Row) {
-  const { id: work, caps } = await workOrThrow(workId);
+  const { id: work, caps } = await workOrThrow(userId, workId);
   const logs = list(input.logs, "Readings").map((l) => readLog(l, caps));
   const sessions = list(input.sessions, "Diary").map((s) => {
     const at = dateOrNull(s.date) ?? new Date();

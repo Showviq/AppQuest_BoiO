@@ -10,7 +10,29 @@ What holds today, and why. It replaces the log of D-001 to D-128 (2026-11-26 to 
 
 ## Since the last review
 
-None yet.
+**D-129 · Goodreads says which foreign books to look at (2027-01-02, changes C1).** A book with 10,000 ratings at Goodreads is read for the import whoever wrote it, with 2,000 when we hold its writer, and with 500 when it is a history book.
+Why: Open Library's readers missed books everybody knows (The Red Tent: 452,974 ratings, 76 readers) and most historians. The count says which books to look at, and the shelves its readers use give a genre to a book without one; what the book is comes from Open Library. The set is from 2017, so the older rule stays for newer books.
+First list, 6,511 books: 6,261 added, 250 left out or already held. Review when a newer count is found.
+
+**D-130 · Covers from shops and reader sites in small copies, better ones from publishers (2027-01-02, adds to S3).** Where no publisher, Open Library or Rokomari cover exists, a small copy from another book site may fill the gap. When a publisher gives us files itself, we may keep a better size, and the spine, back cover and other facts they send. A photo of a standing book is no front cover.
+Review when: the first publisher sends files.
+
+**D-131 · History has two halves (2027-01-02, adds to C8).** Bangladesh and Bengal, from the oldest times to today, and world history with India in it. They are sub-genres of History; a book that does not say which stays in History alone.
+Review when: readers look for Indian history by itself.
+
+**D-132 · Books that attack a faith are hidden (2027-01-02, adds to the Discover rule).** A book known as blasphemy, or written to attack or mock a faith, is hidden and not imported; its record stays with the reason. Disputed ones are only kept out of Discover.
+Why: most of our readers are Muslims in Bangladesh, and a shelf must not insult them. The line: [taking-in](catalog/taking-in.md).
+Review when: a reader or a writer asks for one of them back.
+
+**D-133 · Some books are on their author's page only (2027-01-02, adds to the Discover rule).** Books about gay or lesbian life, erotica and sex technique, satanism and manuals of spells. Search does not answer with them, even by exact title. Novels with such scenes or such a love story are only out of Discover. Chosen book by book, never by a word. There is no topic for these lives.
+Why: the owner's choice for our readers, most of them Muslims in Bangladesh; it is no statement about the law. Words find too much: of 95 books the first list found, about half were about something else.
+Review when: readers ask for these books, or the app opens to readers elsewhere.
+
+**D-134 · Islamic books many people bought get a page (2027-01-02, adds to "Backed").** A shop's book on Islam with ten or more buyers' ratings, a named writer and a publisher needs no second source, once a person has read the line. Not in: sets sold together, single volumes, texts of the Quran and hadith (they have their own list), and books written against another Muslim group. Look again when a second Bangladeshi shop is a source.
+
+**D-135 · Controversial books are read in private, and the mark is recorded (2027-01-02, adds to D-121, D-132, D-133).** The books of D-133 have the type `controversial`, those of D-132 `offensive`, each with its reason; readers never see the words. A controversial book is treated like a sacred text, with stars for oneself; notes go into the diary. Neither it nor a sacred text can be attached in groups, threads or posts. Books only out of Discover are talked about as any other, but are not in the lists everyone is shown. Free text has no word filter; reports have two new reasons.
+Why: hiding a book in search helps little if "Reading now" names who reads it, and that can hurt the reader. Inferred from two switches, the mark also caught books nobody had judged.
+Review when: readers ask for reviews of these books, or reports show that talk needs more than reports.
 
 ## Product and scope
 

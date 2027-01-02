@@ -121,7 +121,9 @@ export function ReportSheet({ type, id, open, onClose }: Target & { open: boolea
   const [busy, setBusy] = useState(false);
   const name: Record<ReportReason, string> = {
     spam: t("Spam or advertising", "স্প্যাম বা বিজ্ঞাপন"),
-    harassment: t("Hateful, abusive or sexual", "ঘৃণা, গালাগাল বা যৌন বিষয়"),
+    harassment: t("Hateful or abusive", "ঘৃণা বা গালাগাল"),
+    religion: t("Offensive to religion", "ধর্ম অবমাননা"),
+    sexual: t("Sexual content", "যৌন বিষয়"),
     piracy: t("Pirated book", "পাইরেটেড বই"),
     spoiler: t("Spoiler", "স্পয়লার"),
     other: t("Something else", "অন্য কিছু"),

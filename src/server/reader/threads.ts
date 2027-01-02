@@ -8,7 +8,8 @@ import { limited } from "@/server/auth/rate-limit";
 import { db } from "@/server/db";
 import type { DB } from "@/server/db-types";
 import { groupFor, mayTalk, notBlocked, pictureUrl, slugOf, workId } from "./groups";
-import { ReaderError } from "./library";
+import { isShared } from "./kept-private";
+import { ReaderError, canonicalWork } from "./library";
 import { oneAtATime } from "./lock";
 import type { Newest } from "./paging";
 import { type PollRow, endThreadPoll, pollColumn, pollOf, putPoll, shapePoll } from "./polls";
@@ -39,7 +40,7 @@ const select = (viewer: string | null, where: RawBuilder<unknown>, order: RawBui
            g.name AS gname, g.who_posts, g.is_private, g.picture_key, g.picture_version,
            u.handle::text AS handle, coalesce(u.display_name, u.handle::text) AS name, u.is_demo,
            (SELECT json_agg(json_build_object('id', w.id, 'slug', ${slugOf(sql`w.id`)}, 'title', ${shownTitle}) ORDER BY tb.pos)
-              FROM community.thread_book tb JOIN catalog.work w ON w.id = tb.work_id WHERE tb.thread_id = t.id) AS books,
+              FROM community.thread_book tb JOIN catalog.work w ON w.id = tb.work_id WHERE tb.thread_id = t.id AND ${isShared(sql`w.id`)}) AS books,
            s.id AS shelf_id, s.name AS shelf, l.id AS log_id, left(l.review, 600) AS review, l.rating,
            EXISTS (SELECT 1 FROM community.thread_heart h WHERE h.thread_id = t.id AND h.user_id = ${viewer}::uuid) AS hearted,
            ${pollColumn(viewer, sql`pl.thread_id = t.id`)} AS poll,
@@ -130,10 +131,10 @@ function words(b: Record<string, unknown>) {
 }
 
 /** The books a thread names, merged ids followed, each once. */
-async function booksOf(x: unknown): Promise<string[]> {
+async function booksOf(x: unknown, had: string[] = []): Promise<string[]> {
   const asked = Array.isArray(x) ? x : [];
   if (asked.length > THREAD_BOOKS_MAX) throw new ReaderError(400, `At most ${THREAD_BOOKS_MAX} books. For more, share a shelf.`);
-  return [...new Set(await Promise.all(asked.map(workId)))];
+  return [...new Set(await Promise.all(asked.map((id) => workId(id, had))))];
 }
 export async function putBooks(trx: Transaction<DB>, threadId: string, books: string[]) {
   if (books.length) await trx.insertInto("community.thread_book").values(books.map((work_id, i) => ({ thread_id: threadId, work_id, pos: i + 1 }))).execute();
@@ -157,7 +158,8 @@ export async function newThread(userId: string, id: unknown, channel: boolean, b
     const l = UUID_RE.test(String(b.logId))
       ? await db.selectFrom("library.log").select(["id", "work_id"]).where("id", "=", String(b.logId)).where("user_id", "=", userId).where("review", "is not", null).where("deleted_at", "is", null).where("hidden_at", "is", null).executeTakeFirst()
       : undefined;
-    if (!l) throw new ReaderError(400, "Choose one of your reviews.");
+    // An old review of a book that no longer takes any is shown to nobody else.
+    if (!l || !(await canonicalWork(l.work_id))?.caps.review) throw new ReaderError(400, "Choose one of your reviews.");
     log = l.id;
     if (!books.includes(l.work_id) && books.length < THREAD_BOOKS_MAX) books.unshift(l.work_id);
   }
@@ -225,7 +227,8 @@ export async function changeThread(userId: string, id: string, b: Record<string,
   const no = mayTalk(g);
   if (no) throw new ReaderError(403, no);
   const said = words(b);
-  const books = await booksOf(b.bookIds);
+  const had = await db.selectFrom("community.thread_book").select("work_id").where("thread_id", "=", id).execute();
+  const books = await booksOf(b.bookIds, had.map((h) => h.work_id));
   await db.transaction().execute(async (trx) => {
     await trx.updateTable("community.thread").set(said).where("id", "=", id).execute();
     await trx.deleteFrom("community.thread_book").where("thread_id", "=", id).execute();

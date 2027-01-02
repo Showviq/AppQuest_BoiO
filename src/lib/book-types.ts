@@ -2,7 +2,7 @@
 // the app lists it. One map, read by the book page, the log/rate/shelve actions, readers' lists and the app API,
 // so a type's rules change in one place. The catalog sets the type (work.kind_hint): NULL = book, or one of the others.
 
-export type BookType = "book" | "scripture" | "academic" | "reference" | "report" | "periodical";
+export type BookType = "book" | "scripture" | "academic" | "reference" | "report" | "periodical" | "private";
 
 export type BookCaps = {
   /** Reading list, Reading, Read, progress and the diary (logs). */
@@ -12,7 +12,7 @@ export type BookCaps = {
    * Off: the reading log is the reader's own, and the page keeps to facts.
    */
   shared: boolean;
-  /** Star rating, counted in the book's average. */
+  /** Star rating, counted in the book's average (only the reader's own when `shared` is off). */
   rate: boolean;
   review: boolean;
   highlight: boolean;
@@ -32,10 +32,14 @@ export const BOOK_CAPS: Record<BookType, BookCaps> = {
   report:     { log: false, shared: true,  rate: false, review: false, highlight: false, shelve: true },
   // Magazine issues: same as reports.
   periodical: { log: false, shared: true,  rate: false, review: false, highlight: false, shelve: true },
+  // Stored as "controversial" (docs/catalog/types.md "Controversial and offensive"): read in private like a sacred text, with
+  // stars for oneself. The app's own name for it is neutral, because the type travels to the browser.
+  private:    { log: true,  shared: false, rate: true,  review: false, highlight: false, shelve: true },
 };
 
 /** The type of a work from catalog.work.kind_hint (and kind, which also marks periodicals). */
 export function bookType(kindHint: string | null | undefined, kind?: string | null): BookType {
+  if (kindHint === "controversial") return "private";
   if (kind === "periodical") return "periodical";
   return kindHint && Object.hasOwn(BOOK_CAPS, kindHint) ? (kindHint as BookType) : "book";
 }
