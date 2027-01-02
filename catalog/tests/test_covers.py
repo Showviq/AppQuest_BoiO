@@ -220,6 +220,38 @@ class Takedown(unittest.TestCase):
             conn.rollback()
             conn.close()
 
+    def test_hidden_keeps_its_files(self):
+        """A cover we choose not to show leaves the page, not the disk; a rights holder's later request still takes the files."""
+        from boio_catalog.db import connect, has_core
+        try:
+            conn = connect()
+        except Exception:
+            self.skipTest("no catalog database")
+        try:
+            row = has_core(conn) and conn.execute("""SELECT c.url, f.key, e.publisher_id::text FROM catalog.cover c JOIN catalog.edition e ON e.id = c.edition_id
+                JOIN core.record_link l ON l.edition_id = e.id JOIN clean.record r ON (r.source, r.source_id) = (l.source, l.source_id) AND r.data->>'cover' = c.url
+                JOIN clean.cover_file f ON f.url = c.url AND f.status = 'ok'
+                WHERE e.publisher_id IS NOT NULL AND NOT EXISTS (SELECT FROM clean.cover_file o WHERE o.key = f.key AND o.url <> f.url) LIMIT 1""").fetchone()
+            if not row:
+                self.skipTest("no stored cover")
+            url, key, pub = row
+            state = lambda: conn.execute("SELECT status FROM clean.cover_file WHERE url = %s", (url,)).fetchone()[0]
+            shown = lambda: conn.execute("SELECT count(*) FROM catalog.cover WHERE url = %s", (url,)).fetchone()[0]
+            tid = covers.takedown(conn, "url", url, "test", keep_files=True)
+            covers.enforce_takedowns(conn)
+            self.assertEqual((shown(), state()), (0, "rejected"))
+            self.assertNotIn(key, covers._taken_keys(conn))
+            self.assertEqual(covers.restore(conn, tid), 0)     # nothing to fetch
+            self.assertEqual(state(), "ok")
+            conn.execute("UPDATE clean.cover_takedown SET revoked_at = NULL WHERE id = %s", (tid,))
+            conn.execute("UPDATE clean.cover_file SET status = 'rejected', note = %s WHERE url = %s", (f"hidden {tid}", url))
+            covers.takedown(conn, "publisher", pub, "test")
+            covers.enforce_takedowns(conn)
+            self.assertIn(key, covers._taken_keys(conn))
+        finally:
+            conn.rollback()
+            conn.close()
+
 
 class SourcesCsv(unittest.TestCase):
     def test_every_stored_file_is_listed_with_its_source(self):

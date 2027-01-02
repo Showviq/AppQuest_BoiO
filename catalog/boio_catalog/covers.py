@@ -82,7 +82,7 @@ RETRY_AFTER_DAYS = 7           # an error is tried again after this long (3 trie
 
 
 def ensure(conn) -> None:
-    for f in ("019_covers.sql", "026_publisher_media.sql"):
+    for f in ("019_covers.sql", "026_publisher_media.sql", "027_cover_hidden.sql"):
         conn.execute((SQL_DIR / f).read_text(encoding="utf-8"))
     conn.commit()
 
@@ -759,6 +759,7 @@ def apply(conn) -> dict:
 
 # ───────────── takedown ─────────────
 # A publisher (or anyone with the rights) asks: its covers go, from every source, and never come back at a remake.
+# A cover WE choose not to show is hidden instead (keep_files): out of every page just the same, but its files stay.
 
 
 def _taken(conn, tid: int | None = None) -> int:
@@ -780,14 +781,37 @@ def _taken(conn, tid: int | None = None) -> int:
 
 
 def enforce_takedowns(conn) -> int:
-    """Covers under a live takedown leave the catalog; their files are marked rejected (no commit)."""
+    """Covers under a live takedown leave the catalog; their files are marked rejected (no commit). The note says which
+    takedown, and whether the files go ('takedown N') or stay ('hidden N')."""
+    _hidden_then_taken(conn)
     if not _taken(conn):
         return 0
     conn.execute("""INSERT INTO clean.cover_file (url, source, status, note)
-                    SELECT DISTINCT ON (k.url) k.url, c.source, 'rejected', 'takedown ' || k.t FROM _taken k JOIN catalog.cover c USING (edition_id, url)
-                    ORDER BY k.url, k.t
+                    SELECT DISTINCT ON (k.url) k.url, c.source, 'rejected', CASE WHEN t.keep_files THEN 'hidden ' ELSE 'takedown ' END || k.t
+                    FROM _taken k JOIN catalog.cover c USING (edition_id, url) JOIN clean.cover_takedown t ON t.id = k.t
+                    ORDER BY k.url, t.keep_files, k.t
                     ON CONFLICT (url) DO UPDATE SET status = 'rejected', note = excluded.note""")
     return conn.execute("DELETE FROM catalog.cover c USING _taken k WHERE k.edition_id = c.edition_id AND k.url = c.url").rowcount
+
+
+def _hidden_then_taken(conn) -> int:
+    """A hidden cover stands in no edition any more, so a rights holder's later takedown would miss it and its files would
+    stay. It is found by where its record, or the publisher's site, put it."""
+    if not conn.execute("""SELECT EXISTS (SELECT FROM clean.cover_file WHERE status = 'rejected' AND note LIKE 'hidden %')
+                           AND EXISTS (SELECT FROM clean.cover_takedown WHERE revoked_at IS NULL AND NOT keep_files)""").fetchone()[0]:
+        return 0
+    return conn.execute("""
+        WITH hid AS (SELECT url FROM clean.cover_file WHERE status = 'rejected' AND note LIKE 'hidden %'),
+             place AS (SELECT h.url, l.edition_id FROM hid h JOIN clean.record r ON r.data->>'cover' = h.url JOIN core.record_link l USING (source, source_id)
+                       UNION SELECT h.url, m.entity_id FROM hid h JOIN clean.publisher_media m ON m.url = h.url AND m.kind = 'cover'),
+             gone AS (SELECT t.id, t.scope, coalesce((SELECT d.new_id::text FROM catalog.redirect d WHERE d.old_id::text = t.value), t.value) AS value
+                      FROM clean.cover_takedown t WHERE t.revoked_at IS NULL AND NOT t.keep_files)
+        UPDATE clean.cover_file f SET note = 'takedown ' || g.id FROM hid h, gone g
+        WHERE f.url = h.url AND CASE g.scope
+              WHEN 'url' THEN f.url = g.value
+              WHEN 'site' THEN split_part(split_part(f.url, '://', 2), '/', 1) = g.value
+              ELSE EXISTS (SELECT FROM place p JOIN catalog.edition e ON e.id = p.edition_id WHERE p.url = f.url
+                           AND g.value = CASE g.scope WHEN 'work' THEN e.work_id::text ELSE e.publisher_id::text END) END""").rowcount
 
 
 def _taken_keys(conn) -> list[str]:
@@ -809,18 +833,20 @@ def delete_unused_files(conn) -> int:
     return n
 
 
-def takedown(conn, scope: str, value: str, reason: str) -> int:
-    tid = conn.execute("INSERT INTO clean.cover_takedown (scope, value, reason) VALUES (%s, %s, %s) RETURNING id",
-                       (scope, value, reason)).fetchone()[0]
-    print(f"takedown {tid}: {_taken(conn, tid)} covers of {scope} {value}")
+def takedown(conn, scope: str, value: str, reason: str, keep_files: bool = False) -> int:
+    tid = conn.execute("INSERT INTO clean.cover_takedown (scope, value, reason, keep_files) VALUES (%s, %s, %s, %s) RETURNING id",
+                       (scope, value, reason, keep_files)).fetchone()[0]
+    print(f"{'hidden' if keep_files else 'takedown'} {tid}: {_taken(conn, tid)} covers of {scope} {value}")
     return tid
 
 
 def restore(conn, tid: int) -> int:
-    """Undo a takedown: its covers can be fetched again (the next mirror run brings them back)."""
+    """Undo it. A hidden cover still has its files and shows again after `covers apply`; one taken down is fetched again by
+    the next mirror run. Returns the covers to fetch."""
     if not conn.execute("UPDATE clean.cover_takedown SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL", (tid,)).rowcount:
         raise SystemExit(f"no live takedown {tid}")
-    return conn.execute("DELETE FROM clean.cover_file WHERE status = 'rejected' AND note = %s", (f"takedown {tid}",)).rowcount
+    conn.execute("UPDATE clean.cover_file SET status = 'ok', note = NULL WHERE status = 'rejected' AND note = %s AND key IS NOT NULL", (f"hidden {tid}",))
+    return conn.execute("DELETE FROM clean.cover_file WHERE status = 'rejected' AND note = ANY(%s)", ([f"takedown {tid}", f"hidden {tid}"],)).rowcount
 
 
 # ───────────── which file came from where ─────────────
@@ -1068,12 +1094,14 @@ def main(argv: list[str]) -> None:
     sub.add_parser("blanks", help="mark stored copies of the store's blank book as no cover (then apply)")
     sub.add_parser("stats")
     sub.add_parser("sources", help="write covers-sources.csv: which stored picture came from where")
-    s = sub.add_parser("takedown", help="remove covers on request, for good (every source; files too), then apply")
-    s.add_argument("scope", choices=["url", "work", "publisher", "site"])
-    s.add_argument("value", help="the cover's URL, a work or publisher id, or a site's host name")
-    s.add_argument("--reason", required=True)
-    s.add_argument("--yes", action="store_true", help="do it (without: only count)")
-    sub.add_parser("restore", help="undo a takedown").add_argument("id", type=int)
+    for name, what in (("takedown", "remove covers on request, for good (every source; files too), then apply"),
+                       ("hide", "covers we choose not to show: no page shows them, their files stay; then apply")):
+        s = sub.add_parser(name, help=what)
+        s.add_argument("scope", choices=["url", "work", "publisher", "site"])
+        s.add_argument("value", help="the cover's URL, a work or publisher id, or a site's host name")
+        s.add_argument("--reason", required=True)
+        s.add_argument("--yes", action="store_true", help="do it (without: only count)")
+    sub.add_parser("restore", help="undo a takedown or a hide").add_argument("id", type=int)
     sub.add_parser("serve", help="relink the served folder (clean Rokomari copies, else ours)")
     s = sub.add_parser("photos", help="find Wikidata portraits for the most popular authors (then enrich apply, covers mirror)")
     s.add_argument("--top", type=int, default=2000)
@@ -1102,12 +1130,14 @@ def main(argv: list[str]) -> None:
         mark_blank_books(conn)
     elif a.cmd == "apply":
         _apply_now(conn)
-    elif a.cmd == "takedown":
-        takedown(conn, a.scope, a.value, a.reason)
+    elif a.cmd in ("takedown", "hide"):
+        ensure(conn)
+        takedown(conn, a.scope, a.value, a.reason, a.cmd == "hide")
         if a.yes:
             conn.commit()
             _apply_now(conn)
-            print("now `covers push`: it removes them from the bucket")
+            if a.cmd == "takedown":
+                print("now `covers push`: it removes them from the bucket")
         else:
             conn.rollback()
             print("nothing changed: add --yes to do it")
@@ -1122,5 +1152,5 @@ def main(argv: list[str]) -> None:
         pass
     else:
         stats(conn)
-    if a.cmd in ("mirror", "ol", "serve", "sources") or (a.cmd == "takedown" and a.yes):
+    if a.cmd in ("mirror", "ol", "serve", "sources") or (a.cmd in ("takedown", "hide") and a.yes):
         sources_csv(conn)
