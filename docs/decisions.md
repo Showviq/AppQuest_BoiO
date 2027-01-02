@@ -34,7 +34,7 @@ Review when: readers ask for these books, or the app opens to readers elsewhere.
 Why: hiding a book in search helps little if "Reading now" names who reads it, and that can hurt the reader. Inferred from two switches, the mark also caught books nobody had judged.
 Review when: readers ask for reviews of these books, or reports show that talk needs more than reports.
 
-**D-136 · No cover with sexual imagery (2027-01-02, adds to D-135).** Such a cover is hidden, its file kept, and the book shows the plain cloth one, or another cover of its own. It holds for every book, not only the controversial ones. People look at the pictures; the line: [covers](catalog/covers.md).
+**D-136 · No cover with sexual imagery (2027-01-02, adds to D-135).** Such a cover is hidden, its file kept, and the book shows the plain cloth one, or another cover of its own. It holds for every book, not only the controversial ones. Popular Bangla books keep theirs unless it is very explicit. People look at the pictures; the line: [covers](catalog/covers.md).
 Why: the owner's choice for our readers, and a cover is seen in lists by people who did not look for the book.
 Review when: a publisher asks for its own cover back.
 
