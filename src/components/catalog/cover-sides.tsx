@@ -65,7 +65,7 @@ export function useCoverSides(c: CoverOf, { w, h }: { w: number; h: number }, on
   );
 
   // Letters in cqw, as on the cloth cover. What the height leaves after title, author and foot goes to the About.
-  const lines = Math.floor(((h / w) * 100 - 83) / 7.5);
+  const lines = Math.floor(((h / w) * 100 - 83) / 6.3);
   const back = (
     <div className="@container relative size-full overflow-hidden rounded-md shadow-md" style={{ background: s.bg, color: s.fg }}>
       <SpineTrim spine={s} down />
@@ -74,7 +74,7 @@ export function useCoverSides(c: CoverOf, { w, h }: { w: number; h: number }, on
         {c.author && <p className="mt-[1.5cqw] line-clamp-1 shrink-0 text-[5.5cqw] leading-snug [overflow-wrap:anywhere]">{c.author}</p>}
         <span aria-hidden className="mt-[4cqw] h-px w-[18%] shrink-0" style={{ background: s.accent }} />
         {c.about && lines > 1 && (
-          <p className="mt-[4cqw] line-clamp-3 text-[5cqw] leading-normal [overflow-wrap:anywhere]" style={{ WebkitLineClamp: lines }}>{c.about}</p>
+          <p className="mt-[4cqw] line-clamp-3 text-[4.2cqw] leading-normal [overflow-wrap:anywhere]" style={{ WebkitLineClamp: lines }}>{c.about}</p>
         )}
         <div className="mt-auto shrink-0 pt-[3cqw] text-[4.6cqw] leading-snug">
           {c.publisher && <p className="line-clamp-1 [overflow-wrap:anywhere]">{c.publisher}</p>}

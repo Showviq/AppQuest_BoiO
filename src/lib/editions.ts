@@ -2,7 +2,7 @@
 // facts that tell copies apart. Shared by the book page, the log sheet and /api/catalog/works/<id>/editions.
 
 import type { Entry } from "@/lib/reader-data";
-import type { Work } from "@/server/catalog/db";
+import type { Edition, Work } from "@/server/catalog/db";
 
 export type EditionChoice = {
   id: string;
@@ -26,12 +26,23 @@ export const FORMAT: Record<string, [string, string]> = {
   audiobook: ["Audiobook", "অডিওবুক"],
 };
 
+const BANGLA = /[\u0980-\u09FF]/;
+
+/**
+ * An edition's title as readers see it: the one printed on it. Libraries write Bangla titles in their own English letters
+ * ("Pūrba Bāṅalāra sāmaẏikapatra"), which stands on no cover: there the book's Bangla title is shown.
+ */
+export function editionTitle(work: Pick<Work, "title">, ed: Pick<Edition, "title" | "lang">): string {
+  const transliterated = (!ed.lang || ed.lang === "bn") && !BANGLA.test(ed.title) && BANGLA.test(work.title);
+  return transliterated ? work.title : ed.title;
+}
+
 export function editionChoices(work: Work): EditionChoice[] {
   const translators = new Map(work.translations.flatMap((g) => g.edition_ids.map((id) => [id, g.translators] as const)));
   const eds = work.one_book ? [...work.editions].sort((a, b) => volumeOrder(a.volume) - volumeOrder(b.volume)) : work.editions;
   return eds.map((e) => ({
     id: e.id,
-    title: e.title,
+    title: editionTitle(work, e),
     publisher: e.publisher,
     year: e.pub_year,
     format: e.format,

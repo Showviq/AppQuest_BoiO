@@ -50,7 +50,7 @@ import { AboutAuthor } from "@/components/catalog/about-author";
 import { BookPosts } from "@/components/social/author-posts";
 import { BookPieces } from "@/components/catalog/piece-ui";
 import { groupNum } from "@/lib/dates";
-import { FORMAT, editionChoices, volumeLabel, volumeOrder } from "@/lib/editions";
+import { FORMAT, editionChoices, editionTitle, volumeLabel, volumeOrder } from "@/lib/editions";
 
 const LANG: Record<string, [string, string]> = {
   bn: ["Bangla", "বাংলা"],
@@ -279,7 +279,7 @@ export function WorkView({
           size="md"
           cover={{
             id: work.id,
-            title: ed.title,
+            title: editionTitle(work, ed),
             author: authorLine,
             url: ed.cover_url,
             about: BY_BOIO.has(work.description_source ?? "") ? aboutText(work, lang) : "",
@@ -904,7 +904,7 @@ function EditionBox({
                 </dd>
               </>
             )}
-            {norm(ed.title) !== norm(work.title) && (
+            {norm(editionTitle(work, ed)) !== norm(work.title) && (
               <>
                 <dt>{t("Title", "নাম")}</dt>
                 <dd className="text-ink">{ed.title}</dd>
