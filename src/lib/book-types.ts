@@ -32,7 +32,7 @@ export const BOOK_CAPS: Record<BookType, BookCaps> = {
   report:     { log: false, shared: true,  rate: false, review: false, highlight: false, shelve: true },
   // Magazine issues: same as reports.
   periodical: { log: false, shared: true,  rate: false, review: false, highlight: false, shelve: true },
-  // Stored as "controversial" (docs/catalog/types.md "Controversial and offensive"): read in private like a sacred text, with
+  // Stored as "controversial" (docs/catalog/filtering.md): read in private like a sacred text, with
   // stars for oneself. The app's own name for it is neutral, because the type travels to the browser.
   private:    { log: true,  shared: false, rate: true,  review: false, highlight: false, shelve: true },
 };

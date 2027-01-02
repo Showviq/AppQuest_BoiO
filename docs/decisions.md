@@ -24,7 +24,7 @@ Review when: readers look for Indian history by itself.
 Why: most of our readers are Muslims in Bangladesh, and a shelf must not insult them. The line: [taking-in](catalog/taking-in.md).
 Review when: a reader or a writer asks for one of them back.
 
-**D-133 · Some books are on their author's page only (2027-01-02, adds to the Discover rule).** Books about gay or lesbian life, erotica and sex technique, satanism and manuals of spells. Search does not answer with them, even by exact title. Novels with such scenes or such a love story are only out of Discover. Chosen book by book, never by a word. There is no topic for these lives.
+**D-133 · Some books are on their author's page only (2027-01-02, adds to the Discover rule).** Books about gay or lesbian life, erotica and sex technique, satanism and manuals of spells. Search: D-137. Novels with such scenes or such a love story are only out of Discover. Chosen book by book, never by a word. There is no topic for these lives.
 Why: the owner's choice for our readers, most of them Muslims in Bangladesh; it is no statement about the law. Words find too much: of 95 books the first list found, about half were about something else.
 Review when: readers ask for these books, or the app opens to readers elsewhere.
 
@@ -37,6 +37,10 @@ Review when: readers ask for reviews of these books, or reports show that talk n
 **D-136 · No cover with sexual imagery (2027-01-02, adds to D-135).** Such a cover is hidden, its file kept, and the book shows the plain cloth one, or another cover of its own. It holds for every book, not only the controversial ones. Bangla books keep a mild drawing, painting or sculpture. People look at the pictures; the line: [covers](catalog/covers.md).
 Why: the owner's choice for our readers, and a cover is seen in lists by people who did not look for the book.
 Review when: a publisher asks for its own cover back.
+
+**D-137 · A controversial book is found by its exact title, unless the title names the theme (2027-01-02, changes D-133).** *Stonewall* typed in full finds the book; *Queer* finds nothing. Never by a part of the title, and not in lists. The words are one file, and the whole way of working is [filtering](catalog/filtering.md).
+Why: who types a whole title knows the book already, and such a title tells others nothing; a word of the theme would bring these books to anybody who tries it.
+Review when: a common word typed in search brings one of them up.
 
 ## Product and scope
 

@@ -22,6 +22,7 @@ Find your task, read exactly what its line names, and nothing else. Why things a
 | A title or a name looks wrong | [catalog/names](catalog/names.md) |
 | Type, visibility, genre, topic, sacred text, anthology, search | [catalog/types](catalog/types.md) |
 | About, bio, facts box | [catalog/abouts](catalog/abouts.md) |
+| Keep a book or a cover out of sight (controversial, offensive) | [catalog/filtering](catalog/filtering.md) |
 | Year, format, which edition shows, a publisher's shop | [catalog/editions](catalog/editions.md) |
 | A cover or photo; a shop's mark | [catalog/covers](catalog/covers.md); [catalog/cover-marks](catalog/cover-marks.md) |
 | Poems and stories, trivia, broken links | [catalog/pieces](catalog/pieces.md) |

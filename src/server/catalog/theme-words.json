@@ -1,0 +1,6 @@
+{
+  "about": "Words that name a controversial theme (docs/catalog/filtering.md \"The words\"). They mark nothing: a person judges each book. Used by search (src/server/catalog/db.ts) and by `python -m boio_catalog.filtered`.",
+  "words": ["gay", "gays", "lust", "incest", "nude", "nudes", "bdsm", "bondage", "penis", "spell", "spells", "spellbook", "sodom"],
+  "starts": ["lesbian", "homosex", "bisex", "transgender", "queer", "lgbt", "dyke", "faggot", "sex", "erotic", "porn", "orgasm", "fetish", "slut", "kama ?sutra", "satan", "witch", "wicca", "occult", "magick", "pagan", "grimoire"],
+  "bangla": ["সমকাম", "যৌন", "সেক্স", "কামসূত্র", "কোকশাস্ত্র", "লেসবি", "এলজিবিটি", "কলগার্ল", "বশীকরণ"]
+}

@@ -43,7 +43,7 @@ TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags"
 # A person picks the type (briefs/type-reader.md); where the book shows and what readers can do with it follow (docs/catalog/taking-in.md "What we list").
 TYPES = {"book": None, "scripture": "scripture", "study": "academic", "reference": "reference", "report": "report", "magazine": "periodical",
          "controversial": "controversial", "offensive": "offensive"}
-MARKS = ("controversial", "offensive")       # said of a book with the reason; readers never see the word (docs/catalog/types.md "Controversial and offensive")
+MARKS = ("controversial", "offensive")       # said of a book with the reason; readers never see the word (docs/catalog/filtering.md)
 LEFT_OUT = ("school", "coaching", "form")
 ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}, "together": {True, False}}
 

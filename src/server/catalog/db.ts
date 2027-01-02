@@ -14,6 +14,7 @@ import { fieldHas, getStudyField, STUDY_FIELDS } from "@/lib/study";
 import { byFaith, SACRED_MAKER, sacredCover, sacredCoverSql, type SacredCredit, type SacredShelf, sacredText } from "@/server/catalog/sacred";
 import { unstable_cache } from "next/cache";
 import { latinPhonKey } from "./phon";
+import THEME_WORDS from "./theme-words.json";
 
 const g = globalThis as unknown as { catalogPool2?: Pool };
 const pool =
@@ -585,10 +586,12 @@ const NOT_TYPE = (cols: Set<string>, ...types: Exclude<BookType, "book">[]) => (
 const NOT_HIDDEN = (cols: Set<string>) =>
   [cols.has("visibility") ? "b.visibility <> 'hidden'" : "true", ...(SCRIPTURE_PAGES ? [] : NOT_TYPE(cols, "scripture"))].join(" AND ");
 /**
- * On its author's page only (D-133): a controversial book. Not in Discover, and search does not answer with it even
- * for its exact title; its page opens, and an ISBN scan finds it.
+ * A controversial book (D-133, docs/catalog/filtering.md): on its author's page, and in search when the query is its exact
+ * title (D-137). Not in Discover; its page opens, and an ISBN scan finds it.
  */
 const AUTHOR_ONLY = (cols: Set<string>) => (cols.has("kind_hint") ? "(b.kind_hint IS NOT DISTINCT FROM 'controversial' AND b.visibility = 'unlisted')" : "false");
+/** A title that names the theme ("Gay New York"): such a book is not in search at all, so that the word alone finds none. */
+const NAMES_THEME = `concat_ws(' ', b.title, b.title_rom) ~* '(^|[^[:alpha:]])((${THEME_WORDS.starts.join("|")})|(${THEME_WORDS.words.join("|")})($|[^[:alpha:]]))|${THEME_WORDS.bangla.join("|")}'`;
 /** An author's or publisher's own books: study books have their own tab, sacred texts their own page. */
 const OWN_LIST = (cols: Set<string>) => [LISTED(cols), ...NOT_TYPE(cols, "academic", "scripture")].join(" AND ");
 /**
@@ -1142,7 +1145,7 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
         ? "NOT b.exact"
         : p.type
           ? "true"
-          : `((${[LISTED(cols), ...NOT_TYPE(cols, ...LIST_TYPES.documents)].join(" AND ")}) OR ${isUuid(p.author) ? `b.exact OR ${AUTHOR_ONLY(cols)}` : `(b.exact AND NOT ${AUTHOR_ONLY(cols)})`}) AND ${NOT_HIDDEN(cols)}`;
+          : `((${[LISTED(cols), ...NOT_TYPE(cols, ...LIST_TYPES.documents)].join(" AND ")}) OR ${isUuid(p.author) ? `b.exact OR ${AUTHOR_ONLY(cols)}` : `(b.exact AND NOT (${AUTHOR_ONLY(cols)} AND ${NAMES_THEME}))`}) AND ${NOT_HIDDEN(cols)}`;
     const client = await pool.connect();
     try {
       // one round trip; JIT would compile this query's large cost estimate for ~400 ms of a 20 ms run

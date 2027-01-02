@@ -8,8 +8,12 @@
 // The books are found in the database, which it only reads, but for one row: the reader who had the hidden book before.
 
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { databaseUrl, loadEnv } from "../db/migrate.mjs";
+
+const words = JSON.parse(readFileSync(new URL("../../src/server/catalog/theme-words.json", import.meta.url), "utf8"));
+const NAMES_THEME = `concat_ws(' ', b.title, b.title_rom) ~* '(^|[^[:alpha:]])((${words.starts.join("|")})|(${words.words.join("|")})($|[^[:alpha:]]))|${words.bangla.join("|")}'`;
 
 loadEnv();
 const [BASE = "http://localhost:3000", DATABASE = databaseUrl()] = process.argv.slice(2);
@@ -113,6 +117,12 @@ expect("controversial: its page opens and its card comes", html.includes(MARKED)
 expect("controversial: neither says the word", !/\\?"controversial\\?"/i.test(html + card));
 const group = await refusedInTalk("controversial", MARKED);
 await refusedInTalk("sacred", SACRED);
+
+// ── search: by the exact title only, and not at all when the title names the theme (D-137)
+const titled = async (where) => (await pool.query(`SELECT b.work_id AS id, b.title FROM serving.book_search b WHERE b.kind_hint = 'controversial' AND b.visibility = 'unlisted' AND b.title ~ '^[A-Za-z]+ .*[a-z]{4,}$' AND ${where} ORDER BY length(b.title) DESC, b.work_id LIMIT 3`)).rows;
+const finds = async ({ id }, q) => JSON.stringify((await B(`/api/catalog/works?q=${encodeURIComponent(q)}`)).json ?? "").includes(id);
+for (const w of await titled(`NOT ${NAMES_THEME}`)) expect("controversial: found by its exact title, not by a part of it", (await finds(w, w.title)) && !(await finds(w, w.title.split(" ").slice(0, -1).join(" "))), w);
+for (const w of await titled(NAMES_THEME)) expect("controversial: a title that names the theme is not found", !(await finds(w, w.title)), w);
 
 // ── reports have a reason for it
 for (const [i, reason] of ["religion", "nonsense"].entries()) {

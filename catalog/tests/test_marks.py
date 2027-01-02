@@ -1,4 +1,4 @@
-"""Where a book with a person's mark shows (docs/catalog/types.md "Controversial and offensive")."""
+"""Where a book with a person's mark shows (docs/catalog/filtering.md)."""
 import unittest
 from types import SimpleNamespace
 
