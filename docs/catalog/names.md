@@ -19,7 +19,9 @@ The title is chosen last, by `boio_catalog.titles` (a step of `close_session.sh`
 - A title that would lose a part number is not changed. ": A Novel" and "(উপন্যাস)" at the end are not shown; a title a person set stays as written.
 - **A writer's name** is in English letters when all their books with a known original were first written in a language other than Bangla and the four above, and Wikidata does not make them Bangladeshi. Bengali family names, and writers whose English books come out in Bangladesh, count as ours. Unknown: Bangla letters.
 - **A person's most used spelling** shows, without a trailing bracket; every other spelling stays findable.
-- Editions keep the title printed on them. Sacred texts follow the chosen language ([types](types.md) "Scripture").
+- **A library's spelling of a name is not shown**, with its marks (Yāyābara) or without (Saokata Hosena): the usual one is (Shaukat Hossain). Word by word, from names that three or more people here have; the rest is spelled by hand.
+  A person known only by a library spelling gets the Bangla name it stands for (Raphikula Isalāma = রফিকুল ইসলাম) when every word is in three or more names.
+- Editions keep the title printed on them; a Bangla edition with only a library's transliteration shows the book's title. Sacred texts follow the chosen language ([types](types.md) "Scripture").
 - In the app: `NAME()` on the server, `useNames()` and `By` on screen. A guard checks.
 
 `titles plan OUT.tsv` lists what would show, `titles apply` writes it, `titles said FILE --tag T` stores titles read by hand.
