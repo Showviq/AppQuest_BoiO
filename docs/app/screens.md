@@ -40,6 +40,8 @@ Only books a second source vouches for show here; what stays out: [decisions](..
 
 ## The book page
 
+A tap on the cover opens it larger: Front, Back or 3D, a closed book to turn. We hold pictures of fronts only, so back and spine are drawn in the cover's colours and a line says so; what each side shows is decided in `src/components/catalog/cover-sides.tsx`. A sacred text shows its front only and is not turned.
+
 "What readers say" is one area: Reviews or Highlights, Popular or Recent, five first, then ten at a time, then the full list. The choice is kept on the device.
 
 - **A review card** leads with the reader: picture, name, how much they write, the date, Follow. A spoiler is covered. The review page holds the comments, two levels deep; the writer can turn them off or delete the review.

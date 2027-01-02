@@ -8,6 +8,7 @@ import Link from "@/components/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookActions } from "@/components/book-actions";
 import { CatalogCover } from "@/components/catalog/catalog-cover";
+import { CoverButton } from "@/components/catalog/cover-button";
 import { clothFor } from "@/lib/cloth";
 import { ExternalImg } from "@/components/external-media";
 import type { CastPerson } from "@/lib/characters";
@@ -95,6 +96,10 @@ const DESC_BY: Record<string, [string, string]> = {
   // written by Boi-O from facts (docs/catalog/abouts.md "Author profiles and AI summaries"); no source named
   boio: ["Boi-O summary", "বই-ও সারসংক্ষেপ"],
 };
+/** Sources whose text is Boi-O's own. */
+const BY_BOIO = new Set(["boio", "librarian"]);
+/** A Boi-O summary has both languages: description (Bangla) and description_en. */
+const aboutText = (w: Work, lang: string) => (lang === "en" && w.description_en ? w.description_en : w.description) ?? "";
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_BN = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"];
 /** The edition picker gets a filter box from this many editions. */
@@ -166,6 +171,7 @@ export function WorkView({
   topics = [],
 }: { work: Work; editionId?: string; about?: AuthorAbout[]; trivia?: Trivia[]; /** Ids of its characters. */ cast?: string[]; people?: CastPerson[]; stats?: WorkStats; topics?: TopicRef[] }) {
   const t = useT();
+  const { lang } = useLang();
   const num = useNum();
   // Ratings and "reading now" are the stored counters (library.work_stats), not demo enrichment.
   const book = useMemo(() => {
@@ -268,7 +274,20 @@ export function WorkView({
       <header className="relative overflow-hidden pb-2">
         <Lotus className="pointer-events-none absolute -right-16 -top-12 size-64 text-marigold opacity-15" />
         <div className="relative flex items-end gap-4">
-        <CatalogCover id={work.id} title={ed.title} author={authorLine} url={ed.cover_url} size="md" />
+        <CoverButton
+          name={work.title}
+          size="md"
+          cover={{
+            id: work.id,
+            title: ed.title,
+            author: authorLine,
+            url: ed.cover_url,
+            about: BY_BOIO.has(work.description_source ?? "") ? aboutText(work, lang) : "",
+            publisher: ed.publisher,
+            isbn: ed.isbn13 ?? ed.claimed_isbns[0] ?? null,
+            pages: ed.pages ?? book.pages,
+          }}
+        />
         <div className="min-w-0 flex-1 pb-1">
           <h1 className="break-words font-serif text-3xl leading-tight">{work.title}</h1>
           {(work.kind !== "single" || work.type !== "book") && (
@@ -748,8 +767,7 @@ function Description({ work }: { work: Work }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const { lang } = useLang();
-  // a Boi-O summary has both languages: description (Bangla) and description_en
-  const text = (lang === "en" && work.description_en ? work.description_en : work.description) ?? "";
+  const text = aboutText(work, lang);
   const long = text.length > 280;
   const s = work.description_source;
   const src = !s ? null : DESC_BY[s] ? t(...DESC_BY[s]) : t("Source: ", "উৎস: ") + (DESC_SOURCE[s] ? t(...DESC_SOURCE[s]) : s);
