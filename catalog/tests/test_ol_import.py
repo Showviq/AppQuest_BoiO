@@ -27,6 +27,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(I.first_year([e("a", [], y="1977"), e("b", [], y="1997")]), (1977, False))
         self.assertEqual(I.isbn13("0140449132"), "9780140449136")
 
+    def test_goodreads_rule(self):
+        hist, novel = ["Rome, history"], ["Rome, history", "Historical fiction"]
+        for ratings, ours, subjects, want in ((10_000, False, [], "any writer"), (2_000, True, [], "a writer we hold"), (2_000, False, [], None),
+                                              (500, False, hist, "history"), (499, False, hist, None), (1_999, True, novel, None)):
+            self.assertEqual(I.by_goodreads(ratings, ours, subjects), want, (ratings, ours, subjects))
+
     def test_audio_only(self):
         self.assertTrue(I.audio_only([{"format": "Audio CD"}, {"format": "MP3 CD"}]))
         self.assertFalse(I.audio_only([{"format": "Audio CD"}, {"format": None}]))

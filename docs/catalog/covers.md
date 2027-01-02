@@ -12,9 +12,11 @@ We show small copies from our own storage, never a full-size file and never a st
 2. `covers apply` ties them to editions (`catalog.cover.file`).
 3. `covers stats` counts; `covers serve` builds the folder to serve; `covers push` sends it.
 
+For books without a cover: `rokomari-bg pages DIR --limit N` reads their Rokomari pages (5 seconds each, Bangla first, the first refusal ends it), `rokomari-bg covers` ties each picture to its edition, then steps 1 and 2.
+
 In a worktree set `COVER_DIR` to the main checkout's `.data/covers`; the other folders are found beside it. `covers ol` copies Open Library's from the bulk files, gently, over days; beside `close_session.sh` always with `--no-apply`.
 
-**Not a cover:** a file that does not open, a side under 80 pixels, a blank picture, a shape outside 1.1 to 2.2 (height by width), one picture on five or more books, Rokomari's blank blue book (known by its look: `covers blanks`), and a **photo of several volumes**: a box, spines or volumes side by side. A front cover that says "১-৩ খণ্ড একত্রে" is one.
+**Not a cover:** a file that does not open, a side under 80 pixels, a blank picture, a shape outside 1.1 to 2.2 (height by width), one picture on five or more books, Rokomari's blank blue book (known by its look: `covers blanks`), and a **photo of several volumes**: a box, spines or volumes side by side. A front cover that says "১-৩ খণ্ড একত্রে" is one. Nor is a **photo of a standing book**, seen from the side with its spine.
 
 - **Wider than tall:** refused as a banner, unless its address is on the short list `covers.LANDSCAPE`, added after a look. It is framed upright, never turned or cropped. A square one from Open Library is kept the same way; a shop's square picture is a logo.
 - `rejected` with a note (wrong book, tilted, a photo) drops a cover for good; back to `ok` undoes it.

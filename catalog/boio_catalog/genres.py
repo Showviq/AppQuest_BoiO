@@ -18,6 +18,7 @@ Then three signals add genres, precision over recall; a book none of them speaks
   * lc      a book with no genre: the library class number (Library of Congress) of its Open Library edition
   * title   a word in the title that names the form or subject (কবিতাসমগ্র, মুক্তিযুদ্ধ)
   * author  a book with no genre, by one author with 5+ books of known genre, 90% of them in one genre
+Every history book also gets its half, Bangladesh and Bengal or the world, where something says which (`history_side`).
 Hand-checked rows win: a genre someone dropped from a book is not added back by a rule.
 """
 from __future__ import annotations
@@ -181,6 +182,39 @@ def author_genres(known: Counter, n: int, title: str | None = None) -> set[str]:
     return {g for g in out if g not in FORMS or (n >= FORM_MIN and known[g] >= FORM_SHARE * n and not OTHER_THAN_FORM.search(nukta(title or "")))}
 
 
+# ───────────── which history ─────────────
+
+TOPIC = "Boi-O topic: "
+# Topics that say where a history book is set (lib/topics.ts). Kolkata and the Naxalites are Bengal; the Mughals and ancient India are not only ours.
+BENGAL_TOPICS = {"language-movement", "partition", "genocide-1971", "mass-uprising-1969", "august-1975", "july-2024", "famine-1943", "naxalite", "peasant-revolts",
+                 "ancient-bengal", "sultans-nawabs", "british-rule", "bengal-renaissance", "pakistan-era", "dhaka", "kolkata", "chittagong", "hill-tracts", "sylhet",
+                 "north-bengal", "south-bengal", "mymensingh", "cumilla-noakhali", "sundarbans", "rivers"}
+WORLD_TOPICS = {"world-war-1", "world-war-2", "russian-revolution", "crusades", "karbala", "mughal", "ancient-india", "ancient-egypt", "greece-rome", "caliphs-golden-age",
+                "ottomans", "himalaya", "kashmir", "afghanistan", "iran", "palestine", "rohingya", "china", "japan", "russia", "latin-america", "africa", "poles"}
+BENGAL = re.compile(nukta(rf"বাংলাদেশ|{B}বাংলা{E}|{B}বাং?লার{E}|{B}বাঙ্গা?লার{E}|{B}বাংলায়{E}|বঙ্গ|বাঙালি|বাঙালী|বাঙ্গালী|গৌড়|পলাশী|পলাশি|মুক্তিযু|মুক্তিযো|একাত্তর|১৯৭১|ভাষা ?আন্দোলন|পূর্ব ?পাকিস্তান|ঢাকা|চট্টগ্রাম"
+                          r"|সিলেট|রাজশাহী|খুলনা|বরিশাল|যশোর|কুমিল্লা|নোয়াখালী|ময়মনসিংহ|রংপুর|দিনাজপুর|বগুড়া|ফরিদপুর|কুষ্টিয়া|পাবনা|কলকাতা|মুর্শিদাবাদ|সোনারগাঁ|নারায়ণগঞ্জ|নরসিংদী|মুন্সীগঞ্জ|বিক্রমপুর|মানিকগঞ্জ|গাজীপুর|টাঙ্গাইল|কিশোরগঞ্জ|নেত্রকোণা|জামালপুর|শেরপুর"
+                          r"|গোপালগঞ্জ|মাদারীপুর|রাজবাড়ী|নওগাঁ|নাটোর|চাঁপাইনবাবগঞ্জ|জয়পুরহাট|সিরাজগঞ্জ|ঠাকুরগাঁ|পঞ্চগড়|নীলফামারী|লালমনিরহাট|গাইবান্ধা|কুড়িগ্রাম|ঝিনাইদহ|মাগুরা|নড়াইল"
+                          r"|সাতক্ষীরা|বাগেরহাট|চুয়াডাঙ্গা|মেহেরপুর|পটুয়াখালী|ভোলা জেলা|ঝালকাঠি|পিরোজপুর|বরগুনা|ফেনী|চাঁদপুর|লক্ষ্মীপুর|ব্রাহ্মণবাড়িয়া|কক্সবাজার|রাঙ্গামাটি|বান্দরবান"
+                          r"|খাগড়াছড়ি|হবিগঞ্জ|সুনামগঞ্জ|মৌলভীবাজার|পাণ্ডুয়া|আওয়ামী লীগ"
+                          r"|\bbangla(desh)?\b|\bbengali?s?\b|dhaka|dacca|language movement|district & area|liberation war"), re.I)
+WORLD = re.compile(nukta(rf"বিশ্ব ?(ইতিহাস|সভ্যতা|যুদ্ধ)|(বিশ্বের|পৃথিবীর|মানব ?(জাতির|সভ্যতার)|সভ্যতার|ইউরোপের|আমেরিকার|ভারতের|ভারতবর্ষের|চীনের|রাশিয়ার|মুসলিম জাতির) ইতিহাস|{B}ভারতবর্ষ|{B}ভারতের{E}|{B}ভারতীয়|এশিয়া|ইউরোপ|আমেরিকা|ত্রিপুরা"
+                         r"|world history|(ancient|chinese|hindu|islamic|western) civilization|history of (asia|europe|america)|history of indian subcontinent|\b(india|europe|great britain|england|france|germany|united states|china|russia|soviet union|japan"
+                         r"|rome|greece|egypt|turkey|iran|africa|middle east|ancient history|byzantine empire|holy roman empire|islamic empire|mogul empire|vikings)\b"), re.I)
+# A shop shelf for where a book is printed or its language, not what it is about.
+SOLD_AS = re.compile(r"west bengal books?:?|(bangla|bengali) (books?|translat\w*)", re.I)
+
+
+def history_side(title: str | None, rom: str | None, subjects: set[str], lang: str | None) -> str | None:
+    """Bangladesh and Bengal, whatever the age, or the rest of the world; None: nothing says. The title comes first, then the topics, then the
+    shelves. A book first written abroad that never names Bengal is about the world."""
+    name, topics = nukta(f"{title or ''} {rom or ''}"), {s[len(TOPIC):] for s in subjects if s.startswith(TOPIC)}
+    shelves = " | ".join(SOLD_AS.sub("", s) for s in subjects if not s.startswith("Boi-O"))
+    for bengal, world in ((BENGAL.search(name), WORLD.search(name)), (topics & BENGAL_TOPICS, topics & WORLD_TOPICS), (BENGAL.search(shelves), WORLD.search(shelves))):
+        if bengal or world:
+            return "history-bengal" if bengal else "history-world"
+    return "history-world" if lang and lang != "bn" else None
+
+
 # ───────────── the editions' votes ─────────────
 
 VOTE_MIN = 5              # categorised editions a book needs before a lone one is a stray
@@ -211,7 +245,7 @@ WITH au AS MATERIALIZED (SELECT wa.work_id, array_agg(p.id::text ORDER BY wa.ran
      bk AS MATERIALIZED (SELECT work_id FROM serving.work_backed),
      su AS MATERIALIZED (SELECT work_id, array_agg(DISTINCT subject) AS subjects FROM catalog.subject GROUP BY 1)
 SELECT w.id::text, coalesce(ts.title, w.title), CASE WHEN ts.work_id IS NULL THEN w.title_rom ELSE ts.title_rom END, au.names, au.ids, w.kind_hint,
-       bk.work_id IS NOT NULL, su.subjects
+       bk.work_id IS NOT NULL, su.subjects, w.orig_lang
 FROM catalog.work w LEFT JOIN catalog.title_shown ts ON ts.work_id = w.id AND ts.built = w.title
 LEFT JOIN au ON au.work_id = w.id LEFT JOIN bk ON bk.work_id = w.id LEFT JOIN su ON su.work_id = w.id
 WHERE w.visibility = 'listed' AND EXISTS (SELECT 1 FROM catalog.edition e WHERE e.work_id = w.id)"""
@@ -227,7 +261,7 @@ def load(conn) -> tuple[list[dict], dict]:
     """Listed works with their categories (hand-checked rows applied, rule rows not), class numbers and known genres."""
     works = {}
     for r in conn.execute(BOOKS):
-        works[r[0]] = {"id": r[0], "title": r[1], "rom": r[2], "authors": r[3], "aids": r[4] or [], "kind": r[5], "backed": r[6],
+        works[r[0]] = {"id": r[0], "title": r[1], "rom": r[2], "authors": r[3], "aids": r[4] or [], "kind": r[5], "backed": r[6], "lang": r[8],
                        "subjects": set(r[7] or []), "lc": set(), "no": set(), "checked": set(), "records": []}
     for wid, c in conn.execute("""
         SELECT DISTINCT e.work_id::text, x.c FROM catalog.identifier i JOIN catalog.edition e ON e.id = i.entity_id
@@ -303,7 +337,12 @@ def signals(works: list[dict], parents: dict) -> list[tuple[dict, str, str]]:
         for g in list(got):
             if parents.get(g) in got:
                 del got[parents[g]]          # the sub-genre's marker counts for its parent
-        out += [(w, g, b) for g, b in got.items() if g not in w["known"] and g not in w["no"] and g not in w["stray"]]
+        new = [(w, g, b) for g, b in got.items() if g not in w["known"] and g not in w["no"] and g not in w["stray"]]
+        if "history" in w["known"] | {g for _, g, _ in new} and not w["known"] & {"history-bengal", "history-world"}:
+            side = history_side(w["title"], w["rom"], w.get("subjects", set()), w.get("lang"))
+            if side and side not in w["no"]:
+                new = [x for x in new if x[1] != "history"] + [(w, side, "which history")]
+        out += new
     return out
 
 

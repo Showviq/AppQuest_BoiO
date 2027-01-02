@@ -53,11 +53,11 @@ HELD = """SELECT b.work_id::text, b.title, b.authors, r.data, b.popularity
           FROM raw.record r LEFT JOIN catalog.redirect d ON d.old_id = (r.data->>'work')::uuid
                JOIN serving.book_search b ON b.work_id = coalesce(d.new_id, (r.data->>'work')::uuid)
                JOIN catalog.work w ON w.id = b.work_id
-          WHERE r.source = 'rokomari_page' AND NOT r.data ? 'gone' AND b.visibility = 'listed' AND w.description IS NULL
+          WHERE r.source IN ('rokomari_page', 'rokomari_bg') AND NOT r.data ? 'gone' AND b.visibility = 'listed' AND w.description IS NULL
             AND NOT EXISTS (SELECT 1 FROM catalog.enrichment e WHERE e.entity_type = 'work' AND e.entity_id = b.work_id
                             AND e.field = 'description' AND e.revoked_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM raw.record v WHERE v.source = 'shop_about_verdict' AND v.source_id = b.work_id::text)
-          ORDER BY b.popularity DESC, b.work_id"""
+          ORDER BY b.popularity DESC, b.work_id, length(r.data->>'description') DESC NULLS LAST"""
 
 
 def _write(path: Path, data) -> None:
@@ -135,13 +135,13 @@ def spread(items: list, pairs: list[tuple[str, str]], writers: int, rng: random.
     items[:] = best
 
 
-def deal(conn, d: Path, writers: int, limit: int | None, seed: int) -> dict:
+def deal(conn, d: Path, writers: int, limit: int | None, seed: int, only: set[str] | None = None) -> dict:
     if (d / "facts" / "works.json").exists():
         raise SystemExit(f"{d} already holds a round: give a new folder")
     rng = random.Random(seed)
-    held = conn.execute(HELD).fetchall()
+    held = list({h[0]: h for h in reversed(conn.execute(HELD).fetchall())}.values())[::-1]      # one text a book: the longest we hold
     texts = [h for h in held if len(h[3].get("description") or "") >= LEAST_TEXT]
-    dealt = texts[:limit]
+    dealt = [t for t in texts if only is None or t[0] in only][:limit]
     planted = plant(beside(held, {h[0] for h in dealt}), texts, max(6, round(PLANTED * len(dealt))), rng)
     texts = dealt
     items = [item(i, t, a, p, p["description"]) for i, t, a, p, _ in texts]
@@ -296,6 +296,7 @@ def main(argv: list[str]) -> None:
     x.add_argument("dir")
     x.add_argument("--writers", type=int, default=5)
     x.add_argument("--limit", type=int)
+    x.add_argument("--only", type=Path, help="a JSON list of work ids: deal these")
     x.add_argument("--seed", type=int, default=1)
     x = s.add_parser("check")
     x.add_argument("dir")
@@ -324,6 +325,6 @@ def main(argv: list[str]) -> None:
             if a.cmd == "stats":
                 stats(conn)
             elif a.cmd == "deal":
-                deal(conn, Path(a.dir), a.writers, a.limit, a.seed)
+                deal(conn, Path(a.dir), a.writers, a.limit, a.seed, set(_read(a.only)) if a.only else None)
             elif a.cmd == "finish":
                 finish(conn, Path(a.dir), a.tag)

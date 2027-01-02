@@ -63,6 +63,8 @@ Answer EVERY line in `out.tsv` beside the cards (UTF-8, tab separated, no header
 ```
 n	type	sure|unsure	a few words why (only when unsure)
 ```
-Add a fifth field `quiet` for a book that promises to cure illness (any claimed cure) or is erotica or an explicit romance (not a doctor's book on a disease, sex education, or a book about cures).
-  Erotica goes by the writer as well as the title (E. L. James, Sylvia Day, Maya Banks, Zane). Explicit romance, "dark romance" included, is marked too (Ana Huang, Rina Kent); a milder romance is not. Otherwise four fields.
+Add a fifth field `quiet` for a book that promises to cure illness (any claimed cure) or is an explicit romance (not a doctor's book on a disease, sex education, or a book about cures).
+  Explicit romance, "dark romance" included, is marked (Ana Huang, Rina Kent); a milder romance is not. Otherwise four fields.
+Two more types, always with the reason in the fourth field: `controversial` = mainly about gay or lesbian life, erotica (by the writer as well as the title: E. L. James, Sylvia Day, Zane), sex technique, satanism, a manual of spells;
+  `offensive` = known as blasphemy, or written to attack or mock a faith. Not: history, law, medicine, religion or philosophy on these subjects.
 Read every line yourself: no keyword script, no network, no database, no other file of the project. Report only the counts per code.

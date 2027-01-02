@@ -41,7 +41,9 @@ TEXT_FIELDS = {"title", "title_rom", "subtitle", "year", "lang", "flags", "tags"
 
 
 # A person picks the type (briefs/type-reader.md); where the book shows and what readers can do with it follow (docs/catalog/taking-in.md "What we list").
-TYPES = {"book": None, "scripture": "scripture", "study": "academic", "reference": "reference", "report": "report", "magazine": "periodical"}
+TYPES = {"book": None, "scripture": "scripture", "study": "academic", "reference": "reference", "report": "report", "magazine": "periodical",
+         "controversial": "controversial", "offensive": "offensive"}
+MARKS = ("controversial", "offensive")       # said of a book with the reason; readers never see the word (docs/catalog/types.md "Controversial and offensive")
 LEFT_OUT = ("school", "coaching", "form")
 ALLOWED = {"kind_hint": set(TYPES.values()), "visibility": {"listed", "unlisted", "hidden"}, "quiet": {True, False}, "together": {True, False}}
 
@@ -409,8 +411,12 @@ def line(conn, o: dict, who: str) -> None:
             raise No("left out of the catalog: undo that first")
         if w in sacred.BY_ID:
             raise No("a sacred text of the list has no other type")
+        if o["type"] in MARKS and not o.get("reason"):
+            raise No("say why (reason)")
         value(conn, w, "kind_hint", TYPES[o["type"]], who)
         q("DELETE FROM core.fixed_value WHERE thing_id = %s AND field = 'visibility' AND value = '\"unlisted\"'", (w,))     # the type says it now
+        if o["type"] in MARKS:
+            q("DELETE FROM core.fixed_value WHERE thing_id = %s AND field IN ('visibility', 'quiet')", (w,))
         if "quiet" in o:
             value(conn, w, "quiet", bool(o["quiet"]), who)
     elif a == "leave_out":              # no page; its records stay on it, so the importer puts the next one here too and nothing comes back

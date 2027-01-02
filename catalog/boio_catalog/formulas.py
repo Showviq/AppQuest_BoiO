@@ -432,7 +432,7 @@ def listing(title: str, eds: list, houses: list, institutions: set, said: tuple 
                      has_984=any(x.startswith("978984") for _, _, xs in eds for x in xs),
                      has_bangla=any(r["lang"] == "bn" or is_bangla(r["title"]) for r, _, _ in eds), academic=academic)
     if said:
-        return "unlisted" if vis == "listed" and said[0] in ("periodical", "report") else vis, said[0]
+        return "hidden" if said[0] == "offensive" else "unlisted" if vis == "listed" and said[0] in ("periodical", "report", "controversial") else vis, said[0]
     entry = entry_kind(has_isbn=any(xs for _, _, xs in eds), rokomari_only=all(b & 7 in (0, 4) for b in bits),
                        subjects=[s for src, s in subjects if src in ("rokomari", "purok")], title=None if academic else title)
     words = [s for _, s in subjects]

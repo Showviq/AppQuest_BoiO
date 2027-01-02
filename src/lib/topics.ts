@@ -131,7 +131,6 @@ const ROWS: Row[] = [
   ["zamindars", "community", "Zamindars", "জমিদার", Crown],
   ["workers", "community", "Workers", "শ্রমিক", Factory, null, /^(labou?r|garment|গার্মেন্টস|পোশাক|মে দিবস|trade union)/i],
   ["sex-workers", "community", "Courtesans & sex workers", "গণিকা ও যৌনকর্মী", VenetianMask, null, /^(যৌনকর্মী|বাইজি|পতিতা|prostitut)/i],
-  ["lgbt", "community", "Hijra & LGBT lives", "হিজড়া ও এলজিবিটি", Users, null, /^(transgender|ট্রান্স|gay|lesbian|queer|সমকাম)/i],
 
   ["mahabharata", "belief", "Mahabharata & Krishna", "মহাভারত ও কৃষ্ণ", Swords, null, /^(krishna|শ্রীকৃষ্ণ|কুরুক্ষেত্র|কর্ণ|karna|draupadi|দ্রৌপদী)/i],
   ["ramayana", "belief", "Ramayana", "রামায়ণ", Sun, null, /^(রাবণ|sita|সীতা|রাম$)/i],

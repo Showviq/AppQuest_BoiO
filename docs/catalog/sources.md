@@ -10,6 +10,8 @@ When each source was last taken, when it is due, and which sites refused: `inter
 | **National ISBN registry** (NANL) | ISBNs, titles, people, publishers, list price | the publisher types everything: wrong years (1027, 9999), reused ISBNs (984-…), two books on one number. No binding. Starts in 2020 |
 | **Open Library** | grouping of editions, people's identities, open covers, readers' counts | a title may be any translation's; the first year is wrong in about 1 of 12; library romanisation |
 | **Rokomari data set** (one load) | pages, edition, language, category, covers | editors and annotators as translators, sales words in titles, an agent as publisher, namesakes merged. Research use only until the legal check ([decisions](../decisions.md) S3). Its ratings and texts are never shown |
+| **RokomariBG** (Rokomari's pages of 2025, same numbers) | the address of a book's page, longer texts (flap, preface, contents) as material for [abouts](abouts.md) | a text may be another book's or one volume's: of 307 read, 10 were. An ISBN match may be another title |
+| **Goodreads, the 2017 set** | how many people rated a foreign book: what to look at ([imports](imports.md)) | nothing after 2017; texts in Bangla letters are spoilt. For research, not for sale or passing on |
 | **Publishers' sites** | their own books, covers, years | co-authors left out; titles in English letters; an "editor" who is the poet |
 | **Wikidata, Wikipedia, Wikisource** | identities, originals, awards, series lists, pieces | a label may be another language's title; readers' book lists hold school books and unpublished works |
 | **Digital Library of India, archive.org scans** | title pages of old books | placeholder years (1960, 2000), clerks' spellings |

@@ -252,8 +252,8 @@ def books(conn, works: set | None) -> Counter:
     off, no_cover = covers_off(conn)
     copy = once(conn, "copies", lambda: dict(q("SELECT url, key FROM clean.cover_file WHERE status = 'ok'").fetchall()))
     media = {}
-    for e, u in q("SELECT entity_id::text, url FROM clean.publisher_media WHERE kind = 'cover' ORDER BY entity_id, site, source_id"):
-        media.setdefault(e, u)
+    for e, u, of in q("SELECT entity_id::text, url, CASE site WHEN 'rokomari' THEN 'rokomari' ELSE 'purok' END FROM clean.publisher_media WHERE kind = 'cover' ORDER BY entity_id, site, source_id"):
+        media.setdefault(e, {}).setdefault(of, u)
     seen_at = q("SELECT max(seen_at) FROM catalog.offer").fetchone()[0]
 
     t: dict = defaultdict(list)
@@ -353,8 +353,9 @@ def books(conn, works: set | None) -> Counter:
             for c in cs:       # of one source the newest record's picture
                 if c.cover and c.cover not in off:
                     best[COVER_SOURCE["ol_edition" if ol_covers.cover_id(c.cover) else c.source]] = c.cover
-            if e in media and media[e] not in off:
-                best.setdefault(COVER_SOURCE["purok"], media[e])
+            for of, u in media.get(e, {}).items():       # a publisher's own site, or a page of Rokomari's: that one keeps the shop's source, so its mark comes off
+                if u not in off:
+                    best.setdefault(COVER_SOURCE[of], u)
             t["cover"] += [] if e in no_cover else [(e, src, url, rights, copy.get(url)) for (src, rights), url in best.items()]
             rk = sorted((c for c in cs if c.source == "rokomari" and c.offer_url), key=lambda c: (c.offer_price is None, int(c.source_id) if c.source_id.isdigit() else 1 << 60))
             t["offer"] += [(e, "rokomari", rk[0].offer_url, rk[0].offer_price, seen_at)] if rk else []

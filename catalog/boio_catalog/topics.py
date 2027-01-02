@@ -116,7 +116,7 @@ def main(argv=None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("plan"); s.add_argument("--out", required=True)
     s = sub.add_parser("apply"); s.add_argument("file"); s.add_argument("--read", required=True); s.add_argument("--tag", required=True)
-    s = sub.add_parser("revoke"); s.add_argument("--tag", required=True)
+    s = sub.add_parser("revoke"); s.add_argument("--tag", required=True); s.add_argument("--topic", help="only this one: a topic that is given up")
     sub.add_parser("stats")
     a = ap.parse_args(argv)
     with connect() as conn:
@@ -127,7 +127,7 @@ def main(argv=None) -> None:
             apply(conn, a.file, Path(a.read), a.tag)
         elif a.cmd == "revoke":
             writing(conn, "topics")
-            print("revoked", conn.execute("UPDATE catalog.work_genre SET revoked_at = now() WHERE tag = %s AND subject LIKE %s AND revoked_at IS NULL", (a.tag, MARK + "%")).rowcount)
+            print("revoked", conn.execute("UPDATE catalog.work_genre SET revoked_at = now() WHERE tag = %s AND subject LIKE %s AND revoked_at IS NULL", (a.tag, MARK + (a.topic or "%"))).rowcount)
             conn.commit()
         else:
             for r in conn.execute("""SELECT subject, tag, basis, count(*) FROM catalog.work_genre WHERE revoked_at IS NULL AND subject LIKE %s

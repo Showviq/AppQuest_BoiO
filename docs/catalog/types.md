@@ -14,6 +14,8 @@ A book's type (`kind_hint`) decides where it shows and what readers can do. The 
 | Reference | `reference` | listed, not in Discover, rails or "popular" | no | yes | no | yes |
 | Report | `report` | the same group in search, a tab on the publisher's page | no | no | no | yes |
 | Magazine issue | `periodical` | its magazine's page and search | no | no | no | yes |
+| Controversial | `controversial` | its author's page, its own page, an ISBN scan; not in search | private | own stars only | no | yes, seen by its owner only |
+| Offensive | `offensive` | nowhere: 404 | no | no | no | no |
 
 - **A person's choice wins.** Without one the title rules decide (`text.book_type`), in this order: periodical, report, academic, reference.
 - **Academic:** the title has an exam or class marker, or half its editions are textbooks by their shop category. Never when a shop calls any edition fiction or poetry: a study guide to পদ্মানদীর মাঝি does not make the novel academic. গাইড or ক্লাস alone is not enough.
@@ -27,9 +29,16 @@ A book's type (`kind_hint`) decides where it shows and what readers can do. The 
 |---|---|---|
 | `listed` | the rest | everywhere its type allows |
 | `unlisted` | study books, reports, issues; Arabic or Urdu script; known to Open Library only, without a Bangla edition or a Bangladeshi ISBN, unless taken in on purpose; a box of separate books ([taking in](taking-in.md) "Box sets") | its page, an ISBN scan, and search by its exact title |
+| `unlisted`, type controversial | [below](#controversial-and-offensive) | its author's page, its own page, an ISBN scan; not in search |
 | `hidden` | the shown title is in another script (Korean, Devanagari, Cyrillic …), unless the registry has it and it has three editions | nowhere: 404 |
 
 A person's `visibility` wins. One binding that holds several books (Jane Austen: Seven Novels) is no box.
+
+## Controversial and offensive
+
+Two marks a person gives a book, with the reason: `{"action": "type", "id": …, "type": "controversial", "reason": "erotica"}`. Where it shows and what readers can do follow from the mark. Which books: [taking in](taking-in.md).
+**The words are ours alone:** no label, no answer of the API says them (the app calls the type `private`). "Offensive" judges a book for our shelf, not its writer. All of them: `SELECT title FROM catalog.work WHERE kind_hint IN ('controversial', 'offensive')`.
+`quiet` is the mild step and no mark: an ordinary book, only not in Discover.
 
 ## Popularity
 
@@ -71,6 +80,7 @@ Raw categories become genres by rules (`src/lib/genres.ts`); `genres.py` correct
 | Library class | for a book without a genre. An author number (PK1718) says nothing about form |
 | Title | a word that names form or subject (কবিতাসমগ্র, মুক্তিযুদ্ধ). Not when it is *about* the form (কবিতার কথা), nor a subject word on a story (রাজনৈতিক গল্প) |
 | Author | a book without a genre whose one author has five books, nine in ten of one genre. Never essays, history, biography, politics or science |
+| Which history | every history book also goes to Bangladesh and Bengal or to world history (`history_side`): by its title, then its topics, then its shelves ("West Bengal Books" says where it is sold, not what it is about); a foreign book that names none of ours is world history. Nothing says: History alone |
 | By hand | `genres fix FILE --tag ai:genres-<n>`: two blind readers, what both say. Wins over rules for good |
 
 `genres plan --out DIR`, read the samples, `genres apply`. `close_session.sh` applies the rules again each session.

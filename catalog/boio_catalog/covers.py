@@ -728,9 +728,10 @@ def apply(conn) -> dict:
                         (SELECT data->>'cover' FROM raw.record WHERE source = 'purok' AND data ? 'cover')""")
         pub_n = conn.execute("""
           INSERT INTO catalog.cover (edition_id, source, rights, url)
-          SELECT DISTINCT ON (m.entity_id) m.entity_id, 'publisher', 'publisher_site', m.url
+          SELECT DISTINCT ON (m.entity_id, m.site = 'rokomari') m.entity_id, CASE m.site WHEN 'rokomari' THEN 'rokomari' ELSE 'publisher' END,
+                 CASE m.site WHEN 'rokomari' THEN 'display_low_res' ELSE 'publisher_site' END, m.url
           FROM clean.publisher_media m JOIN catalog.edition e ON e.id = m.entity_id
-          WHERE m.kind = 'cover' ORDER BY m.entity_id, m.site, m.source_id ON CONFLICT DO NOTHING""").rowcount
+          WHERE m.kind = 'cover' ORDER BY m.entity_id, m.site = 'rokomari', m.site, m.source_id ON CONFLICT DO NOTHING""").rowcount
         gone_n = enforce_takedowns(conn)
         set_n = conn.execute("""
           UPDATE catalog.cover c SET file = f.key FROM clean.cover_file f

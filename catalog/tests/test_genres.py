@@ -1,10 +1,10 @@
 import unittest
 from collections import Counter
 
-from boio_catalog.genres import MARK, author_genres, fix_rows, lc_genres, signals, strays, title_genres
+from boio_catalog.genres import MARK, author_genres, fix_rows, history_side, lc_genres, signals, strays, title_genres
 
 PARENTS = {"novel": None, "poetry": None, "rhymes": "poetry", "thriller-mystery": None, "horror": "thriller-mystery", "religion": None,
-           "islamic": "religion", "politics-society": None, "philosophy": None, "romance": None, "classics": None, "history": None,
+           "islamic": "religion", "politics-society": None, "philosophy": None, "romance": None, "classics": None, "history": None, "history-bengal": "history", "history-world": "history",
            "drama": None, "liberation-war": None, "short-stories": None, "science": None}
 
 
@@ -36,6 +36,21 @@ class GenresTest(unittest.TestCase):
         assert lc_genres(["PK1718.B29"]) == set()                         # an author's number does not say the form
         assert lc_genres(["MLCSA 2008/00123", "Microfiche 85/60"]) == set()
 
+    def test_which_history(self):
+        for title, subjects, lang, want in (
+                ("বাংলার ইতিহাসের দুশো বছর", {"History"}, "bn", "history-bengal"), ("ঢাকার ইতিহাস", set(), None, "history-bengal"),
+                ("India's Struggle and Bangladesh", {"India"}, "en", "history-bengal"), ("ভারতবর্ষের ইতিহাস", {"History"}, "bn", "history-world"),
+                ("রক্তাক্ত দিন", {"Boi-O topic: pakistan-era"}, "bn", "history-bengal"), ("আমাদের গ্রাম", {"History: About Bangladesh"}, None, "history-bengal"),
+                ("The Plantagenets", {"History"}, "en", "history-world"), ("সমাজ ভাবনা", {"Article about Society, Civilization and Culture"}, "bn", None),
+                ("মহিলা মুক্তিযোদ্ধা", {"History"}, "bn", "history-bengal"), ("ভোলগা থেকে গঙ্গা", {"West Bengal Books: Novel", "History of Ancient India"}, "bn", "history-world"),
+                ("মানুষের কাহিনী", {"West Bengal Books: Story"}, "bn", None), ("স্মৃতির পাতা", {"History"}, "bn", None), ("ইতিহাস কী", {"History"}, None, None)):
+            self.assertEqual(history_side(title, None, subjects, lang), want, title)
+
+    def test_history_book_gets_its_half_once(self):
+        w = work("ঢাকার ইতিহাস", known={"history"})
+        self.assertEqual([(g, b) for _, g, b in signals([w], PARENTS)], [("history-bengal", "which history")])
+        self.assertEqual(signals([work("ঢাকার ইতিহাস", known={"history", "history-world"})], PARENTS), [])
+
     def test_author(self):
         assert author_genres(Counter(poetry=10, essays=9), 10) == {"poetry"}   # never essays
         assert not author_genres(Counter(poetry=9), 10)                       # a poet who also writes prose
@@ -55,7 +70,7 @@ class GenresTest(unittest.TestCase):
     def test_signals(self):
         def got(w):
             return {(g, b) for _, g, b in signals([w], PARENTS)}
-        assert got(work("মুক্তিযুদ্ধের ইতিহাস", lc=["DS395.5"])) == {("history", "lc"), ("liberation-war", "title")}
+        assert got(work("মুক্তিযুদ্ধের ইতিহাস", lc=["DS395.5"])) == {("history-bengal", "which history"), ("liberation-war", "title")}
         assert got(work("আলোর পাখি", ["novel"], lc=["BL1200"])) == set()            # a class number only fills a book with no genre
         assert got(work("বৃষ্টির কাব্য", ["novel"])) == set()                         # a novel's title
         assert got(work("রাজনীতি", ["short-stories"])) == set()                     # a subject word on made-up writing

@@ -2,8 +2,11 @@
 
     select   DUMP OUT --min 50 --max 99    works nobody has decided on yet, by the rules; what a rule settles goes to the decision list
     deal     OUT --parts N                 cards for the readers (brief: briefs/ol-reader.md)
+    select   DUMP OUT --goodreads FILE     books with many ratings at Goodreads, whatever their readers here (`goodreads`)
+    select   DUMP OUT --writers FILE       every book of the writers somebody asked for, out of their own index (`ol_local authors --name`)
     assemble OUT --tag purok:… [--both]    the readers' answers → load.jsonl, unsure.jsonl, held.jsonl
     record   OUT --tag purok:…             after the load: the outcome of every line goes to ref.ol_work
+    marks    OUT                           after `core_import place`: what readers marked controversial, as lines for `desk apply`
 
 A work is read once: `select` leaves out everything in ref.ol_work.
 """
@@ -155,6 +158,22 @@ def audio_only(eds: list[dict]) -> bool:
     return bool(eds) and all(AUDIO.search(e.get("format") or "") for e in eds)
 
 
+HISTORY = re.compile(r"histor|civili[sz]ation|antiquities|dynasty|empire|archaeolog", re.I)
+NOT_HISTORY = re.compile(r"fiction|history and criticism|novel|comic|juvenile|motion picture|television|music|sports?\b|baseball|football", re.I)
+
+
+def is_history(subjects: list[str]) -> bool:
+    """A history book by its subjects; one subject of something else ("fiction") and it is not."""
+    return any(HISTORY.search(s) for s in subjects) and not any(NOT_HISTORY.search(s) for s in subjects)
+
+
+def by_goodreads(ratings: int, ours: bool, subjects: list[str]) -> str | None:
+    """Why a book with so many ratings at Goodreads is looked at; None = too few. History is read by fewer people."""
+    from .goodreads import ANYBODY, HISTORY as FOR_HISTORY, OURS
+    return "any writer" if ratings >= ANYBODY else "a writer we hold" if ours and ratings >= OURS else \
+        "history" if ratings >= FOR_HISTORY and is_history(subjects) else None
+
+
 def first_year(eds: list[dict]) -> tuple[int | None, bool]:
     """(earliest year, does a second edition of that year or the next say the same)"""
     ys = sorted(int(m[0]) for e in eds if (m := re.search(r"\b(1[5-9]|20)\d\d\b", e["date"] or "")) and int(m[0]) <= 2027)
@@ -189,16 +208,20 @@ def decide(conn, rows: list[tuple]) -> None:
     conn.commit()
 
 
-def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bool, scored: Path | None = None) -> None:
-    """scored: author_score's list; then every work of a popular or known writer that something vouches for (`vouched`)."""
-    db, conn, day = sqlite3.connect(dump / ("ol-authors.sqlite" if scored else "ol.sqlite")), connect(), dump.name.removeprefix("dump-")
+def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bool, scored: Path | None = None,
+           goodreads: Path | None = None, asked: Path | None = None) -> None:
+    """scored: author_score's list; then every work of a popular or known writer that something vouches for (`vouched`).
+    goodreads: {work: ratings}; a book that passes `by_goodreads`. asked: a list of writers; every book of theirs, a reader says which are books."""
+    db, conn, day = sqlite3.connect(dump / ("ol-authors.sqlite" if scored else "ol-named.sqlite" if asked else "ol.sqlite")), connect(), dump.name.removeprefix("dump-")
     conn.execute("SET max_parallel_workers_per_gather = 0")
     done = {o for (o,) in conn.execute("SELECT ol FROM ref.ol_work WHERE status <> 'waiting'")}
     works = {r[0]: r for r in db.execute("SELECT ol, readers, title, subtitle, authors, subjects, cover FROM work")}
     popular = {a for r in works.values() if r[1] >= POPULAR for a in json.loads(r[4])[:1]}
     names = {o: (n, json.loads(alt or "[]")) for o, n, alt in db.execute("SELECT ol, name, alt FROM author")}
     tier = {r["ol"]: r["tier"] for r in json.loads(scored.read_text(encoding="utf-8")) if r["tier"] != "other"} if scored else {}
-    todo = sorted((r for r in works.values() if lo <= r[1] <= hi and r[0] not in done), key=lambda r: (-r[1], r[0]))
+    rated = json.loads(goodreads.read_text(encoding="utf-8")) if goodreads else {}
+    wanted = {r["ol"] for r in json.loads(asked.read_text(encoding="utf-8"))} if asked else set()
+    todo = sorted((r for r in works.values() if (r[0] in rated if goodreads else lo <= r[1] <= hi) and r[0] not in done), key=lambda r: (-r[1], r[0]))
 
     # what we hold: ISBNs, titles, and the person a writer is here
     isbns = {i: (w, t) for i, w, t in conn.execute("""SELECT e.isbn13, w.id::text, coalesce(w.orig_title, w.title) FROM catalog.edition e
@@ -224,6 +247,9 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
         if re.search("[A-Za-z]", t):
             bylatin[letters(t)].add(i)
 
+    def ours(a: str) -> bool:
+        return bool(byid.get(a) or bylatin.get(letters(names[a][0])))
+
     st, cards, settled, writers, seen = Counter(), [], [], {}, {}
     if scored:      # a stray record of a book already decided, taken or not, is no new book
         for r in works.values():
@@ -239,10 +265,15 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
         st["nothing vouches for it (no decision)"] = len(want) - len(signs)
     for ol, rd, wt, wsub, authors, subjects, wcover in todo:
         who = [a for a in json.loads(authors) if a in names and names[a][0]]
-        if scored and (not who or who[0] not in tier) or not scored and rd < POPULAR and (not who or who[0] not in popular):
+        why = by_goodreads(rated[ol], bool(who) and ours(who[0]), json.loads(subjects)) if goodreads else "asked for" if asked and who and who[0] in wanted else None
+        if (goodreads or asked) and not why:
+            continue
+        if scored and (not who or who[0] not in tier) or not why and not scored and rd < POPULAR and (not who or who[0] not in popular):
             continue                                            # not in D-114's scope: no decision, another rule may want it
         eds = editions.pop(ol, []) if scored else _editions(db, ol)
-        if not scored and rd < POPULAR and len(eds) < EDITIONS:
+        if re.search(r"adaptation|abridged|retold", wt or "", re.I) and why:
+            continue                                            # Goodreads counts the readers of the real book
+        if not why and not scored and rd < POPULAR and len(eds) < EDITIONS:
             continue
         if scored and ol not in signs:
             continue
@@ -268,8 +299,8 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
         raw = [e["title"] for e in eng if key(e["title"]) == best] or [wt or ""]
         title, note = clean_title(wt if key(wt) == best else max(raw, key=raw.count))
         sub = wsub or next((e["subtitle"] for e in eng if e["subtitle"]), None) or ""
-        if why := by_rule(title, sub, json.loads(subjects)) or (scored and foreign_title(title, eds) and "no English edition") or None:
-            settle("left_out", "rule: " + why)
+        if out_by := by_rule(title, sub, json.loads(subjects)) or (scored and foreign_title(title, eds) and "no English edition") or None:
+            settle("left_out", "rule: " + out_by)
             continue
         name = names[who[0]][0]
         if (k := (who[0], key(title))) in seen:
@@ -302,6 +333,7 @@ def select(dump: Path, out: Path, lo: int, hi: int, limit: int | None, write: bo
                       "langs": sorted({x for e in eds for x in e["langs"]}), "evidence": evidence(eds),
                       "publisher": next((p for e in eng for p in e["publishers"]), None),
                       **({"tier": tier[who[0]], "sign": signs[ol], "lasted": lasted(eds)} if scored else {}),
+                      **({"why": why, "sign": "readers at Goodreads", "ratings": rated[ol]} if goodreads else {"why": why} if asked else {}),
                       "cover": wcover if wcover in covers else (covers or [wcover])[0],
                       "isbn_held": hit, "same_title": same[:3], "audio": audio_only(eds)})
         st["to read"] += 1
@@ -486,6 +518,8 @@ def assemble(out: Path, both: bool) -> None:
                 d["year_note"] = f"{c['year']}: a reader says {f['Y'][0]}"
             elif c["readers"] and c["year"] and c["year_sure"] and lang.lower() == "en" and c["year"] >= 1950 and "Y" not in f:
                 d["year"] = c["year"]
+            if "C" in f:
+                d["controversial"] = " ".join(f["C"]).strip() or "a reader's mark"
             if c["cover"]:
                 d["cover_ol"] = c["cover"]
             x = purok.cand(d["id"], d)
@@ -516,16 +550,28 @@ def record(out: Path, tag: str, day: str) -> None:
     print(len(rows), "decisions recorded")
 
 
+def marks(out: Path) -> None:
+    """Before `close_session.sh`, so that a marked book is never in search, not even for a day."""
+    why = {d["id"]: d["controversial"] for d in map(json.loads, (out / "load.jsonl").read_text(encoding="utf-8").splitlines()) if d.get("controversial")}
+    at = dict(connect().execute("""SELECT l.source_id, e.work_id::text FROM core.record_link l JOIN core.edition e ON e.id = l.edition_id
+                                   WHERE l.source = %s AND l.source_id = ANY(%s)""", (purok.SOURCE, list(why))).fetchall())
+    (out / "marks.jsonl").write_text("".join(json.dumps({"action": "type", "id": w, "type": "controversial", "reason": why[i]}, ensure_ascii=False) + "\n"
+                                             for i, w in at.items()), encoding="utf-8", newline="\n")
+    print(len(at), "marked | not placed:", sorted(set(why) - set(at)))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("select")
     s.add_argument("dump", type=Path)
     s.add_argument("out", type=Path)
-    s.add_argument("--min", type=int, required=True)
+    s.add_argument("--min", type=int, default=0)
     s.add_argument("--max", type=int, default=10**9)
     s.add_argument("--limit", type=int)
     s.add_argument("--scored", type=Path, help="author_score's scored.json: by the writer's tier, whatever the readers and editions")
+    s.add_argument("--goodreads", type=Path, help="{work: ratings} by `python -m boio_catalog.goodreads`")
+    s.add_argument("--writers", type=Path, help='[{"ol": "OL…A"}]: every book of these writers')
     s.add_argument("--write", action="store_true", help="put what the rules settle into ref.ol_work")
     s = sp.add_parser("deal")
     s.add_argument("out", type=Path)
@@ -537,13 +583,16 @@ def main() -> None:
     s.add_argument("out", type=Path)
     s.add_argument("--tag", required=True)
     s.add_argument("--dump", required=True, help="date of the dump")
+    sp.add_parser("marks").add_argument("out", type=Path)
     a = ap.parse_args()
     if a.cmd == "select":
-        select(a.dump, a.out, a.min, a.max, a.limit, a.write, a.scored)
+        select(a.dump, a.out, a.min, a.max, a.limit, a.write, a.scored, a.goodreads, a.writers)
     elif a.cmd == "deal":
         deal(a.out, a.parts)
     elif a.cmd == "assemble":
         assemble(a.out, a.both)
+    elif a.cmd == "marks":
+        marks(a.out)
     else:
         record(a.out, a.tag, a.dump)
 

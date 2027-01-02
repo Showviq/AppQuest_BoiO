@@ -135,6 +135,10 @@ def main(argv=None) -> None:
         from .purok import main as purok_main
         purok_main(argv[1:])
         return
+    if argv[:1] == ["rokomari-bg"]:   # a research data set of the shop's pages: texts for Abouts, missing covers (sources/rokomari_bg.py)
+        from .sources.rokomari_bg import main as rokomari_bg_main
+        rokomari_bg_main(argv[1:])
+        return
     if argv[:1] == ["shop-abouts"]:   # Abouts from the shop's descriptions (shop_abouts.py, docs/catalog/abouts.md)
         from .shop_abouts import main as shop_abouts_main
         shop_abouts_main(argv[1:])

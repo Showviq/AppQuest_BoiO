@@ -40,7 +40,7 @@ Bangla first:
 3. English originals without a Bangla edition, when known.
 4. Books of other languages with an English translation, when known.
 
-**Known** (3 and 4): 100 or more readers at Open Library, or a book by a popular or known writer that the records vouch for. How that is measured: [imports](imports.md).
+**Known** (3 and 4): 100 or more readers at Open Library, or a book by a popular or known writer that the records vouch for, or one with many ratings at Goodreads. How that is measured: [imports](imports.md).
 
 **Signs that put a book before a reader**, for books nobody counted: the writer has a Bangla Wikipedia page; the book has a Wikipedia article of its own;
 it is about South Asia or Islam and has 15 readers or three publishers. A sign brings nothing in by itself. Writers of serious books fall below reader counts, which lean to fiction.
@@ -66,10 +66,15 @@ something up in it? The topic decides nothing: learning to code is a book, a dat
 
 - When two fit, take the more open one: book before study. Not for scripture: the full text with short notes is that text.
 - **Left out** = no page, with the reason (`school`, `coaching`, `form`). The importer knows it, and a new record of it shows nowhere. Refused for a book readers have.
-- Lines: `{"action": "type", "id": …, "type": "study"}`, `{"action": "leave_out", "id": …, "why": "school"}`. `unlist` and `hide` need a `reason`; a type says why by itself.
-- **Not in Discover** (`"quiet": true`), book by book: a promised cure, erotica, an explicit romance, a dispute. It is still found by search and on its author's page.
-  Erotica is a book whose main point is sex; judge by the writer too, the title may not say it. An explicit romance is one whose writer or series is
+- Lines: `{"action": "type", "id": …, "type": "study"}`, `{"action": "leave_out", "id": …, "why": "school"}`. `unlist` and `hide` need a `reason`, and so do the types `controversial` and `offensive`; the others say why by themselves.
+- **Not in Discover** (`"quiet": true`), book by book: a promised cure, an explicit romance or novel, a dispute. It is still found by search and on its author's page.
+  An explicit romance is one whose writer or series is
   known for open sex scenes, "dark romance" included. A milder romance, a literary novel, sex education, health, history and art stay in Discover.
+- **Controversial** (type `controversial`, with the reason: on its author's page only, read in private): a book mainly about gay or lesbian life, erotica, a book of sex technique, satanism, a manual of spells. Erotica is a book whose main point is sex; judge by the writer too, the title may not say it. Search does not answer with it, even for its exact title. Read each one:
+  "gay" and "queer" have older meanings, and a word alone decides nothing ("sex" finds Darwin, "virgin" a hundred mild romances). A novel with such a love story is only kept out of Discover. Hijra life, and religious, medical, legal or historical books on any of these subjects, stay as they are.
+- **Offensive** (type `offensive`, with the reason: hidden): a sex guide for gay readers; a book known as blasphemy, or whose main purpose is to attack or mock a faith, its prophet or its scripture, Islam above all. Nobody sees it; the record stays, so
+  an import does not bring it back. A new one is not imported. Judge the book, not the writer: their other books stay. Doubt about faith, atheism as philosophy, and studies or criticism of politics in a
+  faith's name are no blasphemy: a disputed one is kept out of Discover, and the owner decides.
 
 ## Backed
 
@@ -81,6 +86,7 @@ The one definition is `serving.work_backed`. Any one of these:
 - an edition from a claimed publisher;
 - it is a volume and two others of its series are backed, or a complete set of volumes;
 - a known translator or publisher (below), or one of our own `purok` lines with its evidence.
+- by hand (`give_page`): a book on Islam that ten or more buyers rated at the shop, read line by line (D-134).
 
 ### Backed by a known translator or publisher
 

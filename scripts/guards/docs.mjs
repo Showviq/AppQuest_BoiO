@@ -159,7 +159,7 @@ export function decisionNumbersLead() {
   const index = new Map();
   for (const m of text.matchAll(/^- (D-\d{3})\b(.*)$/gm)) index.set(m[1], m[2]);
   const since = text.match(/^## Since the last review\n([\s\S]*?)^## /m)?.[1] ?? "";
-  for (const m of since.matchAll(/^#+ .*?(D-\d{3})\b/gm)) index.set(m[1], "");
+  for (const m of since.matchAll(/^(?:#+ |\*\*).*?(D-\d{3})\b/gm)) index.set(m[1], "");
   const found = [];
   for (const [d, rest] of index) for (const m of rest.matchAll(/\b([PMRAUCKNSE]\d+)\b/g)) if (!entries.has(m[1])) found.push(`${DECISIONS} index: ${d} leads to ${m[1]}, which does not exist`);
   for (const f of CODE) {

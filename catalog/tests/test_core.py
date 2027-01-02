@@ -211,6 +211,12 @@ class Core(unittest.TestCase):
             self.assertIn("say why", self.desk(id=w, **o))
         self.assertIsInstance(self.desk(action="unlist", id=w, reason="never published"), int)
         start = self.state()
+        self.assertIn("say why", self.desk(action="type", id=w, type="controversial"))
+        s = self.desk(action="type", id=w, type="controversial", reason="erotica")
+        self.assertEqual(dict(self.db.execute("SELECT field, value FROM core.fixed_value WHERE thing_id = %s", (w,)).fetchall()), {"kind_hint": "controversial"})
+        self.db.commit()
+        self.undo(s)
+        self.assertEqual(self.state(), start)
         s = self.desk(action="type", id=w, type="study", quiet=True)
         held = lambda: dict(self.db.execute("SELECT field, value FROM core.fixed_value WHERE thing_id = %s", (w,)).fetchall())
         self.assertEqual(held(), {"kind_hint": "academic", "quiet": True})     # the earlier "unlisted" is gone: the type says it

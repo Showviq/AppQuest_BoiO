@@ -66,6 +66,7 @@ A bio may rest on the author page of one of their publishers, without a Wikidata
 ## Shop descriptions
 
 An About may rest on the description on a book's Rokomari page. The shop's text is a private source: never shown, never released, never closely reworded.
+Texts of the RokomariBG set (`rokomari-bg texts`, [sources](sources.md)) count as the same kind of source: matched by the shop's number and the title, then dealt like the others; `deal --only FILE` takes a chosen list of works.
 
 - **Is it this book?** Title and author of the page must be ours, and the text must describe this title. Shops paste another volume's, a series' or the author's text.
 - **Facts are** form, subject, setting, main characters, premise. **Not** praise, sales, prizes, claims about readers, years, or anything about the author.

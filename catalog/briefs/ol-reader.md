@@ -16,7 +16,8 @@ For EVERY line, from your own knowledge:
    novel, the writer's own first collection of stories, essays or poems, a novel set in a film's or game's world. Not fine: box sets,
    omnibuses (two or more novels in one), later selections; a single short story, poem or article; study guides, workbooks, course books,
    manuals and handbooks for a trade; adaptations, abridged or retold editions; an anthology of many writers; a series name that is no
-   book; magazines, journals, colouring, sticker and game guide books; explicit pornography.
+   book; magazines, journals, colouring, sticker and game guide books; explicit pornography; a book known as
+   blasphemy or written to attack or mock a faith (`X faith`).
 3. **Who wrote it?** Everyone the cover credits as an author, also "with …". Open Library often gives the lead writer only: look hardest at
    business, self-help, health, memoirs of famous people, series by two writers. Not illustrators, translators, editors, foreword
    writers or uncredited ghostwriters. A pen name or house name as printed on the cover is right.
@@ -26,7 +27,7 @@ Write `out.tsv` beside your cards (UTF-8, tab separated, no header), ONLY the ex
 ```
 n	S	the held title                 surely the same as that held book
 n	M	the held title                 perhaps the same
-n	X	kind	why                    omnibus, selection, short, guide, textbook, manual, adaptation, anthology, magazine, porn, otherauthor, series, notbook
+n	X	kind	why                    omnibus, selection, short, guide, textbook, manual, adaptation, anthology, magazine, porn, faith, otherauthor, series, notbook
 n	D	number                         the same book as another line; keep that one
 n	T	the right title
 n	A	the writer's right name        wrong, not in Latin letters, not the usual spelling, or with a title stuck on (Ph.D.)
@@ -34,6 +35,7 @@ n	CO	missing co-writers             usual spelling, separated by "; "; also when
 n	L	code	original title         first written in another language (ISO 639-1; grc for ancient Greek); the title only if you are sure
 n	Y	year                           the shown year is more than one year from the first publication ("-" when you only know it is wrong)
 n	N	who                            the writer is a namesake of a better known writer (the playwright William Gibson)
+n	C	why                            fine, but controversial: mainly about gay or lesbian life, erotica, sex technique, satanism, a manual of spells. Not a novel with such a love story, nor history, law, medicine or religion on it
 n	U	why                            you do not know this book, or cannot tell whether it is a separate book
 @	writer	hN	who that is            those HELD books are somebody else's (match name or sound, only when sure)
 ```

@@ -1,0 +1,65 @@
+{"topic": "afghanistan", "drop": []}
+{"topic": "africa", "drop": ["0e733074-7a12-4bb6-ada9-f22623f8d4ed", "e558048f-0730-4a97-8f3b-d9e0a3efb7b0"]}
+{"topic": "aliens", "drop": []}
+{"topic": "ancient-egypt", "drop": ["0472863f-be70-41a9-b942-0a440585619d", "05bdd808-2bdd-4584-8a6f-dd03e24dbed1", "0e733074-7a12-4bb6-ada9-f22623f8d4ed", "591dec77-e30d-41d3-9e54-b3c227cb9753", "8d97cbb0-7ae6-4d09-97e3-9854f3b86d19"]}
+{"topic": "bangla-language", "drop": ["6e7cc7f5-5eb2-49e7-80ab-0d1971850e4a"]}
+{"topic": "birds", "drop": ["16568310-9c63-4e9f-b012-f1ff6c37a554", "2591ced3-9187-4017-9901-354feec9f959", "285c48e2-1c0e-4239-b6f9-90465d1efecf", "2adf953c-f1a3-4c71-a65f-f10aafc6a72c", "33dcdc9b-f6ea-4848-a84a-346b20e630ec", "3cb039de-07d8-408d-8289-d4c657bbf533", "612fba31-914d-4775-95ac-6f88ba6a9842", "63373c10-6401-44e4-99f4-d2cbb4f4becd", "64e48873-a7e6-4f44-a9e8-bfbe54cc94fd", "6c16503c-5cdc-4d45-80e4-225414f7d380", "6cb599f9-2dba-4430-9dbf-8f48f23fc9f9", "6e77d5e7-bc3e-4441-9988-e4fdaf62d530", "7aa9400c-417f-48a7-9cac-47db83cf5780", "97d99d8e-6999-4668-94a6-ecc11fb6e6c2", "9f1ecbcb-e8b6-4c3f-8dc7-efa4c37d1c2a", "adda17ad-51e4-4613-b824-7e1cab6338c9", "bc3f358c-effa-47df-b754-eb77af9b3761", "c27aac0f-5b9f-4657-9039-1773e2076497", "c60b0751-4e3f-48ab-a639-f98f04608199", "f85e66bb-40c3-472b-9bff-b2640fc50143"]}
+{"topic": "books-libraries", "drop": ["c1f0ee85-54fa-4cec-a5f2-a6d8b5be0685"]}
+{"topic": "british-rule", "drop": []}
+{"topic": "buddha", "drop": ["067c323a-9e4f-4ee0-b145-8db7defd9403", "1135db72-3fd3-4441-95bc-cce7da869ff1", "8c2904df-44ed-442b-aaab-1b18705b9fad", "bea306b9-496d-425a-9a40-c7cdf9da8255", "d80aed72-ebf9-468a-a11e-d46ba2aa4f1e", "fad92a6d-1cc9-4ba1-b1ee-94f6308d5126"]}
+{"topic": "caliphs-golden-age", "drop": []}
+{"topic": "cats", "drop": ["084fc3db-30d7-4ebe-a3ae-5131fa38edf4", "2a2f00e8-3f50-46cc-af14-cb20de851bd4", "5ffcc821-65b8-4f57-9dec-e51f462ceadb", "76e5c31b-0248-44b1-8110-a2bc16284489", "85d30607-875a-4d4f-97dd-a0bd0d8f8a45", "89dd1139-958e-4f42-a380-4a556dde51e4", "95cbd90a-4c7b-43c3-9083-a3e0606013e2", "c416b564-6b25-4554-9c97-5fa6ee94c408", "e46fad0a-142f-4b79-9d46-7d61704c229f", "f3c9ef7b-841f-4432-a9a9-9968447f0f78"]}
+{"topic": "chaitanya", "drop": ["23a3bba1-060c-4ab5-9565-d4915c447a7e"]}
+{"topic": "china", "drop": ["3938a7ff-811f-4a4f-a3c5-a4d5fce7850a"]}
+{"topic": "christianity", "drop": ["0a9c1202-9264-4a44-9328-4fa60eacae5c", "a5b0f10c-1d36-4f53-a76c-ac41740a6115", "b8020a13-7f8d-4519-8c9c-e303f76ec406", "c6d6490d-3573-4b07-9daf-47b3a4b89a9b", "ceaa255f-46ff-411c-825e-50a38fa3f45e", "d08be09e-d4c0-457f-9f5e-2fa5a3039de2", "dd57aafa-8a03-453c-a087-b2bc8c8142b9"]}
+{"topic": "cinema", "drop": ["1eeefa9b-567e-49e9-9dd6-51588263b217", "63a5568f-5ee0-4d30-9b7d-60d69a946e02"]}
+{"topic": "climate-disasters", "drop": ["020b808c-c293-4621-be2a-6d816eda2d2e", "819631b8-0a4c-4340-be02-a7fa2d579b36", "e7f31854-7e6d-47e7-b342-9d4526671e29"]}
+{"topic": "communal-riots", "drop": ["6b850235-dd7e-44cf-ac38-75cd94c77ca0", "dce132ee-2947-4758-93bd-9311dfc065c4"]}
+{"topic": "courtroom", "drop": ["8cc6cb6b-fe68-4eb0-ad6e-e695079f9845", "ba0bade4-f2e6-4877-9ef5-72159c9a6437"]}
+{"topic": "covid", "drop": ["b6c19d20-6f45-4d12-a0f8-71063b7c94ef"]}
+{"topic": "crusades", "drop": ["4f9e9a60-4b22-4ebe-a092-50f725e5dc87"]}
+{"topic": "dalit-caste", "drop": ["68a59458-9cc7-4bc5-94a4-1d4edd5a58c5"]}
+{"topic": "dogs", "drop": ["0bd3ac95-fd0c-4ff7-aa5b-aff5cb493c33", "443677a2-05eb-4612-af9c-bb1fee8e10f3", "4a142370-adbf-4133-aca8-bd078d464d7f", "512889b1-110d-4ef0-b9cc-63a294274bef", "605cbda8-8abd-4384-ae13-a71fac5dc07a", "755b1e99-d0bd-4064-8396-6fb0ef389b99", "945537e2-2e8a-48f0-bfbd-7aca1e5e8547", "955d439c-e94f-45f7-8cf8-7402d303d7e2", "a94b4026-951c-46a6-b570-427d58104fd9", "d142112a-4968-47a1-95ca-46890ec3797a", "d2decfdf-3488-4abf-9188-4f5cf57876ae", "f81b2a85-ac75-4e0f-b7cb-50540cee344c"]}
+{"topic": "dragons", "drop": ["4389bfe5-d842-4b8d-9857-b3086bbfb5b2", "485a3adf-1a86-4e7c-8de9-3acbf559ed14", "91b4ccae-94c3-4842-a6d6-8e15d1ded346", "bd54ae02-c76c-4059-b3a2-062e740e7fcd", "d12011a6-11c6-4c15-9c0a-6a3bcbd0b74c"]}
+{"topic": "evolution", "drop": ["5293241d-ec8a-4b3b-8234-cb2fa9095d21", "99689260-2b8a-4d0c-8732-16dcd6353e0a"]}
+{"topic": "feminism", "drop": ["0f160c15-46fa-432e-a09f-736fde80f377"]}
+{"topic": "food-culture", "drop": ["e52f7007-44b6-47fe-a957-e42de47dd7ec"]}
+{"topic": "football", "drop": []}
+{"topic": "genocide-1971", "drop": ["b8f879bb-6d1e-430d-bdff-45d845e22f32"]}
+{"topic": "greece-rome", "drop": ["494f3b04-8591-405a-8bdc-86898123c8ee", "7dfc3616-5bb9-4215-9d75-6186cc607c60", "f78ecd74-2a40-4501-b8a4-d9fee57c8c1b"]}
+{"topic": "himalaya", "drop": ["01f5e82b-48a6-48d4-99fc-aa82c103d8e5"]}
+{"topic": "indigenous", "drop": ["9a7ef757-72d2-451b-bd53-81077389fd16"]}
+{"topic": "iran", "drop": ["23721be2-a254-48a3-8672-ba6aa5f8a68c", "a2cb1fb7-e189-4710-885b-843392f30fa9"]}
+{"topic": "japan", "drop": []}
+{"topic": "kashmir", "drop": ["24221f67-90e8-47e7-bfb2-ff5ac963009b"]}
+{"topic": "latin-america", "drop": ["eac8233b-88a8-484c-8eec-7b1d567f7a83", "ec6f4930-9bc1-44b9-b632-d170a19bef06", "eeff9305-3a3f-472a-9a4a-5e8035eb4fcd"]}
+{"topic": "mafia-gangs", "drop": []}
+{"topic": "maths", "drop": []}
+{"topic": "ottomans", "drop": ["6c112b6b-3273-499b-837d-7f3bb4380c11", "9c1bfeb1-eec4-4653-b620-55c5a644c019"]}
+{"topic": "painting", "drop": ["08ae6d44-39de-4434-95b5-39151c264322", "75ee599b-8be6-4aa4-890f-046687a18ca3"]}
+{"topic": "palestine", "drop": ["0053a762-4901-4582-8ed1-ad9f50b256db", "cb5cb076-3506-4c47-b44b-c8a39bf4d4ab"]}
+{"topic": "photography", "drop": []}
+{"topic": "poverty-microcredit", "drop": ["51de5087-eaf8-4ad8-a7a8-41008475e495"]}
+{"topic": "prison", "drop": ["476bd32e-f24e-4c32-9054-ac9de4aa4fca", "7bab5f4a-c57d-4d9c-8e91-9aa5f0168f57"]}
+{"topic": "refugees", "drop": ["e344210c-2eb6-4346-b5be-0766f373fc79"]}
+{"topic": "robots-ai", "drop": ["a18584e5-979e-4616-a6f3-3919bc7b9b34"]}
+{"topic": "russia", "drop": []}
+{"topic": "russian-revolution", "drop": ["9f262ee7-b309-4f18-aa36-020d4ed6d3e7", "ce4cffeb-dd3a-4d80-a7fc-29d3a9ea9734"]}
+{"topic": "scientists", "drop": []}
+{"topic": "sea", "drop": ["9e066bea-2d3e-4962-827e-b58f29fce7af", "a323c29a-e7bc-485a-b550-197eb46dac9d", "e69f6777-dee9-46e2-a50c-269b5214d5d5"]}
+{"topic": "serial-killers", "drop": []}
+{"topic": "sex-workers", "drop": []}
+{"topic": "space", "drop": ["dc7ebdff-95cc-4bda-9eab-b98140541317"]}
+{"topic": "spies", "drop": ["8a6b0418-c6ef-4b27-8d25-1f0d9fbc6728"]}
+{"topic": "sufis", "drop": []}
+{"topic": "tea-gardens", "drop": ["33025571-7c1e-4a44-aba7-d69a0cfe71d2", "8c21d556-d9d7-4233-ac47-1a090c5850e3", "dfe61c61-8766-44a2-8e91-4b7f4ca050b4"]}
+{"topic": "theatre", "drop": []}
+{"topic": "time-travel", "drop": ["a81ddf70-bd62-404b-9e69-9407e1e4872c", "afb1ee62-a611-4b5a-82b8-954253ebb3f9"]}
+{"topic": "trees", "drop": ["0ffdb4bb-720d-4b12-a11d-981eb64c2012", "56039230-7f73-4ef4-92c5-a3cc3f081287", "62f97c38-cf02-404b-a34e-03cdf174f7b8", "6af5936a-c963-4624-83d0-f352053e6806", "7b04eeb1-4eb2-426e-b402-d36df754a100", "b0e09975-45c8-4add-8822-ba4c33d115c2", "de26e8fb-1f16-4f38-a989-0ea70f18e490", "ed6fce9a-2a39-4ef9-a048-b1132c34ecbf", "f3580a7d-8052-4664-95bd-699757d6a8e5"]}
+{"topic": "vampires", "drop": ["0627fbab-02eb-4ba3-bcb9-482ce85086d9", "0c35537e-4a96-42d7-b1b3-5ef2215a3b50", "0fe61072-b204-489b-8821-2dc91ca57050", "733b40b7-0bc1-4515-8083-cef6342aee84", "c80ccfc9-b5ea-411f-b436-a769e0da0a44", "eda34c4c-97b3-4bf6-b344-ff52a2ad700e", "fad88237-9318-42ec-a4c8-c5e93b8c040f"]}
+{"topic": "wildlife", "drop": ["029d2b36-0d7b-4e81-b31f-321131096ba0", "12b4a44a-8807-4824-8ba9-d75aaec485a9", "13756458-33e1-4091-9ffe-c54bdb920af5", "49a0889f-c3f0-4e0c-865f-375eaa29765e", "72fd5cec-cbda-4824-b44e-a43f961dd944", "75695ea4-83b9-42b9-bc6e-554ed91724fb", "d702c091-156c-4ff0-bc45-93d3dd2ab5ec", "e06697f0-257c-4886-864b-5daa0b6f39c0", "e9ab9de0-7e91-4223-9124-957dc6e23265"]}
+{"topic": "witches-magic", "drop": ["38520b7c-0c16-45f1-a756-9853401f38ce", "7e1af672-7d21-42b1-88a0-f787607d6c9a", "ceaa255f-46ff-411c-825e-50a38fa3f45e", "d3012d2c-b22a-4118-95e8-235cc073724d", "da32def4-0545-4948-89d3-9bafdacdfe56"]}
+{"topic": "workers", "drop": []}
+{"topic": "world-war-1", "drop": []}
+{"topic": "world-war-2", "drop": ["9ed40188-bbf1-452e-baba-73b05ae78b05"]}
+{"topic": "zombies-apocalypse", "drop": ["34a8f315-8712-4e3e-818b-7715d61d0919", "34e3c52f-83d7-457b-aa47-794f0dcb9750", "71945121-93ed-4fd2-97f7-471ab8b3434c", "ee7a7b53-e990-42fe-ba63-1311d6581fdd"]}

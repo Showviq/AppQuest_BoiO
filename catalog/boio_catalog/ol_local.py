@@ -115,8 +115,8 @@ def _part(d: Path, kind: str, keep: set[str]) -> None:
     db.close()
 
 
-def by_authors(d: Path, scored: Path) -> None:
-    """ol-authors.sqlite: every work of the popular and known writers (author_score.py), however few readers it has."""
+def by_authors(d: Path, scored: Path, name: str = "ol-authors.sqlite") -> None:
+    """Every work of the popular and known writers (author_score.py), or of the writers somebody asked for, however few readers it has."""
     extra = {r["ol"].encode() for r in json.loads(scored.read_text(encoding="utf-8")) if r["tier"] != "other"}
     out, t0 = d / "part-ids.txt", time.time()
     find = re.compile(rb'"/authors/(OL\d+A)"')
@@ -127,7 +127,7 @@ def by_authors(d: Path, scored: Path) -> None:
     ids = set(out.read_text().split())
     print(f"{len(extra):,} writers, {len(ids):,} works, {time.time() - t0:.0f}s", flush=True)
     out.unlink()
-    index(d, ids, "ol-authors.sqlite")
+    index(d, ids, name)
 
 
 def index(d: Path, only: set[str] | None = None, name: str = "ol.sqlite") -> None:
@@ -194,8 +194,9 @@ def main() -> None:
     s = sp.add_parser("authors")
     s.add_argument("dir", type=Path)
     s.add_argument("scored", type=Path)
+    s.add_argument("--name", default="ol-authors.sqlite", help="another file, so the big one stays")
     a = ap.parse_args()
-    index(a.dir) if a.cmd == "index" else by_authors(a.dir, a.scored)
+    index(a.dir) if a.cmd == "index" else by_authors(a.dir, a.scored, a.name)
 
 
 if __name__ == "__main__":

@@ -9,8 +9,8 @@
 // Mock books (genres: string[]) map through MOCK_GENRE.
 
 import {
-  Atom, Backpack, BookImage, BookOpen, Contact, Cpu, Drama, Feather, Fingerprint, Flag, Ghost, Heart, HeartPulse, Hourglass,
-  Landmark, Languages, Laugh, Lightbulb, MoonStar, Music, Palette, PenLine, Plane, Rocket, Scale, Scroll, ScrollText,
+  Atom, Backpack, BookImage, BookOpen, Contact, Cpu, Drama, Feather, Fingerprint, Flag, Ghost, Globe, Heart, HeartPulse, Hourglass,
+  Landmark, Languages, Laugh, Lightbulb, Map as MapIcon, MoonStar, Music, Palette, PenLine, Plane, Rocket, Scale, Scroll, ScrollText,
   Shapes, Sparkles, Sprout, TrendingUp,
   type LucideIcon,
 } from "lucide-react";
@@ -225,6 +225,25 @@ export const GENRES: Genre[] = [
     about: ["Bangladesh, the subcontinent and the world.", "বাংলাদেশ, উপমহাদেশ ও বিশ্বের ইতিহাস।"],
     match: /histor|civilization|antiquities|language movement/i,
     except: not(FICTION, /historically|history and criticism|islamic history|department of/),
+  },
+  // Which of the two a history book is, the catalog says (genres.py `history_side`): "History" on a shelf does not tell.
+  {
+    slug: "history-bengal",
+    parent: "history",
+    en: "Bangladesh & Bengal",
+    bn: "বাংলাদেশ ও বাংলা",
+    icon: MapIcon,
+    tint: "#166534",
+    about: ["From ancient Bengal and the sultans to Bangladesh today.", "প্রাচীন বাংলা ও সুলতানি আমল থেকে আজকের বাংলাদেশ।"],
+  },
+  {
+    slug: "history-world",
+    parent: "history",
+    en: "World history",
+    bn: "বিশ্ব ইতিহাস",
+    icon: Globe,
+    tint: "#1d4ed8",
+    about: ["India, Asia, Europe and the rest of the world.", "ভারত, এশিয়া, ইউরোপ ও বাকি পৃথিবী।"],
   },
   {
     slug: "liberation-war",

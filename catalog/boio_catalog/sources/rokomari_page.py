@@ -5,7 +5,8 @@
 One page every 5 seconds or slower; the first 429 or 403 ends the run, and so do five failures in a row.
 Kept in raw.record, source `rokomari_page`, under the shop's own number for the book, so no page is asked for twice:
 the description (as text, and as the page had it), and the title, publisher and shelf the page names (to check it is
-the same book). A page that is gone (404) is kept as gone. Not kept: readers' reviews, ratings, pictures.
+the same book), and the address of its cover (`covers mirror` fetches the picture and takes the shop's mark off). A page that is gone (404)
+is kept as gone. Not kept: readers' reviews, ratings.
 The text is never shown and never copied into a summary.
 """
 from __future__ import annotations
@@ -74,6 +75,7 @@ def parse(page: str) -> dict:
     except ValueError:
         product = {}
     return {"name": product.get("name"), "publisher": product.get("brand"), "category": (product.get("category") or "").strip() or None,
+            "image": product.get("image") if isinstance(product.get("image"), str) else None,
             "description": texts[used] if used else None, "html": own[used] if used else None}
 
 
