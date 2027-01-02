@@ -1062,10 +1062,13 @@ async function queryWorks(p: ListParams): Promise<WorkList> {
     const counted = () => pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM serving.book_search b ${cond}`, args.slice(0, whereArgs));
     // Nearly every author's list fits on its first page, which then is the count.
     const wait = isUuid(p.author) && offset === 0;
+    // A topic has a few thousand books at most: all of them are taken, then sorted (OFFSET 0 keeps the planner from turning that
+    // round). Walking every book by popularity until 21 were on the topic took 9 s where its books are little read.
+    const from = p.topic ? `(SELECT * FROM serving.book_search b ${cond} OFFSET 0) b` : `serving.book_search b ${cond}`;
     const [list, count] = await Promise.all([
       // The page's ids first, then their rows, covers and names: a deep page must not read or sort those for every book it skips.
       pool.query<WorkHit>(
-        `WITH ids AS MATERIALIZED (SELECT b.work_id FROM serving.book_search b ${cond} ORDER BY ${orderBy(sort, cols)} ${page}),
+        `WITH ids AS MATERIALIZED (SELECT b.work_id FROM ${from} ORDER BY ${orderBy(sort, cols)} ${page}),
               b AS (SELECT b.* FROM ids JOIN serving.book_search b USING (work_id))
          SELECT ${HIT_COLS(cols)}${role}${pubCols} FROM b${pubJoin} ORDER BY ${orderBy(sort, cols)}`,
         args,
