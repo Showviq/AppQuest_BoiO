@@ -15,8 +15,9 @@ import { bookHref } from "@/lib/links";
 import { type Book, getBook } from "@/lib/mock-data";
 import { SHELF_VIEWS, type ShelfView } from "@/lib/reader-data";
 import { BookPeek } from "./book-peek";
-import { TRIM, pileOrder, spineOf } from "./spine";
+import { pileOrder, spineOf } from "./spine";
 import { useColours } from "./spine-colours";
+import { SpineTrim } from "./spine-trim";
 
 const ICON = { covers: LayoutGrid, spines: LibraryBig, list: List };
 
@@ -142,10 +143,7 @@ function PileView({ books, read, open, onOpen }: { books: Book[]; read?: (id: st
                         className={`relative flex items-center overflow-hidden rounded-[3px] text-left shadow-[inset_0_2px_0_rgba(255,255,255,.16),inset_0_-5px_6px_-2px_rgba(0,0,0,.28)] transition-transform duration-200 hover:translate-x-1.5 focus-visible:translate-x-1.5 ${open === b.id ? "translate-x-4 brightness-110" : ""}`}
                         style={{ background: s.bg, color: s.fg, height: Math.round(d.row * s.thick), width: `${Math.round(s.length * 100)}%` }}
                       >
-                        {TRIM[s.trim].map(([from, to]) => (
-                          <span key={from} aria-hidden className="absolute inset-y-0" style={{ background: s.accent, left: `${from * 100}%`, width: `${(to - from) * 100}%` }} />
-                        ))}
-                        {s.trim === 3 && <span aria-hidden className="absolute inset-x-0 inset-y-[9%] border-y-2" style={{ borderColor: s.accent }} />}
+                        <SpineTrim spine={s} />
                         <span className={`relative flex min-w-0 flex-1 pl-[9%] pr-[11%] ${d.author === "beside" ? "items-baseline justify-between gap-3" : "flex-col"}`}>
                           <span className={`truncate font-serif leading-tight ${d.size}`}>{names.title(b)}</span>
                           {d.author && <span className={`truncate leading-snug opacity-85 ${d.author === "beside" ? "max-w-[45%] shrink-0 text-xs" : "text-[0.625rem]"}`}><By b={b} /></span>}
