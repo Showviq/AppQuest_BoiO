@@ -75,6 +75,8 @@ something up in it? The topic decides nothing: learning to code is a book, a dat
 - **Offensive** (type `offensive`, with the reason: hidden): a sex guide for gay readers; a book known as blasphemy, or whose main purpose is to attack or mock a faith, its prophet or its scripture, Islam above all. Nobody sees it; the record stays, so
   an import does not bring it back. A new one is not imported. Judge the book, not the writer: their other books stay. Doubt about faith, atheism as philosophy, and studies or criticism of politics in a
   faith's name are no blasphemy: a disputed one is kept out of Discover, and the owner decides.
+- **The theme decides, not a word.** Words in the title and categories, and writers known for such books, only find candidates; a reader judges what the book is about. So a book without any such word gets the mark (Delta of Venus), and one
+  with the word may not. New imports: every line is read, with the code `C`. Still missed: a book already here whose theme neither its title, its categories nor its writer shows. Mark it when it is seen, or when a reader reports it.
 
 ## Backed
 
