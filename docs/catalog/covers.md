@@ -45,6 +45,8 @@ Rokomari allows showing its covers **without** its mark. **None is ever handed o
 
 - **A rights holder asks:** staff confirm who asks, then every stored cover of the editions that show it is blocked (`cover_block`), whatever its source, and no later source fills that edition again. Decided by people only.
 - `covers takedown publisher|work|url|site VALUE --reason "…" [--yes]` removes covers from the catalog and our storage, and keeps every later fetch from bringing them back. `covers push` then removes them from the live storage. `covers restore ID` undoes it.
+- **Sexual imagery is no cover here**, whatever the book's type: nudity, bare bodies in an embrace, underwear, a bare torso as the picture, a bed scene. `covers takedown url URL --reason "sexual imagery"`, for every address of the picture; the book
+  then shows another cover of its own, or the plain cloth one. A dressed couple, a drawn couple, a face, medicine and classical art on a book of art stay. After an import look at the covers of its controversial books and its romances.
 - A cover never stands in an ad or a paid place without the publisher's consent.
 - Where a picture came from: `clean.cover_file`, and for people `.data/covers-sources.csv` (`covers sources`).
 
